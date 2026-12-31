@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -58,10 +57,6 @@ func (a *app) spotOf(ws string, b, at Board, on Card) waitSpot {
 	}
 	if a.watches() {
 		s.Off, s.Asks = false, leadWaitsFor+a.whom()
-	} else if _, err := a.engineState(ws, at.ID); err != nil {
-		if other, ok := errors.AsType[engineElsewhere](err); ok {
-			s.Mac = other.mac
-		}
 	}
 	if _, asks := a.expertAsks(ws, on); asks {
 		s.State = stateAsksYou
@@ -109,13 +104,10 @@ func (a *app) turnWords(ws string, c Card) string {
 
 func (a *app) waitTileOf(ws string, b Board, c Card) string {
 	held := c.holding(b)
-	switch {
-	case c.waitsOut > 0:
-		return waitTile(make([]waitSpot, len(held)+c.waitsOut), approved(b, c), 0, true)
-	case a.watches() && len(held) == 0:
+	if a.watches() && len(held) == 0 {
 		return cmp.Or(capital(c.Waits), leadWaitsCard+anotherCard)
 	}
-	return cmp.Or(waitTile(a.waitSpots(ws, b, held), approved(b, c), 0, false), a.turnWords(ws, c))
+	return cmp.Or(waitTile(a.waitSpots(ws, b, held), approved(b, c), 0), a.turnWords(ws, c))
 }
 
 func isWaitForm(kind string) bool { return kind == formWait || kind == formWaits }
@@ -140,7 +132,7 @@ func (a *app) spotRow(ws string, s waitSpot, mac bool) sdui.Item {
 		icon, tone = "clock", ""
 	case s.State == statePullRequest:
 		icon, tone = iconPR, ""
-	case s.Landing || s.Mac != "":
+	case s.Landing:
 	case s.State == stateQueued:
 		text, icon, tone = joinRow(s.Step, "queued"), "clock", ""
 	default:
@@ -172,17 +164,6 @@ func (a *app) spotList(ws, id string, b Board, waits []CardWait, mac bool) []sdu
 		nodes = append(nodes, sdui.WithPickLocal(sdui.WithAction(sdui.List(id, items, ""), actionOpen)))
 	}
 	return nodes
-}
-
-func outsideNodes(c Card) []sdui.Node {
-	switch n := c.waitsOut; n {
-	case 0:
-		return nil
-	case 1:
-		return []sdui.Node{sdui.MutedText("1 card on another board")}
-	default:
-		return []sdui.Node{sdui.MutedText(fmt.Sprintf("%d cards on other boards", n))}
-	}
 }
 
 func doneWords(list []CardWait, named bool) string {
@@ -317,7 +298,7 @@ func changeButton(id string, mac bool) sdui.Node {
 }
 
 func (a *app) heldBlock(ws, id string, b Board, c Card, held []CardWait, mac bool) []sdui.Node {
-	if len(held) == 0 && c.waitsOut == 0 {
+	if len(held) == 0 {
 		if c.State == stateWaitsForCard && !a.watches() {
 			return []sdui.Node{sdui.MutedText(a.turnWords(ws, c) + ".")}
 		}
@@ -327,17 +308,15 @@ func (a *app) heldBlock(ws, id string, b Board, c Card, held []CardWait, mac boo
 	if c.State != stateWaitsForCard && c.State != stateParts {
 		nodes = append(nodes, sdui.StrongText(labelWaits))
 	}
-	nodes = append(append(nodes, a.spotList(ws, id+"/waitsFor", b, a.shownWaits(b, c), mac)...), outsideNodes(c)...)
+	nodes = append(nodes, a.spotList(ws, id+"/waitsFor", b, a.shownWaits(b, c), mac)...)
 	if c.State == stateWaitsForApproval || a.asksNow(ws, c) {
 		if !a.mayWait(c) {
 			return nodes
 		}
 		return append(nodes, sdui.HStack(changeButton(id, mac)))
 	}
-	if len(held) > 0 && c.waitsOut == 0 {
-		for _, text := range a.goesOnText(ws, b, c, held) {
-			nodes = append(nodes, sdui.MutedText(text))
-		}
+	for _, text := range a.goesOnText(ws, b, c, held) {
+		nodes = append(nodes, sdui.MutedText(text))
 	}
 	nodes = append(nodes, a.whyLines(ws, held)...)
 	if a.watches() {
@@ -411,7 +390,7 @@ func (a *app) heldLine(ws string, b Board, c Card, step string) *lineWords {
 		w.Detail = "since " + whenText(at, a.now())
 	}
 	switch {
-	case len(held)+c.waitsOut == 0:
+	case len(held) == 0:
 		w.Text, w.Detail = joinRow(step, goesOnSoon), ""
 		if a.watches() {
 			w.Text, w.Detail = joinRow(step, c.Waits), ""
@@ -421,19 +400,16 @@ func (a *app) heldLine(ws string, b Board, c Card, step string) *lineWords {
 			w.Detail = doneWords(done, true)
 		}
 	case approved(b, c):
-		w.Text = joinRow(titleOfStep(b, c.Step), "approved, "+leadWaitsFor+waitNamesOut(held, c.waitsOut, true))
+		w.Text = joinRow(titleOfStep(b, c.Step), "approved, "+leadWaitsFor+waitNames(held))
 	default:
-		w.Text = joinRow(step, leadWaitsFor+waitNamesOut(held, c.waitsOut, false))
+		w.Text = joinRow(step, leadWaitsFor+heldNames(held))
 	}
 	return &w
 }
 
-func waitNamesOut(held []CardWait, out int, both bool) string {
-	switch n := len(held) + out; {
-	case out > 0:
-		return hiddenCards(n)
-	case n == 2 && !both:
-		return hiddenCards(n)
+func heldNames(held []CardWait) string {
+	if len(held) == 2 {
+		return "2 cards"
 	}
 	return waitNames(held)
 }
@@ -483,7 +459,7 @@ func (a *app) awaitedNode(ws, id string, c Card, whole, mac bool) (sdui.Node, bo
 		return sdui.Node{}, false
 	}
 	list := a.awaitedBy(ws, c)
-	if len(list)+c.awaitedOut == 0 {
+	if len(list) == 0 {
 		return sdui.Node{}, false
 	}
 	nodes := []sdui.Node{sdui.StrongText(headWaiting)}
@@ -493,12 +469,6 @@ func (a *app) awaitedNode(ws, id string, c Card, whole, mac bool) (sdui.Node, bo
 	}
 	if len(items) > 0 {
 		nodes = append(nodes, moreCards(id+"/awaited", items, c.ID, allWaiters, whole, mac))
-	}
-	switch n := c.awaitedOut; {
-	case n == 1:
-		nodes = append(nodes, sdui.MutedText("1 card on another board waits for this card"))
-	case n > 1:
-		nodes = append(nodes, sdui.MutedText(fmt.Sprintf("%d cards on other boards wait for this card", n)))
 	}
 	return section(nodes...), true
 }
@@ -533,10 +503,7 @@ func awaitedWords(list []awaiting) string {
 
 func onceDone(b Board, c Card) string {
 	held := c.holding(b)
-	switch {
-	case c.waitsOut > 0:
-		return " once " + hiddenCards(len(held)+c.waitsOut) + " " + oneOrMany(len(held)+c.waitsOut, "is", "are") + " done"
-	case len(held) == 0:
+	if len(held) == 0 {
 		return ""
 	}
 	return " once " + doneWords(held, true)
@@ -560,10 +527,10 @@ func (a *app) heldNote(b Board, c Card) string {
 	switch {
 	case approved(b, c):
 		return "approved"
-	case len(held)+c.waitsOut == 0:
+	case len(held) == 0:
 		return goesOnSoon
 	}
-	return leadWaitsFor + waitNamesOut(held, c.waitsOut, true)
+	return leadWaitsFor + waitNames(held)
 }
 
 func (a *app) blockedGroup(ws string, b Board, c Card) string {
@@ -684,7 +651,7 @@ func (a *app) waitLines(ws string, b Board, c Card, lines []agentsapi.DecisionLi
 
 func (a *app) gateWaits(ws, id string, b Board, c Card, mac bool) (sdui.Node, bool) {
 	held := c.holding(b)
-	if len(held)+c.waitsOut == 0 {
+	if len(held) == 0 {
 		return sdui.Node{}, false
 	}
 	heading := sdui.StrongText(labelWaits)
@@ -692,7 +659,7 @@ func (a *app) gateWaits(ws, id string, b Board, c Card, mac bool) (sdui.Node, bo
 		heading = sdui.MutedText(labelWaits)
 	}
 	nodes := append([]sdui.Node{heading}, a.spotList(ws, id+"/waitsFor", b, held, mac)...)
-	return section(append(nodes, outsideNodes(c)...)...), true
+	return section(nodes...), true
 }
 
 func (a *app) decisionWaits(ws string, b Board, c Card) []agentsapi.DecisionCard {

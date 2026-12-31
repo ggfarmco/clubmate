@@ -23,6 +23,7 @@ public final class VoiceSettingsModel: BusFollower {
     public static let topic = "voice.settings-changed"
 
     public private(set) var enabled: Bool?
+    public private(set) var dictationOnly = false
     public private(set) var model: String?
     public private(set) var sounds = true
     public private(set) var privacy = ""
@@ -36,6 +37,9 @@ public final class VoiceSettingsModel: BusFollower {
     }
 
     public var isOn: Bool { enabled == true }
+
+    /// Voice mode and the assistant may start.
+    public var talks: Bool { isOn && !dictationOnly }
 
     public var chosen: VoiceModelOption? {
         models.first { $0.id == model }
@@ -61,6 +65,7 @@ public final class VoiceSettingsModel: BusFollower {
             return
         }
         self.enabled = enabled
+        dictationOnly = fields["dictationOnly"]?.boolValue ?? false
         model = fields["model"]?.stringValue
         sounds = fields["sounds"]?.boolValue ?? true
         privacy = fields["privacy"]?.stringValue ?? ""

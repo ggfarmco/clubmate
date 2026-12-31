@@ -108,15 +108,21 @@ func TestAskDocOnTheCardPage(t *testing.T) {
 	run := e.starts(1)[0].Run
 	e.fx.Links = map[string]Link{run: {Session: "agt_1"}}
 	page := cardPage(c.ID)
+	var nav *sdui.Nav
 	press := func(on, slot, node, action, value string, agent bool) (any, error) {
-		ev := pluginsdk.UIEvent{WorkspaceID: testWS, Slot: slot, NodeID: node, Action: action, Agent: agent}
+		ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Slot: slot, NodeID: node, Action: action, Agent: agent, RequestID: "rq_1234567890abcdef"}
+		at, ok := e.a.routeOf(testWS, on)
+		require.True(t, ok)
+		ev.Route, ev.Params = at.Route, at.Params
 		if slot == "" {
-			ev.Route, ev.Params = routePage, sdui.Params{pageParam: on}
+			ev.NodeID = touchPrefix + node
 		}
 		if value != "" {
 			ev.Value = json.RawMessage(value)
 		}
-		return e.a.uiEvent(t.Context(), nil, ev)
+		res, err := e.a.cardPress(t.Context(), ev)
+		nav = res.Nav
+		return res.Value, err
 	}
 	form := &Question{Text: "Two things", AskDoc: &AskDocButton{Key: "opt+d"}, Fields: []QuestionField{
 		{Key: "a", Kind: questionChoice, Title: "A", Options: []QuestionOption{{Value: "x", Label: "X"}, {Value: "y", Label: "Y"}}, Other: "a_custom"},
@@ -125,9 +131,16 @@ func TestAskDocOnTheCardPage(t *testing.T) {
 	e.fx.Push(ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: run, Request: "el-1", Text: "Two things", Form: form})
 	testutil.Eventually(t, func() bool { got, _ := e.a.store.card(testWS, c.ID); return got.State == stateAsksYou }, waitFor)
 	check := func(id string) sdui.Node {
-		phone, mac := e.a.pageTree(t.Context(), testWS, id), e.a.pageTreeFor(t.Context(), testWS, id, true)
-		assert.NoError(t, internalsdui.Validate(phone.ForSlot()))
-		assert.NoError(t, internalsdui.Validate(mac.ForSlot()))
+		at, ok := e.a.routeOf(testWS, id)
+		require.True(t, ok)
+		sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: at.Route, Params: at.Params})
+		require.NoError(t, err)
+		_, err = internalsdui.CompileScreen(sc, nil, nil)
+		require.NoError(t, err)
+		mac := sc.Tree
+		if at.Route != screenDoc {
+			mac = sc.Tree.Children[0]
+		}
 		return mac
 	}
 	asks := findNodes(check(page), func(n sdui.Node) bool { return n.Props["headerAction"] != nil })
@@ -176,12 +189,33 @@ func TestAskDocOnTheCardPage(t *testing.T) {
 	doc := agentsapi.AskDocPage(c.ID, run, "ask-1")
 	e.fx.AskPages = map[string]AskDocPage{"ask-1": {Title: "Shop", Path: "/tmp/x.html", HTML: "<p>x</p>", State: json.RawMessage(`{"questions":[]}`)}}
 	e.a.prepare(t.Context(), testWS, doc)
-	check(doc)
+	at, _ := e.a.routeOf(testWS, doc)
+	sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: at.Route, Params: at.Params})
+	require.NoError(t, err)
+	raw, err := sdui.CompileScreen(sc, sdui.AnyRoute, nil)
+	require.NoError(t, err)
+	live, err := sdui.ReadLive(raw)
+	require.NoError(t, err)
+	docs := findNodes(check(doc), func(n sdui.Node) bool { return n.Type == "document" })
+	require.Len(t, docs, 1)
+	for _, key := range []string{sdui.OnTap, sdui.OnSubmit} {
+		event := docs[0].On[key]
+		require.Equal(t, sdui.OfflineQueue, event.Offline)
+		_, bound := live.Tree.Action(doc, event.Action)
+		require.True(t, bound)
+		value, _ := json.Marshal(`{"op":"` + event.Action + `","b":"b1","q":"question-0","text":"remember"}`)
+		_, err = press(doc, viewSlot(doc), doc, event.Action, string(value), false)
+		require.NoError(t, err)
+		_, err = press(doc, viewSlot(doc), doc, event.Action, `"{\"op\":\"send\"}"`, false)
+		require.Error(t, err)
+	}
 	_, err = press(doc, viewSlot(doc), doc, actionAsk, `"{\"op\":\"pick\"}"`, true)
 	assert.Error(t, err)
 	_, err = press(doc, viewSlot(doc), doc, actionAsk, `"{\"op\":\"send\"}"`, false)
 	assert.NoError(t, err)
-	assert.Equal(t, viewSlot(page), e.ui.focused[len(e.ui.focused)-1])
+	require.NotNil(t, nav)
+	require.NotNil(t, nav.Replace)
+	assert.Equal(t, c.ID, nav.Replace.Params[paramCard])
 }
 
 func TestExpertAsksInADoc(t *testing.T) {
@@ -207,9 +241,14 @@ func TestExpertAsksInADoc(t *testing.T) {
 			return assert.ObjectsAreEqual(need, got) && line == tile
 		}, waitFor), "%s: %+v %q", state, got, line)
 		assert.Equal(t, need.Request != "" && !need.Held, e.a.asksNow(testWS, e.get(c.ID)))
-		mac := e.a.pageTreeFor(t.Context(), testWS, cardPage(c.ID), true)
-		assert.NoError(t, internalsdui.Validate(mac.ForSlot()))
-		assert.Equal(t, state != "", strings.Contains(mustJSON(t, mac), "/doc/ask-1/") || strings.Contains(mustJSON(t, mac), "Asked for a doc"), state)
+		sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}})
+		require.NoError(t, err)
+		raw, err := sdui.CompileScreen(sc, sdui.AnyRoute, nil)
+		require.NoError(t, err)
+		live, err := sdui.ReadLive(raw)
+		require.NoError(t, err)
+		mac := sdui.ForEnv(live.Tree, sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}, nil).JSON()
+		assert.Equal(t, state != "", strings.Contains(string(mac), "/doc/ask-1/") || strings.Contains(string(mac), "Asked for a doc"), state)
 	}
 	step(execAsks, agentsapi.AskWaitWaits, "ops · asks in a doc", Need{Run: run, Request: "ask-1", Doc: agentsapi.AskWaitWaits})
 	step(execAsks, agentsapi.AskWaitHeld, "ops · sending answers", Need{Run: run, Request: "ask-1", Doc: agentsapi.AskWaitHeld, Held: true})

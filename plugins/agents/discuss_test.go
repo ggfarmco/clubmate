@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/toolgate"
 )
 
@@ -170,4 +172,38 @@ func TestDiscussionBlockSurvivesRestartAndEndsWithTheWork(t *testing.T) {
 	f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(string(c.Params), `"hi"`) })
 	assert.False(t, asks("Edit"))
 	assert.Empty(t, f.modesSet(t)[modes:])
+}
+
+func TestAGuestSeesNoClosedBoardInADiscussion(t *testing.T) {
+	t.Parallel()
+	p := startPeopleOn(t, discussScript())
+	session := p.discuss(t, p.ws, map[string]any{"prompt": "go"})
+	p.waitStatus(t, p.ws, session, "done")
+	ways := []map[string]any{{"id": "send", "label": "Send to board", "send": map[string]any{"text": "x", "includes": "The title", "boards": []map[string]any{
+		{"id": "fb_open", "title": "Open board", "firstStep": "Build"}, {"id": "fb_closed", "title": "Closed board", "firstStep": "Build"},
+	}}}}
+	require.NoError(t, p.backlogRun(t, p.ws, "agents.discussion-set", map[string]any{"session": session, "updated": time.Now().UTC(), "ways": ways}, nil))
+	all := contract.Presets()[2]
+	p.change(t, contract.MethodPeopleGrant, contract.GrantSet{PeopleAct: p.act(), Grant: contract.Grant{Person: "prs_v", Workspace: p.ws, Rev: 1, Preset: all.Name, Rights: all.Rights, Boards: contract.Boards{Of: map[string][]string{"fb_open": all.Board}}}})
+
+	owner, err := p.h.ScreenClient(t).Open(t.Context(), p.ws, "agents.session", sdui.Params{"session": session})
+	require.NoError(t, err)
+	require.Contains(t, string(owner.Tree()), "Closed board")
+
+	guest := p.guest(t, "prs_v")
+	for route, params := range map[string]sdui.Params{"agents.session": {"session": session}, "agents.discuss": {"session": session, "item": "7"}} {
+		screen, err := guest.Open(t.Context(), p.ws, route, params)
+		require.NoError(t, err)
+		require.Contains(t, string(screen.Tree()), "Send to board")
+		require.NotContains(t, string(screen.Tree()), "Closed board", route)
+		send := session + "/discuss/send/way/send"
+		sheet := act(t, screen, send, "discussWay", nil)
+		require.True(t, sheet.OK, sheet.Message)
+		require.Equal(t, "backlog.ask", sheet.Nav.Push.Route)
+		require.False(t, act(t, screen, send+".fb-closed", "discussWay", nil).OK)
+	}
+	var rows json.RawMessage
+	require.NoError(t, guest.Call(t.Context(), "command.run", map[string]any{"id": "agents.sessions", "workspaceId": p.ws, "args": map[string]any{"session": session}}, &rows))
+	require.Contains(t, string(rows), "Open board")
+	require.NotContains(t, string(rows), "Closed board")
 }

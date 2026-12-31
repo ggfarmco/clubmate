@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"clubmate/internal/secretmask"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/eventlog"
 )
 
@@ -17,7 +17,7 @@ var (
 	choiceKeys = []string{"value", "currentValue"}
 	setupKinds = []string{eventlog.KindNew, eventlog.KindResume, eventlog.KindSetMode, eventlog.KindSetConfig}
 
-	innerUpdates = []string{acp.UpdateToolCallUpdate, acp.UpdateUsage, acp.UpdateAvailableCommands, acp.UpdateCurrentMode, acp.UpdateConfigOption, acp.UpdateSessionInfo, acp.UpdateCursor}
+	innerUpdates = []string{harness.UpdateToolCallUpdate, harness.UpdateUsage, harness.UpdateAvailableCommands, harness.UpdateCurrentMode, harness.UpdateConfigOption, harness.UpdateSessionInfo, harness.UpdateCursor}
 )
 
 type jsonMasker struct {
@@ -37,7 +37,7 @@ func (b *Book) Payload(kind string, raw json.RawMessage) (json.RawMessage, []str
 		return raw, nil
 	}
 	w := jsonMasker{mask: m, in: raw, fixed: fixedKeys}
-	if slices.Contains(setupKinds, kind) || eventlog.UpdateOf(raw) == acp.UpdateConfigOption {
+	if slices.Contains(setupKinds, kind) || eventlog.UpdateOf(raw) == harness.UpdateConfigOption {
 		w.fixed = append(slices.Clone(fixedKeys), choiceKeys...)
 	}
 	if end, ok := w.value(0, false, "", ""); !ok || len(bytes.TrimSpace(raw[end:])) > 0 {

@@ -5,6 +5,7 @@ import ClubmateKit
 struct PaneStateView: View {
     var icon: String?
     let text: String
+    var detail: String?
     var action: String?
     var running = false
     var failed = false
@@ -25,6 +26,17 @@ struct PaneStateView: View {
                 .foregroundStyle(failed ? theme.dangerInk : theme.muted)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
+            if let detail {
+                Text(detail)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .frame(maxWidth: CGFloat(FactorySection.readingMax))
+                    .textSelection(.enabled)
+                    .help(detail)
+                    .testNode("pane.state/detail", role: "text", label: detail)
+            }
             if let action {
                 button(action)
             }
@@ -42,25 +54,23 @@ struct PaneStateView: View {
 
     private func button(_ label: String) -> some View {
         Button(action: act) {
-            HStack(spacing: theme.spacing.s) {
-                KeyCapLabel(label: "↩", onAccent: keyed)
-                Text(label)
-                    .font(theme.uiSmall)
-            }
-            .foregroundStyle(keyed ? theme.onAccent : theme.foreground)
-            .padding(theme.spacing.chip)
-            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(keyed ? theme.accent : theme.surface2))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(keyed ? .clear : theme.borderStrong))
-            .contentShape(Rectangle())
+            Text(label)
+                .font(theme.uiSmall)
+                .foregroundStyle(keyed ? theme.onAccent : theme.foreground)
+                .padding(theme.spacing.chip)
+                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(keyed ? theme.accent : theme.surface2))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(keyed ? .clear : theme.borderStrong))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(KeyEntryLabel.tooltip(label, key: "↩"))
         .accessibilityLabel(label)
         .testNode("pane.state/action", role: "button", label: label)
     }
 }
 
 struct TerminalPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let id: String
     let slot: String
 
@@ -93,7 +103,7 @@ struct TerminalPane: View {
     }
 
     private var keyed: Bool {
-        store.keysTerminal == id && app.sessions.existing(store.workspaceID)?.overlay == nil && store.popup == nil
+        store.keysTerminal == id && app.sessions.existing(store.workspaceID).map { $0.overlay == nil && $0.popup == nil } == true
     }
 
     private func claim(_ terminal: TerminalInstance?) {

@@ -175,7 +175,15 @@ func Read(path string) (Result, error) {
 }
 
 func Prepare(path string) ([]byte, string, error) {
-	data, mime, err := Bytes(path)
+	return fitted(Bytes(path))
+}
+
+// PrepareUpload reads an image that a client sent: its file has a hash for a name and no extension.
+func PrepareUpload(path string) ([]byte, string, error) {
+	return fitted(readImage(path))
+}
+
+func fitted(data []byte, mime string, err error) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
@@ -195,7 +203,11 @@ func Bytes(path string) ([]byte, string, error) {
 	if !Is(resolved) {
 		return nil, "", ErrNotImage
 	}
-	f, err := os.Open(resolved)
+	return readImage(resolved)
+}
+
+func readImage(path string) ([]byte, string, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, "", err
 	}

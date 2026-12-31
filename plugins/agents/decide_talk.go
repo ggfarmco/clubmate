@@ -42,21 +42,9 @@ func flowTalkForm(lead, number string, d agentsapi.Decision, cat agentpick.Catal
 	}
 }
 
-func (a *app) pickTalkAgent(ev flowEvent) error {
-	pick, err := agentpick.Picked(ev.NodeID, ev.Value)
-	if err != nil {
-		return err
-	}
-	raw, err := json.Marshal(pick)
-	if err == nil {
-		a.flows.PickAgent(ev.id, ev.step.Key, string(raw))
-	}
-	return err
-}
-
 func (a *app) flowDiscuss(ctx context.Context, ev flowEvent) (any, error) {
 	d, _, _ := a.readDecision(ev.id.Workspace, ev.step)
-	form := flowTalkForm(ev.lead(), cardNumber(*ev.step.Entry), d, a.talkCatalog(ev.id.Workspace, ev.step.Key), a.flows.Pass(ev.id), ev.id.Client == flowPhone)
+	form := flowTalkForm(ev.lead(), cardNumber(*ev.step.Entry), d, a.talkCatalog(ev.id.Workspace, ev.step.Key), ev.pass, ev.id.Client == flowPhone)
 	args, err := ev.discussArgs(form)
 	if err != nil {
 		return nil, err
@@ -69,7 +57,7 @@ func (a *app) flowDiscuss(ctx context.Context, ev flowEvent) (any, error) {
 		if err != nil && !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return flowOutcome{}, nil, err
 		}
-		a.flows.ShowForm(ev.id, ev.step.Key, "", asking.Draft{})
+
 		a.flows.StaleRead(asking.ReadKey{Workspace: ev.id.Workspace, Step: ev.step.Key})
 		if started.Session == "" {
 			return flowOutcome{Stay: true}, nil, nil

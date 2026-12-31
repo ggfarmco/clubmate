@@ -4,6 +4,15 @@ import CompanionKit
 
 struct WorkspaceCapsule: View {
     let context: PluginContext
+    let compactLabel: Bool
+
+    @Environment(PairingFlow.self) private var pairing
+
+    // Reserve room for the inline title and the trailing toolbar buttons.
+    private var nameWidth: CGFloat? {
+        guard compactLabel else { return nil }
+        return min(96, max(44, context.navigation.windowWidth - 306))
+    }
 
     var body: some View {
         let model = context.model
@@ -15,6 +24,16 @@ struct WorkspaceCapsule: View {
                     navigation.push(.macDetails(computer: context.connection.computer.id))
                 }
                 Button("Pair a Mac", systemImage: "qrcode.viewfinder") { navigation.showingAddComputer = true }
+            }
+            if !model.joining.waits.isEmpty {
+                Section("Waiting") {
+                    ForEach(model.joining.waits) { wait in
+                        Button { pairing.open(wait, navigation: navigation) } label: {
+                            Label(wait.workspace, systemImage: "person.badge.clock")
+                            Text(wait.failure?.title ?? InvitationWords.waiting(wait.from))
+                        }
+                    }
+                }
             }
             if otherMacs.count > 0 {
                 Section("Other Macs") {
@@ -47,26 +66,31 @@ struct WorkspaceCapsule: View {
                 Image(systemName: online ? "circle.fill" : "circle")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(model.tag(context.connection.computer.id)?.color ?? Color.accentColor)
-                Text(navigation.workspace(for: context.connection)?.name ?? context.connection.computer.name)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.captionInk)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(navigation.workspace(for: context.connection)?.name ?? context.connection.computer.name)
+                    if navigation.layout != .compact, model.namesMacs, navigation.workspace(for: context.connection) != nil {
+                        Text(context.connection.computer.name)
+                            .font(.caption2)
+                            .foregroundStyle(Color.captionInk)
+                            .accessibilityIdentifier("workspace.capsule.computer")
+                    }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: nameWidth, alignment: .leading)
+                if !compactLabel {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.captionInk)
+                }
             }
         }
         .buttonStyle(.glass)
         .accessibilityIdentifier("workspace.capsule")
         .accessibilityValue(online ? "" : context.connection.shortPresence)
-        .task(id: stores) {
-            for key in stores {
-                guard let store = context.model.agents(computer: key.computer, workspace: key.workspace, settled: false), !store.fetched else { continue }
-                await store.refresh()
-            }
-        }
     }
 
     private var online: Bool {
-        context.connection.state == .online
+        context.connection.link.state == .online
     }
 
     private var otherMacs: [ComputerConnection] {
@@ -105,13 +129,6 @@ struct WorkspaceCapsule: View {
             if let subtitle = state.subtitle(now: now, asOf: connection.lastSeen, offline: connection.isOffline) {
                 Text(subtitle)
             }
-        }
-    }
-
-    private var stores: [WorkspaceKey] {
-        context.model.computers.flatMap { computer -> [WorkspaceKey] in
-            guard let connection = context.model.connection(computer.id), connection.state == .online else { return [] }
-            return connection.workspaces.map { WorkspaceKey(computer: computer.id, workspace: $0.id) }
         }
     }
 }

@@ -17,14 +17,21 @@ const (
 	DoNative   = "native"
 	DoSeq      = "seq"
 
-	OnTap    = "tap"
-	OnSelect = "select"
-	OnSubmit = "submit"
-	OnChange = "change"
-	OnAppear = "appear"
+	OnTap      = "tap"
+	OnSelect   = "select"
+	OnSubmit   = "submit"
+	OnChange   = "change"
+	OnAppear   = "appear"
+	OnTook     = "took"
+	OnExpand   = "expand"
+	OnCollapse = "collapse"
+	OnSort     = "sort"
+	OnDrop     = "drop"
+	OnMenu     = "menu"
 
 	OfflineQueue  = "queue"
 	OfflineRefuse = "refuse"
+	OfflineRead   = "read"
 )
 
 type Action struct {
@@ -35,6 +42,7 @@ type Action struct {
 	Offline    string         `json:"offline,omitempty"`
 	Title      any            `json:"title,omitempty"`
 	Confirm    any            `json:"confirm,omitempty"`
+	Secret     bool           `json:"secret,omitempty"`
 	Optimistic []OptimisticOp `json:"optimistic,omitempty"`
 	State      string         `json:"state,omitempty"`
 	Route      string         `json:"route,omitempty"`

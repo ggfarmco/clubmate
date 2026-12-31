@@ -5,16 +5,23 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	needIconAllow = "hand.raised"
+	needIconStep  = "dollarsign"
+	needIconOther = "exclamationmark"
 )
 
 type flowSession struct {
@@ -52,7 +59,7 @@ type flowPlan struct {
 	Reply   any
 	Choose  *flowChoice
 	Open    string
-	Respond *acp.ElicitationResponse
+	Respond *harness.Answer
 	Connect *connectAnswerArgs
 	Land    *landAnswerArgs
 	Prompt  *promptArgs
@@ -97,8 +104,8 @@ func planFlow(ev flowEvent, f flowAsked) (flowPlan, error) {
 	case flowAskDoc:
 		return planWhy(ev, f)
 	case flowBrowser:
-		if ev.id.Client == flowPhone {
-			return flowPlan{}, errFlowMac
+		if err := ev.away(); err != nil {
+			return flowPlan{}, err
 		}
 	case flowPermission, flowQuestion, flowConnect, flowLand:
 	default:
@@ -165,22 +172,22 @@ func planForm(ev flowEvent, s flowSession) (flowPlan, error) {
 		return flowPlan{}, errNotAnElicitation
 	}
 	el, to := *s.Entry.Elicitation, flowName(ev.step)
-	if el.Mode == acp.ElicitationURL {
+	if el.Mode == harness.QuestionURL {
 		switch {
-		case ev.option() == acp.ElicitationDecline:
-			return flowPlan{Out: flowOutcome{Done: "You declined: " + to}, Respond: &acp.ElicitationResponse{Action: acp.ElicitationDecline}}, nil
-		case ev.id.Client == flowPhone:
-			return flowPlan{}, errFlowMac
+		case ev.option() == harness.AnswerDecline:
+			return flowPlan{Out: flowOutcome{Done: "You declined: " + to}, Respond: &harness.Answer{Action: harness.AnswerDecline}}, nil
+		case ev.away() != nil:
+			return flowPlan{}, ev.away()
 		case !s.Pending:
 			return flowPlan{}, errNotAnElicitation
 		}
-		return flowPlan{Out: flowOutcome{Done: "You opened the browser for " + to}, Open: el.URL, Respond: &acp.ElicitationResponse{Action: acp.ElicitationAccept}}, nil
+		return flowPlan{Out: flowOutcome{Done: "You opened the browser for " + to}, Open: el.URL, Respond: &harness.Answer{Action: harness.AnswerAccept}}, nil
 	}
 	values, err := ev.values()
 	if err != nil {
 		return flowPlan{}, err
 	}
-	resp := acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(ev.lead(), el, values)}
+	resp := harness.Answer{Action: harness.AnswerAccept, Content: formContent(ev.lead(), el, values)}
 	answered := 0
 	for _, f := range el.Fields {
 		if !isCustom(el.Fields, f) && (answerText(f, resp.Content[f.Key]) != "" || answerText(f, resp.Content[f.Key+customSuffix]) != "") {
@@ -480,4 +487,79 @@ func flowTarget(st flowStep, shown asking.Shown, phone bool) (flowOpening, error
 
 func (st flowStep) opensCard() bool {
 	return st.Entry != nil && (st.Session == "" || !slices.Contains([]string{flowPermission, flowAskDoc}, st.Kind))
+}
+
+// needCardOf gives the words of a request for its card. The title of the row stands under the question, so the question does not repeat it.
+func needCardOf(info sessionInfo) *needCard {
+	c := needCard{Question: needWordsUnder(info, ""), Icon: needIcon(info)}
+	p := info.PendingSummary
+	if p != nil && p.Kind == entryPermission && p.Tool == toolExecute {
+		c.Command = p.Text
+	}
+	switch info.Kind {
+	case kindGate:
+		c.Since = knownTime(info.UpdatedAt)
+	case kindRun:
+		c.Who, c.Since = sourceWords[jobGraph], knownTime(info.UpdatedAt)
+	case kindCard:
+		e := info.entry
+		c.Who, c.Since = strings.Join(nonEmpty(e.Reply, e.Wait), sdui.RowSeparator), knownTime(e.Since)
+		if e.Question != "" {
+			c.Question = e.Question
+		}
+		if e.Deadline != nil {
+			c.Who, c.Deadline = e.Reply, &waitingDeadline{At: *e.Deadline, By: e.DeadlineBy}
+		}
+		if e.Talk != nil {
+			c.Who, c.Since, c.Word = "", knownTime(e.Talk.Since), agentsapi.TalkRowWord
+		}
+	default:
+		c.Who = agentLabel(info.Agent)
+		switch {
+		case p == nil && info.browserWaits():
+			c.Since = knownTime(info.BrowserSince)
+		case p != nil && !p.ageless:
+			c.Since = knownTime(p.At)
+		}
+	}
+	return &c
+}
+
+func needIcon(info sessionInfo) string {
+	p := info.PendingSummary
+	switch info.Kind {
+	case kindGate:
+		return needIconOther
+	case kindRun:
+		if p != nil && p.Kind == entryPermission {
+			return needIconStep
+		}
+		return needIconOther
+	case kindCard:
+		switch e := info.entry; {
+		case e.Talk != nil:
+			return agentsapi.TalkIcon
+		case agentsapi.NeedTitleFirst(e.Kind):
+			return flowIconGate
+		case e.Kind == agentsapi.DecideCap:
+			return needIconOther
+		}
+		return flowIconAsk
+	}
+	switch {
+	case p == nil && info.browserWaits():
+		return needIconAllow
+	case p == nil, p.Kind == pendingQuestion, p.Kind == pendingAskDoc:
+		return flowIconAsk
+	case p.Kind == pendingConnect:
+		return flowIconRepo
+	}
+	return needIconAllow
+}
+
+func knownTime(at time.Time) *time.Time {
+	if at.IsZero() {
+		return nil
+	}
+	return &at
 }

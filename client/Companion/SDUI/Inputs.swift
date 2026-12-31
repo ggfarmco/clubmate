@@ -115,7 +115,12 @@ struct ButtonNode: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var compactActions = false
+}
+
 struct SDUIButtonLabel: View {
+    @Environment(\.compactActions) private var compact
     let label: String
     let icon: String?
     let variant: String?
@@ -172,6 +177,7 @@ struct SDUIButtonLabel: View {
                 } else {
                     Text(loading ?? label)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(compact ? 0.9 : 1)
                 }
                 if let key {
                     Text(key)
@@ -181,7 +187,7 @@ struct SDUIButtonLabel: View {
             }
             .font(variant == "primary" ? .headline : .body.weight(.medium))
             .foregroundStyle(foreground)
-            .padding(.horizontal, background == .clear ? 4 : 18)
+            .padding(.horizontal, background == .clear ? 4 : compact ? 12 : 18)
             .padding(.vertical, detail == nil ? 0 : 6)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
             .background(background, in: shape)
@@ -197,8 +203,12 @@ struct SDUIButtonLabel: View {
 @MainActor
 @Observable
 final class SDUILiveFocus {
+    var target: String?
     var focused = false
     @ObservationIgnored var field = CGRect.null
+    @ObservationIgnored var editor: UUID?
+    /// A field grew over the keyboard: the page scrolls it into view.
+    var grew = 0
     private(set) var dismissals = 0
 
     func dismiss(at point: CGPoint) {
@@ -252,16 +262,23 @@ struct TextFieldNode: View {
     let context: SDUIContext
     @State private var text = ""
     @State private var pending: Task<Void, Never>?
+    @State private var mention = MentionPick()
+    @State private var selection: TextSelection?
     @FocusState private var focused: Bool
+    @State private var anchor = UUID()
     @Environment(SDUILiveFocus.self) private var liveFocus: SDUILiveFocus?
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiInset) private var inset
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
+    @Environment(\.firstField) private var firstField
+    @Environment(\.dynamicTypeSize) private var fieldSize
 
     private static let liveDelay = Duration.milliseconds(250)
 
     private var live: Bool { form == nil && node.bool("live") == true }
+
+    private var mentions: [SDUIMention] { node.bool("secure") == true ? [] : node.mentions }
 
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
@@ -273,12 +290,18 @@ struct TextFieldNode: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if focused, let list = mention.list {
+                MentionListView(list: list, cursor: mention.cursor, take: take)
+            }
             field
+                .disabled(node.bool("disabled") == true)
                 .focused($focused)
+                .background { Color.clear.id(anchor) }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
                     if live { liveFocus?.field = frame }
                 }
                 .onSubmit(submit)
+                .onKeyPress(keys: [.upArrow, .downArrow, .escape], phases: [.down, .repeat], action: press)
                 .padding(.horizontal, formRow ? 0 : 14)
                 .padding(.vertical, formRow ? 4 : 10)
                 .frame(minHeight: formRow ? 32 : 44)
@@ -299,13 +322,33 @@ struct TextFieldNode: View {
             }
         }
         .padding(.horizontal, inset)
+        .onChange(of: liveFocus?.target, initial: true) { _, target in
+            guard let target, target == node.id else { return }
+            liveFocus?.target = nil
+            focused = true
+        }
         .onChange(of: desk?.asksFocus) { _, ask in
             if let ask, ask.id == node.id { focused = ask.on }
         }
+        .task { if let firstField, firstField == node.id, text.isEmpty { focused = true } }
         .onChange(of: focused) { _, now in
+            if now { liveFocus?.editor = anchor }
+            else if liveFocus?.editor == anchor { liveFocus?.editor = nil }
             desk?.typing(node.id, now)
-            if !now { form?.flush() }
+            if !now {
+                form?.flush()
+                mention = MentionPick()
+            }
             if live { liveFocus?.focused = now }
+        }
+        .onChange(of: selection) { _, now in
+            if mention.list != nil, case .selection(let range)? = now?.indices, range.upperBound <= text.endIndex { mention.moved(to: range.upperBound.utf16Offset(in: text)) }
+        }
+        .onChange(of: mention.list == nil) { _, closed in
+            if !closed { liveFocus?.grew += 1 }
+        }
+        .onChange(of: error) { _, now in
+            if now != nil, focused { liveFocus?.grew += 1 }
         }
         .onChange(of: liveFocus?.dismissals) {
             if live { focused = false }
@@ -325,18 +368,50 @@ struct TextFieldNode: View {
     @ViewBuilder
     private var field: some View {
         let placeholder = node.string("placeholder") ?? ""
-        if let lines {
-            TextField(placeholder, text: typed, axis: .vertical).lineLimit(2...lines)
+        if node.bool("secure") == true {
+            SecureField(placeholder, text: typed)
+        } else if let lines {
+            let wrapHint = fieldSize.isAccessibilitySize && !placeholder.isEmpty
+            ZStack(alignment: .topLeading) {
+                if wrapHint && text.isEmpty {
+                    Text(placeholder)
+                        .foregroundStyle(Color.captionInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                TextField(placeholder, text: typed, selection: mentions.isEmpty ? .constant(nil) : $selection, prompt: wrapHint ? Text("") : nil, axis: .vertical)
+                    .lineLimit(2...lines)
+                    .accessibilityLabel(Text(placeholder), isEnabled: wrapHint)
+            }
         } else {
-            TextField(placeholder, text: typed)
+            // An empty field is as high as its hint, so a long hint is read whole; a tap under its first line focuses the editor.
+            let shown = text.isEmpty && !placeholder.isEmpty
+            ZStack(alignment: .topLeading) {
+                TextField(placeholder, text: typed, selection: mentions.isEmpty ? .constant(nil) : $selection, prompt: shown ? Text("") : nil)
+                    .accessibilityLabel(Text(placeholder), isEnabled: shown)
+                if shown {
+                    Text(placeholder)
+                        .foregroundStyle(Color.hint)
+                        .wholeText()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .background { Color.clear.contentShape(.rect).onTapGesture { focused = true } }
         }
     }
 
     private var typed: Binding<String> {
         Binding(get: { text }, set: { value in
             guard value != text else { return }
+            if let picked = mention.picked, MentionPick.isReturn(value, from: text) { return returned(value, picked) }
+            mention.typed(value, from: text, in: mentions)
             text = value
-            if let id = node.id { form?.values[id] = .string(value) }
+            if let id = node.id, let form {
+                form.values[id] = .string(value)
+                context.draft?(id, .string(value))
+            }
             form?.typed(node.id)
             if live { schedule(value) }
         })
@@ -351,7 +426,40 @@ struct TextFieldNode: View {
         }
     }
 
+    private func press(_ key: KeyPress) -> KeyPress.Result {
+        guard mention.list != nil, key.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
+        switch key.key {
+        case .upArrow: mention.step(-1)
+        case .downArrow: mention.step(1)
+        default: mention.close()
+        }
+        return .handled
+    }
+
+    /// Return: the field writes its own text once more after it, so the name goes in after that.
+    private func returned(_ value: String, _ picked: SDUIMention) {
+        let (before, pick) = (text, mention)
+        text = value
+        focused = true
+        Task {
+            (text, mention) = (before, pick)
+            take(picked)
+        }
+    }
+
+    private func take(_ row: SDUIMention) {
+        guard let list = mention.list else { return }
+        mention.close()
+        let (range, name) = list.edit(row, in: text)
+        let start = String.Index(utf16Offset: range.lowerBound, in: text), end = String.Index(utf16Offset: range.upperBound, in: text)
+        let value = text.replacingCharacters(in: start..<end, with: name)
+        typed.wrappedValue = value
+        selection = TextSelection(insertionPoint: String.Index(utf16Offset: range.lowerBound + name.utf16.count, in: value))
+        focused = true
+    }
+
     private func submit() {
+        if let picked = mention.picked { return returned(text, picked) }
         pending?.cancel()
         if let form, node.string("action") == nil { return form.submit() }
         let value = text
@@ -364,8 +472,22 @@ struct ToggleNode: View {
     let context: SDUIContext
     @State private var isOn = false
     @Environment(\.sduiForm) private var form
+    @Environment(\.sduiInset) private var inset
 
     var body: some View {
+        if let label = node.string("label"), !label.isEmpty {
+            HStack(spacing: 12) {
+                Text(label).frame(maxWidth: .infinity, alignment: .leading)
+                control.accessibilityLabel(label)
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, inset)
+        } else {
+            control
+        }
+    }
+
+    private var control: some View {
         Toggle("", isOn: Binding(get: { isOn }, set: change))
             .labelsHidden()
             .tint(Color.accent)
@@ -395,41 +517,16 @@ struct SelectNode: View {
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiFilterRow) private var filterRow
+    @Environment(\.sduiChipRow) private var chipRow
     @Environment(\.sduiInset) private var inset
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var options: [SDUIOption] { node.options() }
 
     var body: some View {
-        let label = options.first { $0.value == value }?.label ?? value
+        let label = (chipRow ? options.first : options.first { $0.value == value })?.label ?? value
         VStack(alignment: .leading, spacing: 4) {
-            Menu {
-                Picker(selection: Binding(get: { value }, set: choose)) {
-                    ForEach(options) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                } label: {
-                    EmptyView()
-                }
-            } label: {
-                HStack(spacing: filterRow ? 5 : 6) {
-                    Text(label)
-                        .lineLimit(1)
-                    Image(systemName: filterRow ? "chevron.down" : "chevron.up.chevron.down")
-                        .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
-                }
-                .font(filterRow ? .footnote.weight(.semibold) : nil)
-                .foregroundStyle(filterRow ? Color.accent : .text)
-                .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
-                .frame(minHeight: 44)
-                .background {
-                    if !formRow { Capsule().fill(filterRow ? Color.surface1 : .surface2).padding(.vertical, filterRow ? 4 : 0) }
-                }
-                .overlay {
-                    if node.string("error")?.isEmpty == false, !formRow { Capsule().strokeBorder(Color.danger, lineWidth: 1) }
-                }
-                .contentShape(.rect)
-            }
-            .tint(.primary)
+            if node.bool("inline") == true { choices } else { menu(label) }
             if let error = node.string("error"), !error.isEmpty {
                 Text(error)
                     .font(.footnote)
@@ -446,8 +543,78 @@ struct SelectNode: View {
         }
     }
 
+    /// Segments do not grow with the text, so large text gets a row for each option.
+    @ViewBuilder private var choices: some View {
+        if typeSize >= .xxLarge {
+            VStack(spacing: 0) {
+                ForEach(options) { option in
+                    if option.value != options.first?.value { Divider().padding(.leading, 16) }
+                    Button { choose(option.value) } label: {
+                        HStack(spacing: 8) {
+                            Text(option.label)
+                                .fontWeight(option.value == value ? .semibold : .regular)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Color.accent)
+                                .opacity(option.value == value ? 1 : 0)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(option.value == value ? .isSelected : [])
+                }
+            }
+            .background(Color.surface1, in: .rect(cornerRadius: 22))
+        } else {
+            Picker("", selection: Binding(get: { value }, set: choose)) {
+                ForEach(options) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier(node.id ?? "")
+        }
+    }
+
+    private func menu(_ label: String) -> some View {
+        Menu {
+            Picker(selection: Binding(get: { value }, set: choose)) {
+                ForEach(options.dropFirst(chipRow ? 1 : 0)) { option in
+                    Text(option.label).tag(option.value)
+                }
+            } label: {
+                EmptyView()
+            }
+        } label: {
+            HStack(spacing: filterRow ? 5 : 6) {
+                Text(label)
+                    .multilineTextAlignment(.leading)
+                    .wholeText()
+                Image(systemName: filterRow ? "chevron.down" : "chevron.up.chevron.down")
+                    .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
+            }
+            .font(filterRow ? .footnote.weight(.semibold) : nil)
+            .foregroundStyle(filterRow ? Color.accent : .text)
+            .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background {
+                if !formRow { Capsule().fill(filterRow ? Color.surface1 : .surface2).padding(.vertical, filterRow ? 4 : 0) }
+            }
+            .overlay {
+                if node.string("error")?.isEmpty == false, !formRow { Capsule().strokeBorder(Color.danger, lineWidth: 1) }
+            }
+            .contentShape(.rect)
+        }
+        .disabled(node.bool("disabled") == true)
+        .tint(.primary)
+    }
+
     private func choose(_ option: String) {
-        value = option
+        if !chipRow { value = option }
         let form = form
         context.run { await $0.changed(node, .change(option), in: form) }
     }

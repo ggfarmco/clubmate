@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/docrender"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -21,7 +21,7 @@ import (
 func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	t.Parallel()
 	root := gitrepo.Canonical(t.TempDir())
-	for _, name := range []string{"named", "edited", "inner", "both", "kept", "bulk0", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8"} {
+	for _, name := range []string{"named", "edited", "inner", "both", "kept", "late", "bulk0", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8"} {
 		require.NoError(t, os.WriteFile(filepath.Join(root, name+".md"), []byte("# "+name+"\n"), 0o600))
 	}
 	doc := func(name string) string { return filepath.Join(root, name+".md") }
@@ -39,26 +39,26 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 		lines = append(lines, string(line))
 	}
 	say := func(turn int, id, text string) {
-		add(turn, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateAgentMessageChunk, "messageId": id, "content": map[string]any{"type": "text", "text": text}})
+		add(turn, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateAgentMessageChunk, "messageId": id, "content": map[string]any{"type": "text", "text": text}})
 	}
 	tool := func(turn int, id, title string, input map[string]any, agent ...string) {
-		add(turn, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": id, "title": title, "kind": "other", "status": "completed", "rawInput": input}, agent...)
+		add(turn, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateToolCall, "toolCallId": id, "title": title, "kind": "other", "status": "completed", "rawInput": input}, agent...)
 	}
 	prompt := func(turn int) {
 		add(turn, kindPrompt, map[string]any{"prompt": []map[string]any{{"type": "text", "text": "go"}}})
 	}
 	ask := func(id, question, action string, content map[string]any) {
-		params, err := json.Marshal(acp.CreateElicitationRequest{Mode: acp.ElicitationForm, Message: question, RequestedSchema: json.RawMessage(`{"type":"object","properties":{"a":{"type":"string","description":"` + question + `"}}}`)})
+		params, err := json.Marshal(harness.Question{Mode: harness.QuestionForm, Message: question, RequestedSchema: json.RawMessage(`{"type":"object","properties":{"a":{"type":"string","description":"` + question + `"}}}`)})
 		require.NoError(t, err)
 		add(1, kindElicitation, elicitationPayload{ID: id, Params: params})
 		if action != "" {
-			add(1, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: acp.ElicitationResponse{Action: action, Content: content}})
+			add(1, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: harness.Answer{Action: action, Content: content}})
 		}
 	}
 
 	prompt(1)
-	ask("q1", "Count alerts?", acp.ElicitationAccept, map[string]any{"a": "Per folder"})
-	ask("q2", "Skipped?", acp.ElicitationDecline, nil)
+	ask("q1", "Count alerts?", harness.AnswerAccept, map[string]any{"a": "Per folder"})
+	ask("q2", "Skipped?", harness.AnswerDecline, nil)
 	ask("q3", "Open?", "", nil)
 	add(1, kindOpenItems, openItemsPayload{Items: []openItem{{ID: "oi-1", Kind: itemOffer, Label: "Delete the old file", State: itemOpen}, {ID: "oi-2", Kind: itemOffer, Label: "Not now", State: itemOpen}}})
 	add(1, kindOpenChanged, openChange{Resolved: []openResolution{{Item: "oi-1", State: itemAnswered}, {Item: "oi-2", State: itemNo}}})
@@ -72,7 +72,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	say(1, "m1", "Read `named.md` first.")
 	say(1, "m2", "That is all.")
 	add(1, kindPresented, presentedDoc{Path: doc("named")})
-	add(1, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": "e1", "kind": "edit", "status": "completed", "locations": []map[string]any{{"path": doc("edited")}}})
+	add(1, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateToolCall, "toolCallId": "e1", "kind": "edit", "status": "completed", "locations": []map[string]any{{"path": doc("edited")}}})
 	add(1, kindTurnEnd, turnEndPayload{})
 	prompt(2)
 	for i := range 9 {
@@ -81,7 +81,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	say(2, "m3", "Nine files.")
 	add(2, kindTurnEnd, turnEndPayload{})
 	prompt(3)
-	add(3, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateSubagent, "sessionId": "sub", "title": "Helper"})
+	add(3, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateSubagent, "sessionId": "sub", "title": "Helper"})
 	tool(3, "c1", "mcp__clubmate__docs_present", map[string]any{"path": "inner.md"}, "sub")
 	add(3, kindPresented, presentedDoc{Path: doc("inner")})
 	say(3, "m4", "The helper is done.")
@@ -101,6 +101,8 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	say(6, "m6", "Shown again.")
 	add(6, kindTurnEnd, turnEndPayload{})
 	prompt(7)
+	// Release a report for the silent fifth turn after later turns started.
+	add(5, kindPresented, presentedDoc{Path: doc("late")})
 	for i := range 3000 {
 		tool(7, "bulk"+strconv.Itoa(i), "Read", nil)
 	}
@@ -114,7 +116,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	require.NoError(t, f.Close())
 	rec := record{ID: "s", Worktree: root}
 	rec.Status = statusClosed
-	rec.OpenOnSelect = []gatedDoc{{For: "s", Path: doc("kept"), Turn: 4}}
+	rec.UnreadDocs = []gatedDoc{{For: "s", Path: doc("kept"), Turn: 4}}
 	s := newSession(rec, newEventLog(path), false, func(string, bool) {})
 
 	began := time.Now()
@@ -137,7 +139,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 			assert.Equal(t, again, m.At)
 		}
 	}
-	assert.Equal(t, []string{"kept", `"Keep errors"`, "Yes", "Per folder", "both", "named", "inner", "bulk8", "bulk7", "bulk6", "bulk5", "bulk4", "bulk3", "bulk2", "bulk1", "bulk0"}, titles)
+	assert.Equal(t, []string{"kept", `"Keep errors"`, "Yes", "Per folder", "late", "both", "named", "inner", "bulk8", "bulk7", "bulk6", "bulk5", "bulk4", "bulk3", "bulk2", "bulk1", "bulk0"}, titles)
 	assert.True(t, items[0].Waits)
 	assert.Equal(t, "askdoc/ask-1", at[`"Keep errors"`])
 	assert.Equal(t, "elicitation/q1", at["Per folder"])
@@ -145,4 +147,13 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	assert.Equal(t, "tool/sub", at["inner"])
 	assert.Equal(t, "tool/c3", at["both"])
 	assert.Equal(t, "agent/m3", at["bulk8"])
+	require.Equal(t, "report/5", at["late"])
+	log := logOf(screen{View: s.view(0)})
+	k, _, ok := log.find("s/msg/report/5")
+	require.True(t, ok)
+	require.Less(t, k, len(log.rows)-1)
+	require.Equal(t, 6, log.shown[log.rows[k+1].at].Turn)
+	rows := log.pick([]string{"s/msg/report/5", "s/msg/report/6"})
+	require.Len(t, rows, 1, "the sixth turn already has an agent reply")
+	assert.Contains(t, fmt.Sprint(rows[0].Props["docCards"]), doc("late"))
 }

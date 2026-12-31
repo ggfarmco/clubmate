@@ -1,0 +1,9 @@
+THREAD {"content":[{"_meta":{"kind":"add"},"newText":"hi\n","oldText":null,"path":"/repo/patched.txt","type":"diff"}],"kind":"edit","sessionUpdate":"tool_call","status":"in_progress","title":"Editing files","toolCallId":"id-2"}
+ASKS {"sessionId":"THREAD","toolCall":{"content":[{"_meta":{"kind":"add"},"newText":"hi\n","oldText":null,"path":"/repo/patched.txt","type":"diff"}],"kind":"edit","locations":[{"path":"/repo/patched.txt"}],"status":"pending","title":"Edit files","toolCallId":"id-2"},"options":[{"optionId":"accept","name":"Yes, proceed","kind":"allow_once"},{"optionId":"acceptForSession","name":"Yes, and don't ask again for these files","kind":"allow_always"},{"optionId":"decline","name":"No, continue without this change","kind":"reject_once"},{"optionId":"cancel","name":"No, and tell Codex what to do differently","kind":"reject_once"}]}
+   -> {"decision":"cancel"}
+  accept -> {"decision":"accept"}
+  acceptForSession -> {"decision":"acceptForSession"}
+  decline -> {"decision":"decline"}
+  cancel -> {"decision":"cancel"}
+THREAD {"sessionUpdate":"tool_call_update","status":"failed","toolCallId":"id-2"}
+THREAD {"content":{"type":"text","text":"The patch was refused, so I stopped."},"messageId":"id-3","sessionUpdate":"agent_message_chunk"}

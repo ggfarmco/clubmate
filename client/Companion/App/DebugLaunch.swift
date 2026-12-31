@@ -4,6 +4,7 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
+import ClubmateClient
 import CompanionKit
 
 @MainActor
@@ -66,10 +67,39 @@ enum DebugLaunch {
         return FixtureProbe(failing: mode == "fail")
     }
 
-    static func transport() -> (any HTTPTransport)? {
+    private static let server: SampleMacs? = UserDefaults.standard.string(forKey: "fixtures").map {
+        SampleMacs(directory: URL(filePath: $0))
+    }
+
+    /// The answer of a sample Mac to an invitation, kept as the real one. `-pairFail` names the ends of the next tries: `offline,used`.
+    static func exchange(_ store: ComputerStore) -> CompanionModel.Exchange? {
+        guard server != nil else { return nil }
+        var ends = (UserDefaults.standard.string(forKey: "pairFail") ?? "").split(separator: ",").map(String.init)
+        return { link, recovering, pending in
+            var computer = Computer(id: link.computerID, name: link.computerName, hosts: link.hosts, port: link.port, relay: link.relay)
+            computer.key = link.publicKey.map(Tunnel.encodeKey)
+            let attempt = try store.beginPairing(computer, recovering: recovering, superseding: pending)
+            try await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "pairDelay")))
+            let end = ends.isEmpty ? nil : ends.removeFirst()
+            if end == "silent" { throw AdmissionProblem.pending }
+            if let end {
+                try store.refused(attempt)
+                throw end == "offline" ? LinkFailure.offline : AdmissionProblem(rawValue: end) ?? .denied
+            }
+            let proof = try JSONValue.object(["machineGeneration": .string("m1"), "deviceGeneration": .string("d1"), "operation": .string(attempt.operation.uuidString)]).decode(LineAdmission.self)
+            try store.commit(attempt, proof: proof, hostKey: link.publicKey ?? Data(), token: "cmt_fixture", relayTicket: link.relay == nil ? nil : "rt_" + link.computerID)
+            return computer
+        }
+    }
+
+    static var dial: ClientHost.Dial? {
         let defaults = UserDefaults.standard
         let offline = defaults.object(forKey: "offline") == nil ? nil : Duration.seconds(defaults.double(forKey: "offline"))
-        return defaults.string(forKey: "fixtures").map { FixtureTransport(directory: URL(filePath: $0), offlineAfter: offline) }
+        guard let directory = defaults.string(forKey: "fixtures") else { return nil }
+        return { computer in
+            let commands = server.map { DebugCommands(mac: $0.mac(computer.id)) }
+            return FixtureLink(computer, docs: URL(filePath: directory), server: commands, offlineAfter: offline)
+        }
     }
 
     static func apply(model: CompanionModel, navigation: AppNavigation, pairing: PairingFlow, voice: VoiceSession, mode: VoiceMode, notifier: LocalNotifier) async {
@@ -83,9 +113,9 @@ enum DebugLaunch {
             navigation.workspaces[FixtureMac.studio.id] = FixtureMac.studio.workspaces[0].id
         }
         if let link = defaults.string(forKey: "pair") {
-            pairing.received(link, from: .link, model: model, navigation: navigation)
+            pairing.received(FixtureMac.invitation(link), model: model, navigation: navigation)
         }
-        for _ in 0..<50 where model.computers.isEmpty {
+        for _ in 0..<50 where model.computers.isEmpty || pairing.isWorking {
             try? await Task.sleep(for: .milliseconds(100))
         }
         if defaults.integer(forKey: "macs") > 1, defaults.string(forKey: "fixtures") != nil {
@@ -118,7 +148,11 @@ enum DebugLaunch {
             let parts = target.split(separator: "/", maxSplits: 1).map(String.init)
             try? await Task.sleep(for: .seconds(defaults.double(forKey: "notifyDelay")))
             let target = defaults.string(forKey: "notifyPage").map { NotifyOpen(section: defaults.string(forKey: "notifySection") ?? FactoryPluginInfo.id, page: $0) }
-            notifier.open(computer.id, parts[0], parts.count > 1 ? parts[1] : nil, target, active: !defaults.bool(forKey: "notifyCold"))
+            // `notifyPlace` is a route with its params as a query: `factory.card?card=fc_1`.
+            let place = defaults.string(forKey: "notifyPlace").flatMap(URLComponents.init).map { url -> [AnyHashable: Any] in
+                ["workspace": parts[0], "route": url.path, "params": Dictionary((url.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }]
+            }
+            notifier.open(NoticeTap(computer: computer.id, workspace: parts[0], session: parts.count > 1 ? parts[1] : nil, target: target, place: place), active: !defaults.bool(forKey: "notifyCold"))
         }
         if let path = defaults.string(forKey: "doc"), let computer = model.computers.first {
             for _ in 0..<50 where model.connection(computer.id)?.state != .online {
@@ -139,9 +173,7 @@ enum DebugLaunch {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
-        while FixtureTransport.idle < .seconds(1.5) {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
+        try? await Task.sleep(for: .seconds(1.5))
         markReady()
     }
 
@@ -246,6 +278,7 @@ enum DebugLaunch {
                 navigation.sectionItem = parts[1]
                 return (tab, .section(id: GateEntry.section, item: nil))
             }
+            if parts.count > 2, case .screen = Destination.section(id: parts[1], item: parts[2]).moved { return (tab, Destination.section(id: parts[1], item: parts[2]).moved) }
             return (tab, AppNavigation.destination(parts[1], tab: tab))
         }
     }
@@ -258,13 +291,41 @@ enum DebugLaunch {
         case ("run", let id?): return .run(id)
         case ("task", let number?): return Int(number).map(Destination.task)
         case ("doc", let path?): return .doc(path: path, anchor: nil)
-        case ("section", let id?): return .section(id: id, item: nil)
+        case ("section", let id?): return Destination.section(id: id, item: nil).moved
         case ("inbox", nil): return .inbox
         case ("decide", nil): return .decide
         case ("mac", nil): return computer.map { .macDetails(computer: $0) }
         default: return nil
         }
     }
+}
+
+/// The commands of the line, answered by the sample Mac that serves the native pages.
+private struct DebugCommands: FixtureCommands {
+    private static let own = ["remote.device-report": "report", "remote.device-name": "setIdentityName", "remote.device-colour": "setIdentityColour", "remote.macs": "macs", "remote.device-push-token": "pushToken"]
+    let mac: FixtureServer
+
+    func listen(_ feed: AsyncStream<ChannelNotification>.Continuation) async { await mac.listen(feed) }
+
+    func run(_ call: JSONValue, method requested: String? = nil) async throws -> JSONValue {
+        let id = call["id"]?.stringValue ?? ""
+        let method = requested ?? Self.own[id]
+        let body = try JSONEncoder().encode(JSONValue.object(["method": .string(method ?? "command"), "params": method == nil ? call : call["args"] ?? .null]))
+        let (_, data) = await mac.handle(body: body)
+        guard let answer = try? JSONDecoder().decode(JSONValue.self, from: data) else { throw ChannelError.lost }
+        if let error = answer["error"] { throw ChannelError.refused(code: 0, reason: error["code"]?.stringValue ?? "", message: error["message"]?.stringValue ?? "") }
+        return answer["result"] ?? .null
+    }
+}
+
+private final class SampleMacs: Sendable {
+    private let computers: [String: FixtureServer]
+    private let studio: FixtureServer
+    init(directory: URL) {
+        studio = FixtureServer(directory: directory, mac: .studio)
+        computers = Dictionary(uniqueKeysWithValues: [FixtureMac.pro, FixtureMac.air].map { ($0.id, FixtureServer(directory: directory, mac: $0)) })
+    }
+    func mac(_ id: String) -> FixtureServer { computers[id] ?? studio }
 }
 
 struct AccentProbeScreen: View {

@@ -18,12 +18,11 @@ import (
 )
 
 const (
-	sidebarSlot   = "wiki.sidebar"
-	mainSlot      = "wiki.main"
 	searchNode    = "search"
 	pagesNode     = "pages"
 	headerNode    = "header"
 	docNode       = "page"
+	deskDocNode   = "deskPage"
 	changesNode   = "changes"
 	newNode       = "new"
 	editNode      = "edit"
@@ -31,8 +30,7 @@ const (
 	restoreNode   = "restore"
 	cardsNode     = "cards"
 	cardKeysNode  = "cardKeys"
-	cardsMark     = "cardsMark"
-	cardRowsNode  = "cardList/"
+	cardRowsNode  = "cardList"
 	cardsFilter   = 10
 	diffNode      = "diff"
 	dayPrefix     = "day:"
@@ -55,6 +53,21 @@ const (
 	emptyText     = "Agents write here as they work: how things work, why they were decided, examples. You can add a page too."
 	noFoldersText = "Add a folder to see its wiki."
 	homeEmptyText = "Agents write here as they work: plans, lists and notes for your life outside projects."
+
+	actionNew      = "newPage"
+	actionOpened   = "opened"
+	actionOpenDoc  = "openDoc"
+	actionOpenFile = "openFile"
+	actionOpenCard = "openCard"
+	actionDetach   = "detach"
+	actionCopy     = "copyPath"
+	actionReveal   = "reveal"
+	actionDelete   = "delete"
+	actionEdit     = "edit"
+	actionRestore  = "restore"
+
+	byState      = "updatedBy"
+	projectState = "project"
 )
 
 const folderPageIcon = "list.bullet.rectangle.portrait"
@@ -77,38 +90,34 @@ type hitRow struct {
 }
 
 type sidebarData struct {
-	Projects   []projectView
-	New        []recentRow
-	Now        time.Time
-	Query      string
-	Hits       []hitRow
-	AgentNotes bool
-	Selected   string
-	Collapsed  map[string]bool
+	Projects []projectView
+	New      []recentRow
+	Now      time.Time
+	Query    string
+	Hits     []hitRow
 }
 
-type mainData struct {
-	Mac         bool
-	Home        bool
-	Project     string
-	Page        *Page
-	HTML        string
-	Path        string
-	Kind        string
-	Rev         int
-	Anchor      string
-	ShowHistory bool
-	ShowCards   bool
-	Cards       []factoryapi.CardRef
-	History     []Change
-	Now         time.Time
-	Change      string
-	Total       int
-	Diff        string
-	CanRestore  bool
-	Folded      map[string]bool
-	Index       bool
-	Edit        string
+type pageScreenData struct {
+	ID       string
+	Project  string
+	Page     Page
+	HTML     string
+	DeskHTML string
+	Artifact bool
+	Path     string
+	Anchor   string
+	Cards    []factoryapi.CardRef
+	Now      time.Time
+	Index    bool
+	Edit     string
+}
+
+type historyScreenData struct {
+	Changes    []Change
+	Change     string
+	Total      int
+	Diff       string
+	CanRestore bool
 }
 
 func pageID(project, page string) string {
@@ -120,16 +129,18 @@ func splitID(id string) (string, string, bool) {
 }
 
 func sidebarView(d sidebarData) sdui.Node {
-	search := sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, d.Query, "Search wiki")), "search")
-	items := pageItems(d)
-	var body sdui.Node
-	switch {
-	case len(items) > 0:
-		body = sdui.WithRowMenu(sdui.Tree(pagesNode, items, d.Selected), pageMenu()...)
-	case d.Query != "":
+	search := sdui.WithLive(sdui.TextField(searchNode, d.Query, "Search wiki"))
+	search.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoReplace, Route: routeList, Params: map[string]any{"search": sdui.X("field('" + searchNode + "')")}}}
+	body := sdui.Empty("No pages yet")
+	if items := pageItems(d); len(items) > 0 {
+		params := map[string]any{"page": sdui.X("coalesce(item.mirrorOf, item.id)")}
+		if d.Query != "" {
+			params["find"] = d.Query
+		}
+		body = sdui.WithRowMenu(sdui.Tree(pagesNode, items, ""), pageMenu()...)
+		body.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routePage, params, sdui.X("item.label"))}
+	} else if d.Query != "" {
 		body = sdui.Empty("No match for \u201c" + d.Query + "\u201d")
-	default:
-		body = sdui.Empty("No pages yet")
 	}
 	return sdui.VStack(sidebarHead(d), search, sdui.Scroll(sdui.VStack(body)))
 }
@@ -161,37 +172,26 @@ func pageItems(d sidebarData) []sdui.TreeItem {
 	}
 	var top []sdui.TreeItem
 	if len(d.New) > 0 {
-		top = append(top, section(newSection, "New to you", len(d.New), d.Collapsed, newItems(d)))
+		top = append(top, section(newSection, "New to you", len(d.New), newItems(d)))
 	}
 	var groups []sdui.TreeItem
 	for _, p := range d.Projects {
-		notesOpen := d.AgentNotes || strings.HasPrefix(d.Selected, pageID(p.Name, shadowDir+"/"))
-		items := folderItems(p.Name, "", p.Pages, d.Collapsed, notesOpen, len(d.Projects) == 1, d.Now)
+		items := folderItems(p.Name, "", p.Pages, len(d.Projects) == 1, d.Now)
 		if len(d.Projects) == 1 {
-			return append(top, rootPages(items, len(top) > 0, d.Collapsed)...)
+			return append(top, rootPages(items, len(top) > 0)...)
 		}
-		if len(items) == 0 {
-			continue
+		if len(items) > 0 {
+			groups = append(groups, sdui.TreeItem{ID: projectPrefix + p.Name, Label: p.Name, Icon: "book.closed", HasChildren: true, Expanded: true, Action: true, Children: items})
 		}
-		id := projectPrefix + p.Name
-		g := sdui.TreeItem{ID: id, Label: p.Name, Icon: "book.closed", HasChildren: true, Expanded: !d.Collapsed[id], Action: true}
-		if g.Expanded {
-			g.Children = items
-		}
-		groups = append(groups, g)
 	}
 	return append(top, groups...)
 }
 
-func section(id, label string, count int, collapsed map[string]bool, children []sdui.TreeItem) sdui.TreeItem {
-	s := sdui.TreeItem{ID: id, Label: label, Detail: strconv.Itoa(count), HasChildren: true, Expanded: !collapsed[id], Action: true}
-	if s.Expanded {
-		s.Children = children
-	}
-	return s
+func section(id, label string, count int, children []sdui.TreeItem) sdui.TreeItem {
+	return sdui.TreeItem{ID: id, Label: label, Detail: strconv.Itoa(count), HasChildren: true, Expanded: true, Action: true, Children: children}
 }
 
-func rootPages(items []sdui.TreeItem, labelled bool, collapsed map[string]bool) []sdui.TreeItem {
+func rootPages(items []sdui.TreeItem, labelled bool) []sdui.TreeItem {
 	n := 0
 	for n < len(items) && !strings.HasPrefix(items[n].ID, dirPrefix) {
 		n++
@@ -199,7 +199,7 @@ func rootPages(items []sdui.TreeItem, labelled bool, collapsed map[string]bool) 
 	if !labelled || n == 0 {
 		return items
 	}
-	pages := section(rootSection, "Pages", n, collapsed, items[:n])
+	pages := section(rootSection, "Pages", n, items[:n])
 	pages.Detail = ""
 	return append([]sdui.TreeItem{pages}, items[n:]...)
 }
@@ -218,7 +218,7 @@ func hitItems(d sidebarData) []sdui.TreeItem {
 	for _, h := range d.Hits {
 		it := sdui.TreeItem{ID: pageID(h.Project, h.Hit.Page), Activity: pageActivityID(pageID(h.Project, h.Hit.Page)), Label: h.Hit.Title, Icon: pageIcon(h.Hit.Page), Detail: snippetAround(h.Hit.Snippet, d.Query), Truncate: "tail", Lines: rowLines}
 		if slices.ContainsFunc(projectPages(d.Projects, h.Project), func(p Page) bool { return p.Report && p.Path == h.Hit.Page }) {
-			it.MenuOff = []string{deleteNode}
+			it.MenuOff = []string{actionDelete}
 		}
 		if isShadow(h.Hit.Page) {
 			notes = append(notes, it)
@@ -228,10 +228,10 @@ func hitItems(d sidebarData) []sdui.TreeItem {
 	}
 	var out []sdui.TreeItem
 	if len(pages) > 0 {
-		out = append(out, section(hitsSection, "Pages", len(pages), d.Collapsed, pages))
+		out = append(out, section(hitsSection, "Pages", len(pages), pages))
 	}
 	if len(notes) > 0 {
-		out = append(out, section(notesHits, notesLabel, len(notes), d.Collapsed, notes))
+		out = append(out, section(notesHits, notesLabel, len(notes), notes))
 	}
 	return out
 }
@@ -259,7 +259,7 @@ func shortTime(at, now time.Time) string {
 	return at.Format(dayLayout)
 }
 
-func folderItems(project, dir string, pages []Page, collapsed map[string]bool, notesOpen, labels bool, now time.Time) []sdui.TreeItem {
+func folderItems(project, dir string, pages []Page, labels bool, now time.Time) []sdui.TreeItem {
 	files, byDir := group(dir, pages)
 	leaves := make([]sdui.TreeItem, 0, len(files))
 	for _, pg := range files {
@@ -276,9 +276,9 @@ func folderItems(project, dir string, pages []Page, collapsed map[string]bool, n
 			continue
 		}
 		id := dirPrefix + pageID(project, full)
-		g := sdui.TreeItem{ID: id, Label: name, HasChildren: true, Expanded: !collapsed[id], Action: true}
+		g := sdui.TreeItem{ID: id, Label: name, HasChildren: true, Expanded: full != shadowDir, Action: true}
 		if full == shadowDir {
-			g.Label, g.Expanded = notesLabel, notesOpen
+			g.Label = notesLabel
 		}
 		var first []sdui.TreeItem
 		switch {
@@ -288,11 +288,7 @@ func folderItems(project, dir string, pages []Page, collapsed map[string]bool, n
 			page := indexItem(project, idx, now)
 			g.Label, g.Icon, g.MirrorOf, g.Truncate, g.Badges, g.Action = page.Label, page.Icon, page.ID, page.Truncate, page.Badges, false
 		}
-		if g.Expanded {
-			g.Children = append(first, folderItems(project, full+"/", inside, collapsed, notesOpen, labels, now)...)
-		} else {
-			g.Detail = strconv.Itoa(len(first) + len(inside))
-		}
+		g.Children, g.Count = append(first, folderItems(project, full+"/", inside, labels, now)...), len(first)+len(inside)
 		if full == shadowDir {
 			notes = append(notes, g)
 			continue
@@ -350,7 +346,7 @@ func pageItem(project string, pg Page, now time.Time) sdui.TreeItem {
 		it.Second = shortTime(pg.Updated, now)
 	}
 	if pg.Report {
-		it.MenuOff = []string{deleteNode}
+		it.MenuOff = []string{actionDelete}
 	}
 	if pg.Stale {
 		it.Badges = []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}
@@ -369,87 +365,105 @@ func pageIcon(page string) string {
 }
 
 func newButton() sdui.Node {
-	return sdui.WithAction(sdui.Button(newNode, "New page", "plus"), "new")
+	return sdui.WithAction(sdui.Button(newNode, "New page", "plus"), actionNew)
 }
 
-func editButton(d mainData, variant string) []sdui.Node {
+func editButton(d pageScreenData, variant string) []sdui.Node {
 	if d.Edit == "" || d.Page.Report {
 		return nil
 	}
-	return []sdui.Node{sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, d.Edit, "pencil"), "edit"), variant), "e")}
+	return []sdui.Node{sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, d.Edit, "pencil"), actionEdit), variant), "e")}
 }
 
-func mainView(d mainData) sdui.Node {
-	if d.Page == nil {
-		action := sdui.WithVariant(newButton(), sdui.VariantPrimary)
-		text := emptyText
-		if d.Home {
-			text = homeEmptyText
-		}
-		return sdui.EmptyState(text, sdui.EmptyProps{Title: "No wiki pages yet", Icon: "book.closed", Action: &action, Center: true})
+func onTap(b sdui.Node, a sdui.Action) sdui.Node {
+	b.On = map[string]sdui.Action{sdui.OnTap: a}
+	return b
+}
+
+func placeButton(id, label, icon, key string, a sdui.Action) sdui.Node {
+	return sdui.WithShortcut(sdui.WithVariant(onTap(sdui.Button(id, label, icon), a), sdui.VariantSecondary), key)
+}
+
+func backButton(id, key string) sdui.Node {
+	return placeButton(id, "Back to page", "chevron.left", key, sdui.Action{Do: sdui.DoPop})
+}
+
+func onTouch(nodes ...sdui.Node) []sdui.Node {
+	for i := range nodes {
+		nodes[i].When = &sdui.When{Input: "touch"}
 	}
-	p := *d.Page
-	actions := []sdui.Node{
-		sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(historyNode, "History", "clock.arrow.circlepath"), "history"), sdui.VariantSecondary), "cmd+y"),
-		sdui.WithOverflow(sdui.WithCopy(sdui.Button(copyNode, "Copy path", "doc.on.doc"), d.Path)),
-		sdui.WithOverflow(sdui.WithAction(sdui.Button(revealNode, "Reveal in Finder", "folder"), "reveal")),
-		sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(deleteNode, "Delete", "trash"), "delete"), sdui.VariantDanger), deleteAsk(p.Path))),
-	}
-	props := sdui.HeaderProps{Icon: pageIcon(p.Path), Meta: updatedLine(p, d.Now)}
-	if p.Report {
-		actions = actions[:len(actions)-1]
-	}
-	if d.Index {
-		props.Icon = folderPageIcon
-	}
+	return nodes
+}
+
+func pageHeader(d pageScreenData, title, meta string, buttons ...sdui.Node) sdui.Node {
+	p := d.Page
+	props := sdui.HeaderProps{Meta: meta, Menu: menuFor(p)}
 	if p.Stale {
 		props.Badges = []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}
 	}
-	if d.Mac {
-		actions = actions[:1]
-		props.Icon, props.Meta, props.Menu = "", d.Project, menuFor(p)
+	more := []sdui.Node{
+		sdui.WithOverflow(sdui.WithCopy(sdui.Button(copyNode, "Copy path", "doc.on.doc"), d.Path)),
+		sdui.WithOverflow(sdui.WithAction(sdui.Button(revealNode, "Reveal in Finder", "folder"), actionReveal)),
 	}
-	if d.ShowHistory {
-		back := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(historyNode, "Back to page", "chevron.left"), "history"), sdui.VariantSecondary), "cmd+y")
-		restore := sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(restoreNode, "Restore this version", "arrow.uturn.backward"), "restore"), sdui.VariantSecondary), "Restore "+p.Path+" to this version? The current text stays in the history.")
-		if !d.CanRestore {
-			restore = sdui.WithDisabled(restore)
-		}
-		props.Meta = historyMeta(d.History, d.Total)
-		top := []sdui.Node{back}
-		if !p.Report {
-			top = append(append(top, restore), editButton(d, sdui.VariantSecondary)...)
-		}
-		header := sdui.WithID(sdui.Header(p.Title+" / History", props, append(top, actions[1:]...)...), headerNode)
-		return sdui.VStack(header, historyBody(d))
+	if !p.Report {
+		remove := onTap(sdui.Button(deleteNode, "Delete", "trash"), sdui.Action{Do: sdui.DoEvent, Action: actionDelete, Value: map[string]any{"page": d.ID}, Offline: sdui.OfflineRefuse})
+		more = append(more, sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(remove, sdui.VariantDanger), deleteAsk(p.Path))))
 	}
-	if d.ShowCards {
-		back := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(cardsNode, "Back to page", "chevron.left"), "cards"), sdui.VariantSecondary), "c")
-		top := append([]sdui.Node{back}, editButton(d, sdui.VariantSecondary)...)
-		props.Meta = plural.N(len(d.Cards), "card")
-		header := sdui.WithID(sdui.Header(p.Title+" / Cards", props, append(top, actions[1:]...)...), headerNode)
-		return sdui.VStack(header, cardList(pageID(d.Project, p.Path), d.Path, d.Cards))
+	return sdui.WithID(sdui.Header(title, props, append(buttons, onTouch(more...)...)...), headerNode)
+}
+
+func noPagesView(text string, canAdd bool) sdui.Node {
+	if !canAdd {
+		return sdui.Empty(text)
 	}
+	add := sdui.WithVariant(newButton(), sdui.VariantPrimary)
+	return sdui.EmptyState(text, sdui.EmptyProps{Title: "No wiki pages yet", Icon: "book.closed", Action: &add, Center: true})
+}
+
+func pageView(d pageScreenData) sdui.Node {
+	here := map[string]any{"page": d.ID}
+	buttons := append(editButton(d, sdui.VariantPrimary), placeButton(historyNode, "History", "clock.arrow.circlepath", "cmd+y", sdui.Push(routeHistory, here, nil)))
 	if len(d.Cards) > 0 {
 		label := "Cards"
-		if docext.Kind(p.Path) != docext.KindMarkdown {
+		if docext.Kind(d.Page.Path) != docext.KindMarkdown {
 			label += " · " + strconv.Itoa(len(d.Cards))
 		}
-		cards := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(cardsNode, label, "square.grid.3x2"), "cards"), sdui.VariantSecondary), "c")
-		actions = slices.Insert(actions, 1, cards)
+		buttons = append(buttons, placeButton(cardsNode, label, "square.grid.3x2", "c", sdui.Push(routeCards, here, nil)))
 	}
-	header := sdui.WithID(sdui.Header(p.Title, props, append(editButton(d, sdui.VariantPrimary), actions...)...), headerNode)
-	return sdui.VStack(header, sdui.Document(docNode, sdui.DocumentProps{HTML: d.HTML, Path: d.Path, Rev: d.Rev, Anchor: d.Anchor, Size: sdui.SizeFill, Kind: d.Kind, Column: d.column()}))
+	header := pageHeader(d, d.Page.Title, d.Project, buttons...)
+	header.Bind = map[string]sdui.Expr{"meta": "env.input == 'touch' ? " + byState + " : " + projectState}
+	root := sdui.VStack(append([]sdui.Node{header}, pageDocuments(d)...)...)
+	if !d.Page.Updated.IsZero() {
+		root.ID = "opened"
+		root.On = map[string]sdui.Action{sdui.OnAppear: {Do: sdui.DoEvent, Action: actionOpened, Value: map[string]any{"page": d.ID, "at": d.Page.Updated}, Offline: sdui.OfflineQueue}}
+	}
+	return root
 }
 
-func (d mainData) column() int {
-	if d.Mac && d.Kind == sdui.DocumentMarkdown {
-		return pageColumn
+func pageDocuments(d pageScreenData) []sdui.Node {
+	doc := func(id, body string) sdui.Node {
+		p := sdui.DocumentProps{HTML: body, Path: d.Path, Rev: rev([]byte(body)), Anchor: d.Anchor, Size: sdui.SizeFill, Kind: sdui.DocumentMarkdown}
+		if d.Artifact {
+			p.Kind = sdui.DocumentArtifact
+		}
+		n := sdui.Document(id, p)
+		n.On = map[string]sdui.Action{sdui.OnSelect: sdui.Event(actionOpenDoc), sdui.OnMenu: sdui.Event(actionOpenFile)}
+		return n
 	}
-	return 0
+	if d.DeskHTML == "" {
+		return []sdui.Node{doc(docNode, d.HTML)}
+	}
+	desk := doc(deskDocNode, d.DeskHTML)
+	desk.When, desk.Props["column"] = &sdui.When{Input: "pointer"}, pageColumn
+	return append([]sdui.Node{desk}, onTouch(doc(docNode, d.HTML))...)
 }
 
-func cardList(page, path string, cards []factoryapi.CardRef) sdui.Node {
+func cardsView(d pageScreenData) sdui.Node {
+	buttons := append([]sdui.Node{backButton(cardsNode, "c")}, editButton(d, sdui.VariantSecondary)...)
+	return sdui.VStack(pageHeader(d, d.Page.Title+" / Cards", plural.N(len(d.Cards), "card"), buttons...), cardList(d.Cards))
+}
+
+func cardList(cards []factoryapi.CardRef) sdui.Node {
 	if len(cards) == 0 {
 		return sdui.Empty("No cards yet")
 	}
@@ -457,9 +471,23 @@ func cardList(page, path string, cards []factoryapi.CardRef) sdui.Node {
 	for _, c := range cards {
 		items = append(items, cardcall.Row(c))
 	}
-	list := sdui.Keys(cardKeysNode, nil, sdui.List(cardRowsNode+page, items, "").WithFocus("none").WithFilter("Filter cards", cardsFilter))
-	mark := sdui.Document(cardsMark, sdui.DocumentProps{Path: path + "@cards", Rev: 1, Size: sdui.SizeFit, Kind: sdui.DocumentMarkdown})
-	return sdui.Scroll(sdui.WithInset(sdui.VStack(list, mark), sdui.InsetPage))
+	list := sdui.List(cardRowsNode, items, "").WithFocus("none").WithFilter("Filter cards", cardsFilter)
+	list.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoEvent, Action: actionOpenCard, Value: map[string]any{"card": sdui.X("item.id")}}}
+	return sdui.Scroll(sdui.WithInset(sdui.VStack(sdui.Keys(cardKeysNode, nil, list)), sdui.InsetPage))
+}
+
+func historyView(d pageScreenData, h historyScreenData) sdui.Node {
+	buttons := []sdui.Node{backButton(historyNode, "cmd+y")}
+	if !d.Page.Report {
+		act := sdui.Action{Do: sdui.DoEvent, Action: actionRestore, Value: map[string]any{"page": d.ID, "change": h.Change}, Offline: sdui.OfflineRefuse}
+		restore := sdui.WithVariant(onTap(sdui.Button(restoreNode, "Restore this version", "arrow.uturn.backward"), act), sdui.VariantSecondary)
+		restore = sdui.WithConfirm(restore, "Restore "+d.Page.Path+" to this version? The current text stays in the history.")
+		if !h.CanRestore {
+			restore = sdui.WithDisabled(restore)
+		}
+		buttons = append(append(buttons, restore), editButton(d, sdui.VariantSecondary)...)
+	}
+	return sdui.VStack(pageHeader(d, d.Page.Title+" / History", historyMeta(h.Changes, h.Total), buttons...), historyBody(d, h))
 }
 
 func historyMeta(changes []Change, total int) string {
@@ -472,37 +500,32 @@ func historyMeta(changes []Change, total int) string {
 	return plural.N(len(changes), "change") + " since " + changes[len(changes)-1].At.Local().Format(dayLayout)
 }
 
-func historyBody(d mainData) sdui.Node {
-	if len(d.History) == 0 {
+func historyBody(d pageScreenData, h historyScreenData) sdui.Node {
+	if len(h.Changes) == 0 {
 		return sdui.Empty("No changes yet")
 	}
-	diff := sdui.Document(diffNode, sdui.DocumentProps{HTML: d.Diff, Path: d.Path + "@" + d.Change, Rev: rev([]byte(d.Change+d.Diff)) | 1, Size: sdui.SizeFill, Kind: sdui.DocumentMarkdown})
-	return sdui.Split("horizontal", sdui.Tree(changesNode, historyItems(d.History, d.Folded), d.Change), diff)
+	diff := sdui.Document(diffNode, sdui.DocumentProps{HTML: h.Diff, Path: d.Path + "@" + h.Change, Rev: rev([]byte(h.Change+h.Diff)) | 1, Size: sdui.SizeFill, Kind: sdui.DocumentMarkdown})
+	changes := sdui.Tree(changesNode, historyItems(h.Changes), h.Change)
+	changes.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoReplace, Route: routeHistory, Params: map[string]any{"page": d.ID, "change": sdui.X("item.id")}}}
+	return sdui.Split("horizontal", changes, diff)
 }
 
-func historyItems(changes []Change, folded map[string]bool) []sdui.TreeItem {
+func historyItems(changes []Change) []sdui.TreeItem {
 	var days []sdui.TreeItem
 	for i, c := range changes {
 		at := c.At.Local()
 		id := dayPrefix + at.Format(time.DateOnly)
 		if len(days) == 0 || days[len(days)-1].ID != id {
-			days = append(days, sdui.TreeItem{ID: id, Label: at.Format(dayLayout), HasChildren: true, Expanded: !folded[id], Action: true})
+			days = append(days, sdui.TreeItem{ID: id, Label: at.Format(dayLayout), HasChildren: true, Expanded: true, Action: true})
 		}
 		day := &days[len(days)-1]
-		if !day.Expanded {
-			day.Detail = strconv.Itoa(len(day.Children) + 1)
-		}
+		day.Count++
 		detail := c.By + " · " + at.Format(clockLayout)
 		if i == 0 {
 			detail += " · current"
 		}
 		row := sdui.TreeItem{ID: c.Rev, Label: c.Summary, Detail: detail, Truncate: "tail", Changes: &sdui.Changes{Added: c.Added, Removed: c.Removed}}
 		day.Children = append(day.Children, row)
-	}
-	for i := range days {
-		if !days[i].Expanded {
-			days[i].Children = nil
-		}
 	}
 	return days
 }

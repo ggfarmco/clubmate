@@ -97,9 +97,6 @@ func prCheckCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if _, ok := a.store.board(cmd.WorkspaceID, args.Board); !ok {
 			return nil, errBoardNotFound
 		}
-		if err := a.still(ctx, cmd.WorkspaceID, args.Board); err != nil {
-			return nil, err
-		}
 	}
 	a.prLater(func(ctx context.Context) {
 		if !a.prs.enter(ctx) {
@@ -135,7 +132,7 @@ func (a *app) prLater(work func(context.Context)) {
 
 func (a *app) lookAtPR(ws string, c Card) {
 	b, ok := a.store.board(ws, c.Board)
-	if !ok || a.guest != nil {
+	if !ok {
 		return
 	}
 	now := a.now()
@@ -166,9 +163,6 @@ func prJobs(ws string, b Board, c Card) []prJob {
 func (a *app) checkPRs(ctx context.Context, wanted func(prJob) bool) {
 	for _, ws := range a.store.workspaces() {
 		for _, b := range a.store.boards(ws) {
-			if _, ok := a.loopAction(ctx, ws, b.ID); !ok {
-				continue
-			}
 			for _, c := range a.store.cards(ws, b.ID) {
 				for _, j := range prJobs(ws, b, c) {
 					if ctx.Err() != nil {
@@ -184,7 +178,7 @@ func (a *app) checkPRs(ctx context.Context, wanted func(prJob) bool) {
 }
 
 func (a *app) checkPR(ctx context.Context, j prJob) {
-	ctx, cancel := context.WithTimeout(withAction(ctx), prReadLimit)
+	ctx, cancel := context.WithTimeout(ctx, prReadLimit)
 	defer cancel()
 	if !a.prs.enter(ctx) {
 		return
@@ -411,11 +405,7 @@ func (a *app) settlePRs(ctx context.Context) {
 			if c.State != stateDone || !undoable(c) || c.PR.settled() && !undone || a.prs.paused(c.PR.Host, a.now()) || !a.prs.dueEnd(c.ID, a.now()) {
 				continue
 			}
-			act, ok := a.loopAction(ctx, ws, c.Board)
-			if !ok {
-				continue
-			}
-			if err := a.settlePR(act, ws, c); err != nil {
+			if err := a.settlePR(ctx, ws, c); err != nil {
 				fmt.Fprintf(os.Stderr, "factory: finish the pull request of card #%d: %v\n", c.Number, err)
 			}
 		}
@@ -583,9 +573,6 @@ func (a *app) readAccess(ctx context.Context, ws string, b Board, at PRPlace) (P
 }
 
 func (a *app) lookAtRepo(ws string, b Board, c *Card) {
-	if a.guest != nil {
-		return
-	}
 	key := boardRef(ws, b.ID)
 	st, ok := a.prs.repo(key)
 	held := true

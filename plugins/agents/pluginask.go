@@ -10,7 +10,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -55,7 +55,7 @@ func (a *app) pluginAskWithdrawCommand(ctx context.Context, cmd pluginsdk.Comman
 		return nil, err
 	}
 	s := a.handedTo(a.session(args.Session))
-	if s == nil {
+	if s == nil || s.snapshot().Workspace != cmd.WorkspaceID {
 		return nil, nil
 	}
 	if closed, found := s.dropPluginAsk(cmd.Via, args.Request); found {
@@ -74,7 +74,7 @@ func (a *app) askFactsOf(rec record) askFacts {
 }
 
 func (a *app) answerPluginAsk(ctx context.Context, s *session, entry, option string) (bool, error) {
-	ask, found, err := s.answerPluginAsk(entry, option)
+	ask, found, err := s.answerPluginAsk(ctx, entry, option)
 	if !found || err != nil {
 		return found, err
 	}
@@ -151,7 +151,7 @@ func (s *session) recordAskLocked(ask pluginAsk, params json.RawMessage) pluginA
 }
 
 func (s *session) cancelAskLocked(ask pluginAsk) {
-	s.recordLocked(actorClubmate, kindAnswer, answerPayload{Request: ask.Entry, Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}})
+	s.recordLocked(actorClubmate, kindAnswer, answerPayload{Request: ask.Entry, Outcome: harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}})
 }
 
 func (s *session) dropPluginAsk(plugin, request string) (closed []string, found bool) {
@@ -169,12 +169,16 @@ func (s *session) dropPluginAsk(plugin, request string) (closed []string, found 
 	return closed, true
 }
 
-func (s *session) answerPluginAsk(entry, option string) (ask pluginAsk, found bool, err error) {
+func (s *session) answerPluginAsk(ctx context.Context, entry, option string) (ask pluginAsk, found bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ask, found = s.rec.openAsk(entry)
 	if !found {
 		return ask, false, nil
+	}
+	// The plugin then acts by itself, so a change of a board would skip the right of the person who answers.
+	if !ownerAnswers(pluginsdk.SubjectFrom(ctx)) {
+		return ask, true, errAskOwner
 	}
 	s.loadLocked()
 	i, ok := s.index[key(entryPermission, entry)]
@@ -182,11 +186,11 @@ func (s *session) answerPluginAsk(entry, option string) (ask pluginAsk, found bo
 		return ask, true, errUnknownRequest
 	}
 	options := s.entries[i].Options
-	if !slices.ContainsFunc(options, func(o acp.PermissionOption) bool { return o.OptionID == option }) {
+	if !slices.ContainsFunc(options, func(o harness.PermissionOption) bool { return o.OptionID == option }) {
 		return ask, true, errUnknownOption
 	}
 	ask.Answer = option
-	s.recordLocked(actorUser, kindAnswer, answerPayload{Request: entry, Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: option}})
+	s.recordLocked(actorUser, kindAnswer, answerPayload{Request: entry, Outcome: harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: option}})
 	s.rec.PluginAsks = withAsk(s.rec.PluginAsks, ask)
 	if rejects(options, option) && !slices.Contains(s.rec.AskDeclined, ask.sort()) {
 		s.rec.AskDeclined = append(slices.Clone(s.rec.AskDeclined), ask.sort())
@@ -226,7 +230,7 @@ func (s *session) yieldAsks() (moved []movedAsk, closed []string) {
 		m := movedAsk{ask: ask}
 		m.ask.Gone = ask.Gone || ask.open() && !ok
 		if m.ask.open() {
-			params, err := json.Marshal(acp.RequestPermissionRequest{ToolCall: s.entries[i].ToolCall, Options: s.entries[i].Options})
+			params, err := json.Marshal(harness.PermissionRequest{ToolCall: s.entries[i].ToolCall, Options: s.entries[i].Options})
 			logError("move a plugin ask", err)
 			m.params = params
 			s.cancelAskLocked(ask)

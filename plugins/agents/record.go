@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/hub"
@@ -25,6 +28,7 @@ const (
 
 	pendingQuestion = "question"
 	pendingConnect  = "connect"
+	pendingHandoff  = "handoff"
 	pendingAskDoc   = "askDoc"
 
 	notifyAll        = "all"
@@ -42,8 +46,6 @@ const (
 	titleAsksMax = 3
 	summaryRunes = 200
 )
-
-var pendingKinds = []string{entryPermission, pendingQuestion, pendingConnect, pendingLand, pendingFailed, pendingAskDoc}
 
 var notifyPolicies = []string{notifyAll, notifyNeedsInput, notifyMuted}
 
@@ -90,6 +92,8 @@ type coreSection struct {
 	Error          string    `json:"error,omitempty"`
 	Suspended      bool      `json:"suspended,omitempty"`
 	Notify         string    `json:"notify,omitempty"`
+	// StartedByPerson is empty for the owner. StartedBy is the session that started this one.
+	StartedByPerson string `json:"startedByPerson,omitempty"`
 }
 
 type originSection struct {
@@ -97,6 +101,7 @@ type originSection struct {
 	Card        *agentsapi.Card `json:"card,omitempty"`
 	CronJob     string          `json:"cronJob,omitempty"`
 	Trigger     string          `json:"trigger,omitempty"`
+	BacklogTask int             `json:"backlogTask,omitempty"`
 	Job         *jobMark        `json:"job,omitempty"`
 	StartedBy   string          `json:"startedBy,omitempty"`
 	Review      bool            `json:"review,omitempty"`
@@ -106,12 +111,16 @@ type originSection struct {
 }
 
 type startSection struct {
+	ClientStart *startIdentity   `json:"clientStart,omitempty"`
+	Making      *worktreeNewArgs `json:"making,omitempty"`
+
 	DisallowedTools []string       `json:"disallowedTools,omitempty"`
 	SystemPrompt    string         `json:"systemPrompt,omitempty"`
 	StartMode       string         `json:"startMode,omitempty"`
 	FirstMode       string         `json:"firstMode,omitempty"`
 	StartModel      string         `json:"startModel,omitempty"`
 	StartEffort     string         `json:"startEffort,omitempty"`
+	StepModel       string         `json:"stepModel,omitempty"`
 	ModelID         string         `json:"modelId,omitempty"`
 	ModelName       string         `json:"modelName,omitempty"`
 	EffortName      string         `json:"effortName,omitempty"`
@@ -124,6 +133,17 @@ type startSection struct {
 	AuthWait        bool           `json:"authWait,omitempty"`
 	SignIn          string         `json:"signIn,omitempty"`
 	Hooked          bool           `json:"hooked,omitempty"`
+	// Route is how the session last reached Codex: routeDirect or routeACP. Empty is the old codex-acp.
+	Route string `json:"route,omitempty"`
+}
+
+// turnStop is what a Stop of the running turn waits for.
+type turnStop struct {
+	// attach gives up the attach of the turn that waits for its agent.
+	attach  func()
+	watched int
+	// unconfirmed is set when the agent did not end the turn in time and its process works for other sessions.
+	unconfirmed bool
 }
 
 type turnQueueSection struct {
@@ -132,7 +152,18 @@ type turnQueueSection struct {
 	QueueSpilled bool              `json:"queueSpilled,omitempty"`
 	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait        `json:"limitWait,omitempty"`
-	Elsewhere    bool              `json:"elsewhere,omitempty"`
+	// Stopping is written when a record is saved while the user's Stop waits for the agent. A restart then does not continue the turn.
+	Stopping bool      `json:"stopping,omitempty"`
+	Tail     *turnTail `json:"tail,omitempty"`
+	stop     turnStop
+	unsaved  bool
+	after    tailWaits
+
+	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
+	Applied       []pluginsdk.Applied `json:"applied,omitempty"`
+	Returned      []sdui.Returned     `json:"returned,omitempty"`
+	ComposerDraft *composerDraft      `json:"composerDraft,omitempty"`
+	DraftRev      int64               `json:"draftRev,omitempty"`
 }
 
 type landingSection struct {
@@ -182,6 +213,8 @@ type askingSection struct {
 	PluginAsks    []pluginAsk     `json:"pluginAsks,omitempty"`
 	AskDeclined   []string        `json:"askDeclined,omitempty"`
 	LastEnd       *turnMark       `json:"lastEnd,omitempty"`
+	PeopleTold    string          `json:"peopleTold,omitempty"`
+	NotifiedTurn  int             `json:"notifiedTurn,omitempty"`
 }
 
 type askDocsSection struct {
@@ -192,17 +225,14 @@ type askDocsSection struct {
 	AskHoldUntil time.Time  `json:"askHoldUntil,omitzero"`
 	AskPress     *askPress  `json:"askPress,omitempty"`
 	GatedDocs    []gatedDoc `json:"gatedDocs,omitempty"`
-	OpenOnSelect []gatedDoc `json:"openOnSelect,omitempty"`
-	DocsLater    *docsLater `json:"docsLater,omitempty"`
+	UnreadDocs   []gatedDoc `json:"unreadDocs,omitempty"`
 	DocIndex     *docIndex  `json:"docIndex,omitempty"`
 }
 
 type sideTalksSection struct {
-	Aside         *asideInfo   `json:"asideInfo,omitempty"`
-	Discuss       *discussInfo `json:"discuss,omitempty"`
-	talk          *agentsapi.CardDiscussion
-	ComposerDraft *composerDraft `json:"composerDraft,omitempty"`
-	DraftRev      int64          `json:"draftRev,omitempty"`
+	Aside   *asideInfo   `json:"asideInfo,omitempty"`
+	Discuss *discussInfo `json:"discuss,omitempty"`
+	talk    *agentsapi.CardDiscussion
 }
 
 type taskLinksSection struct {
@@ -218,6 +248,16 @@ type handoffSection struct {
 
 	HandoffFails    int       `json:"handoffFails,omitempty"`
 	HandoffFailedAt time.Time `json:"handoffFailedAt,omitzero"`
+
+	// HandoffRequest is the id of the request that made the last handoff, so a repeat of it finds the same new session.
+	HandoffRequest string `json:"handoffRequest,omitempty"`
+	// HandingAsks are the ask docs that waited when the handoff began.
+	HandingAsks []string    `json:"handingAsks,omitempty"`
+	HandoffAsk  *handoffAsk `json:"handoffAsk,omitempty"`
+	// stuck says that a write failed in the middle of the handoff. After a restart Clubmate finishes it by itself.
+	stuck bool
+	// ownerAsked says that HandoffAsk counts for the reader of this copy.
+	ownerAsked bool
 }
 
 type hubSection struct {
@@ -234,13 +274,21 @@ type slotsSection struct {
 }
 
 type transcriptSection struct {
-	HasResult  bool        `json:"hasResult,omitempty"`
-	ResultFold *resultFold `json:"resultFold,omitempty"`
+	HasResult bool `json:"hasResult,omitempty"`
 }
 
 type sessionInfo struct {
 	*record
+	Unsure          *struct{}                 `json:"unsure,omitempty"`
+	Applied         *struct{}                 `json:"applied,omitempty"`
+	Returned        *struct{}                 `json:"returned,omitempty"`
+	ComposerDraft   *composerDraft            `json:"composerDraft,omitempty"`
 	LastEnd         *turnMark                 `json:"lastEnd,omitempty"`
+	HandoffRequest  *struct{}                 `json:"handoffRequest,omitempty"`
+	HandingAsks     *struct{}                 `json:"handingAsks,omitempty"`
+	Tail            *struct{}                 `json:"tail,omitempty"`
+	NotifiedTurn    *struct{}                 `json:"notifiedTurn,omitempty"`
+	HandoffAsk      *handoffAsk               `json:"handoffAsk,omitempty"`
 	AgentLabel      string                    `json:"agentLabel,omitempty"`
 	AgentWords      string                    `json:"agentWords,omitempty"`
 	Can             agentsapi.Can             `json:"can,omitzero"`
@@ -256,6 +304,7 @@ type sessionInfo struct {
 	CardRequests    []string                  `json:"cardRequests,omitempty"`
 	PendingSummary  *pendingSummary           `json:"pendingSummary,omitempty"`
 	AskWait         *agentsapi.AskWait        `json:"askWait,omitempty"`
+	AskedPeople     []agentsapi.PersonAsk     `json:"askedPeople,omitempty"`
 	TurnStartedAt   *time.Time                `json:"turnStartedAt,omitempty"`
 	NotifyEffective string                    `json:"notifyEffective"`
 	NeedsYou        bool                      `json:"needsYou"`
@@ -332,6 +381,7 @@ type sessionInfo struct {
 	inbox           inboxEntry
 	askedBy         string
 	underCard       bool
+	pausedInCron    bool
 	entry           *needEntry
 	need            *runNeed
 	gatePoint       string
@@ -374,6 +424,8 @@ type pendingSummary struct {
 
 	first string
 	more  int
+	// ageless says that At is only the last activity of the session, since the start of the wait is not stored.
+	ageless bool
 }
 
 type sessionStore interface {
@@ -381,6 +433,25 @@ type sessionStore interface {
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
 	StorageDelete(ctx context.Context, key string) error
+}
+
+// Unread reports belong to the session. A previous client also kept the
+// order in which it wanted to open them. Only import the unread reports.
+type savedRecord struct {
+	record
+	Open  []gatedDoc `json:"openOnSelect"`
+	Later struct {
+		Docs []gatedDoc `json:"docs"`
+	} `json:"docsLater"`
+}
+
+func (r savedRecord) current() record {
+	for _, d := range append(r.Open, r.Later.Docs...) {
+		if !slices.ContainsFunc(r.UnreadDocs, func(other gatedDoc) bool { return sameDoc(d, other) }) {
+			r.UnreadDocs = append(r.UnreadDocs, d)
+		}
+	}
+	return r.record
 }
 
 func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
@@ -392,10 +463,15 @@ func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	latest := map[string]record{}
 	legacy := map[string]string{}
 	for _, k := range keys {
-		var rec record
-		if found, err := kv.StorageGet(ctx, k, &rec); err != nil || !found || !agentsapi.Valid(rec.ID) {
+		var stored savedRecord
+		found, err := kv.StorageGet(ctx, k, &stored)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "agents: skip the session record %s: %v\n", k, err)
+		}
+		if err != nil || !found || !agentsapi.Valid(stored.ID) {
 			continue
 		}
+		rec := stored.current()
 		if !strings.Contains(strings.TrimPrefix(k, sessionKey), "/") {
 			legacy[rec.ID] = k
 		}
@@ -439,7 +515,17 @@ func (r record) forWire() record {
 	r.DocIndex, r.NeighboursTold, r.QueueTold, r.LandOverlap = nil, nil, nil, nil
 	r.Prompts, r.PromptArms, r.Routed = nil, nil, false
 	r.PermAskedAt, r.Discuss, r.talk = nil, nil, r.cardTalk()
+	return r.hideStart()
+}
+
+func (r record) hideStart() record {
+	r.BacklogTask, r.Making, r.ClientStart = 0, nil, nil
+	r.HandoffRequest, r.HandingAsks, r.HandoffAsk, r.Tail, r.NotifiedTurn = "", nil, nil, nil, 0
 	return r
+}
+
+func (r record) startOf(workspace string, task int) bool {
+	return task > 0 && r.Workspace == workspace && r.BacklogTask == task
 }
 
 func (r record) closed() bool {
@@ -490,7 +576,7 @@ func configStorageKey(agentID, id, worktree string) string {
 }
 
 func agentKeyPart(agentID string) string {
-	if agentID == "" || agentID == agentClaude {
+	if agentID == "" || agentID == agentsapi.LegacyAgent {
 		return ""
 	}
 	return agentID + "/"

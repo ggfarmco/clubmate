@@ -147,6 +147,8 @@ struct PaletteField: NSViewRepresentable {
     let submit: () -> Void
     let cancel: () -> Void
     var alternateSubmit: (() -> Void)?
+    /// ⌘↩.
+    var commandSubmit: (() -> Void)?
     var autofocus = true
     var fontSize: CGFloat = 13
     var claim = 0
@@ -168,6 +170,11 @@ struct PaletteField: NSViewRepresentable {
         field.autofocus = autofocus
         field.delegate = context.coordinator
         field.onBecomeFirst = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus?(true) }
+        field.onCommandReturn = { [weak coordinator = context.coordinator] in
+            guard let submit = coordinator?.parent.commandSubmit else { return false }
+            submit()
+            return true
+        }
         field.onListKey = { [weak coordinator = context.coordinator] action in
             guard let parent = coordinator?.parent else { return false }
             switch action {
@@ -301,9 +308,11 @@ final class PaletteTextField: NSTextField, OverlayField {
     var autofocus = true
     var onListKey: ((ListKeyAction) -> Bool)?
     var onBecomeFirst: (() -> Void)?
+    var onCommandReturn: (() -> Bool)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.keyCode == 36, flags == .command, OverlayFocus.owner(of: window?.firstResponder) === self, onCommandReturn?() == true { return true }
         guard let window, OverlayFocus.owner(of: window.firstResponder) === self,
               let action = ListKeys.action(
                 keyCode: event.keyCode,
@@ -318,7 +327,12 @@ final class PaletteTextField: NSTextField, OverlayField {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard autofocus, let window else { return }
-        OverlayFocus.take(self, in: window)
+        guard !window.isVisible else { return OverlayFocus.take(self, in: window) }
+        // A popover gives the field an editor of its own when it shows. An editor from before stays in the field with the placeholder.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, OverlayFocus.owner(of: window.firstResponder) !== self else { return }
+            OverlayFocus.take(self, in: window)
+        }
     }
 
     override func becomeFirstResponder() -> Bool {

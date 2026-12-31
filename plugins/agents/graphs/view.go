@@ -81,8 +81,10 @@ func group(id, label string, items []sdui.TreeItem, open bool, expanded map[stri
 	return sdui.TreeItem{ID: id, Label: label, Detail: strconv.Itoa(len(items)), Muted: true, Action: true, HasChildren: true, Expanded: open, Children: items}
 }
 
+func (g graphFile) displayTitle() string { return cmp.Or(g.Title, g.Name) }
+
 func graphItem(g graphFile, untrusted bool) sdui.TreeItem {
-	item := sdui.TreeItem{ID: graphPrefix + g.Name, Label: cmp.Or(g.Title, g.Name), Icon: "doc", Detail: fmt.Sprintf("%d nodes", g.Nodes)}
+	item := sdui.TreeItem{ID: graphPrefix + g.Name, Label: g.displayTitle(), Icon: "doc", Detail: fmt.Sprintf("%d nodes", g.Nodes)}
 	switch {
 	case g.Error != "":
 		item.Icon, item.Tone, item.Detail = "xmark.circle", "danger", "invalid"
@@ -106,7 +108,7 @@ func definitionOf(name string, builtin, user bool) string {
 	return graphsDir + "/" + name + graphExt
 }
 
-func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView, nd nodeDetail) sdui.Node {
+func graphView(g graphFile, spec *Graph, tv trustView, nd nodeDetail) sdui.Node {
 	id := graphPrefix + g.Name
 	props := sdui.HeaderProps{Icon: graphIcon}
 	if g.Title != "" {
@@ -130,20 +132,9 @@ func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView,
 		rows = append(rows, sdui.HStack(sdui.MutedText("Input"), sdui.TextField(fieldInput, "", "Trust the file to run it")))
 	default:
 		run := sdui.WithShortcut(sdui.WithVariant(sdui.Button(id+"/submit", "Run", "play.fill"), sdui.VariantPrimary), "cmd+return")
-		if starting == g.Name {
-			run = sdui.WithLoading(run, "Starting")
-		} else if starting != "" {
-			run = sdui.WithDisabled(run)
-		}
 		actions = append(actions, run)
-		var value string
-		if d.graph == g.Name {
-			value = d.input
-		}
-		rows = append(rows, sdui.HStack(sdui.MutedText("Input"), sdui.TextField(fieldInput, value, "What the run works on; ↩ runs it")))
-		if d.graph == g.Name && d.err != "" {
-			rows = append(rows, sdui.HStack(sdui.MutedText(""), sdui.WithTone(sdui.Text(d.err), "danger")))
-		}
+		rows = append(rows, sdui.HStack(sdui.MutedText("Input"), sdui.TextField(fieldInput, "", "What the run works on; ↩ runs it")))
+
 	}
 	definition := definitionOf(g.Name, g.Builtin, g.User)
 	if tv.untrusted {
@@ -153,10 +144,10 @@ func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView,
 	if spec != nil {
 		rows = append(rows, automation.Property("Turns", fmt.Sprintf("at most %d", spec.maxTurns()), ""))
 	}
-	header := sdui.Header(cmp.Or(g.Title, g.Name), props, actions...)
+	header := sdui.Header(g.displayTitle(), props, actions...)
 	form := sdui.WithAction(sdui.Form(id+"/"+actRun, append([]sdui.Node{header}, rows...)...), actRun)
 	if spec == nil {
-		return sdui.VStack(form)
+		return sdui.VStack(append([]sdui.Node{header}, rows...)...)
 	}
 	var changed []string
 	if tv.last != nil {
@@ -171,7 +162,7 @@ func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView,
 		out = append(out, card)
 	}
 	if tv.confirming {
-		out = append(out, trustConfirm(id, cmp.Or(g.Title, g.Name), spec, tv))
+		out = append(out, trustConfirm(id, g.displayTitle(), spec, tv))
 	}
 	return sdui.VStack(out...)
 }
@@ -287,7 +278,7 @@ func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed, edi
 			actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantSecondary}))
 		}
 	case need != nil && need.Kind == needCap:
-		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
+		actions = append(actions, automation.ActionNode(needTarget(r.ID, need), automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	case need != nil:
 	case n != nil && (status == "waiting" || status == "error"):
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
@@ -472,7 +463,7 @@ func graphNode(r *Run, n RunNode, sessions map[string]agentsapi.Session, end int
 	state, glyph := nodeState(status, turnsLabel(r, turns), !moved && (len(r.Moves) > 0 || status == "idle"), outcome)
 	var kindLabel string
 	if spec := r.Spec.node(n.ID); spec != nil {
-		kindLabel = agentLabelOf(spec.Agent)
+		kindLabel = agentLabelOf(cmp.Or(s.Agent, spec.Agent))
 	}
 	return sdui.GraphNode{
 		ID:        n.ID,

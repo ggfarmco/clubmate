@@ -1,12 +1,29 @@
 import SwiftUI
 
+import ClubmateClient
 import CompanionKit
+
+/// What the list of a tab shows around the tree of its plugin.
+struct TabListPage {
+    let tab: CompanionTab
+    var model: ScreenModel?
+    /// The words above the rows and the chips that filter them.
+    var isWhole = false
+    var queued: [ClubmateClient.QueuedAction] = []
+    var note: String?
+    var usage: PluginContext?
+    var refresh: (@Sendable () async -> Void)?
+}
 
 struct SidebarParts {
     private(set) var tree: SDUINode?
     private(set) var search: SDUINode?
     private(set) var actions: [SDUINode] = []
     private(set) var rest: [SDUINode] = []
+    private(set) var filters: SDUINode?
+    private(set) var empty: SDUINode?
+    private(set) var notes: [String] = []
+    private(set) var tail: [String] = []
 
     init(_ node: SDUINode) {
         collect(node)
@@ -14,6 +31,12 @@ struct SidebarParts {
 
     private mutating func collect(_ node: SDUINode) {
         switch node.type {
+        case "tabs":
+            filters = node
+        case "stack" where node.string("direction") == "horizontal" && node.children.contains { $0.type == "tabs" }:
+            filters = node
+        case "empty":
+            empty = node
         case "stack", "scroll":
             node.children.forEach { collect($0) }
         case "tree" where tree == nil:
@@ -22,7 +45,9 @@ struct SidebarParts {
             search = node
         case "button":
             actions.append(node)
-        case "text", "spacer", "divider":
+        case "text":
+            if let text = node.string("text"), !text.isEmpty { if tree == nil { notes.append(text) } else { tail.append(text) } }
+        case "spacer", "divider":
             break
         default:
             rest.append(node)
@@ -73,6 +98,7 @@ struct SidebarList: View {
     let node: SDUINode
     let context: SDUIContext
     let connection: ComputerConnection
+    var page = TabListPage(tab: .wiki)
     @Environment(AppNavigation.self) private var navigation
     @State private var selected: String?
     @State private var choice: MenuChoice?
@@ -84,19 +110,29 @@ struct SidebarList: View {
         let sections = parts.tree.map { SidebarTreeSection.build($0.treeItems()) } ?? []
         List {
             TabListRows {
+                if let usage = page.usage { ListHeader(context: usage) }
                 OfflineRow(connection: connection)
+                if page.isWhole { above(parts) }
                 if let tree = parts.tree {
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.rows) { row in
-                                rowView(row, tree: tree)
+                                rowView(row, tree: tree, ring: page.isWhole && section.head?.fixed == true)
                             }
                         } header: {
                             if let head = section.head {
                                 header(head, tree: tree)
                             }
+                        } footer: {
+                            if page.isWhole, let head = section.head, head.fixed, let first = section.rows.first {
+                                Text("Return opens #\(first.item.id)")
+                                    .foregroundStyle(Color.captionInk)
+                            }
                         }
                     }
+                }
+                if page.isWhole {
+                    ForEach(parts.tail, id: \.self) { quiet($0) }
                 }
                 ForEach(Array(parts.rest.enumerated()), id: \.offset) { _, rest in
                     Section {
@@ -108,17 +144,35 @@ struct SidebarList: View {
             }
         }
         .columnList()
-        .tabSearch(.wiki, text: Binding(get: { query }, set: { typed($0, node: parts.search) }), prompt: parts.search?.string("placeholder") ?? "Search")
-        .onSubmit(of: .search) { send(query, node: parts.search) }
+        .contentMargins(.top, page.isWhole ? 8 : nil, for: .scrollContent)
+        .modifier(PullToRefresh(refresh: page.refresh))
+        .overlay {
+            if let empty = parts.empty { SDUINodeView(node: empty, context: context) }
+        }
+        .tabSearch(page.tab, text: Binding(get: { query }, set: { typed($0, node: parts.search) }), prompt: parts.search?.string("placeholder") ?? "Search")
+        .onSubmit(of: .search) {
+            if let model = page.model, page.isWhole, let task = model.defaultParam, !task.isEmpty, parts.search?.string("value") == query {
+                navigation.select(task, tab: page.tab)
+            } else {
+                send(query, node: parts.search)
+            }
+        }
         .dismissesLiveField()
         .menuConfirm($choice, node: parts.tree ?? node, context: context)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 ForEach(Array(parts.actions.enumerated()), id: \.offset) { _, action in
-                    Button(action.string("label") ?? "", systemImage: action.string("icon") ?? "") {
-                        SDUIPress.run(action, context: context, form: nil)
+                    if action.menuWords?.detail != nil {
+                        Menu(action.string("label") ?? "", systemImage: action.string("icon") ?? "") {
+                            HeaderMenuItems(buttons: SDUINode(type: "stack", children: [action]).identifiedChildren) { _ in }
+                        }
+                        .tint(Color.faint)
+                    } else {
+                        Button(action.string("label") ?? "", systemImage: action.string("icon") ?? "") {
+                            SDUIPress.run(action, context: context, form: nil)
+                        }
+                        .disabled(action.bool("disabled") == true || !connection.canWrite)
                     }
-                    .disabled(action.bool("disabled") == true || !connection.canWrite)
                 }
             }
         }
@@ -127,6 +181,36 @@ struct SidebarList: View {
         }
         .onChange(of: parts.search?.string("value"), initial: true) { _, value in
             if pending == nil { query = value ?? "" }
+        }
+    }
+
+    @ViewBuilder
+    private func above(_ parts: SidebarParts) -> some View {
+        if let note = page.note { quiet(note) }
+        if !page.queued.isEmpty, query.isEmpty {
+            Section(OutboxWords.title) {
+                ForEach(page.queued) { QueueEntryRow(entry: $0).columnRow() }
+            }
+        }
+        if let filters = parts.filters {
+            Section {
+                SDUINodeView(node: filters, context: context)
+                    .environment(\.sduiInset, 0)
+                    .environment(\.sduiChipRow, true)
+                    .listRowInsets(EdgeInsets())
+                    .bareRow()
+            }
+            .listSectionSpacing(4)
+        }
+        ForEach(parts.notes, id: \.self) { quiet($0) }
+    }
+
+    private func quiet(_ text: String) -> some View {
+        Section {
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(Color.captionInk)
+                .bareRow()
         }
     }
 
@@ -150,19 +234,22 @@ struct SidebarList: View {
 
     private func header(_ item: SDUITreeItem, tree: SDUINode) -> some View {
         Button {
+            guard item.foldable else { return }
             context.run { await $0.fire(tree, item.expanded ? .collapse(item.id) : .expand(item.id)) }
         } label: {
             HStack {
                 Text(count(item).map { "\(item.item.label) · \($0)" } ?? item.item.label)
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .rotationEffect(.degrees(item.expanded ? 90 : 0))
+                if item.foldable {
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(item.expanded ? 90 : 0))
+                }
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.item.label)
-        .accessibilityValue(item.expanded ? "Expanded" : "Collapsed")
+        .accessibilityValue(item.foldable ? item.expanded ? "Expanded" : "Collapsed" : "")
     }
 
     private func count(_ item: SDUITreeItem) -> String? {
@@ -171,7 +258,7 @@ struct SidebarList: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: SidebarTreeSection.Row, tree: SDUINode) -> some View {
+    private func rowView(_ row: SidebarTreeSection.Row, tree: SDUINode, ring: Bool = false) -> some View {
         let item = row.item
         let folder = item.hasChildren && !row.page
         Group {
@@ -208,8 +295,8 @@ struct SidebarList: View {
             }
         }
         .listRowDensity()
-        .columnRow(selected: !folder && item.target == selected)
-        .itemMenu(item.item.menu) { context.choose($0, item: item.target, in: tree, confirm: &choice) }
+        .columnRow(selected: !folder && item.target == selected, ring: ring)
+        .itemMenu(tree.rowMenu(item)) { context.choose($0, item: item.target, in: tree, confirm: &choice) }
     }
 
     private func tap(_ item: SDUITreeItem, tree: SDUINode) {
@@ -254,7 +341,7 @@ struct SidebarTreeRow: View {
                     .lineLimit(pad ? 1 : 2)
                     .truncationMode(item.item.truncate.mode)
                     .foregroundStyle(item.faint ? AnyShapeStyle(.tertiary) : AnyShapeStyle(item.muted ? Color.captionInk : Color.text))
-                if !pad, let subtitle {
+                if !pad || item.touchDetail != nil, let subtitle {
                     subtitle
                         .font(.subheadline)
                         .lineLimit(1)
@@ -287,10 +374,18 @@ struct SidebarTreeRow: View {
 
     private var subtitle: Text? {
         var parts: [Text] = []
+        if let detail = item.touchDetail {
+            parts += item.badges.map { Text($0.text).foregroundStyle(Color.tone($0.tone) ?? Color.captionInk) }
+            return joined(parts + [Text(detail).foregroundStyle(Color.captionInk)])
+        }
         if let detail = item.item.detail, !detail.isEmpty, !item.hasChildren || item.opensPage {
             parts.append(Text(detail).foregroundStyle(Color.tone(item.detailTone) ?? Color.captionInk))
         }
         parts += item.badges.map { Text($0.text).foregroundStyle(Color.tone($0.tone) ?? Color.captionInk) }
+        return joined(parts)
+    }
+
+    private func joined(_ parts: [Text]) -> Text? {
         guard let first = parts.first else { return nil }
         return parts.dropFirst().reduce(first) { $0 + Text(" · ").foregroundStyle(Color.captionInk) + $1 }
     }
@@ -304,6 +399,16 @@ struct FoldChevron: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.tertiary)
             .rotationEffect(.degrees(expanded ? 90 : 0))
+            // The list animates the update of its cell also when the change itself has no animation.
+            .transaction { if UIAccessibility.isReduceMotionEnabled { $0.animation = nil } }
             .accessibilityHidden(true)
+    }
+}
+
+struct PullToRefresh: ViewModifier {
+    let refresh: (@Sendable () async -> Void)?
+
+    func body(content: Content) -> some View {
+        if let refresh { content.refreshable { await refresh() } } else { content }
     }
 }

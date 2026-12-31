@@ -20,7 +20,6 @@ const (
 	armByCaller  = "caller"
 	armByDefault = "default"
 	armBySettled = "settled"
-	armsKey      = "arms/default"
 	stratumBlank = "unknown"
 )
 
@@ -58,10 +57,12 @@ func validArms(arms []string) bool {
 	return true
 }
 
-func (a *app) arms(ctx context.Context) []string {
+func armsKey(agentID string) string { return "arms/" + agentKeyPart(agentID) + "default" }
+
+func (a *app) arms(ctx context.Context, ag agent.Agent) []string {
 	var arms []string
-	if found, err := a.host.StorageGet(ctx, armsKey, &arms); err != nil || !found || !validArms(arms) {
-		return defaultArms(agentByID(agentClaude))
+	if found, err := a.host.StorageGet(ctx, armsKey(ag.ID()), &arms); err != nil || !found || !validArms(arms) {
+		return defaultArms(ag)
 	}
 	return arms
 }
@@ -74,8 +75,9 @@ func defaultArms(ag agent.Agent) []string {
 }
 
 func (a *app) armsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args armsArgs) (any, error) {
+	armed := agentByID(agent.Default())
 	if args.Arms == nil {
-		return armsResult{Arms: a.arms(ctx)}, nil
+		return armsResult{Arms: a.arms(ctx, armed)}, nil
 	}
 	if !a.userWord(cmd) {
 		return armsResult{}, errSettingUser
@@ -83,7 +85,7 @@ func (a *app) armsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args ar
 	if !validArms(args.Arms) {
 		return armsResult{}, errArms
 	}
-	return armsResult(args), a.host.StorageSet(ctx, armsKey, args.Arms)
+	return armsResult(args), a.host.StorageSet(ctx, armsKey(armed.ID()), args.Arms)
 }
 
 func (a *app) startExp(ctx context.Context, sessionID string, args newArgs, ag agent.Agent) (*expTag, string, error) {
@@ -114,7 +116,7 @@ func (a *app) startExp(ctx context.Context, sessionID string, args newArgs, ag a
 			tag.Arm, tag.ArmBy = model, armBySettled
 			break
 		}
-		model = pickArm(sessionID, a.arms(ctx))
+		model = pickArm(sessionID, a.arms(ctx, ag))
 		tag.Arm, tag.ArmBy = model, armByAuto
 	default:
 		tag.Arm, tag.ArmBy = model, armByCaller

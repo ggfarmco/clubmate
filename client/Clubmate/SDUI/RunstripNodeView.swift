@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct RunstripNodeView: View {
     let node: SDUINode
@@ -164,22 +165,30 @@ private struct RunLegend: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: theme.spacing.s) { units }
+                .fixedSize()
+            FlowLayout(spacing: theme.spacing.s) { units }
+        }
+        .font(theme.uiSmall)
+    }
+
+    private var units: some View {
         let k = theme.uiSize / 12
-        HStack(spacing: theme.spacing.s) {
-            ForEach(Array(legend.enumerated()), id: \.offset) { index, entry in
-                if index > 0 {
-                    Text("·").foregroundStyle(theme.faint)
-                }
+        return ForEach(Array(legend.enumerated()), id: \.offset) { index, entry in
+            HStack(spacing: theme.spacing.s) {
                 RunGlyph(status: entry.status, k: k)
                     .frame(width: 12 * k, height: 12 * k)
                 Text("\(Self.label(entry.status)) \(entry.count)")
                     .foregroundStyle(theme.muted)
                     .monospacedDigit()
+                if index < legend.count - 1 {
+                    Text("·").foregroundStyle(theme.faint)
+                }
             }
+            .lineLimit(1)
+            .fixedSize()
         }
-        .font(theme.uiSmall)
-        .lineLimit(1)
-        .fixedSize()
     }
 
     static func label(_ status: SDUIRunstrip.Status) -> String {

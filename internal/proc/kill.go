@@ -19,32 +19,6 @@ type Target struct {
 	Start time.Time
 }
 
-func StartTime(pid int) (time.Time, error) {
-	k, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
-	if err != nil {
-		return time.Time{}, err
-	}
-	if int(k.Proc.P_pid) != pid {
-		return time.Time{}, unix.ESRCH
-	}
-	return startOf(k), nil
-}
-
-func ParentPID(pid int) (int, error) {
-	k, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
-	if err != nil {
-		return 0, err
-	}
-	if int(k.Proc.P_pid) != pid {
-		return 0, unix.ESRCH
-	}
-	return int(k.Eproc.Ppid), nil
-}
-
-func startOf(k *unix.KinfoProc) time.Time {
-	return time.Unix(int64(k.Proc.P_starttime.Sec), int64(k.Proc.P_starttime.Usec)*1000)
-}
-
 func KillTree(ctx context.Context, targets []Target, grace time.Duration) ([]int, error) {
 	self := os.Getpid()
 	for _, t := range targets {
@@ -87,10 +61,7 @@ func signalAll(targets []Target, sig unix.Signal) ([]int, []error) {
 	var sent []int
 	var errs []error
 	for _, t := range targets {
-		if !matches(t) {
-			continue
-		}
-		err := unix.Kill(t.PID, sig)
+		err := signalTarget(t, sig)
 		switch {
 		case err == nil:
 			sent = append(sent, t.PID)

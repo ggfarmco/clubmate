@@ -17,6 +17,8 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/sdui"
 )
 
 type scenario struct {
@@ -539,4 +541,62 @@ func camel(name string) string {
 		parts[i+1] = strings.ToUpper(p[:1]) + p[1:]
 	}
 	return strings.Join(parts, "")
+}
+
+func TestARepeatAfterALostReplyChangesTheTaskOnce(t *testing.T) {
+	e := newEnv(t)
+	e.add("One", nil)
+	client := e.h.ScreenClient(t)
+	attach := func() {
+		var got contract.ScreenActed
+		act := contract.ScreenAct{Workspace: e.p, Route: "backlog.task", Params: sdui.Params{"id": "1"}, Node: "attach-form", Action: "attach", Value: json.RawMessage(`{"task":1,"attachText":"a.go"}`), RequestID: "rq_1"}
+		require.NoError(t, client.Call(t.Context(), "ui.act", act, &got))
+		require.True(t, got.OK, "%+v", got)
+	}
+	attach()
+	e.must(e.user("backlog.update", map[string]any{"id": 1, "attachments": []any{}}))
+	_, err := e.h.KV.DB().Exec(`UPDATE requests SET done = 0, answer = ''`)
+	require.NoError(t, err)
+	require.NoError(t, e.h.Sup.Restart("backlog"))
+	testutil.WaitEvents(t, e.h.Bus, "backlog.ready", func(events []bus.Event) bool { return len(events) > 1 })
+	attach()
+	require.Empty(t, e.must(e.user("backlog.get", map[string]any{"id": 1})).Attachments)
+}
+
+func TestTheNextSaveOfAFormKeepsWhatAnAgentWrote(t *testing.T) {
+	e := newEnv(t)
+	e.add("One", map[string]any{"description": "old"})
+	client := e.h.ScreenClient(t)
+	drawn, err := client.Open(t.Context(), e.p, "backlog.edit", sdui.Params{"id": "1"})
+	require.NoError(t, err)
+	seen := regexp.MustCompile(`f1:title=[^"]+`).FindString(string(drawn.Tree()))
+	require.NotEmpty(t, seen)
+	save := func(request, title, description, priority, status string) contract.ScreenActed {
+		value, err := json.Marshal(map[string]any{"task": 1, "title": title, "description": description, "priority": priority, "status": status, "seen": seen})
+		require.NoError(t, err)
+		var got contract.ScreenActed
+		act := contract.ScreenAct{Workspace: e.p, Route: "backlog.edit", Params: sdui.Params{"id": "1"}, Node: "edit", Action: "save", Value: value, Seen: seen, RequestID: request}
+		require.NoError(t, client.Call(t.Context(), "ui.act", act, &got))
+		var current struct {
+			Seen string `json:"seen"`
+		}
+		require.NoError(t, json.Unmarshal(got.Current, &current))
+		if got.OK {
+			seen = current.Seen
+		}
+		return got
+	}
+
+	e.must(e.agent("agt_1", "backlog.update", map[string]any{"id": 1, "description": "NEW from agent"}))
+	require.True(t, save("rq_1", "Two", "old", "normal", "todo").OK)
+	require.True(t, save("rq_2", "Two", "old", "high", "idea").OK)
+	require.True(t, save("rq_3", "Three", "old", "high", "todo").OK)
+	got := e.must(e.user("backlog.get", map[string]any{"id": 1}))
+	require.Equal(t, []string{"Three", "NEW from agent", "high", "todo"}, []string{got.Title, got.Description, got.Priority, got.Status})
+	require.Equal(t, "stale", save("rq_4", "Three", "mine", "high", "todo").Code)
+
+	e.must(e.agent("agt_1", "backlog.claim", map[string]any{"id": 1}))
+	working, err := client.Open(t.Context(), e.p, "backlog.edit", sdui.Params{"id": "1"})
+	require.NoError(t, err)
+	require.Contains(t, string(working.Tree()), "In progress")
 }

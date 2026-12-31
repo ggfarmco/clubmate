@@ -60,6 +60,8 @@ type gateVerdict struct {
 	Reason      string    `json:"reason,omitempty"`
 	CarriedFrom string    `json:"carriedFrom,omitempty"`
 	At          time.Time `json:"at"`
+	// Key names the event that wrote the line, so a repeat of it writes no second one.
+	Key string `json:"key,omitempty"`
 }
 
 type gateLanding struct {
@@ -182,9 +184,13 @@ func (a *app) logGateVerdict(ctx context.Context, v gateVerdict) {
 	if s := a.session(v.Lander); s != nil {
 		v.Workspace = s.snapshot().Workspace
 	}
-	a.journalVerdict(v)
 	a.gateLogMu.Lock()
 	history, err := a.readGateHistory(ctx, v.Gate)
+	if v.Key != "" && slices.ContainsFunc(history, func(h gateVerdict) bool { return h.Key == v.Key }) {
+		a.gateLogMu.Unlock()
+		return
+	}
+	a.journalVerdict(v)
 	if err == nil {
 		history = append([]gateVerdict{v}, history[:min(len(history), gateHistoryKeep-1)]...)
 		if err = a.host.StorageSet(ctx, gateHistoryKey+v.Gate, history); err == nil {
@@ -205,14 +211,29 @@ func (a *app) workspaceGates(ctx context.Context, workspaceID string) ([]gateCon
 	if err != nil || len(all) == 0 {
 		return nil, nil, err
 	}
+	// After restart a page, sheet or graph may reopen before refreshRepos
+	// finishes. Check readiness before filtering so a concurrent cache fill
+	// cannot turn a temporary miss into a permanent deletion.
+	requested, _ := ctx.Value(cachedRepoOnly{}).(string)
+	pending := requested != "" && slices.ContainsFunc(w.Paths(), func(path string) bool {
+		_, ready := a.gateRepos.Load(path)
+		return !ready
+	})
 	repos := a.workspaceRepos(ctx, w)
+	rows, err := filterWorkspaceGates(all, repos, requested, pending)
+	return rows, repos, err
+}
+
+func filterWorkspaceGates(all []gateConfig, repos []gateRepo, requested string, pending bool) ([]gateConfig, error) {
 	var out []gateConfig
 	for _, g := range all {
 		if slices.ContainsFunc(repos, func(r gateRepo) bool { return r.Primary == g.Repo }) {
 			out = append(out, g)
+		} else if pending && g.ID == requested {
+			return nil, fmt.Errorf("checking repositories for gates")
 		}
 	}
-	return out, repos, nil
+	return out, nil
 }
 
 func (a *app) titleOf(sid string) string {
@@ -222,7 +243,28 @@ func (a *app) titleOf(sid string) string {
 	return ""
 }
 
+func (p agentPages) refreshGates(ws string) {
+	if p.a.host == nil {
+		return
+	}
+	for _, route := range []string{routeGatesList, routeGatesPage} {
+		logError("refresh gates", p.a.host.Invalidate(p.a.host.Own("redraw the gates"), ws, route, nil))
+	}
+}
+
 func (a *app) gatesChanged() {
+	if a.host != nil {
+		go func() {
+			ws, err := a.host.ListWorkspaces(a.host.Own("redraw the gates"))
+			if err != nil {
+				logError("refresh gates", err)
+				return
+			}
+			for _, w := range ws {
+				agentPages{a}.refreshGates(w.ID)
+			}
+		}()
+	}
 	a.uiMu.Lock()
 	ids := make([]string, 0, len(a.present))
 	for id, here := range a.present {
@@ -254,7 +296,7 @@ func (a *app) checkStep(st landReview) (graphs.GateStep, bool) {
 	if st.Reviewer != "" || st.Run == "" || st.Old == "" {
 		return graphs.GateStep{}, false
 	}
-	return a.graphs.GateStepOpen(context.Background(), st.Run)
+	return a.graphs.GateStepOpen(a.host.Own("read the step of a gate"), st.Run)
 }
 
 func (a *app) gateState(rec record) string {
@@ -394,7 +436,7 @@ func (a *app) callWaitsOn(rec record, c *callHold) string {
 	if len(others) == 0 {
 		return ""
 	}
-	gates, _ := a.knownGates(context.Background())
+	gates, _ := a.knownGates(a.host.Own("show the held calls"))
 	i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == others[0] })
 	name := gateNone
 	if i >= 0 {
@@ -482,22 +524,58 @@ func gateNameOf(into, branch string) string {
 	return fmt.Sprintf(gateNameFormat, into)
 }
 
+// Routes read cached facts only. The value is the requested gate ID, empty for lists and new forms.
+type cachedRepoOnly struct{}
+
+func (p agentPages) refreshRepos(ws string) {
+	ctx, cancel := context.WithTimeout(p.a.host.Own("read the repos of the gates"), time.Minute)
+	defer cancel()
+	w, err := p.a.host.GetWorkspace(ctx, ws)
+	if err != nil {
+		return
+	}
+	for _, root := range w.Paths() {
+		p.readRepo(ctx, root)
+	}
+	p.refreshGates(ws)
+	for _, route := range []string{routeGatesEdit, routeGraphsList, routeGraphsPage} {
+		logError("refresh repository", p.a.host.Invalidate(ctx, ws, route, nil))
+	}
+}
+
 func (a *app) gateRepo(ctx context.Context, path string) gateRepo {
-	if v, ok := a.gateRepos.Load(path); ok {
+	if v, ok := a.gateRepos.Load(path); ok && v.(gateRepo).Primary != "" {
 		return v.(gateRepo)
 	}
-	r := gateRepo{Path: path, Primary: primaryOf(ctx, path)}
+	if ctx.Value(cachedRepoOnly{}) != nil {
+		return gateRepo{Path: path}
+	}
+	return agentPages{a}.readRepo(ctx, path)
+}
+
+func (p agentPages) readRepo(ctx context.Context, path string) gateRepo {
+	a := p.a
+	primary, err := primaryRead(ctx, path)
+	r := gateRepo{Path: path, Primary: primary}
+	if err != nil {
+		return r
+	}
 	if r.Primary == "" {
+		// A folder outside Git is a completed lookup, too.
+		a.gateRepos.Store(path, r)
 		return r
 	}
 	r.Branch, _ = gitrepo.DefaultBranch(ctx, r.Primary)
-	a.gateRepos.Store(path, r)
+	if ctx.Err() == nil {
+		a.gateRepos.Store(path, r)
+		a.gateRepos.Store(r.Primary, gateRepo{Path: r.Primary, Primary: r.Primary, Branch: r.Branch})
+	}
 	return r
 }
 
 func (a *app) workspaceRepos(ctx context.Context, w pluginsdk.Workspace) []gateRepo {
 	var out []gateRepo
-	for _, root := range w.Roots() {
+	for _, root := range w.Paths() {
 		r := a.gateRepo(ctx, root)
 		if r.Primary != "" && !slices.ContainsFunc(out, func(o gateRepo) bool { return o.Primary == r.Primary }) {
 			out = append(out, r)

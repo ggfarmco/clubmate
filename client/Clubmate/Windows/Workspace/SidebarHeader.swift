@@ -4,7 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 struct SidebarHeader: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let title: String
     let lights: Bool
     var side: SidebarSide = .left
@@ -13,17 +13,28 @@ struct SidebarHeader: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            controls {
+                name.lineLimit(1).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                controls {}
+                name.wholeText()
+                    .padding(.horizontal, theme.gutter)
+                    .padding(.bottom, theme.spacing.s)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: theme.pageHeader, alignment: .leading)
+        .background(WindowDragArea())
+        .testNode("sidebar.header", role: "header", label: title)
+    }
+
+    private func controls(@ViewBuilder title: () -> some View) -> some View {
         HStack(spacing: theme.spacing.s) {
             if side == .left, let hide {
                 SidebarButton(id: "sidebar.hide", shown: true, action: hide)
             }
-            Text(title)
-                .font(theme.strong)
-                .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(title)
-                .layoutPriority(1)
+            title()
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 BellButton(id: "sidebar.bell")
@@ -36,8 +47,13 @@ struct SidebarHeader: View {
         .padding(.leading, leading)
         .padding(.trailing, theme.spacing.s)
         .frame(height: theme.pageHeader)
-        .background(WindowDragArea())
-        .testNode("sidebar.header", role: "header", label: title)
+    }
+
+    private var name: some View {
+        Text(title)
+            .font(theme.strong)
+            .foregroundStyle(theme.foreground)
+            .help(title)
     }
 
     private var leading: CGFloat {

@@ -29,7 +29,13 @@
       "usage": true,
       "aside": true,
       "discuss": true,
-      "finish": true
+      "finish": true,
+      "actions": {
+        "handoff": {
+          "code": "running",
+          "text": "Stop the session's running turn before handing it off"
+        }
+      }
     },
     "pending": [
       "permission-3"

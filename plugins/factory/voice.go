@@ -3,9 +3,14 @@ package main
 import (
 	"fmt"
 	"strings"
+
+	"clubmate/pkg/contract"
 )
 
-const plainYou = "you"
+const (
+	plainYou = "you"
+	theOwner = "the owner"
+)
 
 type waiter string
 
@@ -13,39 +18,59 @@ func isHuman(addr Address) bool {
 	return isUserAddress(addr) || strings.HasPrefix(string(addr), addrPerson+":")
 }
 
-func (a *app) watches() bool { return a.guest != nil }
+// watches says that the reader only looks, as an Observer of this board.
+func (a *app) watches() bool {
+	return a.me != nil && !a.me.has(contract.RightBoardAct)
+}
 
-func (a *app) forOther() bool { return a.guest != nil && !a.guest.mine() }
+// wakes says that a word of this reader may start an agent.
+func (a *app) wakes() bool {
+	return a.me == nil || a.me.by.MayStartAgents()
+}
+
+// ownerReads says that the owner reads the page: some commands take nobody else.
+func (a *app) ownerReads() bool { return a.me == nil }
+
+// forOther says that the page speaks to one who is not the person whose answer is due.
+func (a *app) forOther() bool {
+	if a.turn != nil {
+		return !a.turn.mine
+	}
+	return a.me != nil
+}
 
 func (a *app) waiter() waiter {
-	if a.forOther() {
-		return waiter(a.guest.owner.Name)
+	switch {
+	case !a.forOther():
+		return plainYou
+	case a.turn != nil:
+		return waiter(a.turn.name)
 	}
-	return plainYou
+	return theOwner
 }
 
 func (a *app) voice(you, named string) string {
-	if a.forOther() {
-		return fmt.Sprintf(named, a.guest.owner.Name)
+	if !a.forOther() {
+		return you
 	}
-	return you
+	text := fmt.Sprintf(named, a.whom())
+	if a.whom() == theOwner && strings.HasPrefix(named, "%") && named != "%s" {
+		return upperFirst(text)
+	}
+	return text
 }
 
 func (a *app) alert(tone string) string {
-	if a.watches() {
+	if a.watches() || a.forOther() {
 		return ""
 	}
 	return tone
 }
 
-func (a *app) isOwner(addr Address) bool {
-	if a.forOther() {
-		return addr == Address(addrPerson+":"+a.guest.owner.ID)
-	}
-	return addr == userLocal
-}
-
 func (a *app) markWords(text string) string {
+	if !a.seesWork() {
+		text = markWithoutFiles(text)
+	}
 	if !a.forOther() {
 		return text
 	}
@@ -77,8 +102,11 @@ func (a *app) markWords(text string) string {
 }
 
 func (a *app) askWords(ask string) string {
+	if a.forOther() && lowerFirst(ask) == askToStart {
+		return a.voice("", "%s starts the work on this card")
+	}
 	before, after, _ := strings.Cut(askYourStep, "%s")
-	if a.forOther() && (ask == askByHand || strings.HasPrefix(ask, before) && strings.HasSuffix(ask, after)) {
+	if a.forOther() && (ask == askByHand || strings.HasPrefix(lowerFirst(ask), before) && strings.HasSuffix(ask, after)) {
 		return a.voice("", "%s works on this step by hand")
 	}
 	return ask
@@ -86,9 +114,19 @@ func (a *app) askWords(ask string) string {
 
 func (a *app) whom() string { return a.waiter().name() }
 
-func (a *app) whose() string { return a.voice("your", "%s’s") }
+func (a *app) whose() string {
+	if a.forOther() {
+		return a.whom() + "’s"
+	}
+	return "your"
+}
 
-func (a *app) noAnswer() string { return a.voice("you do not answer", "%s does not answer") }
+func (a *app) noAnswer() string {
+	if a.forOther() {
+		return a.whom() + " does not answer"
+	}
+	return "you do not answer"
+}
 
 func (a *app) pickWords() string {
 	if a.watches() {

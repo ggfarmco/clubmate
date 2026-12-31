@@ -38,6 +38,27 @@ type askHead struct {
 	} `json:"asides"`
 }
 
+// AskDocument gives all entry points the same edit and replay contract.
+func AskDocument(n sdui.Node) sdui.Node {
+	n.On = map[string]sdui.Action{
+		sdui.OnChange: sdui.Event("ask"),
+		sdui.OnSubmit: {Do: sdui.DoEvent, Action: "comment", Offline: sdui.OfflineQueue},
+		sdui.OnTap:    {Do: sdui.DoEvent, Action: "note", Offline: sdui.OfflineQueue},
+	}
+	return n
+}
+
+func AskAction(op string) string {
+	switch op {
+	case "comment":
+		return "comment"
+	case "note", "docNote":
+		return "note"
+	default:
+		return "ask"
+	}
+}
+
 func AskDocHeader(id string, back sdui.HeaderBack, state []byte, which ...string) (sdui.Node, error) {
 	var h askHead
 	if err := json.Unmarshal(state, &h); err != nil {

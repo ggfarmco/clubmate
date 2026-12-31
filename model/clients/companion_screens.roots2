@@ -142,11 +142,9 @@ module CompanionScreens "which screens of the phone are native and which a plugi
     }
   }
 
-  [decided by owner("a new screen of a plugin is drawn by the plugin, so a store-build phone gets it "
-      "with no update; a screen is native only where a plugin cannot show it")]
-  command tap_row(workspace: WorkspaceId, slot: SlotName, node: Text?, action: Text [min 1],
+  command tap_row(workspace: WorkspaceId, route: ScreenRoute, node: Text?, action: Text [min 1],
       value: Document?) "the user does something in a screen that a plugin draws, under More" by user {
-    ask Ui.event(workspace, slot, node, action, value, no) [within 20 seconds, once] {
+    ask Ui.act(workspace, route, node, action, value, no) [within 20 seconds, once] {
       no answer { reject may_have_run }
     }
   }

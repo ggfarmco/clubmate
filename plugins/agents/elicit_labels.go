@@ -2,7 +2,9 @@ package main
 
 import (
 	"slices"
+	"strconv"
 
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -86,6 +88,19 @@ func (el elicitation) firstQuestion() (string, int) {
 		return "", 0
 	}
 	return fields[0].Description, len(fields) - 1
+}
+
+// asks is the question in one line. Several questions show the first one and how many more there are.
+func (el elicitation) asks() string {
+	first, more := el.firstQuestion()
+	if agentsapi.AskLead(el.Message, fieldsAsk(el.asked())) != "" || first == "" {
+		first, more = el.Message, 0
+	}
+	line := texts.FirstLine(first)
+	if more > 0 {
+		line += " +" + strconv.Itoa(more)
+	}
+	return line
 }
 
 func fieldsAsk(fields []elicitField) bool {

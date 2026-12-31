@@ -185,6 +185,8 @@ private struct SkeletonStatusBar: View {
     let showsLog: Bool
     let failed: Bool
 
+    @Environment(AppModel.self) private var app
+    @Environment(\.workspaceWindow) private var windowID
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -194,8 +196,11 @@ private struct SkeletonStatusBar: View {
                     Text("●")
                     Text("core didn't start")
                 }
-                .font(theme.uiSmall)
                 .foregroundStyle(theme.dangerInk)
+                .font(theme.uiSmall)
+                .lineLimit(1)
+                StatusAction(title: LinkPanelModel.check, icon: LinkPanelModel.icon) { app.showLinkPanel(.check, in: windowID) }
+                    .font(theme.uiSmall)
                 Spacer(minLength: 0)
             } else if let note {
                 StartupNote(text: note, showsLog: showsLog)
@@ -230,15 +235,11 @@ struct StartupNote: View {
             Text(text)
                 .foregroundStyle(theme.muted)
             if showsLog {
-                Button { app.showLog() } label: {
-                    HStack(spacing: theme.spacing.s) {
-                        Text("Show log")
-                        Text(ShortcutOverrides.shared.label(AppShortcuts.showLog) ?? "").foregroundStyle(theme.muted)
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.accentInk)
-                .keyboardShortcut(AppShortcuts.showLog)
+                Button("Show log") { app.showLog() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.accentInk)
+                    .help(KeyEntryLabel.tooltip("Show log", key: ShortcutOverrides.shared.label(AppShortcuts.showLog)))
+                    .keyboardShortcut(AppShortcuts.showLog)
             }
         }
         .font(theme.uiSmall)

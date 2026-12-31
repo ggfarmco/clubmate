@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/keychain"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -27,17 +29,18 @@ type host interface {
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
 }
 
 type voice struct {
 	h          host
 	asr        func(model) func() (*exec.Cmd, error)
-	cleaner    func(dictionary) cleaner
+	texts      writer
 	recMu      sync.Mutex
 	rec        recognizer
 	applied    *appliedSettings
-	claude     claudeState
+	roleReads  coalesce.Keyed
+	cleaner    atomic.Pointer[roleNow]
 	keys       keychain.Store
 	scribeURL  string
 	elevenURL  string
@@ -45,6 +48,7 @@ type voice struct {
 	elevenKey  string
 	elevenList []elevenVoice
 	settingsMu sync.Mutex
+	page       atomic.Pointer[settingsPage]
 	ctx        context.Context
 	now        func() time.Time
 	after      func(time.Duration, func()) stopper
@@ -54,9 +58,6 @@ type voice struct {
 	conv       *convState
 	spkOnce    sync.Once
 	spk        speaker
-	summarizer func() cleaner
-	progressor func() cleaner
-	acker      func() cleaner
 	trnOnce    sync.Once
 	trn        turnEngine
 	convLife   sync.Mutex
@@ -71,7 +72,7 @@ type changedEvent struct {
 
 func main() {
 	v := newVoice()
-	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, UIEvent: v.uiEvent, BusEvent: v.busEvent, Shutdown: v.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, BusEvent: v.busEvent, Shutdown: v.shutdown})
 }
 
 func scribeEndpoint() string {
@@ -83,22 +84,20 @@ func scribeEndpoint() string {
 
 func newVoice() *voice {
 	v := &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{state: ConversationState{Phase: convOff}, turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}}
-	v.cleaner = func(d dictionary) cleaner { return startStreamCleaner(&v.claude.finder, cleanPrompt(d), "") }
-	v.summarizer = func() cleaner { return startStreamCleaner(&v.claude.finder, speechPrompt, "reply") }
-	v.progressor = func() cleaner { return startStreamCleaner(&v.claude.finder, progressPrompt, "message") }
-	v.acker = func() cleaner { return startStreamCleaner(&v.claude.finder, ackPrompt, "request") }
+	v.texts = agentWriter{v}
 	return v
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	v.h = h
 	v.ctx = ctx
+	v.addRoutes(h)
 	v.shareKeys()
 	s, key, err := v.loadSettings(ctx)
 	logError("load settings", err)
 	v.apply(s, key)
 	v.conversationInit(ctx)
-	logError("render settings", v.renderSettings(ctx, s, key))
+	logError("draw the settings", v.showSettings(ctx, s, key))
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -112,10 +111,10 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err = h.Subscribe(ctx, secretsapi.TopicChanged, ready.Seq); err != nil {
 		return err
 	}
-	if _, err = h.Subscribe(ctx, agentsapi.TopicSetup+","+agentsapi.TopicReady, ready.Seq); err != nil {
+	if _, err = h.Subscribe(ctx, agentsapi.TopicRoles+","+agentsapi.TopicReady, ready.Seq); err != nil {
 		return err
 	}
-	v.claudeMoved()
+	v.rolesMoved()
 	return nil
 }
 
@@ -125,8 +124,8 @@ func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plug
 		v.conversationEvent(ev.Payload)
 	case agentsapi.TopicProgress:
 		v.progressEvent(ev.Payload)
-	case agentsapi.TopicSetup, agentsapi.TopicReady:
-		v.claudeMoved()
+	case agentsapi.TopicRoles, agentsapi.TopicReady:
+		v.rolesMoved()
 	case secretsapi.TopicChanged:
 		if !secretsapi.ForHooks(ev.Payload) {
 			go v.secretsChanged()
@@ -139,7 +138,7 @@ func (v *voice) voiceSpeaker() speaker {
 		if v.spk == nil {
 			s, key, err := v.loadSettings(v.ctx)
 			logError("load settings", err)
-			v.spk = newVoiceSwitch(newProcSpeaker(ttsCommand, v.enginesChanged), v.elevenURL, s.speech(key))
+			v.spk = newVoiceSwitch(v.ctx, newProcSpeaker(ttsCommand, v.enginesChanged), v.elevenURL, s.speech(key))
 		}
 	})
 	return v.spk

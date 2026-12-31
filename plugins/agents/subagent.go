@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -32,7 +33,7 @@ type subagent struct {
 	entry   *entry
 	title   string
 	role    string
-	state   *acp.SubagentState
+	state   *harness.SubagentState
 	prompt  string
 	reply   string
 	entries []*entry
@@ -48,26 +49,26 @@ func (s *session) applySubagent(turn int, agentSession string, payload json.RawM
 	if sub == nil {
 		return
 	}
-	var head acp.UpdateHeader
+	var head harness.UpdateHeader
 	if json.Unmarshal(payload, &head) != nil {
 		return
 	}
 	switch head.SessionUpdate {
-	case acp.UpdateUserMessageChunk, acp.UpdateAgentMessageChunk, acp.UpdateAgentThoughtChunk:
-		var c acp.ContentChunk
+	case harness.UpdateUserMessageChunk, harness.UpdateAgentMessageChunk, harness.UpdateAgentThoughtChunk:
+		var c harness.ContentChunk
 		if json.Unmarshal(payload, &c) != nil {
 			return
 		}
 		sub.message(chunkKinds[head.SessionUpdate], c.MessageID).Text += c.Content.Text
-	case acp.UpdateToolCall, acp.UpdateToolCallUpdate:
-		if en := sub.tool(head.SessionUpdate == acp.UpdateToolCall, payload, turn, s.at); en != nil {
+	case harness.UpdateToolCall, harness.UpdateToolCallUpdate:
+		if en := sub.tool(head.SessionUpdate == harness.UpdateToolCall, payload, turn, s.at); en != nil {
 			s.edited = true
 			s.work.Edited(turn, editedPaths(en.Tool))
 		}
-	case acp.UpdateSubagent:
+	case harness.UpdateSubagent:
 		s.announceSubagent(sub, turn, payload)
 		return
-	case acp.UpdateSessionMessage:
+	case harness.UpdateSessionMessage:
 		s.sessionMessage(payload)
 		return
 	case updateGateMsg:
@@ -91,7 +92,7 @@ func (sub *subagent) row() *entry {
 }
 
 func (s *session) announceSubagent(parent *subagent, turn int, payload json.RawMessage) {
-	var u acp.SubagentUpdate
+	var u harness.SubagentUpdate
 	if json.Unmarshal(payload, &u) != nil || u.SessionID == "" {
 		return
 	}
@@ -128,7 +129,7 @@ func (s *session) announceSubagent(parent *subagent, turn int, payload json.RawM
 }
 
 func (s *session) sessionMessage(payload json.RawMessage) {
-	var m acp.SessionMessage
+	var m harness.SessionMessage
 	if json.Unmarshal(payload, &m) != nil || m.MessageID == "" {
 		return
 	}
@@ -158,7 +159,7 @@ func (s *session) sessionMessage(payload json.RawMessage) {
 func (s *session) loseSubagents() {
 	for _, sub := range s.subagents {
 		if sub.working() {
-			sub.state = &acp.SubagentState{State: acp.SubagentUnknown}
+			sub.state = &harness.SubagentState{State: harness.SubagentUnknown}
 			sub.touch(s.stampLocked())
 		}
 	}
@@ -172,7 +173,7 @@ func (s *session) refreshLocked(en *entry) {
 	}
 }
 
-func (s *session) stopSubagent(id string, turn int) error {
+func (s *session) stopSubagent(ctx context.Context, id string, turn int) error {
 	s.mu.Lock()
 	sub, p := s.subagents[id], s.proc
 	stoppable := sub != nil && sub.cancel && sub.working()
@@ -184,7 +185,7 @@ func (s *session) stopSubagent(id string, turn int) error {
 	if !stoppable || p == nil {
 		return fmt.Errorf("%w: subagent %q", errNotStoppable, id)
 	}
-	return p.conn.Notify(acp.MethodSessionCancel, acp.SessionRequest{SessionID: id})
+	return p.conn.Cancel(ctx, id)
 }
 
 func (sub *subagent) repliesTo(recipient string, known map[string]*subagent) bool {
@@ -225,7 +226,7 @@ func (sub *subagent) message(kind, messageID string) *entry {
 
 func (sub *subagent) tool(create bool, payload json.RawMessage, turn int, at time.Time) *entry {
 	var fields map[string]json.RawMessage
-	var head acp.ToolCallHeader
+	var head harness.ToolCallHeader
 	if json.Unmarshal(payload, &fields) != nil || json.Unmarshal(payload, &head) != nil || head.ToolCallID == "" {
 		return nil
 	}
@@ -283,15 +284,15 @@ func (sub *subagent) status() string {
 		return "completed"
 	}
 	switch sub.state.State {
-	case acp.SubagentRunning:
+	case harness.SubagentRunning:
 		return "in_progress"
-	case acp.SubagentRequiresAction:
+	case harness.SubagentRequiresAction:
 		return "pending"
-	case acp.SubagentUnknown:
+	case harness.SubagentUnknown:
 		return "cancelled"
 	}
 	switch sub.state.StopReason {
-	case acp.StopCancelled:
+	case harness.StopCancelled:
 		return "cancelled"
 	case "error", "refusal":
 		return "failed"
@@ -300,7 +301,7 @@ func (sub *subagent) status() string {
 }
 
 func (sub *subagent) working() bool {
-	return sub.state != nil && (sub.state.State == acp.SubagentRunning || sub.state.State == acp.SubagentRequiresAction)
+	return sub.state != nil && (sub.state.State == harness.SubagentRunning || sub.state.State == harness.SubagentRequiresAction)
 }
 
 func (sub *subagent) activity() string {
@@ -310,7 +311,7 @@ func (sub *subagent) activity() string {
 		}
 		return ""
 	}
-	if sub.state.State == acp.SubagentRequiresAction {
+	if sub.state.State == harness.SubagentRequiresAction {
 		return subagentWaiting
 	}
 	for i := len(sub.entries) - 1; i >= 0; i-- {

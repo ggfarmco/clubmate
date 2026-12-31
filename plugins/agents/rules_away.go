@@ -87,26 +87,6 @@ func (p awayPage) foldKey(id string) string {
 	return id
 }
 
-func (p awayPage) selects(items []sdui.TreeItem, id string) (awayMove, error) {
-	if awayQuiet(id) {
-		return awayMove{}, nil
-	}
-	if strings.HasPrefix(id, awayActID) {
-		return p.acts(id)
-	}
-	if row, ok := strings.CutPrefix(id, awayOpenID); ok {
-		return p.opensRow(row)
-	}
-	item, ok := treeItem(items, id)
-	if !ok {
-		return awayMove{}, errAwayGone
-	}
-	if !p.hasBar() || item.HasChildren || p.picked(items) == id {
-		return p.goes(items, id)
-	}
-	return awayMove{pick: id}, nil
-}
-
 func (p awayPage) goes(items []sdui.TreeItem, id string) (awayMove, error) {
 	item, ok := treeItem(items, id)
 	if !ok {
@@ -170,7 +150,7 @@ func (p awayPage) acts(node string) (awayMove, error) {
 		return awayMove{}, fmt.Errorf("%w: %s", errUnknownAction, node)
 	}
 	it, ok := p.item(row)
-	if !ok {
+	if !ok || it.Rev != rev || !slices.ContainsFunc(it.Acts, func(a agentsapi.NewsAct) bool { return a.ID == act }) {
 		return awayMove{}, errAwayGone
 	}
 	return awayMove{act: &agentsapi.AwayAct{Card: it.Open.Ref, Act: act, Rev: rev}}, nil

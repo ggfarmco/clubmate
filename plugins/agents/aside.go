@@ -12,8 +12,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -240,6 +240,10 @@ func asideLabel(an asideAnchor) string {
 }
 
 func (a *app) newAside(ctx context.Context, parent *session, an asideAnchor, from string) (*session, bool, error) {
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingAside); err != nil {
+		return nil, false, err
+	}
 	prec := parent.snapshot()
 	if prec.isAside() {
 		return nil, false, errAsideOfAside
@@ -257,7 +261,7 @@ func (a *app) newAside(ctx context.Context, parent *session, an asideAnchor, fro
 			return c, true, nil
 		}
 	}
-	rec := record{Workspace: prec.Workspace, Worktree: prec.Worktree, Agent: prec.Agent, Title: asideLabel(an), TitleSet: true, DisallowedTools: asideDenied, Aside: &asideInfo{Anchor: an}, StartedBy: from}
+	rec := record{Workspace: prec.Workspace, Worktree: prec.Worktree, Agent: prec.Agent, Title: asideLabel(an), TitleSet: true, DisallowedTools: asideDenied, Aside: &asideInfo{Anchor: an}, StartedBy: from, StartedByPerson: by}
 	rec.ParentSession = prec.ID
 	return a.createSession(rec, promptArgs{}, nil), false, nil
 }
@@ -304,17 +308,19 @@ func (an asideAnchor) same(other asideAnchor) bool {
 	return an == other
 }
 
-func (a *app) enterAsideMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *acp.SessionModeState) error {
+func (a *app) enterAsideMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *harness.ModeState) error {
 	return a.enterMode(ctx, s, p, agentID, modes, asideMode, errNoPlanMode)
 }
 
-func (a *app) enterMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *acp.SessionModeState, mode string, missing error) error {
+func (a *app) enterMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *harness.ModeState, mode string, missing error) error {
 	if modes != nil && modes.CurrentModeID == mode {
 		return nil
 	}
 	err := missing
-	if modes != nil && slices.ContainsFunc(modes.AvailableModes, func(m acp.SessionMode) bool { return m.ID == mode }) {
-		err = a.sendMode(ctx, s, mode)
+	if modes != nil && slices.ContainsFunc(modes.AvailableModes, func(m harness.Mode) bool { return m.ID == mode }) {
+		if err = a.sendMode(ctx, s, mode); err != nil {
+			err = fmt.Errorf("the agent did not take the mode %q: %w", mode, err)
+		}
 	}
 	if err == nil {
 		return nil
@@ -331,11 +337,6 @@ func (a *app) dropMode(s *session, p *agentProc, agentID string) {
 	a.dropAttached(p, agentID)
 }
 
-type composerDraft struct {
-	Text string `json:"text"`
-	Rev  int64  `json:"rev"`
-}
-
 type elicitPrefill struct {
 	Value  string
 	Values []string
@@ -343,6 +344,7 @@ type elicitPrefill struct {
 }
 
 type asideSendArgs struct {
+	Key     string `json:"-"`
 	Session string `json:"session"`
 	To      string `json:"to"`
 	Text    string `json:"text"`
@@ -370,14 +372,14 @@ func (a *app) asideOf(workspaceID, id string) (*session, record, *session, error
 	return s, rec, parent, nil
 }
 
-func (a *app) asideSummaryCommand(_ context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
+func (a *app) asideSummaryCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errAsideUser
 	}
 	if _, _, _, err := a.asideOf(cmd.WorkspaceID, args.Session); err != nil {
 		return nil, err
 	}
-	return struct{}{}, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: asideSummaryText})
+	return struct{}{}, a.prompt(ctx, cmd.WorkspaceID, promptArgs{Session: args.Session, Text: asideSummaryText})
 }
 
 func (a *app) asideSendCommand(ctx context.Context, cmd pluginsdk.CommandRun, args asideSendArgs) (any, error) {
@@ -389,20 +391,30 @@ func (a *app) asideSendCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	an := rec.Aside.Anchor
+	key := cmp.Or(args.Key, cmd.RequestID)
 	switch args.To {
 	case sendAnswer:
-		err = a.prefill(parent, an, an.Option, args.Text)
+		err = a.prefill(parent, an, an.Option, args.Text, cmd.By.Device)
 	case sendDraft:
-		parent.setDraft(draftText(an.Quote, args.Text))
+		parent.mu.Lock()
+		if parent.rec.claimReturn(key) {
+			parent.rec.giveBack(sdui.Returned{Text: draftText(an.Quote, args.Text), Device: cmd.By.Device})
+		}
+		parent.mu.Unlock()
+		parent.changed(changeUpdate, true)
 	case sendNote, sendComment, sendReply, sendDocNote:
 		err = errSendTo
 		if an.AskDoc != "" {
-			err = a.askSendBack(parent, an, args.To, args.Text)
+			err = a.askSendBack(parent, an, args.To, args.Text, key)
 		}
 	default:
 		err = errSendTo
 	}
 	if err != nil {
+		return nil, err
+	}
+	// Persist the recipient before marking or closing the source.
+	if err := a.notes.save(ctx, parent); err != nil {
 		return nil, err
 	}
 	s.markSent()
@@ -417,75 +429,73 @@ func (a *app) asidePickCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 	if !a.userWord(cmd) {
 		return nil, errAsideUser
 	}
-	return struct{}{}, a.asidePick(cmd.WorkspaceID, args.Session, args.Value)
+	return struct{}{}, a.asidePick(cmd.WorkspaceID, args.Session, args.Value, cmd.By.Device)
 }
 
-func (a *app) asidePick(workspaceID, id, value string) error {
+func (a *app) asidePick(workspaceID, id, value, device string) error {
 	_, rec, parent, err := a.asideOf(workspaceID, id)
 	if err != nil {
 		return err
 	}
-	if err := a.prefill(parent, rec.Aside.Anchor, value, ""); err != nil {
+	if err := a.prefill(parent, rec.Aside.Anchor, value, "", device); err != nil {
 		return err
 	}
 	a.kick(workspaceID)
 	return nil
 }
 
-func (a *app) prefill(parent *session, an asideAnchor, value, note string) error {
+func (a *app) prefill(parent *session, an asideAnchor, value, note, device string) error {
+	var err error
 	switch {
 	case an.AskDoc != "":
 		return a.askPrefill(parent, an, value, note)
 	case an.Elicitation != "":
-		spill, err := parent.prefillElicitation(an.Elicitation, an.Field, value, note)
-		if err == nil && spill != "" {
-			parent.setDraft(spill)
-		}
-		return err
+		err = parent.prefillElicitation(an.Elicitation, an.Field, value, note, device)
 	case an.Open != "":
-		return a.prefillOpen(parent, an.Open, value, note)
+		err = parent.prefillOpen(an.Open, value, note, device)
+	default:
+		return errNoQuestion
 	}
-	return errNoQuestion
+	if err == nil {
+		parent.changed(changeUpdate, true)
+	}
+	return err
 }
 
-func (s *session) prefillElicitation(entry string, field int, value, note string) (string, error) {
+func (s *session) prefillElicitation(entry string, field int, value, note, device string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i, found := s.index[key(entryElicitation, entry)]
 	perm := s.perms[entry]
 	if !found || perm == nil || perm.elicit == nil || s.entries[i].Elicitation == nil {
-		return "", errStaleQuestion
+		return errStaleQuestion
 	}
 	el := s.entries[i].Elicitation
 	if answersOnPick(el.Fields) {
-		return "", errPickOnly
+		return errPickOnly
 	}
 	if field < 0 || field >= len(el.Fields) || !isChoice(el.Fields[field]) {
-		return "", errNotAnElicitation
+		return errNotAnElicitation
 	}
 	f := el.Fields[field]
 	o := slices.IndexFunc(f.Options, func(o elicitOption) bool { return o.Value == value || o.Label == value })
 	if o < 0 {
-		return "", fmt.Errorf("%w: %q", errBadAnswer, value)
+		return fmt.Errorf("%w: %q", errBadAnswer, value)
 	}
-	if s.prefills == nil {
-		s.prefills = map[string]map[int]elicitPrefill{}
+	id := elicitationNode(s.rec.ID, entry)
+	var pick any = f.Options[o].Value
+	if f.Type == fieldMulti {
+		pick = []string{f.Options[o].Value}
 	}
-	if s.prefills[entry] == nil {
-		s.prefills[entry] = map[int]elicitPrefill{}
+	s.rec.giveBack(sdui.Returned{Device: device, Field: fieldNode(id, field), Value: pick})
+	if note != "" {
+		it := sdui.Returned{Device: device, Text: note}
+		if other := otherField(id, el.Fields, f); other != nil {
+			it.Field = other.ID
+		}
+		s.rec.giveBack(it)
 	}
-	p := s.prefills[entry][field]
-	p.Value = f.Options[o].Value
-	spill := ""
-	switch {
-	case note == "":
-	case f.Type == fieldChoice && slices.ContainsFunc(el.Fields, func(c elicitField) bool { return c.Key == f.Key+customSuffix && c.Type == fieldText }):
-		p.Note = note
-	default:
-		spill = note
-	}
-	s.prefills[entry][field] = p
-	return spill, nil
+	return nil
 }
 
 func (s *session) prefillsFor() map[string]map[int]elicitPrefill {
@@ -498,47 +508,29 @@ func (s *session) prefillsFor() map[string]map[int]elicitPrefill {
 	return out
 }
 
-func (a *app) prefillOpen(parent *session, item, value, note string) error {
-	items := parent.openList()
-	i := slices.IndexFunc(items, func(it openItem) bool { return it.ID == item })
-	if i < 0 {
+func (parent *session) prefillOpen(item, value, note, device string) error {
+	parent.mu.Lock()
+	defer parent.mu.Unlock()
+	parent.loadLocked()
+	it, ok := parent.itemLocked(item)
+	if !ok || it.State != itemOpen {
 		return errStaleQuestion
 	}
-	it := items[i]
 	o := slices.IndexFunc(it.Options, func(o openOption) bool { return o.Label == value })
 	if o < 0 && value != otherOption {
 		return fmt.Errorf("%w: %q", errBadAnswer, value)
 	}
-	rec := parent.snapshot()
-	st := a.sessionState(rec.Workspace, rec.ID)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	st.open.init()
-	ans := st.open.answers[it.ID]
-	ans.Item = it.ID
-	switch {
-	case o < 0 && !it.MultiSelect:
-		ans.Option = ""
-	case o < 0:
-	case !it.MultiSelect:
-		ans.Option = it.Options[o].Label
-	case !slices.Contains(ans.Options, it.Options[o].Label):
-		ans.Options = append(slices.Clone(ans.Options), it.Options[o].Label)
-	}
-	if note != "" {
-		ans.Other = note
-		st.open.others[it.ID] = true
-	}
-	st.open.answers[it.ID] = ans
-	st.open.cursor = it.ID
-	if st.openPrefills == nil {
-		st.openPrefills = map[string]elicitPrefill{}
-	}
-	pf := elicitPrefill{Note: note}
+	sid := parent.rec.ID
 	if o >= 0 {
-		pf.Value = it.Options[o].Label
+		var pick any = it.Options[o].Label
+		if it.MultiSelect {
+			pick = []string{it.Options[o].Label}
+		}
+		parent.rec.giveBack(sdui.Returned{Device: device, Field: openItemNode(sid, item), Value: pick})
 	}
-	st.openPrefills[it.ID] = pf
+	if note != "" || o < 0 {
+		parent.rec.giveBack(sdui.Returned{Device: device, Field: openOtherID(sid, item), Text: note})
+	}
 	return nil
 }
 
@@ -547,27 +539,6 @@ func draftText(quote, text string) string {
 		return text
 	}
 	return "> " + strings.ReplaceAll(quote, "\n", "\n> ") + "\n\n" + text
-}
-
-func (s *session) setDraft(text string) {
-	s.mu.Lock()
-	if s.rec.ComposerDraft != nil {
-		s.rec.DraftRev = max(s.rec.DraftRev, s.rec.ComposerDraft.Rev)
-	}
-	s.rec.DraftRev++
-	s.rec.ComposerDraft = &composerDraft{Text: text, Rev: s.rec.DraftRev}
-	s.mu.Unlock()
-	s.changed(changeUpdate, true)
-}
-
-func (s *session) clearDraft() {
-	s.mu.Lock()
-	had := s.rec.ComposerDraft != nil
-	s.rec.ComposerDraft = nil
-	s.mu.Unlock()
-	if had {
-		s.changed(changeUpdate, true)
-	}
 }
 
 func (s *session) markSent() {
@@ -743,7 +714,7 @@ func (a *app) asideKeepCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 		p.unregister(agentID)
 		a.dropAttached(p, agentID)
 	}
-	if _, err := a.attach(s); err != nil {
+	if _, err := a.attach(a.host.Own("start the agent of a session"), s); err != nil {
 		a.fail(s, err.Error())
 		return nil, err
 	}

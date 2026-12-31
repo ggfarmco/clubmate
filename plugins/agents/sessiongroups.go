@@ -57,8 +57,9 @@ func setGroups(infos []sessionInfo) {
 		own := ownGroup(infos[i])
 		best := slices.Index(groupOrder, own)
 		var until int64
+		inCron := false
 		if own == groupPaused {
-			until = infos[i].LimitWait.At.Truncate(time.Minute).Unix()
+			until, inCron = infos[i].LimitWait.At.Truncate(time.Minute).Unix(), infos[i].LimitWait.Paused
 		}
 		for _, k := range kids[i] {
 			if visiting[k] {
@@ -72,12 +73,12 @@ func setGroups(infos []sessionInfo) {
 				best = min(best, slices.Index(groupOrder, g))
 			}
 			if g == groupPaused && own != groupService && (until == 0 || *infos[k].PausedUntil < until) {
-				until = *infos[k].PausedUntil
+				until, inCron = *infos[k].PausedUntil, infos[k].pausedInCron
 			}
 		}
 		infos[i].Group = groupOrder[best]
 		if infos[i].Group == groupPaused {
-			infos[i].PausedUntil = &until
+			infos[i].PausedUntil, infos[i].pausedInCron = &until, inCron
 		}
 		return infos[i].Group
 	}

@@ -28,6 +28,7 @@ final class RelayPathTests: E2ETestCase {
         send.tap()
         XCTAssertTrue(anywhere(app, containing: "Relay reply.").waitForExistence(timeout: 30))
         XCTAssertEqual(try mac.devices().first?["path"] as? String, "relay")
+        eventually("one relay stream for this phone") { try mac.relayStreams() == 1 }
         let calls = try mac.relayLog()
         for path in ["/v1/d/open", "/v1/d/call", "/v1/d/stream"] {
             XCTAssertTrue(calls.contains { $0["path"] as? String == path && $0["status"] as? Int == 200 }, path)

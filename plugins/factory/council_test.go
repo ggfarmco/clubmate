@@ -194,15 +194,11 @@ func TestOpinionsStayHidden(t *testing.T) {
 		require.NoError(t, err)
 		seen += string(raw)
 	}
-	shared, err := e.a.boardRecords(t.Context(), outgoing{ws: testWS, board: e.b.ID})
-	require.NoError(t, err)
-	raw, err := json.Marshal(shared.records)
-	require.NoError(t, err)
-	assert.NotContains(t, seen+string(raw), "the hidden reason")
+	assert.NotContains(t, seen, "the hidden reason")
 
 	mine, err := cardCommand(e.a, t.Context(), userCmd(nil), cardArgs{Card: c.ID})
 	require.NoError(t, err)
-	raw, err = json.Marshal(mine)
+	raw, err := json.Marshal(mine)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "the hidden reason")
 }

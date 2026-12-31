@@ -10,6 +10,8 @@ const (
 	paramSession = "session"
 )
 
+func CardPage(card string) string { return cardPage + card }
+
 func SplitPage(page string) (string, url.Values) {
 	base, query, _ := strings.Cut(page, "?")
 	values, err := url.ParseQuery(query)

@@ -23,6 +23,7 @@ struct ConnectRepoCardView: View {
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.paneFocus) private var panes
     @Environment(\.composerFocusSlot) private var slot
+    @Environment(\.chatScreen) private var screen
 
     private static let spaceKey: UInt16 = 49
     private static let downKey: UInt16 = 125
@@ -34,6 +35,8 @@ struct ConnectRepoCardView: View {
 
     private var repos: [SDUIConnectRepo] { node.connectRepos() }
     private var single: Bool { repos.count == 1 }
+    /// The folders of this Mac say nothing about another computer.
+    private var picksFolder: Bool { screen?.isLocal != false }
     private var cursorKey: String? { repos.indices.contains(model.cursor) ? repos[model.cursor].key : nil }
 
     var body: some View {
@@ -66,34 +69,20 @@ struct ConnectRepoCardView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            Image(systemName: "folder.badge.plus")
-                .foregroundStyle(theme.warningInk)
-            Text(node.string("title") ?? "")
-                .font(theme.strong)
-                .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .fixedSize()
-            Text(node.string("caption") ?? "")
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
-                .truncationMode(.label)
-                .help(node.string("caption") ?? "")
-        }
-        .padding(theme.gutter)
+        CardHeading(icon: "folder.badge.plus", title: node.string("title") ?? "", caption: node.string("caption") ?? "")
+            .padding(theme.gutter)
     }
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(model.visible(repos)) { repo in
-                ConnectRepoRow(repo: repo, ticked: !model.unticked.contains(repo.key), cursor: focused && repo.key == cursorKey, other: model.others[repo.key]) {
+                ConnectRepoRow(repo: repo, ticked: !model.unticked.contains(repo.key), cursor: focused && repo.key == cursorKey, other: model.others[repo.key], toggle: {
                     select(repo)
                     model.toggle(repos)
-                } pickOther: {
+                }, pickOther: picksFolder ? {
                     select(repo)
                     pickOther()
-                }
+                } : nil)
                 .id(repo.key)
             }
             if let more = node.string("more"), !model.unfolded {
@@ -164,7 +153,7 @@ struct ConnectRepoCardView: View {
     private func singleFacts(_ repo: SDUIConnectRepo) -> some View {
         let clone = repo.clone && model.others[repo.key] == nil
         if repo.warn {
-            if let remote = repo.remote { factLine(remote) }
+            if let remote = repo.remote { factLine(remote).truncationMode(.middle) }
             ConnectRepoRow.warning(repo.state ?? "", theme: theme)
         } else if clone || repo.clone {
             if clone {
@@ -174,7 +163,19 @@ struct ConnectRepoCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            factLine([repo.remote, repo.state].compactMap { $0 }.joined(separator: " · "))
+            ViewThatFits(in: .horizontal) {
+                factLine([repo.remote, repo.state].compactMap { $0 }.joined(separator: " · "))
+                    .fixedSize()
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                    if let remote = repo.remote { factLine(remote).truncationMode(.middle) }
+                    if let state = repo.state {
+                        Text(state)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(theme.muted)
+                            .wholeText()
+                    }
+                }
+            }
         }
     }
 
@@ -183,7 +184,6 @@ struct ConnectRepoCardView: View {
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
             .lineLimit(1)
-            .truncationMode(.label)
             .help(text)
     }
 
@@ -219,7 +219,7 @@ struct ConnectRepoCardView: View {
     @ViewBuilder
     private var actions: some View {
         CardButton(label: connectLabel, shortcut: "⌥1", tone: .primary, disabled: model.ticked(repos) == 0, action: connect)
-        if single {
+        if single, picksFolder {
             CardButton(label: "Another folder", shortcut: "⌥2", action: pickOther)
         }
         CardButton(label: "Don't connect", shortcut: "⌥3", action: decline)
@@ -284,11 +284,11 @@ struct ConnectRepoCardView: View {
     }
 
     private func send(_ answers: [JSONValue]) {
-        dispatch(node, .named("connectAnswer", .object(["request": .string(node.string("request") ?? ""), "answers": .array(answers)])))
+        dispatch(node, .named("connectAnswer", .object(["request": .string(node.string("request") ?? ""), "answers": .array(answers), "seen": .string(node.string("seen") ?? "")])))
     }
 
     private func pickOther() {
-        guard let repo = cursorKey.flatMap({ key in repos.first { $0.key == key } }) else { return }
+        guard picksFolder, let repo = cursorKey.flatMap({ key in repos.first { $0.key == key } }) else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -328,9 +328,7 @@ struct LandRequestCardView: View {
                         Text(node.string("title") ?? "")
                             .font(theme.strong)
                             .foregroundStyle(theme.foreground)
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                            .help(node.string("title") ?? "")
+                            .wholeText()
                     }
                     if let question = node.string("question") {
                         Text(question)
@@ -342,27 +340,11 @@ struct LandRequestCardView: View {
                         Text(caption)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                            .help(caption)
+                            .wholeText()
                     }
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                    Image(systemName: "arrow.triangle.branch")
-                        .foregroundStyle(theme.warningInk)
-                    Text(node.string("title") ?? "")
-                        .font(theme.strong)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
-                        .fixedSize()
-                    Text(node.string("caption") ?? "")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.label)
-                        .help(node.string("caption") ?? "")
-                }
+                CardHeading(icon: "arrow.triangle.branch", title: node.string("title") ?? "", caption: node.string("caption") ?? "")
                 HStack(spacing: theme.spacing.m) {
                     Image(systemName: "folder")
                     Text(node.string("name") ?? "")
@@ -618,7 +600,7 @@ private struct ConnectRepoRow: View {
     let cursor: Bool
     let other: String?
     let toggle: () -> Void
-    let pickOther: () -> Void
+    let pickOther: (() -> Void)?
 
     @Environment(\.theme) private var theme
 
@@ -675,7 +657,7 @@ private struct ConnectRepoRow: View {
                 line(path, theme.muted, truncation: .path)
             }
             if let remote = repo.remote, !repo.clone {
-                line(remote, theme.faint)
+                line(remote, theme.faint, truncation: .middle)
             }
             if repo.warn {
                 Self.warning(repo.state ?? "", theme: theme)
@@ -687,17 +669,20 @@ private struct ConnectRepoRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let state = repo.state {
-                line(state, theme.muted)
+                Text(state)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .wholeText()
             }
-            Button(action: pickOther) {
-                HStack(spacing: theme.spacing.s) {
+            if let pickOther {
+                Button(action: pickOther) {
                     Text("other folder").underline()
-                    if cursor { Text("⌥2").opacity(0.7) }
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
                 }
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.muted)
+                .buttonStyle(.plain)
+                .help(KeyEntryLabel.tooltip("other folder", key: cursor ? "⌥2" : nil))
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -715,12 +700,10 @@ private struct ConnectRepoRow: View {
     }
 
     static func warning(_ text: String, theme: Theme) -> some View {
-        HStack(spacing: theme.spacing.s) {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
             Image(systemName: "exclamationmark.circle")
             Text(text)
-                .lineLimit(1)
-                .truncationMode(.label)
-                .help(text)
+                .wholeText()
         }
         .font(theme.uiSmall)
         .foregroundStyle(theme.warningInk)
@@ -826,5 +809,45 @@ struct InlineCardText: View {
             out += part
         }
         return out
+    }
+}
+
+/// The icon, the question and the Clubmate caption of a request: one line, or the caption under the question.
+private struct CardHeading: View {
+    let icon: String
+    let title: String
+    let caption: String
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                question.fixedSize()
+                note.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                question
+                note
+            }
+        }
+    }
+
+    private var question: some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+            Image(systemName: icon)
+                .foregroundStyle(theme.warningInk)
+            Text(title)
+                .font(theme.strong)
+                .foregroundStyle(theme.foreground)
+                .wholeText()
+        }
+    }
+
+    private var note: some View {
+        Text(caption)
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .wholeText()
     }
 }

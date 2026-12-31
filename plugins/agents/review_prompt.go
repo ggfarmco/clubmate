@@ -59,7 +59,7 @@ func (a *app) sendReviewCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		sid = a.reviewRecipient(cmd.WorkspaceID, args.Session, args.Worktree)
 	}
 	if sid != "" {
-		if err := a.prompt(cmd.WorkspaceID, promptArgs{Session: sid, Text: text, Review: sent, User: true}); err != nil {
+		if err := a.prompt(ctx, cmd.WorkspaceID, promptArgs{Session: sid, Text: text, Review: sent, User: true}); err != nil {
 			return nil, err
 		}
 		a.kick(cmd.WorkspaceID)
@@ -134,9 +134,9 @@ func reviewCard(sc screen, en *entry) sdui.Node {
 		sdui.MutedText(meta),
 	}
 	if sc.ReviewsOpen[r.ID] {
-		open := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+reviewCardPrefix+en.ID, "Open review", "checklist"), actOpenReview), sdui.VariantGhost)
+		open := openReviewAt(sid + "/" + reviewCardPrefix + en.ID)
 		if sc.Review != nil && sc.Review.ID == r.ID {
-			open = sdui.WithShortcut(open, "cmd+r")
+			open = sdui.WithShortcut(open, openReviewKey)
 		}
 		head = append(head, sdui.Spacer(), open)
 	}

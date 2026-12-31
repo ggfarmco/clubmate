@@ -19,7 +19,7 @@ It is a target; the code is partway there. Scope each change:
 
 | Change | Do |
 |---|---|
-| A plugin view or one screen | Apply the principles, patterns and § Copy (detail view, empty states, truncation, names over ids, badges only for attention, one primary action, keys printed, no internals or button walk-throughs in text) with today's tokens. |
+| A plugin view or one screen | Apply the principles, patterns and § Copy (detail view, empty states, truncation, names over ids, badges only for attention, one primary action, keys in tooltips and never on a button, no internals or button walk-throughs in text) with today's tokens. |
 | A token or a node renderer (selection, surfaces, text levels, button look) | Its own change in `Theme.swift` and the renderer, for every view at once, with the formula from the token table. Never in one view only, never as a side effect of a feature. |
 | A new SDUI prop or node | Only the ones the language names (`header`, `button` variant/disabled/shortcut/loading, field `error`, table column truncate/align/priority, `empty` icon/title/action/hint), each its own change with `pkg/sdui`, `docs/sdui-protocol.md`, the renderer and the gallery fixture. Anything else: build it from existing nodes, or ask. |
 | A key the boards propose | `docs/shortcuts.md` is the source of truth; a board key that clashes with it is a question for the user, not a rebind. |

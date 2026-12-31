@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/automation"
@@ -77,6 +78,7 @@ type gateDraft struct {
 	Repos     []gateRepo
 	Gates     []gateConfig
 	Choices   []graphs.GateGraphInfo
+	ByRepo    map[string][]graphs.GateGraphInfo
 }
 
 func (d gateDraft) primary() string {
@@ -125,66 +127,6 @@ func (d gateDraft) freeInto() string {
 		}
 	}
 	return gateIntoDefault
-}
-
-func gateSheetView(d gateDraft) sdui.Node {
-	rows := []sdui.Node{}
-	title, save := "New gate", "Create gate"
-	disabled := false
-	if d.Edit == "" {
-		repo, missing := gateRepoField(d)
-		rows = append(rows, repo)
-		disabled = missing
-	} else {
-		title, save = "Edit gate · "+d.Name, "Save"
-		rows = append(rows, automation.Property("Repo", filepath.Base(d.Repo), tildePath(d.Repo)))
-	}
-	rows = append(rows, gateHoldsField(d)...)
-	match := gateIntoField
-	switch d.Point {
-	case gatePointTurn:
-		match = gateDoneFields
-	case gatePointTool:
-		match = gateToolFields
-	}
-	fields, ok := match(d)
-	rows = append(rows, fields...)
-	disabled = disabled || !ok
-	graph, ok := gateGraphField(d)
-	rows = append(rows, graph...)
-	disabled = disabled || !ok
-	if chosen, _ := d.choice(); (d.Point == gatePointLand || d.Point == "") && (chosen.Test || d.Test != "" || d.TestTyped) {
-		test, ok := gateTestField(d)
-		rows = append(rows, test...)
-		disabled = disabled || !ok
-	}
-	rows = append(rows, sdui.HStack(sdui.MutedText("Rounds"), sdui.WithAction(sdui.Select(gateSheetID+"/rounds", roundOptions(d.Rounds), strconv.Itoa(d.Rounds)), actGateRounds), sdui.MutedText(gateRoundsWords)))
-	if d.Edit != "" {
-		paused := gatePausedLine
-		if d.Point == gatePointTool {
-			paused = gatePausedToolLine
-		}
-		rows = append(rows, sdui.HStack(sdui.MutedText("Paused"), sdui.WithAction(sdui.Toggle(gateSheetID+"/paused", d.Paused), actGatePaused), sdui.MutedText(paused)))
-	}
-	if !heldPoint(d.Point) {
-		rows = append(rows, automation.Property("Docs only", gateDocsOnly, ""))
-	}
-	cancel := sdui.WithVariant(sdui.WithAction(sdui.Button(gateSheetID+"/cancel", "Cancel", ""), actGateCancel), sdui.VariantSecondary)
-	ok2 := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(gateSheetID+"/save", save, ""), actGateSave), sdui.VariantPrimary), "cmd+return")
-	if disabled {
-		ok2 = sdui.WithDisabled(ok2)
-	}
-	note, tone := gateSheetNote, ""
-	if !disabled || d.Point == gatePointTurn && !validKinds(d.Sessions) {
-		note = gateSentenceOf(d)
-	}
-	if d.Err != "" {
-		note, tone = d.Err, "danger"
-	}
-	return sdui.Sheet(gateSheetID, sdui.SheetProps{Title: title, Icon: pointIcon(d.Point), Cancel: actGateCancel, Note: note, NoteTone: tone},
-		automation.Properties(rows...),
-		sdui.HStack(cancel, ok2),
-	)
 }
 
 func gateRepoField(d gateDraft) (sdui.Node, bool) {
@@ -251,7 +193,7 @@ func gateIntoField(d gateDraft) ([]sdui.Node, bool) {
 	return out, ok
 }
 
-func gateGraphField(d gateDraft) ([]sdui.Node, bool) {
+func gateGraphField(d gateDraft, key string) ([]sdui.Node, bool) {
 	var options []sdui.Option
 	var undecided []string
 	var unreadable []string
@@ -269,7 +211,7 @@ func gateGraphField(d gateDraft) ([]sdui.Node, bool) {
 		}
 		options = append(options, sdui.Option{Value: c.Name, Label: cmp.Or(c.Title, c.Name) + " · " + originWords(c.From, d.primary())})
 	}
-	out := []sdui.Node{sdui.HStack(sdui.MutedText("Decided by"), sdui.WithAction(sdui.Select(gateSheetID+"/graph", options, d.Graph), actGatePick))}
+	out := []sdui.Node{sdui.HStack(sdui.MutedText("Decided by"), sdui.WithAction(sdui.Select(gateSheetID+"/"+key, options, d.Graph), actGatePick))}
 	chosen, ok := d.choice()
 	if ok {
 		out = append(out, sdui.MutedText(chainWords(chosen)))
@@ -322,19 +264,6 @@ func chainWords(g graphs.GateGraphInfo) string {
 	return strings.Join(append(parts, "approved / changes"), " → ")
 }
 
-func gateSentenceOf(d gateDraft) string {
-	chosen, _ := d.choice()
-	switch d.Point {
-	case gatePointTurn:
-		return doneSentenceOf(d, cmp.Or(chosen.Title, chosen.Name), filepath.Base(d.primary()))
-	case gatePointTool:
-		g, _ := d.toolConfig()
-		return toolSentence(g, filepath.Base(d.primary()), cmp.Or(chosen.Title, chosen.Name))
-	}
-	what := "l" + strings.TrimPrefix(gateNameOf(d.Into, d.branch()), "L")
-	return fmt.Sprintf(gateSentence, what, filepath.Base(d.primary()), cmp.Or(chosen.Title, chosen.Name))
-}
-
 func (d gateDraft) call() string {
 	return cmp.Or(d.Call, gateCallPresets[0])
 }
@@ -352,7 +281,7 @@ func (d gateDraft) toolConfig() (gateConfig, error) {
 	if d.call() != gateCallCustom {
 		return toolMatch(toolgate.Bash, toolgate.HowCommand, d.call())
 	}
-	return toolMatch(d.Tool, d.customHow(), d.Text)
+	return toolMatch(d.Tool, d.How, d.Text)
 }
 
 func (d gateDraft) takenTool() (gateConfig, bool) {
@@ -387,47 +316,34 @@ func gateCallOf(g gateConfig) string {
 	return gateCallCustom
 }
 
-func toolSentence(g gateConfig, repo, graph string) string {
-	switch {
-	case g.Tool == toolgate.Bash:
-		return fmt.Sprintf(gateSentence, toolMatchName(g), repo, graph)
-	case g.Text == "":
-		return fmt.Sprintf(gateToolAnySentence, g.Tool, repo, graph)
-	}
-	how := "contains"
-	if g.How == toolgate.HowRegex {
-		how = "matches"
-	}
-	return fmt.Sprintf(gateToolSentence, g.Tool, repo, how, g.Text, graph)
-}
-
-func gateToolFields(d gateDraft) ([]sdui.Node, bool) {
+func gateToolFields(d gateDraft) []sdui.Node {
 	items := make([]sdui.Item, 0, len(gateCallPresets)+1)
 	for _, c := range gateCallPresets {
 		items = append(items, sdui.Item{ID: c, Label: c})
 	}
 	items = append(items, sdui.Item{ID: gateCallCustom, Label: gateCallCustomLabel})
 	out := []sdui.Node{sdui.HStack(sdui.MutedText("Call"), sdui.WithAction(sdui.Tabs(gateSheetID+"/call", items, d.call()), actGateCall))}
-	g, err := d.toolConfig()
-	ok := err == nil
-	taken, isTaken := d.takenTool()
-	if d.call() == gateCallCustom {
-		text := sdui.WithAction(sdui.WithLive(sdui.TextField(gateSheetID+"/text", d.Text, gateToolTextHint)), actGateText)
-		if err != nil && (strings.TrimSpace(d.Text) != "" || d.customTool() != toolgate.Bash) {
-			text = sdui.WithError(text, err.Error())
+	tool := sdui.TextField("tool", d.Tool, toolgate.Bash)
+	text := sdui.TextField("text", d.Text, gateToolTextHint)
+	bash, other := d, d
+	bash.Tool, other.Tool = toolgate.Bash, "*"
+	how := sdui.Tabs(gateSheetID+"/how", gateHowItems(bash), bash.customHow())
+	how.ShowIf = "empty(field('tool')) || field('tool') == 'Bash'"
+	otherHow := sdui.Tabs(gateSheetID+"/otherHow", gateHowItems(other), other.customHow())
+	otherHow.ShowIf = "!empty(field('tool')) && field('tool') != 'Bash'"
+	more := sdui.VStack(sdui.HStack(sdui.MutedText(""), tool, how, otherHow), sdui.HStack(sdui.MutedText(""), text))
+	more.ShowIf = "field('call') == 'custom'"
+	out = append(out, more)
+	for _, preset := range gateCallPresets {
+		d.Call = preset
+		if taken, ok := d.takenTool(); ok {
+			warning := sdui.WithTone(sdui.Text(fmt.Sprintf(gateToolTaken, filepath.Base(d.primary()), toolGateName(taken))), toneWarning)
+			open := sdui.WithVariant(sdui.Button("taken/"+taken.ID, gateOpenTaken, ""), sdui.VariantGhost)
+			open.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoReplace, Route: routeGatesPage, Params: map[string]any{"gate": taken.ID}}}
+			row := sdui.HStack(warning, open)
+			row.ShowIf = sdui.Expr(fmt.Sprintf("field('call') == '%s'", preset))
+			out = append(out, row)
 		}
-		tool := sdui.WithAction(sdui.WithLive(sdui.TextField(gateSheetID+"/tool", d.Tool, toolgate.Bash)), actGateTool)
-		how := sdui.WithAction(sdui.WithSegmented(sdui.Tabs(gateSheetID+"/how", gateHowItems(d), d.customHow())), actGateHow)
-		out = append(out, sdui.HStack(sdui.MutedText(""), tool, how), sdui.HStack(sdui.MutedText(""), text))
-	}
-	if ok {
-		out = append(out, sdui.MutedText("= "+toolMatchWords(g)))
-	}
-	if isTaken {
-		ok = false
-		warning := sdui.WithTone(sdui.Text(fmt.Sprintf(gateToolTaken, filepath.Base(d.primary()), toolGateName(taken))), toneWarning)
-		open := automation.ActionNode(gateSheetID+"/"+taken.ID, automation.DetailAction{Action: actGateOpenTaken, Label: gateOpenTaken, Variant: sdui.VariantGhost})
-		out = append(out, sdui.HStack(warning, open))
 	}
 	switch {
 	case d.Unhooked == 1:
@@ -435,7 +351,7 @@ func gateToolFields(d gateDraft) ([]sdui.Node, bool) {
 	case d.Unhooked > 1:
 		out = append(out, sdui.MutedText(fmt.Sprintf(gateUnhookedMany, d.Unhooked)))
 	}
-	return out, ok
+	return out
 }
 
 func gateHowItems(d gateDraft) []sdui.Item {
@@ -451,4 +367,220 @@ func gateHowItems(d gateDraft) []sdui.Item {
 		items = append([]sdui.Item{{ID: toolgate.HowCommand, Label: "command"}}, items...)
 	}
 	return items
+}
+
+func (d gateDraft) revision() string {
+	for _, g := range d.Gates {
+		if g.ID == d.Edit {
+			return gateSeen(g)
+		}
+	}
+	v, _ := pluginsdk.Seen("new", d.Repos)
+	return v
+}
+
+func (d gateDraft) formRevision() string {
+	// Include every selectable definition so a saved draft cannot silently pick
+	// up a different graph with the same name.
+	hashes := map[string]map[string]string{}
+	for repo, choices := range d.ByRepo {
+		hashes[repo] = map[string]string{}
+		for _, g := range choices {
+			hashes[repo][g.Name] = g.Hash
+		}
+	}
+	v, _ := pluginsdk.Seen(d.revision(), d.Repos, hashes)
+	return v
+}
+
+func graphFieldKey(i int) string {
+	if i == 0 {
+		return "graph"
+	}
+	return "graph" + strconv.Itoa(i)
+}
+
+// All match types travel with the form. Changing a tab never writes a draft on the host.
+func gateForm(d gateDraft) sdui.Node {
+	rows := []sdui.Node{}
+	title, save := "New gate", "Create gate"
+	if d.Edit == "" {
+		field, missing := gateRepoField(d)
+		if missing {
+			return field
+		}
+		rows = append(rows, field)
+		d.Sessions, d.WroteMode, d.Call = doneSessionsDefault, gateWrotePlans, d.freeCall()
+	} else {
+		title, save = "Edit gate · "+d.Name, "Save"
+		rows = append(rows, automation.Property("Repo", filepath.Base(d.Repo), tildePath(d.Repo)))
+	}
+	rows = append(rows, gateHoldsField(d)...)
+	group := func(point string, items ...sdui.Node) {
+		if d.Edit != "" && d.Point != point {
+			return
+		}
+		n := sdui.VStack(items...)
+		if d.Edit == "" {
+			n.ShowIf = sdui.Expr("field('holds') == '" + point + "'")
+		}
+		rows = append(rows, n)
+	}
+	land, _ := gateIntoField(d)
+	if !d.Like {
+		like := sdui.TextField("like", "", gateLikeHint)
+		like.ShowIf = "field('into') == 'like'"
+		land = append(land, like)
+	}
+	test, _ := gateTestField(d)
+	group(gatePointLand, append(land, test...)...)
+	done, _ := gateDoneFields(d)
+	if d.WroteMode != gateWroteLike {
+		like := sdui.TextField("wroteLike", "", gateWroteLikeHint)
+		like.ShowIf = "field('wrote') == 'like'"
+		done = append(done, like)
+	}
+	group(gatePointTurn, done...)
+	group(gatePointTool, gateToolFields(d)...)
+	for i, repo := range d.Repos {
+		local := d
+		local.Repo, local.Choices = repo.Path, d.ByRepo[repo.Primary]
+		graph, _ := gateGraphField(local, graphFieldKey(i))
+		section := sdui.VStack(graph...)
+		if len(d.Repos) > 1 {
+			path := strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(repo.Path)
+			section.ShowIf = sdui.Expr("field('repo') == '" + path + "'")
+		}
+		rows = append(rows, section)
+	}
+	rows = append(rows, sdui.HStack(sdui.MutedText("Rounds"), sdui.Select("rounds", roundOptions(d.Rounds), strconv.Itoa(d.Rounds)), sdui.MutedText(gateRoundsWords)))
+	if d.Edit != "" {
+		rows = append(rows, sdui.HStack(sdui.MutedText("Paused"), sdui.Toggle("paused", d.Paused), sdui.MutedText(gatePausedLine)))
+	}
+	cancel := sdui.Button("cancel", "Cancel", "")
+	cancel.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoDismiss}}
+	rows = append(rows, sdui.HStack(cancel, sdui.WithShortcut(sdui.WithVariant(sdui.Button("submit", save, ""), sdui.VariantPrimary), "cmd+return")))
+	form := sdui.Form(gateSheetID, rows...)
+	pageNodes(&form, func(n *sdui.Node, action string) {
+		if strings.HasPrefix(n.ID, gateSheetID+"/") {
+			n.ID = strings.TrimPrefix(strings.TrimPrefix(n.ID, gateSheetID+"/"), "session/")
+			delete(n.Props, "action")
+			delete(n.Props, "live")
+			switch n.ID {
+			case "like":
+				n.ShowIf = "field('into') == 'like'"
+			case "wroteLike":
+				n.ShowIf = "field('wrote') == 'like'"
+			}
+			if n.Type == "tabs" {
+				items, _ := n.Props["items"].([]sdui.Item)
+				var opts []sdui.Option
+				for _, it := range items {
+					opts = append(opts, sdui.Option{Value: it.ID, Label: it.Label})
+				}
+				show := n.ShowIf
+				*n = sdui.WithSegmented(sdui.Select(n.ID, opts, n.Props["selected"].(string)))
+				n.ShowIf = show
+			}
+		}
+	})
+	form.On = map[string]sdui.Action{sdui.OnSubmit: pageEventAction(actGateSave, map[string]any{"gate": d.Edit, "seen": d.formRevision()})}
+	return sdui.VStack(sdui.Header(title, sdui.HeaderProps{Icon: pointIcon(d.Point)}), form, sdui.MutedText(gateSheetNote))
+}
+
+func (d *gateDraft) fill(fields map[string]any) error {
+	var invalid bool
+	str := func(key string) string {
+		v, ok := fields[key].(string)
+		if !ok {
+			invalid = true
+		}
+		return v
+	}
+	flag := func(key string) bool {
+		switch fields[key] {
+		case true, "true", "1":
+			return true
+		case false, "false", "0":
+			return false
+		}
+		invalid = true
+		return false
+	}
+	if d.Edit == "" {
+		d.Repo, d.Point = str("repo"), str("holds")
+		if d.primary() == "" {
+			return pluginsdk.ErrGone
+		}
+	} else {
+		d.Paused = flag("paused")
+	}
+	index := slices.IndexFunc(d.Repos, func(r gateRepo) bool { return r.Primary == d.primary() })
+	if index < 0 {
+		return pluginsdk.ErrGone
+	}
+	d.Choices = d.ByRepo[d.primary()]
+	d.Graph = str(graphFieldKey(index))
+	rounds, err := strconv.Atoi(str("rounds"))
+	if err != nil || rounds < 1 {
+		return errGateRounds
+	}
+	d.Rounds = rounds
+	d.Into = ""
+	switch d.Point {
+	case gatePointLand:
+		d.Into, d.Test = str("into"), str("test")
+		if d.Into == gateIntoLike {
+			d.Into = str("like")
+			if strings.TrimSpace(d.Into) == "" {
+				invalid = true
+			}
+			if slices.Contains([]string{gateIntoAny, gateIntoDefault, gateIntoBase}, d.Into) {
+				return fmt.Errorf("%s", gateLikeKeyword)
+			}
+		}
+	case gatePointTurn:
+		d.Sessions = nil
+		for _, kind := range []string{doneTop, doneChild, doneAFK} {
+			if flag(kind) {
+				d.Sessions = append(d.Sessions, kind)
+			}
+		}
+		if !validKinds(d.Sessions) {
+			return fmt.Errorf("%s", gateSessionsLine)
+		}
+		d.WroteMode = str("wrote")
+		if d.WroteMode == gateWroteLike {
+			d.WroteLike = str("wroteLike")
+			if len(parseGlobs(d.WroteLike)) == 0 {
+				return errGateWrote
+			}
+		} else if !slices.Contains([]string{gateWrotePlans, gateWroteAny, gateWroteNone}, d.WroteMode) {
+			invalid = true
+		}
+	case gatePointTool:
+		d.Call = str("call")
+		if d.Call == gateCallCustom {
+			d.Tool, d.Text = str("tool"), str("text")
+			key := "how"
+			if d.customTool() != toolgate.Bash {
+				key = "otherHow"
+			}
+			d.How = str(key)
+			if d.How == "" || !slices.ContainsFunc(gateHowItems(*d), func(it sdui.Item) bool { return it.ID == d.How }) {
+				return errGateHow
+			}
+			if _, err := d.toolConfig(); err != nil {
+				return err
+			}
+		} else if !slices.Contains(gateCallPresets, d.Call) {
+			invalid = true
+		}
+	default:
+		invalid = true
+	}
+	if invalid || d.Graph == "" {
+		return fmt.Errorf("incomplete gate form")
+	}
+	return nil
 }

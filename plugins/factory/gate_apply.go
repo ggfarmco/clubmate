@@ -52,7 +52,7 @@ func gateApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.record(ctx, ws, updated, []Entry{{Kind: entryMark, By: userLocal, Step: s.ID, Text: markGateApplies + g.When[0]}}); err != nil {
+	if _, err := a.record(ctx, ws, updated, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: s.ID, Text: markGateApplies + g.When[0]}}); err != nil {
 		return nil, err
 	}
 	return a.withColumn(ws, updated), nil

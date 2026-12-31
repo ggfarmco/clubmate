@@ -25,7 +25,7 @@ func command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (
 		if err := decode(cmd, &args); err != nil {
 			return nil, err
 		}
-		return look(ctx, h, cmd.WorkspaceID, args)
+		return look(ctx, h, cmd.WorkspaceID, cmd.By.Device, args)
 	}
 	return nil, fmt.Errorf("unknown command %q", cmd.ID)
 }

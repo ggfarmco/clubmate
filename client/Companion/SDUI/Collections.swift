@@ -80,8 +80,11 @@ struct RowSection: Identifiable {
 struct RowGroup<Header: View, Row: View>: View {
     let sections: [RowSection]
     let selected: String?
+    /// Each row stands on its own background.
+    var apart = false
     @ViewBuilder let header: (String) -> Header
     @ViewBuilder let row: (String) -> Row
+    @Environment(\.journalTargets) private var journalTargets
     @Environment(\.sduiInScroll) private var inScroll
     @Environment(\.sduiInset) private var inset
 
@@ -95,7 +98,15 @@ struct RowGroup<Header: View, Row: View>: View {
                 ForEach(sections) { section in
                     header(section.id)
                         .padding(.horizontal, inset + 16)
-                    if !section.ids.isEmpty {
+                    if apart {
+                        ForEach(section.ids, id: \.self) { id in
+                            row(id)
+                                .padding(RequestCards.insets)
+                                .background(background(id))
+                                .clipShape(.rect(cornerRadius: 22))
+                                .padding(.horizontal, inset)
+                        }
+                    } else if !section.ids.isEmpty {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(section.ids.enumerated()), id: \.element) { index, id in
                                 if index > 0 { Divider().padding(.leading, 16) }
@@ -104,6 +115,7 @@ struct RowGroup<Header: View, Row: View>: View {
                                     .background(background(id))
                             }
                         }
+                        .scrollTargetLayout(isEnabled: journalTargets)
                         .background(Color.surface1)
                         .clipShape(.rect(cornerRadius: 22))
                         .padding(.horizontal, inset)
@@ -114,13 +126,26 @@ struct RowGroup<Header: View, Row: View>: View {
         } else {
             List {
                 ForEach(sections) { section in
-                    Section {
+                    if apart {
                         ForEach(section.ids, id: \.self) { id in
-                            row(id)
-                                .columnRow(selected: id == selected, always: true)
+                            Section {
+                                row(id)
+                                    .listRowInsets(RequestCards.insets)
+                                    .columnRow(selected: id == selected, always: true)
+                            } header: {
+                                if id == section.ids.first { header(section.id) }
+                            }
+                            .requestCard(last: id == section.ids.last)
                         }
-                    } header: {
-                        header(section.id)
+                    } else {
+                        Section {
+                            ForEach(section.ids, id: \.self) { id in
+                                row(id)
+                                    .columnRow(selected: id == selected, always: true)
+                            }
+                        } header: {
+                            header(section.id)
+                        }
                     }
                 }
             }
@@ -163,6 +188,8 @@ struct ItemLabel: View {
     var muted = false
     var faint = false
     var opens = false
+    /// Its label and caption are Clubmate's words about a person, read whole.
+    var whole = false
     @Environment(\.sduiRowHeight) private var rowHeight
     @Environment(\.rowFaintInk) private var faintInk
 
@@ -181,7 +208,7 @@ struct ItemLabel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.label)
-                    .lineLimit(2)
+                    .lineLimit(whole ? nil : 2)
                     .truncationMode(item.truncate.mode)
                     .foregroundStyle(faint ? AnyShapeStyle(faintInk) : AnyShapeStyle(muted ? Color.captionInk : .primary))
                 if let detail = item.detail, !detail.isEmpty {
@@ -194,7 +221,7 @@ struct ItemLabel: View {
                     Text(caption)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(rowHeight == nil ? 2 : 1)
+                        .lineLimit(whole ? nil : rowHeight == nil ? 2 : 1)
                 }
             }
             Spacer(minLength: 8)
@@ -225,21 +252,58 @@ private struct ItemMenu: ViewModifier {
     func body(content: Content) -> some View {
         if entries.isEmpty {
             content
+        } else if entries.contains(where: { $0.swipe != nil }) {
+            content
+                .contextMenu { MenuEntries(entries: entries, choose: choose) }
+                .swipeActions(edge: .leading, allowsFullSwipe: full(leading: true)) { swipes(leading: true) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: full(leading: false)) { swipes(leading: false) }
         } else {
             content
-                .contextMenu {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if entry.divider, index > 0 { Divider() }
-                        Button(entry.label, role: entry.confirm == nil ? nil : .destructive) { choose(entry) }
-                            .disabled(entry.disabled)
-                    }
-                }
+                .contextMenu { MenuEntries(entries: entries, choose: choose) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     ForEach(entries.filter { $0.confirm == nil && !$0.disabled }.prefix(2)) { entry in
                         Button(entry.label) { choose(entry) }
                             .tint(Color.gray)
                     }
                 }
+        }
+    }
+
+    /// A full swipe presses the first entry of its edge.
+    private func full(leading: Bool) -> Bool {
+        entries.first { $0.swipe?.leading == leading && !$0.disabled }?.swipe?.tap == false
+    }
+
+    private func swipes(leading: Bool) -> some View {
+        ForEach(entries.filter { $0.swipe?.leading == leading && !$0.disabled }) { entry in
+            Button(entry.label, systemImage: entry.swipe?.icon ?? "") { choose(entry) }
+                .tint(Color.toneFill(entry.swipe?.tone) ?? Color.gray)
+        }
+    }
+}
+
+/// The entries of a row menu or of a page menu, with their submenus. The present value of a submenu has a check and cannot be picked. A submenu that is off is one entry with its reason.
+struct MenuEntries: View {
+    let entries: [SDUIMenuEntry]
+    let choose: (SDUIMenuEntry) -> Void
+
+    var body: some View {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            if entry.divider, index > 0 { Divider() }
+            if entry.children.isEmpty || entry.disabled {
+                Button(role: entry.red ? .destructive : nil) { choose(entry) } label: {
+                    Text(entry.label)
+                    if let detail = entry.detail { Text(detail) }
+                }
+                .disabled(entry.disabled)
+            } else {
+                Menu(entry.label) {
+                    ForEach(entry.children) { child in
+                        Toggle(child.label, isOn: Binding(get: { child.disabled }, set: { _ in choose(child) }))
+                            .disabled(child.disabled)
+                    }
+                }
+            }
         }
     }
 }
@@ -287,6 +351,13 @@ extension SDUITruncate {
     }
 }
 
+private extension RequestFacts {
+    init(_ item: SDUIItem, _ request: SDUIPhoneItem) {
+        self.init(symbol: (item.icon ?? "exclamationmark").replacing(".circle", with: ""), mark: item.tone == "danger" ? .broken : .waits, question: Text(item.label.textGlyphs), title: item.excerpt,
+                  deadline: request.deadline.map { Self.words($0.at, by: $0.by) }, who: request.detail, since: request.since, word: item.badge)
+    }
+}
+
 struct ListNode: View {
     let node: SDUINode
     let context: SDUIContext
@@ -298,8 +369,9 @@ struct ListNode: View {
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiKeysTyping) private var keysTyping
     @Environment(\.sduiInScroll) private var inScroll
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
-    private var picker: Bool { node.string("focus") != nil }
+    private var picker: Bool { ![nil, "none"].contains(node.string("focus")) }
 
     private var filter: SDUIListFilter? {
         guard let filter = node.listFilter(), filter.shown(rows: node.items().filter { !$0.section }.count) else { return nil }
@@ -336,6 +408,7 @@ struct ListNode: View {
         let items = node.items()
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let longestLead = EventLabel.longestLead(items)
+        let requests = node.phoneItems().map { Dictionary($0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
         VStack(alignment: .leading, spacing: 8) {
             if let filter {
                 TextField(filter.placeholder, text: $query)
@@ -360,7 +433,7 @@ struct ListNode: View {
                     .foregroundStyle(Color.captionInk)
                     .padding(.horizontal, 16)
             }
-            RowGroup(sections: sections, selected: picker ? cursor : selected) { id in
+            RowGroup(sections: sections, selected: picker ? cursor : selected, apart: requests != nil) { id in
                 if let heading = byID[id] {
                     HStack {
                         Text(heading.label)
@@ -375,10 +448,12 @@ struct ListNode: View {
                     Button {
                         take(id)
                     } label: {
-                        if item.isEvent {
-                            EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil)
+                        if let request = requests?[id] {
+                            RequestLabel(facts: RequestFacts(item, request))
+                        } else if item.isEvent {
+                            EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil || navigation?.layout == .compact && context.opens(item))
                         } else {
-                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item))
+                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item), whole: node.id == "people")
                         }
                     }
                     .buttonStyle(.plain)
@@ -676,6 +751,19 @@ struct TableNode: View {
         .tint(Color.captionInk)
     }
 
+    /// The cells that hold Clubmate's words, not a name, a title or a command: the verdicts of a gate and its
+    /// flaky note, and in the hooks table a built-in hook's description and the two empty rows.
+    private func ownWords(_ row: SDUITableRow, columns: [SDUIColumn], _ column: SDUIColumn) -> Bool {
+        switch node.id {
+        case "gateVerdicts":
+            column.id == "verdict" || column.id == "landing" && row.id.hasSuffix("/flaky")
+        case "hooks":
+            column.id == "runs" && (row.id.hasPrefix("none-") || zip(columns, row.cells).contains { $0.id == "from" && $1.text == "Clubmate" })
+        default:
+            false
+        }
+    }
+
     private func dataRow(_ row: SDUITableRow, columns: [SDUIColumn]) -> some View {
         let first = row.cells.first
         return HStack(alignment: .top, spacing: 6) {
@@ -706,10 +794,10 @@ struct TableNode: View {
                         if !cells.isEmpty {
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 10) {
-                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1) }
+                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1, whole: ownWords(row, columns: columns, pair.0)) }
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1) }
+                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1, whole: ownWords(row, columns: columns, pair.0)) }
                                 }
                             }
                         }
@@ -773,7 +861,8 @@ struct TableGroupRow: View {
                     .font(.caption.weight(.semibold))
                     .rotationEffect(.degrees(row.expanded ? 90 : 0))
                 Text(row.cells.first?.text ?? "")
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .wholeText()
                 Spacer(minLength: 0)
             }
             .font(.footnote.weight(.semibold))
@@ -790,6 +879,7 @@ struct TableGroupRow: View {
 private struct TableCellView: View {
     let column: SDUIColumn
     let cell: SDUICell
+    var whole = false
     @Environment(\.rowFaintInk) private var faintInk
 
     var body: some View {
@@ -815,7 +905,8 @@ private struct TableCellView: View {
             if !cell.text.isEmpty {
                 Text(cell.text)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(whole ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: whole)
                     .truncationMode(column.truncate.mode)
                     .foregroundStyle(cell.bar == nil ? Color.tone(cell.tone) ?? Color.captionInk : Color.captionInk)
             }

@@ -7,8 +7,8 @@ import (
 
 const judgeLimit = 12 * time.Second
 
-func Judge(quit <-chan struct{}, model func(ctx context.Context, system, input string) (string, error), text string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), judgeLimit)
+func Judge(ctx context.Context, quit <-chan struct{}, model func(ctx context.Context, system, input string) (string, error), text string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, judgeLimit)
 	defer cancel()
 	go func() {
 		select {

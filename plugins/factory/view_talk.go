@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -22,7 +23,7 @@ const (
 	actionAskOther = "askOther"
 	actionAskRun   = "askRun"
 	actionAllTalk  = "allTalk"
-	actionPickRun  = "pickRun"
+	backLevel      = "backLevel"
 
 	formAskRun = "askRun"
 
@@ -38,6 +39,9 @@ const (
 
 	wordsNextGets = "The next step gets it. Use @ to ask an agent now."
 	wordsOnlyAt   = "Use @ to ask an agent."
+
+	wordsNextNoKey = "The next step gets it. "
+	wordsAtPerson  = "Use @ to ask a person. "
 )
 
 var errNoPlace = errors.New("choose the step to send the card back to")
@@ -49,11 +53,14 @@ func goesBack(b Board, s Step) bool {
 
 func (a *app) returnList(ws, id string, b Board, c Card, step string) agentsapi.ReturnList {
 	places, f := a.returnsOf(ws, b, c, step, true), a.form(ws, id)
-	return agentsapi.ReturnList{ID: id + stepsNode, Places: places.Main, Earlier: places.Earlier, Level: f.Level, Picked: f.Step, Action: actionBackStep}
+	return agentsapi.ReturnList{ID: id + stepsNode, Places: places.Main, Earlier: places.Earlier, Level: min(max(f.Level, 0), agentsapi.ReturnAll), Picked: f.Step}
 }
 
 func (a *app) askOf(ws string, b Board, c Card, r Request) agentsapi.DecisionAsk {
 	at, _ := stepOf(b, c.Step)
+	if !a.wakes() {
+		return agentsapi.DecisionAsk{Line: contract.TeamKeyRefusal(asksAgent) + " #" + cardNo(c) + " stays at " + titleOf(at) + "."}
+	}
 	stays := " #" + cardNo(c) + " stays at " + titleOf(at) + "."
 	if to, ok := a.senderOf(ws, c, r); ok {
 		name := a.whoName(ws, to.agent)
@@ -89,25 +96,63 @@ func (a *app) gateForm(ws, id string, b Board, c Card, r Request, f pageForm, ma
 	switch f.Kind {
 	case formAsk:
 		ask := a.askOf(ws, b, c, r)
-		return noteForm(id, r.ID, actionAsk, append(ask.Rows(id+runsNode, actionPickRun), formNotes(id, ask.Hint), formButtons(id, formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk)))...)
+		return noteForm(id, r.ID, actionAsk, append(ask.Rows(id+runsNode, ""), formNotes(id, ask.Hint), formButtons(id, formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk)))...)
 	case formAskRun:
 		return a.askRunForm(ws, id, b, c, f.Step, "/"+r.ID, mac)
 	case formDiscuss:
 		return a.discussForm(ws, id, c, r, mac)
 	}
-	rows, send := a.returnRows(ws, id, b, c, r), actionSendBack+agentsapi.ApproveMark(strconv.Itoa(f.Level), f.Rev)
-	return noteForm(id, r.ID, send, append(rows, append(agentsapi.NoteField(formNotes(id, holderBack), f.Note), formButtons(id, formSend(id+"/form/send/"+r.ID, agentsapi.SendBack, send)))...)...)
+	rows, send := a.returnRows(ws, id, b, c, r, mac), actionSendBack
+	return noteForm(id, r.ID, send, append(rows, append(agentsapi.NoteField(formNotes(id, holderBack), r.backNote(f)), formButtons(id, formSend(id+"/form/send/"+r.ID, agentsapi.SendBack, send)))...)...)
 }
 
-func (a *app) returnRows(ws, id string, b Board, c Card, r Request) []sdui.Node {
-	list, picked := a.returnList(ws, id, b, c, r.Step).Node()
-	rows := []sdui.Node{sdui.StrongText(agentsapi.SendBackTo), list}
-	if at, _ := stepOf(b, r.Step); picked.ID == r.Step {
-		if line := voteAsk(b, at, c); line != "" {
-			rows = append(rows, sdui.MutedText(line))
-		}
+func (a *app) returnRows(ws, id string, b Board, c Card, r Request, mac bool) []sdui.Node {
+	choices := a.returnList(ws, id, b, c, r.Step)
+	if mac {
+		a.cardStateDefault(backLevel, "number", choices.Level)
 	}
-	return rows
+	at, _ := stepOf(b, r.Step)
+	return backRows(choices, r.Step, voteAsk(b, at, c), mac)
+}
+
+func backRows(choices agentsapi.ReturnList, step, line string, mac bool) []sdui.Node {
+	rows := []sdui.Node{sdui.StrongText(agentsapi.SendBackTo)}
+	first := choices.Level
+	for {
+		level := choices.Level
+		if !mac {
+			level = agentsapi.ReturnAll
+		}
+		list, picked, more := choices.LocalNode(level)
+		group := []sdui.Node{list}
+		if more != "" {
+			button := sdui.WithShortcut(sdui.Button(list.ID+"/more", more, ""), agentsapi.OptionKey(len(list.Props["options"].([]sdui.ChoiceOption))))
+			button.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoSet, State: backLevel, Value: level + 1}}
+			group = append(group, button)
+		}
+		if line != "" {
+			note := sdui.MutedText(line)
+			if list.Type == "choice" && mac {
+				note.ShowIf = fieldIs(list.ID, step)
+			}
+			if picked.ID == step || note.ShowIf != "" {
+				group = append(group, note)
+			}
+		}
+		if level == first && more == "" || !mac {
+			return append(rows, group...)
+		}
+		block := sdui.VStack(group...)
+		block.ShowIf = sdui.Expr(backLevel + " == " + strconv.Itoa(level))
+		if level == first {
+			block.ShowIf = sdui.Expr(backLevel + " <= " + strconv.Itoa(level))
+		}
+		rows = append(rows, block)
+		if more == "" {
+			return rows
+		}
+		choices.Level++
+	}
 }
 
 func (a *app) askRunForm(ws, id string, b Board, c Card, post, request string, mac bool) sdui.Node {
@@ -158,6 +203,15 @@ func (a *app) gateTalk(ws, id string, b Board, c Card, r Request, mac bool) (sdu
 	}), true
 }
 
+// postNoKey is the note under the message field of a person who may not start an agent: it promises them none.
+func (a *app) postNoKey(b Board, c Card) string {
+	note := contract.TeamKeyRefusal(asksAgent)
+	if _, more := mainNext(b, c.Step); more {
+		note = wordsNextNoKey + note
+	}
+	return note
+}
+
 type postLines struct {
 	app    *app
 	ws     string
@@ -166,6 +220,8 @@ type postLines struct {
 	last   string
 	opened string
 	gate   string
+	asks   map[string]Request
+	apart  map[string]bool
 }
 
 func (a *app) postLines(ws, id string, b Board, c Card) postLines {
@@ -175,11 +231,18 @@ func (a *app) postLines(ws, id string, b Board, c Card) postLines {
 			p.gate = "/" + r.ID
 		}
 	}
+	p.asks, p.apart = map[string]Request{}, map[string]bool{}
+	for _, r := range a.store.personAsks(ws, c.ID) {
+		p.asks[r.Person.Post] = r
+	}
 	if len(p.have) == 0 {
 		return p
 	}
 	p.see = a.sightOf(ws, b, c)
 	for _, e := range slices.Backward(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))) {
+		if _, asks := p.asks[e.ID]; asks {
+			continue
+		}
 		if _, ok := p.of(e); ok {
 			p.last = e.ID
 			break
@@ -189,14 +252,30 @@ func (a *app) postLines(ws, id string, b Board, c Card) postLines {
 }
 
 func (p postLines) of(e Entry) (deliveryText, bool) {
+	if e.NoWake != "" {
+		return deliveryText{Text: e.NoWake}, true
+	}
 	d, ok := p.have[e.ID]
-	if !ok || e.Kind != entryPost || !isUserAddress(e.By) {
+	if !ok || e.Kind != entryPost || !isHuman(e.By) {
 		return deliveryText{}, false
 	}
 	return p.app.deliveryText(p.ws, p.see, d), true
 }
 
+// questionOf gives the post that asked, when this post is the answer of a person.
+func (p postLines) questionOf(answer string) string {
+	for post, r := range p.asks {
+		if r.answerPost().ID == answer {
+			return post
+		}
+	}
+	return ""
+}
+
 func (p postLines) waits(e Entry, t deliveryText) bool {
+	if r, ok := p.asks[e.ID]; ok {
+		return r.Person.open() && !p.apart[e.ID]
+	}
 	return t.Ask && (e.ID == p.last || e.ID == p.opened)
 }
 
@@ -216,6 +295,9 @@ func (t deliveryText) under(row sdui.Item) sdui.Item {
 }
 
 func (a *app) postHolder(ws string, b Board, c Card) string {
+	if !a.wakes() && !closed(c.State) {
+		return a.postNoKey(b, c)
+	}
 	if r, ok := a.userGate(ws, c); ok {
 		if ask := a.askOf(ws, b, c, r); len(ask.Pick) == 0 {
 			return ask.Line
@@ -311,7 +393,7 @@ func returnOf(entries []Entry, step string) (cameBack, bool) {
 			case before.By != e.By:
 			case before.Kind == entryVerdict && before.Why != "":
 				out.Note = before.Why
-			case before.Kind == entryPost && isUserAddress(e.By) && strings.HasPrefix(before.Text, reviewLead):
+			case before.Kind == entryPost && isHuman(e.By) && strings.HasPrefix(before.Text, reviewLead):
 				out.Note = before.Text
 			}
 		}

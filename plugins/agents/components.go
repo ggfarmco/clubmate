@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/editorcall"
@@ -11,19 +12,52 @@ import (
 
 func (a *app) wire() {
 	a.editors = editorcall.New(a.host, func() {
-		a.graphs.Redraw(context.Background())
+		a.graphs.Redraw(a.host.Own("redraw after a change of the editors"))
 		a.kickAll()
 	})
 	a.envDrop = envDrop{host: a.host, stateDir: a.stateDir}
 	a.memory = memoryHooks{core: a, host: a.host, notes: a.notes}
-	a.limitWait = limitWaits{core: a, usage: &a.usage, host: a.host}
+	a.limitWait = limitWaits{core: a, usage: &a.usage, host: a.host, quit: a.quit}
 	a.setupChecks = setupChecks{core: a, stateDir: a.stateDir, host: a.host, groups: a.groups, login: runtime.NewLoginWatch(&a.setupChecks, usageLimitPrefixes)}
+	a.codexService = runtime.NewService(startCodexService(a), codexServiceQuiet)
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
 	a.grants = hub.NewGrants(a.host)
 	a.hubLog = hub.NewLog(a.host)
 	a.hubFeed = hub.NewFeed(a.hubLog)
+	a.cardNeeds.people.wire(personPorts{host: a.host, notes: a.notes, questions: func() *asking.Questions { return a.questions }, cards: a.taskLookups.cards.Draw, title: a.titleOf})
+	a.questions = newQuestions(questionPart(a).questionPorts)
+	a.chatRoutes = chatRoutes{core: a, ui: &a.uiState, loaded: a.loaded, stateDir: a.stateDir, frames: map[string]*chatFrame{}}
+	a.chatRoutes.add(a.host)
+	h := a.host
+	l := listRoutes{indexes: &listIndexes{}, chat: &a.chatRoutes, inFolders: a.inFolders, refs: a.refs, closedIndex: a.closedIndex, infosOf: a.infosOf, graphState: a.graphState, spaceFolders: a.spaceFolders, rowTools: a.rowTools, sessionRow: a.sessionRow, objectFacts: a.objectFacts, firstScreen: a.firstScreen, search: a.search, pickFirst: a.pickFirst, firstAct: a.firstAct, runSetupFix: a.setupChecks.runShownFix, host: a.host, graphs: a.graphs, news: a.news}
+	s := startPart(a)
+	i := impactRoutes{lookup: a.lookup, folderImpact: a.folderImpact, proveWorktrees: a.proveWorktrees, dropFolder: a.dropFolder, archivePlan: a.archivePlan, archive: a.archive, cleanupPlan: a.cleanupPlan, proveRows: a.proveRows, reposIn: a.reposIn, kick: a.kick, host: a.host, cleanupOps: cleanupOps{a.pauseJobs, a.resumeJobs, a.removeRows}}
+
+	h.Route(routeList, l.sessionsScreen)
+	h.On(routeList, actSearch, l.searchList)
+	h.On(routeList, actFirst, l.firstPress)
+	h.On(routeList, actSelect, l.menu)
+	for _, action := range listMenuActions {
+		h.On(routeList, action, l.menu)
+	}
+	h.Route(routeNew, s.newScreen)
+	h.Route(routeOffline, s.offlineScreen)
+	h.On(routeNew, "start", s.startScreenSession)
+	h.On(routeNew, "continue", s.startScreenSession)
+	for _, route := range []string{routeFolders, routeArchive, routeRepos, routeCleanup} {
+		h.Route(route, i.impactScreen)
+		h.On(route, "submit", i.submitImpact)
+	}
+	bell := inboxRoutes{app: a, store: a.news.Store, host: h, people: &a.cardNeeds.people}
+	h.Route(routeInbox, bell.screen)
+	h.On(routeInbox, "opened", bell.opened)
+	questionPart(a).routes(&a.cardNeeds.people).add(h)
 	a.nightShift = nightShift{core: a, quit: a.quit, host: a.host, self: a.self, stateDir: a.stateDir, notes: a.notes}
+}
+
+func startPart(a *app) startRoutes {
+	return startRoutes{pick: a.pick, places: a.places, agentList: a.agentList, lookup: a.lookup, refs: a.refs, session: a.session, saveStart: a.saveStart, newSession: a.newSession, host: a.host, starts: &a.starts, chatRoutes: &a.chatRoutes}
 }
 
 func setupPart(a *app) *setupChecks { return &a.setupChecks }

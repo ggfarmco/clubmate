@@ -44,6 +44,12 @@ type opened struct {
 	err error
 }
 
+type proc struct {
+	pid     int
+	name    string
+	parents []int
+}
+
 func Serve(ctx context.Context, path string, root int, content []byte, leak func(pid int), blind func()) error {
 	return server{path: path, root: root, content: content, leak: leak, blind: blind, look: readers}.serve(ctx)
 }

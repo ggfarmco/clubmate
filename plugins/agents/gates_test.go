@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -10,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/agentcall"
 )
 
 type gateListed struct {
@@ -116,17 +114,14 @@ func TestGateKeepsVerdictHistoryAndSaysTheLandingState(t *testing.T) {
 	assert.Equal(t, []string{"active", "approved"}, []string{listed.State, listed.Last.Outcome})
 
 	row := strconv.FormatInt(h.Verdicts[1].At.UnixNano(), 10) + "/" + first
-	open := func(nodeID, action string, value any) agentcall.Opened {
-		var opened agentcall.Opened
-		require.NoError(t, g.f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": g.workspace, "slot": "agents.gates.main", "nodeId": nodeID, "action": action, "value": value}, &opened))
-		return opened
-	}
-	assert.Equal(t, agentcall.Open(g.lander, 0), open(g.lander+"/gateLanding", "gateLanding", nil))
-	assert.Equal(t, agentcall.Open(first, 0), open(first+"/gateReview", "gateReview", nil))
-	assert.Equal(t, agentcall.Open(first, 0), open("gateVerdicts", "gateReview", row))
-	g.f.h.WaitSlot(t, g.workspace, "agents.sidebar", func(n sdui.Node) bool {
-		return slices.ContainsFunc(sheetNodes(n, "tree"), func(tree sdui.Node) bool { return tree.Props["selected"] == first })
-	})
+	page, err := g.f.h.ScreenClient(t).Open(t.Context(), g.workspace, "agents.gates.page", sdui.Params{"gate": gate.ID, "row": row})
+	require.NoError(t, err)
+	require.Contains(t, string(page.Tree()), "b.go:1")
+	link := findPageAction(t, page.Tree(), "agents.session")
+	require.Equal(t, first, link.Params["session"])
+	got := act(t, page, "gateVerdicts", "gateReview", row)
+	require.True(t, got.OK, "%+v", got)
+	require.Equal(t, first, got.Nav.Push.Params["session"])
 	other := g.f.workspace(t, newRepo(t))
 	var seen struct {
 		Gates []gateListed `json:"gates"`

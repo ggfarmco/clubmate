@@ -1,0 +1,5 @@
+{"method": "turn/started", "params": {"threadId": "THREAD", "turn": {"id": "TURN", "items": [], "itemsView": "notLoaded", "status": "inProgress", "error": null}}}
+{"method": "item/started", "params": {"item": {"type": "userMessage", "id": "id-1", "clientId": null, "content": [{"type": "text", "text": "Say hi."}]}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "item/completed", "params": {"item": {"type": "userMessage", "id": "id-1", "clientId": null, "content": [{"type": "text", "text": "Say hi."}]}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "error", "params": {"error": {"message": "The 'gpt-nope' model is not supported when using Codex with a ChatGPT account.", "codexErrorInfo": "modelNotFound", "additionalDetails": null}, "willRetry": false, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "turn/completed", "params": {"threadId": "THREAD", "turn": {"id": "TURN", "items": [], "itemsView": "notLoaded", "status": "failed", "error": {"message": "The 'gpt-nope' model is not supported when using Codex with a ChatGPT account.", "codexErrorInfo": "modelNotFound", "additionalDetails": null}}}}

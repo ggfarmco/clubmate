@@ -152,7 +152,7 @@ func boardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 }
 
 func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boardWriteArgs, steps []Step, draftOnly bool) (before, after Board, err error) {
-	ws, by := cmd.WorkspaceID, a.editorOf(cmd)
+	ws, by := cmd.WorkspaceID, a.editorOf(ctx, cmd)
 	if args.Base = trimmed(args.Base); args.Base != nil {
 		b, ok := a.store.board(ws, args.Board)
 		if !ok {
@@ -166,6 +166,10 @@ func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boa
 		by.From = proposedByFile
 	} else if _, _, ok := a.writerOf(ctx, cmd); ok {
 		by.From = proposedByWriter
+	}
+	people, err := a.peopleFor(ctx, ws, args.people(steps))
+	if err != nil {
+		return Board{}, Board{}, err
 	}
 	after, err = a.store.mutateBoard(ctx, ws, args.Board, by, func(b *Board) error {
 		before = b.clone()
@@ -196,6 +200,9 @@ func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boa
 		if err := a.store.checkNewAgentRefs(ws, *b, next); err != nil {
 			return err
 		}
+		if err := checkNewPeople(*b, next, people); err != nil {
+			return err
+		}
 		if b.Live || b.Version > 0 {
 			next.ID, next.Live, next.Version, next.EndsProposed = b.ID, false, b.Version, nil
 			if !sameSetup(was, next) {
@@ -217,7 +224,7 @@ func boardWithdrawCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun,
 	if !agentCall(cmd) && !isUser(cmd) {
 		return nil, errPluginBoard
 	}
-	by := a.editorOf(cmd)
+	by := a.editorOf(ctx, cmd)
 	var before Board
 	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, by, func(b *Board) error {
 		before = b.clone()
@@ -260,7 +267,10 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if !isUser(cmd) {
 		return nil, errUserOnlyBoardOn
 	}
-	b, changes, err := a.switchOn(ctx, cmd.WorkspaceID, args.Board, a.editorOf(cmd), args.Edit, "")
+	if err := mayWake(ctx, "Turning on a board"); err != nil {
+		return nil, err
+	}
+	b, changes, err := a.switchOn(ctx, cmd.WorkspaceID, args.Board, a.editorOf(ctx, cmd), args.Edit, "")
 	if err != nil {
 		return nil, a.editError(ctx, cmd, err)
 	}
@@ -339,7 +349,7 @@ func boardOffCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if !isUser(cmd) {
 		return nil, errUserOnlyOff
 	}
-	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, a.editorOf(cmd), func(b *Board) error {
+	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, a.editorOf(ctx, cmd), func(b *Board) error {
 		if !b.Live {
 			return errBoardOff
 		}
@@ -545,7 +555,7 @@ func checkGate(b Board, s Step) error {
 	case g == nil:
 		return nil
 	case g.Decider != "" && !fillerKind(g.Decider):
-		return fmt.Errorf("invalid_params: step %s: a decider is user:…, agent:… or model:…", s.ID)
+		return fmt.Errorf("invalid_params: step %s: a decider is user:…, person:…, agent:… or model:…", s.ID)
 	case g.Fallback != nil && (g.Fallback.After <= 0 || !fillerKind(g.Fallback.To)):
 		return fmt.Errorf("invalid_params: step %s: a fallback needs after > 0 and to user:…, agent:… or model:…", s.ID)
 	}
@@ -608,6 +618,13 @@ func (args boardWriteArgs) empty() bool {
 	return args.Steps == nil && args.Moves == nil && args.Roles == nil && args.Columns == nil &&
 		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil && args.Risk == nil &&
 		args.Base == nil && args.BranchName == nil && args.Ends == nil
+}
+
+// people are those whom the written roles and gates name.
+func (args boardWriteArgs) people(steps []Step) []Address {
+	var b Board
+	args.apply(&b, steps)
+	return boardPeople(b)
 }
 
 func (args boardWriteArgs) onlyEnds() bool {

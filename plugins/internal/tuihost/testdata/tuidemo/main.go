@@ -9,8 +9,11 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/tuihost"
 )
+
+const route = "tuidemo.pane"
 
 type conn struct{ root string }
 
@@ -37,9 +40,9 @@ type demo = tuihost.Instance[conn, struct{}]
 
 func main() {
 	host := tuihost.New(tuihost.Spec[conn, struct{}]{
-		Name:     "Demo",
-		Title:    "demo",
-		MainSlot: "tuidemo.main",
+		Name:  "Demo",
+		Title: "demo",
+		Route: route,
 		Launch: func(context.Context, *demo) (tuihost.Launch, error) {
 			return tuihost.BaseLaunch("", "cat")
 		},
@@ -49,6 +52,17 @@ func main() {
 	})
 	pluginsdk.Main(pluginsdk.Plugin{
 		Init: func(ctx context.Context, h *pluginsdk.Host) error {
+			h.Route(route, func(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+				view, _, err := host.View(ctx, h, r.WorkspaceID, r.Params["root"])
+				return sdui.Screen{Tree: view, Meta: sdui.ScreenMeta{Title: "Demo"}}, err
+			})
+			h.On(route, tuihost.StartAction, func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+				_, err := host.Start(ctx, h, ev.WorkspaceID, ev.Params["root"])
+				return sdui.Result{}, err
+			})
+			h.On(route, tuihost.RestartAction, func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+				return sdui.Result{}, host.Restart(ctx, h, ev.WorkspaceID, ev.Params["root"], false)
+			})
 			ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 			if err != nil {
 				return err
@@ -57,10 +71,6 @@ func main() {
 		},
 		BusEvent: func(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 			host.BusEvent(ctx, h, ev)
-		},
-		UIEvent: func(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-			_, err := host.UIEvent(ctx, h, ev)
-			return nil, err
 		},
 		Command: func(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 			res, _, err := host.Command(ctx, h, strings.TrimPrefix(cmd.ID, h.PluginID()+"."), cmd)

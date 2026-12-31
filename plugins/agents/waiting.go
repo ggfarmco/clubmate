@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"slices"
 	"strings"
 	"time"
 
@@ -34,7 +33,10 @@ type waitingRow struct {
 	NeedBranch     string                     `json:"needBranch,omitempty"`
 	NeedSession    string                     `json:"needSession,omitempty"`
 	NeedDeadline   *waitingDeadline           `json:"needDeadline,omitempty"`
+	NeedCard       *needCard                  `json:"needCard,omitempty"`
 	Talk           *agentsapi.NeedTalk        `json:"talk,omitempty"`
+	// Place is the page of a question to a person.
+	Place *contract.Place `json:"place,omitempty"`
 }
 
 type waitingDeadline struct {
@@ -42,11 +44,23 @@ type waitingDeadline struct {
 	By string    `json:"by"`
 }
 
+// needCard is what the iPhone and the iPad show on the card of one request. An empty field is not known and is not shown.
+type needCard struct {
+	Question string           `json:"question,omitempty"`
+	Command  string           `json:"command,omitempty"`
+	Icon     string           `json:"icon"`
+	Who      string           `json:"who,omitempty"`
+	Since    *time.Time       `json:"since,omitempty"`
+	Deadline *waitingDeadline `json:"deadline,omitempty"`
+	Word     string           `json:"word,omitempty"`
+}
+
 type liveWaits struct {
 	pending         []string
 	asks            bool
 	summary, askDoc *pendingSummary
 	askWait         *agentsapi.AskWait
+	askedPeople     []agentsapi.PersonAsk
 }
 
 func (s *session) liveWaits(rec record) liveWaits {
@@ -76,7 +90,7 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 			info.PendingSummary = live.askDoc
 		}
 	}
-	info.AskWait = live.askWait
+	info.AskWait, info.AskedPeople = live.askWait, live.askedPeople
 	if w := info.AskWait; w != nil && w.State == agentsapi.AskWaitNone && info.PendingSummary == nil {
 		info.PendingSummary = &pendingSummary{Kind: pendingAskDoc, Text: askNoDocWord, Lead: askSummaryLead, Subject: askNoDocWord, At: w.Since, OnMac: true}
 	}
@@ -94,8 +108,9 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 		}
 	}
 	if info.PendingSummary == nil && info.Asks && rec.Question != "" {
-		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: cmp.Or(rec.QuestionAt, rec.UpdatedAt)}
+		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: cmp.Or(rec.QuestionAt, rec.UpdatedAt), ageless: rec.QuestionAt.IsZero()}
 	}
+	info.PendingSummary = cmp.Or(info.PendingSummary, rec.handoffPending())
 	if info.NeedsYou {
 		since := info.UpdatedAt
 		switch {
@@ -123,9 +138,7 @@ func waitingRows(infos []sessionInfo, live func(record) liveWaits, branch func(r
 		}
 		out = append(out, waitingRowOf(info))
 	}
-	slices.SortStableFunc(out, func(x, y waitingRow) int {
-		return cmp.Or(x.NeedsYouSince.Compare(*y.NeedsYouSince), cmp.Compare(x.ID, y.ID))
-	})
+	sortWaiting(out)
 	names := make([]string, len(out))
 	for i, row := range out {
 		names[i] = row.Title
@@ -159,6 +172,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 		NeedsKey:       waitingKey(info),
 		NeedWords:      needWordsOf(info),
 		NeedSession:    info.askedBy,
+		NeedCard:       needCardOf(info),
 	}
 	switch info.Kind {
 	case kindGate:
@@ -166,9 +180,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 	case kindCard:
 		e := info.entry
 		row.NeedTitleFirst, row.Talk = agentsapi.NeedTitleFirst(e.Kind), e.Talk
-		if e.Page != "" {
-			row.Target = &contract.NotificationOpen{Section: info.Home, Page: e.Page}
-		}
+		row.Target = needTarget(info.Home, *e)
 		if e.Deadline != nil {
 			row.NeedDeadline = &waitingDeadline{At: *e.Deadline, By: e.DeadlineBy}
 		}

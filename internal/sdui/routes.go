@@ -7,42 +7,57 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
 const (
-	PresentRoot  = "root"
-	PresentPush  = "push"
-	PresentSheet = "sheet"
-	PresentCover = "cover"
+	PresentRoot     = "root"
+	PresentPush     = "push"
+	PresentSheet    = "sheet"
+	PresentCover    = "cover"
+	PresentPopover  = "popover"
+	PresentSettings = "settings"
+	PresentStatus   = "status"
 
-	LegacyAlways  = "always"
-	LegacyWatched = "watched"
-
-	VaryViewer = "viewer"
-
-	maxParamBytes = 256
+	maxParamBytes = 8 << 10
+	maxRowBytes   = 256
 )
 
 var ErrScreenParams = errors.New("invalid screen params")
 
 type ScreenDef struct {
-	ID           string     `json:"id"`
-	Params       []string   `json:"params,omitempty"`
-	Parent       string     `json:"parent,omitempty"`
-	DetailOf     string     `json:"detailOf,omitempty"`
-	Presentation string     `json:"presentation,omitempty"`
-	Native       string     `json:"native,omitempty"`
-	Vary         string     `json:"vary,omitempty"`
-	Legacy       *LegacyDef `json:"legacy,omitempty"`
+	ID           string   `json:"id"`
+	Params       []string `json:"params,omitempty"`
+	Parent       string   `json:"parent,omitempty"`
+	DetailOf     string   `json:"detailOf,omitempty"`
+	Presentation string   `json:"presentation,omitempty"`
+	Scope        string   `json:"scope,omitempty"`
+	PerPerson    bool     `json:"perPerson,omitempty"`
+	Native       string   `json:"native,omitempty"`
+	Right        string   `json:"right,omitempty"`
+	Needs        []string `json:"needs,omitempty"`
+	OfflineIndex string   `json:"offlineIndex,omitempty"`
+	Doing        string   `json:"doing,omitempty"`
+
+	// Behaves is what a client does with the screen beyond drawing its tree.
+	Behaves *sdui.ScreenBehaviour `json:"behaves,omitempty"`
+
+	On *contract.On `json:"on,omitempty"`
+
+	Actions map[string]ActionDef `json:"actions,omitempty"`
 }
 
-type LegacyDef struct {
-	Slot   string `json:"slot"`
-	Param  string `json:"param,omitempty"`
-	From   string `json:"from,omitempty"`
-	Mode   string `json:"mode,omitempty"`
-	AnyRow bool   `json:"anyRow,omitempty"`
+type ActionDef struct {
+	Right   string   `json:"right,omitempty"`
+	Needs   []string `json:"needs,omitempty"`
+	Repeat  string   `json:"repeat,omitempty"`
+	Offline string   `json:"offline,omitempty"`
+	Secret  bool     `json:"secret,omitempty"`
+
+	// An action with no On acts where its screen is.
+	Doing string       `json:"doing,omitempty"`
+	On    *contract.On `json:"on,omitempty"`
 }
 
 type ScreenRoute struct {
@@ -76,6 +91,16 @@ func (r *Routes) Def(route string) (ScreenRoute, bool) {
 	return d, ok
 }
 
+// Root is the page that a section opens with: <section>.<page> with the presentation root.
+func (r *Routes) Root(section string) (ScreenRoute, bool) {
+	for _, d := range r.list {
+		if i := strings.LastIndexByte(d.ID, '.'); i > 0 && d.ID[:i] == section && d.Presentation == PresentRoot {
+			return d, true
+		}
+	}
+	return ScreenRoute{}, false
+}
+
 func (r *Routes) Owner(route string) (string, bool) {
 	d, ok := r.byID[route]
 	return d.Plugin, ok
@@ -93,13 +118,6 @@ func (r *Routes) Known(route string) bool {
 
 func (r *Routes) List() []ScreenRoute {
 	return slices.Clone(r.list)
-}
-
-func (d ScreenDef) ViewerOf(viewer string) string {
-	if d.Vary != VaryViewer {
-		return ""
-	}
-	return viewer
 }
 
 func (d ScreenDef) CheckParams(p sdui.Params) error {

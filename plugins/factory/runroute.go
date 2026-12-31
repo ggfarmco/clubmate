@@ -58,7 +58,7 @@ func (r *runtimeReader) of(repo string) []RuntimeInfo {
 }
 
 func (a *app) route(ag Agent, infos []RuntimeInfo) route {
-	runtime := cmp.Or(ag.Runtime, defaultRuntime)
+	runtime := cmp.Or(ag.Runtime, legacyRuntime)
 	r := route{Kind: routeMain, Runtime: runtime, Model: ag.Model, Effort: ag.Effort}
 	switch info := runtimeInfo(infos, runtime); info.State {
 	case runtimeHard:
@@ -68,7 +68,7 @@ func (a *app) route(ag Agent, infos []RuntimeInfo) route {
 	case runtimeInstall:
 		r.Kind, r.Why = routeInstall, info.Why
 	}
-	if room := a.exec.Capacity(runtime); !room.Free {
+	if room := a.exec.Capacity(runtime, ag.Model); !room.Free {
 		if fb, ok := a.limitFallback(ag, infos); ok {
 			fb.Until = room.LimitUntil
 			return fb
@@ -88,7 +88,7 @@ func (a *app) limitFallback(ag Agent, infos []RuntimeInfo) (route, bool) {
 	if info.State == runtimeHard || info.State == runtimeSignIn || info.State == runtimeInstall {
 		return route{}, false
 	}
-	if limited, _ := a.limitedFor(runtime); limited {
+	if limited, _ := a.limitedFor(runtime, model); limited {
 		return route{}, false
 	}
 	r := route{Kind: routeFallback, Runtime: runtime, Model: model}
@@ -99,7 +99,7 @@ func (a *app) limitFallback(ag Agent, infos []RuntimeInfo) (route, bool) {
 }
 
 func (a *app) fallbackMark(ag Agent, r route) string {
-	text := fmt.Sprintf(markFallback, ag.Name, modelName(Address(addrModel+":"+r.Runtime+"/"+r.Model)), cmp.Or(ag.Runtime, defaultRuntime))
+	text := fmt.Sprintf(markFallback, ag.Name, modelName(Address(addrModel+":"+r.Runtime+"/"+r.Model)), cmp.Or(ag.Runtime, legacyRuntime))
 	if r.Until != nil {
 		text += " until " + r.Until.In(time.Local).Format(clockLayout)
 	}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"regexp"
 	"slices"
 
 	"clubmate/plugins/internal/automation"
@@ -17,8 +16,6 @@ const (
 	creatorHooks   = automation.PluginCreatorPrefix + "hooks"
 )
 
-var startedSession = regexp.MustCompile(`"session":\s*"([^"]+)"`)
-
 type placedTrigger struct {
 	*Trigger
 	Place   string `json:"place"`
@@ -33,22 +30,15 @@ func placeOf(t *Trigger, exists func(session string) bool) (place, session strin
 		return placeHooks, ""
 	}
 	for _, r := range slices.Backward(t.History) {
-		if session := ownSession(t, r); session != "" && exists(session) {
+		if session := automation.RunSession(t.Command, r); session != "" && exists(session) {
 			return placeSession, session
 		}
 	}
 	return placeBackground, ""
 }
 
-func ownSession(t *Trigger, r Run) string {
-	if m := startedSession.FindStringSubmatch(r.Result); r.Target == "" && t.Command == agentNewCommand && m != nil {
-		return m[1]
-	}
-	return r.Target
-}
-
 func runSession(t *Trigger, r Run) string {
-	session := ownSession(t, r)
+	session := automation.RunSession(t.Command, r)
 	if session == "" && r.Chain != nil {
 		return r.Chain.Session
 	}

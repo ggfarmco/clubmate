@@ -55,6 +55,9 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	if !isUser(cmd) {
 		return nil, errUserOnlyRevert
 	}
+	if err := mayWake(ctx, wakesAgent); err != nil {
+		return nil, err
+	}
 	ws := cmd.WorkspaceID
 	c, ok := a.store.card(ws, args.Card)
 	if !ok {
@@ -108,15 +111,12 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
 		return nil, err
 	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return nil, err
-	}
 	if err = a.askRevert(ctx, ws, c, run, into); err != nil {
 		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
 		return nil, fmt.Errorf("the revert run %s started; asking it to land failed: %w", run, err)
 	}
 	cur, _ := a.store.card(ws, c.ID)
-	if _, err := a.record(ctx, ws, cur, []Entry{{Kind: entryMark, By: userLocal, Step: cur.Step, Text: markReverted, Run: run}}); err != nil {
+	if _, err := a.record(ctx, ws, cur, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: cur.Step, Text: markReverted, Run: run}}); err != nil {
 		return nil, err
 	}
 	return a.withColumn(ws, cur), nil
@@ -157,14 +157,10 @@ func (a *app) unmarkReverted(ctx context.Context, ws, card string) {
 
 func (a *app) landPass(ctx context.Context, ws string) error {
 	var errs []error
-	reads, cancel := context.WithTimeout(noWait(ctx), a.riskLimit())
+	reads, cancel := context.WithTimeout(ctx, a.riskLimit())
 	defer cancel()
 	for _, c := range a.store.cardsAll(ws) {
 		if !landsNext(c) || !a.partMayLand(ws, c) {
-			continue
-		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
 			continue
 		}
 		if c.Landing.asksPR() {
@@ -185,10 +181,6 @@ func (a *app) landPass(ctx context.Context, ws string) error {
 func (a *app) landInBase(ws string, c Card) {
 	key := landKey + c.ID
 	a.launchAsync(ws, key, func(ctx context.Context) error {
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
-			return nil
-		}
 		cur, ok := a.store.card(ws, c.ID)
 		if !ok || !landsNext(cur) {
 			return nil
@@ -223,7 +215,7 @@ func (a *app) openTarget(ctx context.Context, ws string, c Card, b Board, limit 
 }
 
 func (a *app) blockLanding(ws, card string, cause error) {
-	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), writeTimeout)
 	defer cancel()
 	var by Address
 	c, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
@@ -287,9 +279,6 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 }
 
 func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into string) (string, error) {
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return "", err
-	}
 	facts := a.waitFacts(ws, c, b, "")
 	if run, ok := a.codeRun(ws, c, b); ok {
 		err := a.unparkLanding(ctx, ws, c.ID, run)
@@ -304,9 +293,6 @@ func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into stri
 		return sections(landPrompt(c, into), facts, landWaitRule(b, c), a.landerMemory(ctx, ws, ag), cmp.Or(a.handover(ctx, ws, b, c, ""), fmt.Sprintf(threadPointer, c.ID)))
 	}})
 	if err != nil {
-		return "", err
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
 		return "", err
 	}
 	return run, a.exec.Land(ctx, run, into, "")
@@ -344,7 +330,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 		return "", errNoDeveloper
 	}
 	for _, ag := range a.candidates(ws, b, c, step, role, a.store.openClaims(ws)) {
-		if limited, _ := a.limitedFor(ag.Runtime); limited {
+		if limited, _ := a.limitedFor(cmp.Or(ag.Runtime, legacyRuntime), ag.Model); limited {
 			continue
 		}
 		run := id.New("fs")
@@ -364,16 +350,13 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 			Repo:      b.Repo,
 			Under:     a.under(ws, c),
 			Run:       run,
-			Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
-		}
-		if err := a.still(ctx, ws, b.ID); err != nil {
-			return "", err
+			Runtime:   cmp.Or(ag.Runtime, legacyRuntime),
 		}
 		if _, err := a.exec.StartStep(ctx, start); err != nil {
 			return "", fmt.Errorf("start the run: %w", err)
 		}
 		if s.Remember {
-			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address(), Turn: everyTurnTalks}); err != nil {
+			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address(), Runtime: start.Runtime, Model: ag.Model, Turn: everyTurnTalks}); err != nil {
 				return "", err
 			}
 		}
@@ -394,8 +377,9 @@ func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(R
 	}
 	g := *s.Gate
 	if endsOf(b, *c) == endsPR {
-		g = Gate{Decider: userLocal}
+		g = Gate{}
 	}
+	g.Decider = gateDecider(b, *c, s)
 	if g.Decider == "" || !gateApplies(g, *c) {
 		c.Landing = &Landing{Go: true, Gateless: true}
 		c.State = stateQueued

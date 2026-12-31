@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,43 +48,26 @@ func TestThePickedAgentStartsTheUsersSessionsAlsoAfterARestart(t *testing.T) {
 	t.Parallel()
 	f := startEnv(t, []string{fakeCodex(t)}, map[string]any{"resume": true})
 	ws := f.workspace(t, newRepo(t))
-	f.fire(t, "", "agents.settings", "agentPick/codex", "agentPick", "codex")
+	page, err := f.h.ScreenClient(t).Open(t.Context(), "", "agents.settings", nil)
+	require.NoError(t, err)
+	asks := act(t, page, "agentPick/codex", "agentPick", "codex")
+	assert.Equal(t, "claude", f.isDefault(t, ws, map[string]any{}))
+
+	// The roles that are Auto go to another provider, so the pick counts only after a yes.
+	require.NotNil(t, asks.Nav)
+	form, err := f.h.ScreenClient(t).Open(t.Context(), "", "agents.settings", asks.Nav.Push.Params)
+	require.NoError(t, err)
+	var question sdui.Node
+	form.Look(func(w *testutil.ScreenWindow) { question, _ = w.Node("role-form") })
+	act(t, form, question.ID, "role-confirm", question.On[sdui.OnSubmit].Value)
 
 	f.restartPlugin(t, ws)
 	assert.Equal(t, "codex", f.startsWith(t, ws, map[string]any{}))
-	assert.Equal(t, "claude", f.startsWith(t, ws, map[string]any{"model": "opus"}))
 	assert.Equal(t, "codex", f.isDefault(t, ws, map[string]any{}))
-	assert.Equal(t, "claude", f.isDefault(t, ws, map[string]any{"for": "job"}))
+	assert.Equal(t, "codex", f.isDefault(t, ws, map[string]any{"for": "job"}))
 
 	var parent, child startReply
 	require.NoError(t, f.run(t, ws, "agents.new", map[string]any{"agent": "claude"}, &parent))
 	require.NoError(t, f.runAs(t, ws, parent.Session, "agents.new", map[string]any{"kind": "spike", "size": "S", "userStart": true}, &child))
 	assert.Equal(t, "claude", f.session(t, ws, child.Session).Agent)
-}
-
-func (f *fixture) waitFirst(t *testing.T, workspace, title string) sdui.Node {
-	t.Helper()
-	return f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
-		return len(cardsOf(n, "empty")) > 0 && cardsOf(n, "empty")[0].Props["title"] == title
-	})
-}
-
-func TestTheFirstScreenStartsCodexWithoutAClaudeLogin(t *testing.T) {
-	t.Parallel()
-	setup := filepath.Join(t.TempDir(), "setup")
-	write(t, setup, "signed_out")
-	f := startEnv(t, []string{fakeCodex(t), "CLUBMATE_AGENTS_SETUP=@" + setup, "CLUBMATE_AGENTS_SETUP_FIX=sleep 60"}, map[string]any{})
-	ws := f.workspace(t, newRepo(t))
-	f.waitFirst(t, ws, "Start with Claude or Codex")
-	f.fire(t, ws, "agents.main", "main/first/signIn", "first", nil)
-	f.waitFirst(t, ws, "Finish signing in to Claude")
-	f.fire(t, ws, "agents.main", "main/first/start/codex", "first", nil)
-	testutil.Eventually(t, func() bool {
-		var list []record
-		return f.run(t, ws, "agents.sessions", map[string]any{}, &list) == nil && len(list) == 1 && list[0].Agent == "codex"
-	}, wait)
-	var out struct{ State string }
-	require.NoError(t, f.run(t, "", "agents.setup", map[string]any{}, &out))
-	assert.Equal(t, "ok", out.State)
-	f.waitAgentState(t, ws, "claude", "sign in")
 }

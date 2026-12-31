@@ -39,7 +39,7 @@ func ask(text string) string {
 	}
 	pick := all[max(0, slices.IndexFunc(all, func(s string) bool { return strings.HasSuffix(s, "?") }))]
 	pick = cardLead.ReplaceAllString(questionLead.ReplaceAllString(pick, ""), "")
-	return upper(topicLead.ReplaceAllString(pick, "$1"))
+	return Upper(topicLead.ReplaceAllString(pick, "$1"))
 }
 
 func plain(text string) string {
@@ -75,7 +75,8 @@ func quoteEnd(runes []rune, i int) int {
 	return i + 1 + n
 }
 
-func upper(s string) string {
+// Upper makes the first letter a capital one.
+func Upper(s string) string {
 	r, n := utf8.DecodeRuneInString(s)
 	if n == 0 {
 		return s

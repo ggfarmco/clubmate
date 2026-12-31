@@ -53,7 +53,7 @@ func (a *app) reviewAheadOf(ctx context.Context, args landGateArgs) {
 }
 
 func (a *app) reviewAhead(qid string) {
-	ctx, cancel := context.WithTimeout(context.Background(), aheadLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("review a landing ahead"), aheadLimit)
 	defer cancel()
 	if !a.aheadEnabled(ctx) {
 		return

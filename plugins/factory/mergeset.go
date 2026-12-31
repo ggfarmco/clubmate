@@ -69,12 +69,12 @@ func mergeSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			return nil, err
 		}
 	}
-	b, err = a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+	b, err = a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(ctx, cmd), func(b *Board) error {
 		s, ok := finalStep(*b)
 		switch {
 		case !ok:
 			return errNoFinalGate
-		case next.To != "" && !isUserAddress(s.Gate.Decider):
+		case next.To != "" && !isHuman(s.Gate.Decider):
 			return errMergeDecider
 		case args.ExpectTo != nil && !args.expected(b.Ends).equal(mergeOf(*b)):
 			return errMergeStale
@@ -158,7 +158,7 @@ func (m mergeSettings) check() error {
 func (m mergeSettings) set(b *Board) {
 	b.Risk, b.Ends = slices.Clone(m.Risk), m.Ends
 	s, ok := finalStep(*b)
-	if !ok || !isUserAddress(s.Gate.Decider) {
+	if !ok || !isHuman(s.Gate.Decider) {
 		return
 	}
 	i := slices.IndexFunc(b.Steps, func(o Step) bool { return o.ID == s.ID })

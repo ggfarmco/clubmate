@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -49,10 +49,10 @@ type waitResult struct {
 }
 
 type waitPermission struct {
-	Request string                 `json:"request"`
-	Title   string                 `json:"title"`
-	Kind    string                 `json:"kind"`
-	Options []acp.PermissionOption `json:"options"`
+	Request string                     `json:"request"`
+	Title   string                     `json:"title"`
+	Kind    string                     `json:"kind"`
+	Options []harness.PermissionOption `json:"options"`
 }
 
 type waiters struct {
@@ -83,7 +83,7 @@ func (a *app) wait(ctx context.Context, workspaceID, caller string, args waitArg
 		woken := a.statusWake()
 		out := make([]waitResult, 0, len(sessions))
 		for _, s := range sessions {
-			out = append(out, s.waitResult())
+			out = append(out, s.waitResult(ctx))
 		}
 		if first == nil {
 			first = out
@@ -152,7 +152,7 @@ func (s *session) takeUserPrompts() *waitMessage {
 	taken, user := false, false
 	var at time.Time
 	s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool {
-		if q.From != "" || q.Notice || q.Answers || q.Message != nil || q.AskHold != "" || slices.ContainsFunc(q.Attachments, func(a attachment) bool { return a.Kind == "image" }) {
+		if q.Steering || !q.mayRun() || q.From != "" || q.Notice || q.Answers || q.Message != nil || q.AskHold != "" || slices.ContainsFunc(q.Attachments, func(a attachment) bool { return a.Kind == "image" }) {
 			return false
 		}
 		if strings.TrimSpace(q.Text) != "" {
@@ -173,8 +173,8 @@ func (s *session) takeUserPrompts() *waitMessage {
 	}
 	msg := waitMessage{Text: strings.Join(told, "\n\n"), Attachments: attachments}
 	if taken {
-		blocks := promptBlocks(promptArgs{Text: strings.Join(texts, "\n\n"), Attachments: attachments}, s.rec.Worktree, acp.PromptCapabilities{})
-		s.recordLocked(actorUser, kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids, Relayed: !user, At: at})
+		blocks := promptBlocks(promptArgs{Text: strings.Join(texts, "\n\n"), Attachments: attachments}, s.rec.Worktree, harness.PromptCaps{})
+		s.recordLocked(actorUser, kindPrompt, promptPayload{SentPrompt: harness.SentPrompt{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids, Relayed: !user, At: at})
 	}
 	s.mu.Unlock()
 	if !taken {
@@ -194,18 +194,18 @@ func (s *session) asksLocked() bool {
 	return !s.running && s.rec.Status == statusDone && s.rec.Asks
 }
 
-func (s *session) waitResult() waitResult {
+func (s *session) waitResult(ctx context.Context) waitResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	r := waitResult{Session: s.rec.ID, Status: s.rec.Status, Turn: s.turn, Error: s.rec.Error, Asks: s.asksLocked(), Permission: s.permissionLocked(), Elicitation: s.elicitationLocked()}
+	r := waitResult{Session: s.rec.ID, Status: s.rec.Status, Turn: s.turn, Error: s.rec.Error, Asks: s.asksLocked(), Permission: s.permissionLocked(ctx), Elicitation: s.elicitationLocked()}
 	if i := slices.IndexFunc(s.turns, func(t turnInfo) bool { return t.Turn == s.turn }); i >= 0 {
 		r.StopReason = s.turns[i].StopReason
 	}
 	return r
 }
 
-func (s *session) permissionLocked() *waitPermission {
+func (s *session) permissionLocked(ctx context.Context) *waitPermission {
 	for _, en := range s.entries {
 		if en.Kind != entryPermission || s.perms[en.ID] == nil {
 			continue
@@ -214,7 +214,7 @@ func (s *session) permissionLocked() *waitPermission {
 		_ = json.Unmarshal(en.ToolCall, &call)
 		p := &waitPermission{Request: en.ID, Title: call.Title, Kind: call.Kind}
 		if !isPick(en) {
-			p.Options = slices.Clone(en.Options)
+			p.Options = en.optionsFor(ctx)
 		}
 		return p
 	}

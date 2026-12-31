@@ -57,11 +57,15 @@ type app struct {
 }
 
 func newApp() *app {
-	bg, stop := context.WithCancel(context.Background())
 	home, _ := os.UserHomeDir()
-	a := &app{now: time.Now, repoOf: gitrepo.Primary, ready: make(chan struct{}), worktrees: map[sessionIn]string{}, wake: make(chan struct{}, 1), claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
+	a := &app{now: time.Now, repoOf: gitrepo.Primary, ready: make(chan struct{}), worktrees: map[sessionIn]string{}, wake: make(chan struct{}, 1), claudeDir: filepath.Join(home, ".claude"), stop: func() {}}
 	a.secretValues.Store(valuesUnknown)
 	return a
+}
+
+// startOwn starts the life of the plugin's own work. It ends with stop.
+func (a *app) startOwn(own context.Context) {
+	a.bg, a.stop = context.WithCancel(own)
 }
 
 func main() {
@@ -70,6 +74,7 @@ func main() {
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	a.startOwn(h.Own("keep the memory"))
 	dir := pluginsdk.StateDir()
 	if dir == "" {
 		return errors.New("no plugin state dir")

@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateKit
+import ClubmateClient
 
 struct ToolCardNodeView: View {
     let node: SDUINode
@@ -9,21 +10,35 @@ struct ToolCardNodeView: View {
 
     private var oneLine: Bool { node.toolKind == .read || node.toolKind == .search }
 
+    @ViewBuilder private var head: some View {
+        Image(systemName: node.toolKind.symbol)
+            .foregroundStyle(theme.muted)
+            .frame(width: theme.indent + theme.spacing.s)
+        Text(node.string("title") ?? "")
+            .foregroundStyle(node.toolStatus == .cancelled ? theme.muted : theme.foreground)
+            .lineLimit(oneLine ? 1 : 3)
+            .truncationMode(.label)
+            .textSelection(.enabled)
+        if oneLine { ToolCardButtons(node: node) }
+    }
+
+    private var status: some View {
+        ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
+    }
+
     var body: some View {
         let toolBody = oneLine ? nil : node.toolBody()
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: theme.spacing.l) {
-                Image(systemName: node.toolKind.symbol)
-                    .foregroundStyle(theme.muted)
-                    .frame(width: theme.indent + theme.spacing.s)
-                Text(node.string("title") ?? "")
-                    .foregroundStyle(node.toolStatus == .cancelled ? theme.muted : theme.foreground)
-                    .lineLimit(oneLine ? 1 : 3)
-                    .truncationMode(.label)
-                    .textSelection(.enabled)
-                Spacer(minLength: theme.gutter)
-                if oneLine { ToolCardButtons(node: node) }
-                ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
+            Group {
+                if node.toolStatusWord == nil {
+                    HStack(spacing: theme.spacing.l) {
+                        head
+                        Spacer(minLength: theme.gutter)
+                        status
+                    }
+                } else {
+                    TrailingOrBelow(spacing: theme.spacing.l, indent: theme.indent + theme.spacing.s + theme.spacing.l, head: { head }, tail: { status })
+                }
             }
             .padding(.horizontal, theme.gutter + theme.spacing.s)
             .padding(.vertical, theme.spacing.m)
@@ -61,12 +76,27 @@ struct ToolCardButtons: View {
     var shortcuts: [String: String] = [:]
     var icons = true
 
+    @Environment(\.chatScreen) private var screen
+
     @Environment(\.sduiDispatch) private var dispatch
 
     var body: some View {
         ForEach(actions ?? node.cardActions()) { action in
             CardButton(label: action.label, icon: icons ? action.icon : nil, shortcut: shortcuts[action.action] ?? fileKey(action)) {
-                dispatch(node, .named(action.action, action.value))
+                if action.action == "showAll", let ref = action.value.stringValue, ref.hasPrefix("blob:"), let screen {
+                    Task {
+                        do {
+                            let output = try await screen.client.blob(ref, of: screen.model.ref)
+                            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+                            try output.data.write(to: file, options: .atomic)
+                            if !NSWorkspace.shared.open(file) { dispatch.banner?.show("Could not open the output.") }
+                        } catch {
+                            dispatch.banner?.show(error.localizedDescription)
+                        }
+                    }
+                } else {
+                    dispatch(node, .named(action.action, action.value))
+                }
             }
         }
     }
@@ -219,7 +249,7 @@ struct ToolSlotLines: View {
                     }
                 }
                 if let wait = node.toolSlotWait {
-                    Text(wait).lineLimit(1)
+                    Text(wait).wholeText()
                 }
             }
             .font(theme.uiSmall)
@@ -248,8 +278,6 @@ struct ToolStatusView: View {
             }
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .fixedSize()
         } else {
             mark
         }

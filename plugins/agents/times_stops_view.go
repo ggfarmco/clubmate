@@ -2,7 +2,7 @@ package main
 
 import (
 	"cmp"
-	"context"
+
 	"errors"
 	"math"
 	"slices"
@@ -92,9 +92,7 @@ func (sc timesScreen) stops() []sdui.Node {
 	var more *sdui.StopMore
 	if rest := len(list) - limit; rest > 0 {
 		more = &sdui.StopMore{ID: timesStopsMore, Label: countOf(rest, "more stop"), Expanded: open}
-		if !open {
-			list = list[:limit]
-		}
+
 	}
 	p := sdui.TimeDaysProps{
 		Label: agentsapi.LimitWaited, Lines: sc.stopLines(), Hints: sc.stopHints(), WorkLabel: sc.workLabel(),
@@ -363,9 +361,7 @@ func (sc timesScreen) stopItem(s turntimes.StopItem) sdui.StopItem {
 		who += " · Others worked " + w.others
 	}
 	out := sdui.StopItem{ID: id, Title: w.limit, Value: w.wait, Lines: nonEmpty(w.when, who, w.late), Expanded: sc.State.Open[id]}
-	if !out.Expanded {
-		return out
-	}
+
 	out.Note, out.Facts = w.note, w.facts
 	for _, m := range sc.stopMembers(s) {
 		out.Members = append(out.Members, sdui.StopMember{ID: m.id, Title: m.title, Detail: m.span + " · " + m.wait, Gone: !m.opens})
@@ -397,7 +393,11 @@ func (sc timesScreen) stopTable(list []turntimes.StopItem, more *sdui.StopMore, 
 		r.HasChildren, r.Expanded = true, more.Expanded
 		rows = append(rows, r)
 		for _, s := range list[min(limit, len(list)):] {
-			rows = append(rows, sc.stopRows(s)...)
+			children := sc.stopRows(s)
+			for i := range children {
+				children[i].Depth++
+			}
+			rows = append(rows, children...)
 		}
 	}
 	if all.Cards > 0 {
@@ -429,12 +429,12 @@ func stopNumber(text string) sdui.Cell {
 
 func (sc timesScreen) stopRows(s turntimes.StopItem) []sdui.TableRow {
 	w, id := sc.stopWords(s), stopRowID(s)
-	first := stopRow(id, 0, sdui.Cell{Text: w.when, Detail: w.late}, sdui.Cell{Text: w.limit}, stopNumber(w.wait), sdui.Cell{Text: w.who}, stopNumber(w.sum), stopNumber(w.others))
+	wait := stopNumber(w.wait)
+	wait.Wrap = true
+	first := stopRow(id, 0, sdui.Cell{Text: w.when, Detail: w.late, Wrap: true}, sdui.Cell{Text: w.limit}, wait, sdui.Cell{Text: w.who, Wrap: true}, stopNumber(w.sum), stopNumber(w.others))
 	first.HasChildren, first.Expanded = true, sc.State.Open[id]
 	rows := []sdui.TableRow{first}
-	if !first.Expanded {
-		return rows
-	}
+
 	rows = append(rows, stopLine(id+"/split", 1, w.split))
 	if w.across != "" {
 		rows = append(rows, stopLine(id+"/across", 1, w.across))
@@ -501,32 +501,6 @@ func (sc timesScreen) limitRow() (sdui.TimeRow, bool) {
 	}
 	row.Detail = strings.Join(nonEmpty(append(words, parts, "not in agent time")...), " · ")
 	return row, true
-}
-
-func (a *app) openStop(ctx context.Context, workspace string, place timesPlace, id string) (any, error) {
-	report, _ := a.times.report(timesKeyOf(workspace, place.page, a.timesOf(workspace, place)))
-	if report.Stops == nil {
-		return nil, errStopGone
-	}
-	for _, s := range report.Stops.List {
-		for _, m := range s.Members {
-			if stopRowID(s)+"/"+m.ID != id {
-				continue
-			}
-			switch {
-			case m.Card != "" && place.phone:
-				return phoneOpens(phoneTarget{Section: factorySection, Page: "card:" + m.Card}), nil
-			case m.Card != "":
-				return nil, a.revealCard(ctx, workspace, m.Card)
-			case !a.timesLinked(workspace)(m.Session):
-				return nil, errStopGone
-			case place.phone:
-				return phoneOpens(phoneTarget{Session: m.Session}), nil
-			}
-			return nil, a.reveal(ctx, workspace, m.Session, a.openSession)
-		}
-	}
-	return nil, errStopGone
 }
 
 func stopDur(ms int64) string {

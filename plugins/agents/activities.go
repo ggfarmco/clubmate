@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -25,8 +26,6 @@ const (
 	pageLocal     = "page/"
 	nothingLocal  = "main"
 )
-
-var agentModels = map[string]string{"claude": "claude", "codex": "openai", "gemini": "gemini"}
 
 func sessionActivityID(sid string) string {
 	return contract.ActivityID(sectionID, sessionLocal+sid)
@@ -57,10 +56,17 @@ func (a *app) sessionActivities(workspaceID string) []contract.Activity {
 		state := sessionState(rec)
 		out = append(out, contract.Activity{
 			ID: sessionActivityID(rec.ID), Kind: contract.ActivitySession, Title: cmp.Or(texts.FirstLine(rec.Title), newSessionLabel),
-			Model: agentModels[rec.Agent], Root: rec.Worktree, State: state, Word: wordSession, Ask: state == contract.StateNeedsYou && a.asksOnPage(rec.ID),
+			Model: brandOf(rec), Root: rec.Worktree, State: state, Word: wordSession, Ask: state == contract.StateNeedsYou && a.asksOnPage(rec.ID),
 		})
 	}
 	return out
+}
+
+func brandOf(rec record) string {
+	if b, ok := agentOf(rec).(agent.Branded); ok {
+		return b.Brand()
+	}
+	return ""
 }
 
 func (a *app) asksOnPage(sid string) bool {
@@ -112,7 +118,7 @@ func (a *app) publishActivities(workspaceID string) {
 	if a.goneWorkspace(workspaceID) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("show the activities"), renderTimeout)
 	defer cancel()
 	if err := pluginsdk.PublishActivities(ctx, a.host, workspaceID, sectionID, a.activitiesOf(ctx, workspaceID)); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: publish activities:", err)

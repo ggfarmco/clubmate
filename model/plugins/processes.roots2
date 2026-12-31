@@ -1,52 +1,49 @@
-[partial("the tree the section draws: groups, columns, sort, filter, folded rows, CPU and memory history")]
+[partial("the screens: groups, columns, filter, CPU and memory history; each client folds and sorts for"
+    "itself")]
 [partial("the group `Clubmate core`: the core's own processes are shown and never killed")]
-[partial("while the core's own group is selected, both kills do nothing")]
-[partial("a selected group that is gone is dropped at the next look, each second while the page is on screen")]
-[partial("Reveal in Finder of the selected process's program")]
+[partial("Reveal in Finder of the program of a process")]
 module ProcessList "the process tree of a workspace, and how the user kills what is left over" in plugins {
   code at "plugins/processes"
   docs at "docs/sdui-protocol.md"
 
-  record Choice "what the user set for a workspace in the Processes view" {
+  record Choice "what the user set for a workspace for its processes" {
     workspace: WorkspaceId [key]
-    selected: GroupId? "one session or root; none is all of them"
     auto_kill: Flag [default no] "kill orphans every 10 seconds, the view open or not"
   }
 
   event processes.killed { workspace: WorkspaceId; pids: list of ProcessId }
 
-  port Walk "a walk down a process tree" {
-    below(all: list of Processes.Member, process: ProcessId): found(pids: list of ProcessId) | gone
+  port Walk "a walk down a process tree; a process is its pid with its start time" {
+    [decided by owner("the start time is read again before the kill; a child whose pid is another process is"
+        "left out")]
+    below(all: list of Processes.Member, process: ProcessId,
+      start: Time): found(pids: list of ProcessId) | gone
   }
 
-  [decided by owner("it takes the orphans of the selected session only, when one is selected")]
-  command kill_orphans(workspace: WorkspaceId) by user, agent {
-    do ensure(workspace)
-    ask Processes.kill((), (Choice of workspace).selected, workspace, yes) [within 15 seconds, once] {
+  [decided by owner("the call names one session or all of them; what a client shows has no part in it")]
+  command kill_orphans(workspace: WorkspaceId,
+      session: GroupId? "one that the workspace does not have is refused as `gone`",
+      all: Flag [default no]) by user, agent {
+    reject invalid_params if (session = none) = (not all)
+    ask Processes.kill((), session, workspace, yes) [within 15 seconds, once] {
       done { change nothing }
       no answer { reject internal }
     }
   }
 
-  command kill_selected(workspace: WorkspaceId, process: ProcessId) "with all its children" by user {
-    do ensure(workspace)
-    ask Processes.tree(workspace, (Choice of workspace).selected) [within 15 seconds, once] {
+  command kill(workspace: WorkspaceId, process: ProcessId, start: Time) "with all its children" by user {
+    ask Processes.tree(workspace, none) [within 15 seconds, once] {
       done(all) goes on
       no answer { reject internal }
     }
-    ask Walk.below(all, process) [unbounded, once] {
+    ask Walk.below(all, process, start) [unbounded, once] {
       found(pids) goes on
-      gone { change nothing }
+      gone { reject gone }
     }
-    ask Processes.kill(pids, (Choice of workspace).selected, workspace, no) [within 15 seconds, once] {
+    ask Processes.kill(pids, none, workspace, no) [within 15 seconds, once] {
       done { change nothing }
       no answer { reject internal }
     }
-  }
-
-  command choose_session(workspace: WorkspaceId, group: GroupId?) by user {
-    do ensure(workspace)
-    set (Choice of workspace).selected = group
   }
 
   command auto_kill_set(workspace: WorkspaceId, on: Flag) by user {
@@ -79,8 +76,7 @@ module ProcessList "the process tree of a workspace, and how the user kills what
   }
 
   call "processes.{command}"
-  call "ui.event processes kill" -> kill_selected
-  call "ui.event processes select" -> choose_session
-  call "ui.event processes autokill" -> auto_kill_set
+  call "ui.act processes kill" -> kill
+  call "ui.act processes autokill" -> auto_kill_set
   storage choices stores Choice
 }

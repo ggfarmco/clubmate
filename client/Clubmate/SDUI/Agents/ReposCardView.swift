@@ -46,6 +46,18 @@ struct ReposCardView: View {
             ViewThatFits(in: .horizontal) {
                 headRow(branch: !collapsed)
                 headRow(branch: false)
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                    HStack(spacing: theme.spacing.m) {
+                        headIcon
+                        Spacer(minLength: theme.spacing.m)
+                        headChevron
+                    }
+                    summary
+                        .font(theme.uiSmall)
+                        .multilineTextAlignment(.leading)
+                        .wholeText()
+                }
+                .padding(.vertical, theme.spacing.m)
             }
             .padding(.horizontal, theme.gutter)
             .frame(minHeight: theme.rowHeight2)
@@ -57,16 +69,10 @@ struct ReposCardView: View {
 
     private func headRow(branch: Bool) -> some View {
         HStack(spacing: theme.spacing.m) {
-            Image(systemName: SymbolName.resolve("folder"))
-                .foregroundStyle(theme.text2)
-            Text(node.string("title") ?? "")
-                .font(theme.strong)
-                .foregroundStyle(theme.foreground)
-                .fixedSize()
+            headIcon
             summary
                 .font(theme.uiSmall)
                 .lineLimit(1)
-                .truncationMode(.label)
             Spacer(minLength: theme.spacing.m)
             if branch, let name = node.string("branch") {
                 Text(name)
@@ -81,10 +87,23 @@ struct ReposCardView: View {
                         .fixedSize()
                 }
             }
-            Image(systemName: SymbolName.resolve(collapsed ? "chevron.right" : "chevron.down"))
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.muted)
+            headChevron
         }
+    }
+
+    @ViewBuilder private var headIcon: some View {
+        Image(systemName: SymbolName.resolve("folder"))
+            .foregroundStyle(theme.text2)
+        Text(node.string("title") ?? "")
+            .font(theme.strong)
+            .foregroundStyle(theme.foreground)
+            .fixedSize()
+    }
+
+    private var headChevron: some View {
+        Image(systemName: SymbolName.resolve(collapsed ? "chevron.right" : "chevron.down"))
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
     }
 
     private var summary: Text {
@@ -179,13 +198,9 @@ struct ReposCardView: View {
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
             }
-            ViewThatFits(in: .horizontal) {
-                ruleText(row)
-                Text(row.landsBy)
-                    .foregroundStyle(theme.muted)
-                    .truncationMode(.label)
-            }
-            .lineLimit(1)
+            ruleText(row)
+                .multilineTextAlignment(.leading)
+                .wholeText()
         }
         .help(full)
     }
@@ -198,7 +213,7 @@ struct ReposCardView: View {
 
     private func state(_ row: SDUIReposRow) -> some View {
         let ink = theme.tone(row.tone) ?? theme.text2
-        return HStack(spacing: theme.spacing.s) {
+        return HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
             if let icon = row.icon {
                 Image(systemName: SymbolName.resolve(icon))
                     .font(theme.uiSmall)
@@ -206,8 +221,8 @@ struct ReposCardView: View {
             }
             Text(row.state)
                 .foregroundStyle(ink)
-                .lineLimit(1)
-                .truncationMode(.label)
+                .multilineTextAlignment(.leading)
+                .wholeText()
         }
         .help(row.state)
     }
@@ -257,8 +272,19 @@ struct ReposCardView: View {
         VStack(spacing: 0) {
             theme.border.frame(height: 1)
             ViewThatFits(in: .horizontal) {
-                footerRow(hint: true)
-                footerRow(hint: false)
+                HStack(spacing: theme.spacing.m) {
+                    footerText.fixedSize()
+                    Spacer(minLength: 0)
+                    footerEnd
+                }
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    footerText.wholeText()
+                    HStack(spacing: theme.spacing.m) {
+                        Spacer(minLength: 0)
+                        footerEnd
+                    }
+                }
+                .padding(.vertical, theme.spacing.m)
             }
             .font(theme.uiSmall)
             .padding(.horizontal, theme.gutter)
@@ -266,27 +292,24 @@ struct ReposCardView: View {
         }
     }
 
-    private func footerRow(hint: Bool) -> some View {
-        HStack(spacing: theme.spacing.m) {
-            if let text = node.string("footer") {
-                Text(text)
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.label)
-                    .help(text)
-            }
-            Spacer(minLength: 0)
-            if hint, let keys = node.string("hint") {
-                Text(keys)
-                    .foregroundStyle(theme.faint)
-                    .fixedSize()
-            }
-            if let id = node.string("footerAction"), let bar = node.identifiedChildren.first(where: { $0.id == id }) {
-                SDUINodeView(node: bar.node)
-                    .equatable()
-                    .environment(\.sduiGutter, false)
-                    .fixedSize()
-            }
+    @ViewBuilder private var footerText: some View {
+        if let text = node.string("footer") {
+            Text(text)
+                .foregroundStyle(theme.muted)
+        }
+    }
+
+    @ViewBuilder private var footerEnd: some View {
+        if let keys = node.string("hint") {
+            Text(keys)
+                .foregroundStyle(theme.faint)
+                .fixedSize()
+        }
+        if let id = node.string("footerAction"), let bar = node.identifiedChildren.first(where: { $0.id == id }) {
+            SDUINodeView(node: bar.node)
+                .equatable()
+                .environment(\.sduiGutter, false)
+                .fixedSize()
         }
     }
 }

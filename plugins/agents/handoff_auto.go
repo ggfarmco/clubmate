@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -27,7 +28,7 @@ const (
 
 	handoffHelp       = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over %s"
 	handoffNotesHead  = "[Clubmate handoff notes]"
-	handoffNotesText  = handoffNotesHead + " When this turn ends Clubmate hands this session off to a fresh one (%s): the new session gets the task, the last prompt and reply before this one, and your reply to this prompt; nothing else of this conversation. Don't start new work. Reply with what it needs that isn't in files it would find by itself: where the state lives (exact paths of the spec, plan, rules or notes, backlog task ids), the children still open and what each waits for, the user's rulings and decisions not written down, and what comes next. Keep it short."
+	handoffNotesText  = handoffNotesHead + " When this turn ends Clubmate hands this session off to a fresh one (%s): the new session gets the task, what was said to you after it, your last reply before this prompt, the branch with its changed files, and your reply to this prompt; nothing else of this conversation. Don't start new work. Reply with what it needs that isn't in files it would find by itself: where the state lives (exact paths of the spec, plan, rules or notes, backlog task ids), the children still open and what each waits for, the user's rulings and decisions not written down, and what comes next. Keep it short."
 	handoffAutoNote   = "Clubmate handed this session off by itself (%s). Notes the earlier session wrote for you:\n%s\n\nRead the state named above before acting. Start no new work until a prompt, a child or a verdict asks for it."
 	handoffNoNotes    = "(it wrote none)"
 	handoffTitleTo    = "Handed off to a new session"
@@ -84,9 +85,15 @@ func (a *app) landDone(ctx context.Context, cmd pluginsdk.CommandRun, args landG
 	return res, err
 }
 
+// leavesFolder says that the landing takes the folder of the session itself. Git removes it at the end of the turn of an agent that checks its calls there, so no new session can start in it.
+func leavesFolder(rec record, args landGateArgs) bool {
+	root := gitrepo.Canonical(args.Worktree)
+	return checksCalls(rec) && args.Source != "" && root != repoTop(args.Target) && gitrepo.Within(gitrepo.Canonical(rec.Worktree), root)
+}
+
 func (a *app) noteLanded(ctx context.Context, args landGateArgs) {
 	s := a.session(args.Session)
-	if s == nil || !handoffOn(s.snapshot().Handoff, handoffLanded) {
+	if s == nil || !handoffOn(s.snapshot().Handoff, handoffLanded) || leavesFolder(s.snapshot(), args) {
 		return
 	}
 	if into, err := gitrepo.DefaultBranch(ctx, repoTop(args.Target)); err != nil || into != args.Into {
@@ -108,11 +115,11 @@ func handoffWhy(rec record, used, limit int) (string, bool) {
 	return "", false
 }
 
-func (s *session) handoffState() (rec record, used, queued, subagents int) {
+func (s *session) handoffState() (rec record, used harness.UsageUpdate, queued, subagents int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.usage != nil {
-		used = s.usage.Used
+		used = *s.usage
 	}
 	if s.proc != nil {
 		subagents = workingSubagents(s.subagents)
@@ -131,15 +138,39 @@ func (a *app) handoffBlocked(s *session, rec record, queued, subagents int, land
 		return true
 	}
 	if subagents > 0 && !handoffLoses(rec, queued, 0) {
-		a.watchdog.later(handoffTimer+rec.ID, handoffAgain, func() { a.handoffAfter(s, false) })
+		s.mu.Lock()
+		s.rec.handoffLater()
+		s.mu.Unlock()
+		a.watchdog.later(handoffTimer+rec.ID, handoffAgain, func() {
+			s.mu.Lock()
+			t := s.rec.takeHandoff()
+			s.mu.Unlock()
+			a.handoffTail(s, false, t)
+		})
 	}
 	return handoffLoses(rec, queued, subagents)
 }
 
 func (a *app) handoffAfter(s *session, cancelled bool) {
-	if !cancelled && s.snapshot().Handoff != "" {
-		go a.autoHandoff(s)
+	a.handoffTail(s, cancelled, nil)
+}
+
+// handoffTail is the last action of a turn, so it removes the mark of that turn: when it decided, or saved that it hands off.
+// While it waits for the subagents of the session, the mark stays for the next try.
+func (a *app) handoffTail(s *session, cancelled bool, t *turnTail) {
+	done := func() {
+		if t != nil {
+			s.tailDone(*t)
+		}
 	}
+	if cancelled || s.snapshot().Handoff == "" {
+		done()
+		return
+	}
+	go func() {
+		a.autoHandoff(s)
+		done()
+	}()
 }
 
 func (a *app) autoHandoff(s *session) {
@@ -161,11 +192,11 @@ func (a *app) autoHandoff(s *session) {
 		}
 		s.changed(changeUpdate, true)
 	}
-	why, landing := handoffWhy(rec, used, a.contextLimit())
+	why, landing := handoffWhy(rec, used.Used, a.contextRule().of(agentOf(rec)).at(used.Size))
 	if why == "" || time.Now().Before(rec.pausedUntil()) || a.handoffBlocked(s, rec, queued, subagents, landing) {
 		return
 	}
-	if may, err := mayHandoff(context.Background(), a.host, rec, false, mayHandoffQuick); err != nil || !may.OK {
+	if may, err := mayHandoff(a.host.Own("hand off by itself"), a.host, rec, factoryapi.MayHandoffArgs{}, mayHandoffQuick); err != nil || !may.OK {
 		logError("ask if a card's session may be handed off", err)
 		return
 	}
@@ -200,9 +231,10 @@ func (s *session) takeNotesLocked() bool {
 
 func (a *app) runAutoHandoff(s *session, why string, v transcriptView, notes string) {
 	rec, turn, _ := s.progress()
-	may, err := mayHandoff(context.Background(), a.host, rec, true, envDelay(mayHandoffEnv, mayHandoffFull))
+	may, err := mayHandoff(a.host.Own("hand off by itself"), a.host, rec, factoryapi.MayHandoffArgs{Prompt: true}, envDelay(mayHandoffEnv, mayHandoffFull))
 	var next *session
 	if err == nil && may.OK {
+		work := workOf(a.host.Own("hand off by itself"), rec.Worktree, func(ctx context.Context) string { return a.baseOf(ctx, rec) })
 		rec, _, queued, subagents := s.handoffState()
 		if a.handoffBlocked(s, rec, queued, subagents, false) {
 			return
@@ -211,10 +243,11 @@ func (a *app) runAutoHandoff(s *session, why string, v transcriptView, notes str
 		if rec.Card != nil {
 			format = cardHandoffNote
 		}
-		note := fmt.Sprintf(format, why, cmp.Or(strings.TrimSpace(notes), handoffNoNotes))
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		notes = strings.TrimSpace(notes)
+		facts := handoffFacts{View: v, Earlier: a.earlier(rec), Note: fmt.Sprintf(format, why, cmp.Or(notes, handoffNoNotes)), Step: may.Prompt, Work: work, Told: notes != ""}
+		ctx, cancel := context.WithTimeout(a.host.Own("hand off by itself"), callTimeout)
 		defer cancel()
-		next, err = a.handoff(ctx, s, handoffArgs{Session: rec.ID, brief: handoffBrief(v, note, a.chainTask(s), may.Prompt)}, "")
+		next, err = a.handoff(ctx, s, handoffArgs{Session: rec.ID, brief: handoffBrief(facts)}, "")
 	}
 	logError("auto handoff", err)
 	if next != nil {
@@ -244,7 +277,7 @@ func (a *app) staysAfterNotes(s *session, why string, turn int, err error) {
 		reason = handoffSilent
 	}
 	text := fmt.Sprintf(handoffStays, why, reason, startClock(s.rec.pausedUntil(), now))
-	s.recordLocked(actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: handoffTitleStays, Description: text})
+	s.recordLocked(actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: harness.UpdateNotice, Title: handoffTitleStays, Description: text})
 	s.enqueueLocked(promptArgs{Text: cardGoesOn})
 	a.runQueuedLocked(s)
 }

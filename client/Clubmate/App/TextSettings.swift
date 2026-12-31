@@ -140,8 +140,7 @@ private struct TextSample: View {
             Text(FontFamilyPicker.preview)
                 .font(theme.ui)
                 .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .help(FontFamilyPicker.preview)
+                .wholeText()
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
                 Text("\(Text("$").foregroundStyle(theme.accentInk)) make app")
                 Text("BUILD SUCCEEDED")

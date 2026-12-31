@@ -36,6 +36,7 @@ var (
 )
 
 type scribeRecognizer struct {
+	ctx      context.Context
 	url      string
 	model    string
 	key      string
@@ -45,6 +46,7 @@ type scribeRecognizer struct {
 }
 
 type scribeStream struct {
+	ctx       context.Context
 	conn      *websocket.Conn
 	cancel    context.CancelFunc
 	mu        sync.Mutex
@@ -71,8 +73,8 @@ type scribeMessage struct {
 	Message string `json:"message"`
 }
 
-func newScribeRecognizer(endpoint, model, key string, keyterms func() []string) *scribeRecognizer {
-	return &scribeRecognizer{url: endpoint, model: model, key: key, keyterms: keyterms, streams: map[string]*scribeStream{}}
+func newScribeRecognizer(ctx context.Context, endpoint, model, key string, keyterms func() []string) *scribeRecognizer {
+	return &scribeRecognizer{ctx: ctx, url: endpoint, model: model, key: key, keyterms: keyterms, streams: map[string]*scribeStream{}}
 }
 
 func (r *scribeRecognizer) Ready() bool { return true }
@@ -88,7 +90,7 @@ func (r *scribeRecognizer) Start(id, lang, _ string) error {
 		terms := r.keyterms()
 		q["keyterms"] = terms[:min(len(terms), maxKeyterms)]
 	}
-	dialCtx, cancelDial := context.WithTimeout(context.Background(), scribeTimeout)
+	dialCtx, cancelDial := context.WithTimeout(r.ctx, scribeTimeout)
 	defer cancelDial()
 	conn, resp, err := websocket.Dial(dialCtx, r.url+"?"+q.Encode(), &websocket.DialOptions{HTTPHeader: http.Header{"xi-api-key": {r.key}}})
 	if err != nil {
@@ -98,8 +100,8 @@ func (r *scribeRecognizer) Start(id, lang, _ string) error {
 		return unreachable(err)
 	}
 	conn.SetReadLimit(scribeReadLimit)
-	ctx, cancel := context.WithCancel(context.Background())
-	s := &scribeStream{conn: conn, cancel: cancel, changed: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(r.ctx)
+	s := &scribeStream{ctx: r.ctx, conn: conn, cancel: cancel, changed: make(chan struct{}, 1)}
 	r.mu.Lock()
 	old := r.streams[id]
 	r.streams[id] = s
@@ -246,7 +248,7 @@ func (s *scribeStream) send(pcm []byte, commit bool) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), scribeTimeout)
+	ctx, cancel := context.WithTimeout(s.ctx, scribeTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		if _, _, failed := s.state(); failed != nil {

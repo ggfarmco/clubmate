@@ -7,15 +7,18 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
+
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 )
 
 type Deps struct {
-	Host       *pluginsdk.Host
-	StateDir   string
-	Ask        func(ctx context.Context, system, input string) (string, error)
+	Host     *pluginsdk.Host
+	StateDir string
+	// Ask writes a summary. session is where the input comes from, empty for the output of a command.
+	Ask func(ctx context.Context, session, system, input string) (string, error)
+	// StepAgent gives the agent, the model and the effort that a node runs with, and the model that it named and does not get.
+	StepAgent  func(n StepAgent) (runs StepAgent, asked string)
 	Sessions   func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	Needs      func(ctx context.Context, workspace string, needs []agentsapi.RunNeed)
 	ShowRun    func(ctx context.Context, workspace, run string) error
@@ -42,6 +45,9 @@ func New(d Deps) *Engine {
 	a.host, a.stateDir, a.sessions, a.needs, a.pruneAfter = d.Host, d.StateDir, d.Sessions, d.Needs, d.PruneAfter
 	if d.Ask != nil {
 		a.summarize = d.Ask
+	}
+	if d.StepAgent != nil {
+		a.stepAgent = d.StepAgent
 	}
 	if d.ShowRun != nil {
 		a.showRun = d.ShowRun
@@ -132,10 +138,6 @@ func (e *Engine) Command(ctx context.Context, cmd pluginsdk.CommandRun) (any, er
 	return e.a.command(ctx, nil, cmd)
 }
 
-func (e *Engine) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	return e.a.uiEvent(ctx, nil, ev)
-}
-
 func (e *Engine) Running(workspace string) map[string]bool {
 	select {
 	case <-e.a.ready:
@@ -157,20 +159,6 @@ func (e *Engine) Running(workspace string) map[string]bool {
 	return running
 }
 
-type pageKey struct{}
-
-func fromPage(ctx context.Context) context.Context {
-	return context.WithValue(ctx, pageKey{}, true)
-}
-
-func onPage(ctx context.Context) bool {
-	return ctx.Value(pageKey{}) != nil
-}
-
-func (e *Engine) PageEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	return e.a.uiEvent(fromPage(ctx), nil, ev)
-}
-
 func (e *Engine) Refused(workspace string) int {
 	e.a.mu.Lock()
 	defer e.a.mu.Unlock()
@@ -190,10 +178,6 @@ func (e *Engine) Redraw(ctx context.Context) {
 	}
 	e.a.mu.Unlock()
 	e.a.flush(ctx)
-}
-
-func (e *Engine) Page(ctx context.Context, workspace, id string) sdui.Node {
-	return e.a.page(ctx, workspace, id)
 }
 
 func (a *app) waitReady(ctx context.Context) error {

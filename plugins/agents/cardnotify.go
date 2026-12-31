@@ -14,6 +14,9 @@ func (r record) openCards() []string {
 	if r.closed() {
 		return nil
 	}
+	if r.asksOwner() {
+		return append(r.gateRequests(), handoffAskRequest+r.HandoffAsk.ID)
+	}
 	return r.gateRequests()
 }
 
@@ -44,6 +47,9 @@ func (a *app) cardOpened(rec record, request string) {
 }
 
 func cardMessage(rec record, request string) string {
+	if rec.asksOwner() && request == handoffAskRequest+rec.HandoffAsk.ID {
+		return fmt.Sprintf(handoffAskMessage, agentLabel(rec.HandoffAsk.Agent))
+	}
 	if rec.heldWaits() && rec.Held.Request == request {
 		return fmt.Sprintf(cardMessageFormat, heldCardTitle(*rec.Held), heldQuestion(*rec.Held))
 	}

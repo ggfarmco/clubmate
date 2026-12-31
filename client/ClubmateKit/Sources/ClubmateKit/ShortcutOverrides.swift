@@ -39,6 +39,17 @@ public struct ShortcutEntry: Identifiable, Equatable, Sendable {
 
     public var editable: Bool { lock == nil }
 
+    /// What the Settings rows show in place of a long action. Help and search keep the action.
+    public var shown: String { Self.short[id] ?? action }
+
+    private static let short = [
+        AppShortcuts.new.id: "New Agents session in this worktree. In another plugin’s sidebar, add an item.",
+        AppShortcuts.capture.id: "Quick session from any screen. Send text to start or press again to close.",
+        AppShortcuts.scratch.id: "Switch between a session and its worktree’s nvim",
+        AppShortcuts.closeSession.id: "Close the focused session or terminal, or quit nvim",
+        AppShortcuts.toggleSidebar.id: "Toggle sidebar or Settings page list",
+    ]
+
     public var scopeLabel: String { scope == .everywhere ? "everywhere" : place }
 }
 

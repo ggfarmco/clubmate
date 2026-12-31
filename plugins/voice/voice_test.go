@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +15,6 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -28,18 +28,12 @@ type fakeHost struct {
 	storage   map[string]json.RawMessage
 	published []changedEvent
 	convTold  int
+	convSaid  conversationChanged
 	settings  []settingsResult
 	commands  map[string]func(args json.RawMessage) (any, error)
 	methods   map[string]func(params any) (any, error)
 	runs      []commandCall
 	clock     *fakeClock
-	renders   []renderCall
-}
-
-type renderCall struct {
-	workspace string
-	slot      string
-	node      sdui.Node
 }
 
 type commandCall struct {
@@ -83,10 +77,6 @@ func TestMain(m *testing.M) {
 		fakeTurnProc()
 		return
 	}
-	if reply, ok := os.LookupEnv(fakeClaudeEnv); ok {
-		fakeClaude(reply)
-		return
-	}
 	os.Exit(m.Run())
 }
 
@@ -97,11 +87,14 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 		methods:  map[string]func(any) (any, error){},
 	}
 	var sessions []map[string]any
-	stubAgents(h, nil, nil)
+	stubAgents(h, nil)
 	h.commands["agents.sessions"] = func(json.RawMessage) (any, error) { return sessions, nil }
 	h.commands["agents.new"] = func(json.RawMessage) (any, error) {
-		sessions = append(sessions, map[string]any{"id": voiceSession, "title": "Voice", "status": "idle", "startModel": voiceModel})
+		sessions = append(sessions, map[string]any{"id": voiceSession, "title": "Voice", "status": "idle", "agent": "claude"})
 		return map[string]string{"session": voiceSession}, nil
+	}
+	h.commands["agents.roles"] = func(json.RawMessage) (any, error) {
+		return map[string]any{"roles": []map[string]any{{"role": roleVoice, "now": roleNow{Agent: "claude", Label: "Claude"}}}}, nil
 	}
 	h.commands["agents.prompt"] = func(json.RawMessage) (any, error) { return nil, nil }
 	h.methods["command.list"] = func(any) (any, error) { return testCommands, nil }
@@ -110,7 +103,7 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	v := newVoice()
 	v.h, v.rec, v.ctx, v.after = h, rec, t.Context(), h.clock.after
 	v.keys = fileKeyStore(filepath.Join(t.TempDir(), keyFileName))
-	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
+	v.texts = fakeWriter{err: errors.New("no agent")}
 	v.elevenURL = "http://127.0.0.1:1"
 	return v, h, rec
 }
@@ -190,6 +183,7 @@ func (h *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 	if topic == conversationTopic {
 		h.mu.Lock()
 		h.convTold++
+		h.convSaid, _ = payload.(conversationChanged)
 		h.mu.Unlock()
 	}
 	if res, ok := payload.(settingsResult); ok && topic == settingsTopic {
@@ -200,12 +194,7 @@ func (h *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 	return pluginsdk.Event{Topic: topic}, nil
 }
 
-func (h *fakeHost) Render(_ context.Context, workspaceID, slot string, n sdui.Node) (int64, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.renders = append(h.renders, renderCall{workspace: workspaceID, slot: slot, node: n})
-	return int64(len(h.renders)), nil
-}
+func (h *fakeHost) Invalidate(context.Context, string, string, sdui.Params) error { return nil }
 
 func (h *fakeHost) StorageGet(_ context.Context, key string, out any) (bool, error) {
 	h.mu.Lock()

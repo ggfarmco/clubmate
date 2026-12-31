@@ -124,6 +124,7 @@ type openAnswerArgs struct {
 	Answers []openAnswer `json:"answers"`
 	Offers  []string     `json:"offers"`
 	Note    string       `json:"note"`
+	request string
 }
 
 type openAnswer struct {
@@ -184,7 +185,7 @@ func (a *app) openItemsCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	if parent := a.openParent(rec); parent != "" && len(items) > 0 {
-		if a.prompt(rec.Workspace, promptArgs{Session: parent, Text: handedText(rec, items)}) == nil {
+		if a.prompt(ctx, rec.Workspace, promptArgs{Session: parent, Text: handedText(rec, items)}) == nil {
 			return openItemsResult{Items: s.postOpen(items, itemHanded), Open: s.openRefs(), Handed: true}, nil
 		}
 	}
@@ -224,7 +225,7 @@ func (a *app) answerOpen(ctx context.Context, s *session, workspaceID string, ar
 	if s.snapshot().closed() {
 		return a.answerClosed(ctx, s, picks, args.Note)
 	}
-	if err := a.prompt(workspaceID, promptArgs{Session: args.Session, Text: picks.prompt(args.Note), Attachments: attachments, Queued: true, Answered: picks.ids(), User: true}); err != nil {
+	if err := a.prompt(ctx, workspaceID, promptArgs{Session: args.Session, Text: picks.prompt(args.Note), Attachments: attachments, Queued: true, Answered: picks.ids(), User: true, ID: args.request}); err != nil {
 		return nil, err
 	}
 	s.resolveOpen(openChange{Resolved: picks.resolved()})
@@ -239,14 +240,9 @@ func (a *app) openLaterCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	entry := s.openCard().Entry
-	st := a.sessionState(cmd.WorkspaceID, s.snapshot().ID)
 	s.openMu.Lock()
 	s.resolveOpen(openChange{Later: true})
 	s.openMu.Unlock()
-	a.uiMu.Lock()
-	delete(st.expanded, entry)
-	a.uiMu.Unlock()
 	return nil, nil
 }
 
@@ -313,7 +309,7 @@ func (a *app) openQueue(workspaceID string) []openQueueEntry {
 	return out
 }
 
-func (a *app) openConvertCommand(_ context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
+func (a *app) openConvertCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errOpenUser
 	}
@@ -324,7 +320,7 @@ func (a *app) openConvertCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 	if s.snapshot().Card != nil {
 		return nil, errCardItems
 	}
-	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: convertText, Queued: true, User: true})
+	return nil, a.prompt(ctx, cmd.WorkspaceID, promptArgs{Session: args.Session, Text: convertText, Queued: true, User: true})
 }
 
 func (a *app) openTarget(cmd pluginsdk.CommandRun, session string) (*session, error) {

@@ -79,7 +79,7 @@ func (a *app) gatedHere(ctx context.Context, workspace pluginsdk.Workspace, agen
 	if err != nil {
 		return false
 	}
-	agents := a.sidebarAgents(ctx, a.selectedRoot(ctx, workspace, workspace.ID, root))
+	agents := a.sidebarAgents(ctx, root)
 	return slices.ContainsFunc(agents, func(e catalogEntry) bool { return e.Agent == agentID && e.Blocked != "" })
 }
 
@@ -165,38 +165,6 @@ func (a *app) refusedNew(workspaceID string) refusedNew {
 	return p.refused
 }
 
-func (a *app) startPageView(ctx context.Context, workspaceID string) sdui.Node {
-	r := a.refusedNew(workspaceID)
-	if r.Agent == "" {
-		workspace, err := a.host.GetWorkspace(ctx, workspaceID)
-		if err != nil {
-			return sdui.Empty(err.Error())
-		}
-		return a.firstScreen(ctx, workspace, len(a.list(workspaceID)) == 0, false).node()
-	}
-	return r.node(a.factsNow(agentClaude))
-}
-
-func (r refusedNew) node(claude runtime.AgentFacts) sdui.Node {
-	label := agentLabel(r.Agent)
-	first, note, tone := firstScreen{Claude: claude}, fmt.Sprintf(refusedNote, label), ""
-	cancel := refusedButton(refusedCancel, "Cancel", sdui.VariantGhost)
-	switch {
-	case claude.SignIn != runtime.SignInNone:
-		return first.waiting()
-	case claude.SignedOut:
-		note, tone = first.signInNote(note)
-		signIn := sdui.WithShortcut(firstButton(firstSignIn, signInAction, sdui.VariantPrimary), "cmd+return")
-		return emptyScreen(refusedIcon, gatedTitle, fmt.Sprintf(gatedText, label), note, tone, signIn, cancel)
-	}
-	start := sdui.WithOpens(sdui.WithShortcut(refusedButton(refusedStart, "Start with "+agentLabel(agentClaude)+" instead", sdui.VariantPrimary), "cmd+return"), sdui.OpensSession)
-	return emptyScreen(refusedIcon, fmt.Sprintf(refusedTitle, label), fmt.Sprintf(refusedText, label), note, tone, start, cancel)
-}
-
-func refusedButton(what, label, variant string) sdui.Node {
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(refusedNode+what, label, ""), actRefused), variant)
-}
-
 func (a *app) refusedAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	r := a.refusedNew(ev.WorkspaceID)
 	if strings.TrimPrefix(ev.NodeID, refusedNode) == refusedStart {
@@ -211,9 +179,6 @@ func (a *app) refusedAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		p := a.workspaceState(ev.WorkspaceID)
 		a.uiMu.Lock()
 		back := p.back
-		if a.session(back) != nil {
-			p.focusAfter, p.focusFor = focusSession, back
-		}
 		a.uiMu.Unlock()
 		if err := a.selectSession(ctx, ev.WorkspaceID, cmp.Or(back, startPage)); err != nil {
 			return err
@@ -224,4 +189,39 @@ func (a *app) refusedAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p.refused = refusedNew{}
 	a.uiMu.Unlock()
 	return nil
+}
+
+func (a listRoutes) firstPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !ev.IsOwnerHere() {
+		return sdui.Result{}, errUserAction
+	}
+	if ev.NodeID == setupFixNode {
+		return sdui.Result{}, a.runSetupFix(ctx, ev.WorkspaceID)
+	}
+	if agentID, ok := strings.CutPrefix(ev.NodeID, firstNode+firstStart+"/"); ok {
+		if err := a.pickFirst(ctx, agentID); err != nil {
+			return sdui.Result{}, err
+		}
+		refreshNew(ctx, a.host, ev.WorkspaceID)
+		return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: routeNew}}}, nil
+	}
+	return sdui.Result{}, a.firstAct(ctx, ev)
+}
+
+func firstActions(n *sdui.Node) {
+	switch n.Props["action"] {
+	case actNew:
+		n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeNew}}
+	case actFirst, actSetupFix:
+		n.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(actFirst)}
+	}
+	for i := range n.Children {
+		firstActions(&n.Children[i])
+	}
+}
+
+func refreshNew(ctx context.Context, h *pluginsdk.Host, ws string) {
+	for _, route := range []string{routeNew, routeOffline} {
+		logError("refresh New Session", h.Invalidate(ctx, ws, route, nil))
+	}
 }

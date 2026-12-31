@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 <version>" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+  echo "usage: $0 <version> [<build>]" >&2
   exit 2
 fi
 
@@ -14,13 +14,17 @@ if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
   echo "error: version must be X.Y.Z or X.Y.Z-suffix, got '$VERSION'" >&2
   exit 2
 fi
+if [[ ! "${2:-1}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  echo "error: build must be N or N.M, got '$2'" >&2
+  exit 2
+fi
 if [[ -z "${SPARKLE_PUBLIC_KEY:-}" ]]; then
   echo "error: SPARKLE_PUBLIC_KEY is not set" >&2
   exit 1
 fi
 
 COMMIT="$(git rev-parse HEAD)"
-BUILD="$(git rev-list --count HEAD)"
+BUILD="${2:-$(git rev-list --count HEAD)}"
 PRODUCT="build/DerivedData/Build/Products/Release/Clubmate.app"
 
 make ghostty

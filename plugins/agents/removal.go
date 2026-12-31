@@ -213,7 +213,7 @@ func keptWhy(err error) string {
 
 func tipSeen(wt folderWorktree) string {
 	return strings.Join([]string{
-		wt.Tip, strconv.Itoa(wt.Dirty), strings.Join(wt.Secrets, ":"), strconv.Itoa(wt.Orphans), strconv.Itoa(wt.Nested),
+		wt.Tip, wt.Changes, strconv.Itoa(wt.Dirty), strings.Join(wt.Secrets, ":"), strconv.Itoa(wt.Orphans), strconv.Itoa(wt.Nested),
 		strconv.FormatBool(wt.Merged), strconv.FormatBool(wt.Landed), strconv.FormatBool(wt.Remote), strconv.FormatBool(wt.Locked),
 	}, "/")
 }

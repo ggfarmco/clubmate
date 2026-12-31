@@ -3,6 +3,7 @@ import WebKit
 final class DocumentWKWebView: WKWebView {
     var passesVerticalScroll = false
     private var passing = false
+    var item: (title: String, icon: String, run: () -> Void)?
 
     #if os(macOS)
     weak var page: DocumentController?
@@ -17,7 +18,29 @@ final class DocumentWKWebView: WKWebView {
     }
     #endif
 
+    #if os(macOS)
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard let item else { return }
+        let entry = NSMenuItem(title: item.title, action: #selector(runItem), keyEquivalent: "")
+        entry.target = self
+        menu.insertItem(entry, at: 0)
+        menu.insertItem(.separator(), at: 1)
+    }
+
+    @objc private func runItem() {
+        item?.run()
+    }
+    #endif
+
     #if os(iOS)
+    override func buildMenu(with builder: any UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard let item, builder.system == .context else { return }
+        let entry = UIAction(title: item.title, image: UIImage(systemName: item.icon)) { _ in item.run() }
+        builder.insertSibling(UIMenu(options: .displayInline, children: [entry]), beforeMenu: .standardEdit)
+    }
+
     var header: UIView? {
         didSet {
             guard header !== oldValue else { return }
@@ -27,15 +50,30 @@ final class DocumentWKWebView: WKWebView {
         }
     }
     private var headerHeight: CGFloat = 0
+    var textHeight: CGFloat? {
+        didSet { if textHeight != oldValue { fitShortPage() } }
+    }
+    private var sizeWatch: NSKeyValueObservation?
+
+    /// WebKit makes a page at least as high as the screen and does not count the header. A page that fits with its header must not scroll by that height.
+    private func fitShortPage() {
+        guard let textHeight else { return }
+        let bottom = -max(0, min(headerHeight, scrollView.contentSize.height - textHeight * scrollView.zoomScale))
+        if abs(scrollView.contentInset.bottom - bottom) > 0.5 { scrollView.contentInset.bottom = bottom }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let height = header.map { ceil($0.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height) } ?? 0
         header?.frame = CGRect(x: 0, y: -height, width: bounds.width, height: height)
+        if header != nil, sizeWatch == nil {
+            sizeWatch = scrollView.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.fitShortPage() } }
+        }
         guard height != headerHeight else { return }
         let atTop = scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 1
         scrollView.contentInset.top += height - headerHeight
         headerHeight = height
+        fitShortPage()
         if atTop { scrollView.contentOffset.y = -scrollView.adjustedContentInset.top }
     }
 

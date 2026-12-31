@@ -47,22 +47,3 @@ struct PadProse: Layout {
         }
     }
 }
-
-struct PadHeader<Subtitle: View>: View {
-    let title: String
-    @ViewBuilder let subtitle: Subtitle
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title)
-                .font(.title3.weight(.semibold))
-                .lineLimit(1)
-            subtitle
-                .font(.subheadline)
-                .lineLimit(1)
-        }
-        .frame(minWidth: 0, idealWidth: PadLayout.headerIdeal, maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("page.header")
-    }
-}

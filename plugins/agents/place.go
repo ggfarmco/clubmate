@@ -13,7 +13,6 @@ import (
 
 type placeArgs struct {
 	Worktree string `json:"worktree"`
-	Selected bool   `json:"selected"`
 }
 
 type placeResult struct {
@@ -36,8 +35,6 @@ func (a *app) placeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args p
 		return nil, err
 	case args.Worktree != "" && a.workspaceWorktree(ctx, p, args.Worktree) == nil:
 		root = args.Worktree
-	case args.Selected:
-		root = a.selectedRoot(ctx, p, cmd.WorkspaceID, root)
 	}
 	out.Worktree, out.Label = root, cmp.Or(gitrepo.BranchAt(ctx, root), filepath.Base(root))
 	if ag, ok := agent.Get(pick); ok {

@@ -4,18 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/internal/access"
 	"clubmate/internal/bus"
+	"clubmate/internal/notify"
 	"clubmate/pkg/contract"
-	"clubmate/pkg/lists"
 )
 
 const (
 	notifyBusEvent  = "bus.event"
 	notifyBusClosed = "bus.closed"
+
+	topicAgentsChanged = "agents.changed"
 )
+
+// addressedTopics are the topics whose events can name one person in "to".
+var addressedTopics = []string{notify.Topic, contract.TopicUINeeds, topicAgentsChanged}
 
 var (
 	errNoBus         = errors.New("event bus not configured")
@@ -63,18 +71,34 @@ func (s *Server) busMethods() map[string]handlerFunc {
 		}),
 		"bus.read": method(func(ctx context.Context, p contract.ReadBusParams) ([]bus.Event, error) {
 			events, err := b.Read(ctx, p.Pattern, p.After, p.Limit)
-			return lists.NonNil(events), err
+			if err != nil {
+				return nil, err
+			}
+			shows := s.eventFilter(ctx)
+			shown := make([]bus.Event, 0, len(events))
+			for _, e := range events {
+				if e, ok := shows(e); ok {
+					shown = append(shown, e)
+				}
+			}
+			return shown, nil
 		}),
 		"bus.head": method(func(ctx context.Context, _ empty) (headResult, error) {
 			oldest, err := b.Oldest(ctx)
 			return headResult{Seq: b.Head(), Oldest: oldest}, err
 		}),
 		"bus.subscribe": method(func(ctx context.Context, p contract.SubscribeParams) (contract.Subscription, error) {
+			if fromFar(ctx) {
+				right, open := farTopics[p.Pattern]
+				if !open || access.Check(s.weigh(lineFrom(ctx).who(), access.Place{}), right, nil, access.Place{}) != nil {
+					return contract.Subscription{}, fmt.Errorf("%w: topic %q is not open to another device", ErrDenied, p.Pattern)
+				}
+			}
 			sub, err := b.Subscribe(p.Pattern, p.After)
 			if err != nil {
 				return contract.Subscription{}, err
 			}
-			sid, err := subscriptionsFrom(ctx).add(kindBus, sub.Close, forwardBus(ctx, connFrom(ctx), sub))
+			sid, err := subscriptionsFrom(ctx).add(kindBus, sub.Close, forwardBus(ctx, connFrom(ctx), sub, s.eventFilter(ctx)))
 			return contract.Subscription{Subscription: sid}, err
 		}),
 		"bus.unsubscribe": method(func(ctx context.Context, p contract.Subscription) (empty, error) {
@@ -113,7 +137,53 @@ func consumerName(ctx context.Context, consumer string) string {
 	return consumer
 }
 
-func forwardBus(ctx context.Context, conn *jsonrpc2.Conn, sub *bus.Subscription) forwardFunc {
+// eventFilter gives a line only the events of its person: what names another person is not for it, and a guest gets only
+// the events of their workspaces. The rights are read at each event, so a change counts at once. A plugin gets everything.
+func (s *Server) eventFilter(ctx context.Context) func(bus.Event) (bus.Event, bool) {
+	l := lineFrom(ctx)
+	if l == nil {
+		return func(e bus.Event) (bus.Event, bool) { return e, true }
+	}
+	person := l.who().Person
+	return func(e bus.Event) (bus.Event, bool) {
+		if slices.Contains(addressedTopics, e.Topic) {
+			var c struct {
+				Workspace string `json:"workspace"`
+				To        string `json:"to"`
+			}
+			if json.Unmarshal(e.Payload, &c) != nil || !notify.For(c.To, person) {
+				return e, false
+			}
+			if e.Topic != topicAgentsChanged && person != contract.PersonOwner {
+				return e, s.seesWorkspace(person, c.Workspace)
+			}
+		}
+		if person == contract.PersonOwner {
+			return e, true
+		}
+		switch e.Topic {
+		case contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated:
+			var c contract.WorkspaceChanged
+			if json.Unmarshal(e.Payload, &c) != nil {
+				return e, false
+			}
+			info, sees := s.workspaceFor(person, c.Info)
+			if !sees || c.Workspace != info.ID {
+				return e, false
+			}
+			c.Info = info
+			raw, err := json.Marshal(c)
+			e.Payload = raw
+			return e, err == nil
+		case contract.TopicWorkspaceDeleted:
+			var c contract.WorkspaceDeleted
+			return e, json.Unmarshal(e.Payload, &c) == nil && s.seesWorkspace(person, c.Workspace)
+		}
+		return e, farTopics[e.Topic] == contract.RightNone
+	}
+}
+
+func forwardBus(ctx context.Context, conn *jsonrpc2.Conn, sub *bus.Subscription, filter func(bus.Event) (bus.Event, bool)) forwardFunc {
 	return func(sid string, done <-chan struct{}) {
 		for {
 			select {
@@ -124,7 +194,11 @@ func forwardBus(ctx context.Context, conn *jsonrpc2.Conn, sub *bus.Subscription)
 					notifyDropped(ctx, conn, notifyBusClosed, sid, sub.Err())
 					return
 				}
-				if err := conn.Notify(ctx, notifyBusEvent, busEventParams{Subscription: sid, Event: e}); err != nil {
+				e, shown := filter(e)
+				if !shown {
+					continue
+				}
+				if !queueFrom(ctx).notify(ctx, done, conn, notifyBusEvent, busEventParams{Subscription: sid, Event: e}) {
 					return
 				}
 			}

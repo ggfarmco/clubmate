@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +11,6 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/factoryapi"
-	"clubmate/plugins/internal/wikiroot"
 )
 
 const attachTimeout = 10 * time.Second
@@ -29,61 +26,11 @@ type cardOut struct {
 }
 
 func (w *wiki) cardsEvent(ctx context.Context, ev pluginsdk.Event) {
-	w.cards.Event(ctx, ev, func(ws string, _, _ *factoryapi.Refs) {
-		if w.painter.Present(ws) {
-			logError("render "+ws, w.renderNow(ctx, ws))
-		}
-	})
+	w.cards.Event(ctx, ev, func(ws string, _, _ *factoryapi.Refs) { w.redraw(ctx, ws, pageRoutes...) })
 }
 
-func (w *wiki) cardsFor(workspaceID string) *factoryapi.Refs {
-	return w.cards.Draw(workspaceID, func() {
-		logError("render "+workspaceID, w.renderNow(context.Background(), workspaceID))
-	})
-}
-
-func pageFile(projects []wikiroot.Project, id string) (string, bool) {
-	name, page, ok := splitID(id)
-	if !ok {
-		return "", false
-	}
-	page, err := cleanPage(page)
-	at := slices.IndexFunc(projects, func(p wikiroot.Project) bool { return p.Name == name })
-	if err != nil || at < 0 {
-		return "", false
-	}
-	return filepath.Join(projects[at].Dir, filepath.FromSlash(page)), true
-}
-
-func (w *wiki) reveal(ctx context.Context, workspaceID, id string) error {
-	ws, err := w.h.GetWorkspace(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
-	file, ok := pageFile(w.projects(ctx, ws), id)
-	if !ok {
-		return errNotFound
-	}
-	if _, err := os.Stat(file); err != nil {
-		w.missing(ctx, workspaceID, id)
-		return errNotFound
-	}
-	if pluginsdk.ViewerFrom(ctx) != "" {
-		return nil
-	}
-	u := w.workspace(workspaceID)
-	w.mu.Lock()
-	u.showPage(id)
-	u.opening = true
-	w.mu.Unlock()
-	return w.focusPage(ctx, workspaceID, id)
-}
-
-func (w *wiki) focusPage(ctx context.Context, workspaceID, id string) error {
-	if err := w.renderNow(ctx, workspaceID); err != nil {
-		return err
-	}
-	return w.h.Focus(ctx, workspaceID, sectionID, w.painter.Slot(id))
+func (w *wiki) cardsFor(ctx context.Context, workspaceID string) *factoryapi.Refs {
+	return w.cards.Draw(ctx, workspaceID, func(ctx context.Context) { w.redraw(ctx, workspaceID, pageRoutes...) })
 }
 
 func (w *wiki) missing(ctx context.Context, workspaceID, id string) {

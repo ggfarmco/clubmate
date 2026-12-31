@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"clubmate/internal/buildinfo"
 	"clubmate/internal/paths"
 	"clubmate/internal/sessionhost"
@@ -57,6 +55,7 @@ type Info struct {
 	Flavor            string    `json:"flavor"`
 	SessionProtocol   int       `json:"sessionProtocol"`
 	MacOS             string    `json:"macOS"`
+	LinuxKernel       string    `json:"linuxKernel,omitempty"`
 	Arch              string    `json:"arch"`
 	CollectedAt       time.Time `json:"collectedAt"`
 	Core              string    `json:"core,omitempty"`
@@ -67,13 +66,19 @@ type Info struct {
 }
 
 func NewInfo(now time.Time) Info {
-	macOS, _ := unix.Sysctl("kern.osproductversion")
+	var macOS, linux string
+	if runtime.GOOS == "linux" {
+		linux = osVersion()
+	} else {
+		macOS = osVersion()
+	}
 	return Info{
 		Version:         buildinfo.Version,
 		Commit:          buildinfo.Commit,
 		Flavor:          buildinfo.Flavor,
 		SessionProtocol: sessionhost.Protocol,
 		MacOS:           macOS,
+		LinuxKernel:     linux,
 		Arch:            runtime.GOARCH,
 		CollectedAt:     now.UTC(),
 	}

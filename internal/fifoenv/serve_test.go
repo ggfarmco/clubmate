@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -82,6 +83,11 @@ func outside(t *testing.T, path string) string {
 
 func TestChildReadsTheFIFOAndAnOutsiderGetsNothing(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "linux" {
+		if _, err := readers(0, 0); os.IsPermission(err) {
+			t.Skip("requires readable descriptor tables, see TestUnreadableReaderEvidence")
+		}
+	}
 	p := startProgram(t)
 	content := "API_KEY=dummy\n" + strings.Repeat("x", 200<<10)
 	stop := p.serve(content, readers, func(pid int) { t.Errorf("leak to %d", pid) })

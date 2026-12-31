@@ -34,6 +34,7 @@ const (
 var (
 	commandTable = map[string]commandFunc{
 		"agents.new":                   withArgs((*app).newCommand),
+		"agents.continue":              partArgs(startPart, startRoutes.continueCommand),
 		cmdid.AgentsDecide:             withArgs((*app).decideCommand),
 		"agents.aside":                 withArgs((*app).asideCommand),
 		"agents.aside-summary":         withArgs((*app).asideSummaryCommand),
@@ -81,11 +82,20 @@ var (
 		"agents.material-open":         withArgs((*app).materialOpenCommand),
 		"agents.doc-gate":              withArgs((*app).docGateCommand),
 		"agents.doc-seen":              withArgs((*app).docSeenCommand),
+		"agents.answer-status":         withArgs((*app).answerStatus),
 		"agents.image":                 withArgs((*app).imageCommand),
 		toolCallCmd:                    withArgs((*app).toolCallCommand),
 		"agents.export":                withArgs((*app).exportCommand),
 		"agents.import":                withArgs((*app).importCommand),
 		"agents.handoff":               withArgs((*app).handoffCommand),
+		cmdid.AgentsHandoffAnswer:      partArgs(handoffAsksPart, handoffAsks.answerCommand),
+		cmdid.AgentsQuotasRefresh:      partArgs(quotasPart, quotaDesk.refreshCommand),
+		cmdid.AgentsRoles:              partArgs(rolesPart, roleDesk.listCommand),
+		cmdid.AgentsRoleSet:            partArgs(rolesPart, roleDesk.setCommand),
+		cmdid.AgentsText:               partArgs(rolesPart, roleDesk.textCommand),
+		cmdid.AgentsTextWarm:           partArgs(rolesPart, roleDesk.warmCommand),
+		cmdid.AgentsCallCheck:          partArgs(policyPart, policyDesk.checkCommand),
+		cmdid.AgentsCodexRoute:         withArgs(codexRouteCommand),
 		"agents.cancel":                withArgs((*app).cancelCommand),
 		"agents.stop-subagent":         withArgs((*app).stopSubagentCommand),
 		"agents.close":                 withSession((*app).closeCommand),
@@ -95,14 +105,16 @@ var (
 		"agents.delete":                withSession((*app).deleteCommand),
 		"agents.discard":               withSession((*app).discardCommand),
 		"agents.resume":                withSession((*app).resumeCommand),
+		cmdid.AgentsAskPerson:          partArgs(questionPart, questionWire.askPersonCommand),
+		cmdid.AgentsQuestionAsk:        partArgs(questionPart, questionWire.askCommand),
+		cmdid.AgentsQuestionWithdraw:   partArgs(questionPart, questionWire.withdrawCommand),
+		cmdid.AgentsQuestionDoc:        partArgs(questionPart, questionWire.docCommand),
 		"agents.limit-resume":          partArgs(limitPart, (*limitWaits).limitResumeCommand),
 		"agents.limit-cancel":          partSession(limitPart, (*limitWaits).limitCancelCommand),
 		"agents.reveal":                withArgs((*app).revealCommand),
 		"agents.away-open":             (*app).awayOpenCommand,
 		"agents.rewind":                withArgs((*app).rewindCommand),
-		"agents.step":                  withArgs((*app).stepCommand),
 		"agents.select":                withArgs((*app).selectCommand),
-		"agents.jump":                  withArgs((*app).jumpCommand),
 		"agents.last":                  (*app).lastCommand,
 		"agents.builtin-hooks":         (*app).builtinHooksCommand,
 		"agents.needs":                 withArgs((*app).needsCommand),
@@ -120,7 +132,6 @@ var (
 		"agents.no-reply":              withArgs((*app).noReplyCommand),
 		"agents.result":                withArgs((*app).resultCommand),
 		"agents.result-get":            withArgs((*app).resultGetCommand),
-		"agents.result-fold":           withArgs((*app).resultFoldCommand),
 		contract.CommandAgentsOffer:    withArgs((*app).offerCommand),
 		contract.CommandAgentsOfferEnd: withArgs((*app).offerEndCommand),
 		"agents.offer-take":            withArgs((*app).offerTakeCommand),
@@ -196,6 +207,7 @@ var (
 	errRenameTitle    = fmt.Errorf("invalid_params: title must be 1 to %d characters with no line breaks or other control characters", renameRunes)
 	errHeldByGate     = errors.New("a Done gate holds this session's turn; only the user can stop it")
 	errVoiceOnly      = errors.New("invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode")
+	errPromptKey      = errors.New("invalid_params: only the factory plugin may set key")
 	errCardLandOrigin = errors.New("invalid_params: only the factory plugin may set cardLand, on a card session")
 	errOriginOnly     = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger and only the factory plugin may set card or handoff")
 	errFinishUser     = errors.New("invalid_params: only the user may set finish")
@@ -205,11 +217,14 @@ var (
 	errWorktreeUser   = errors.New("invalid_params: only the user may set worktree")
 	errSkipClosed     = errors.New("invalid_params: skipClosed goes without since")
 	errSessionUser    = errors.New("invalid_params: only the user may set session")
+	errStartOrigin    = errors.New("invalid_params: only the backlog plugin may set task or settle, with a session id")
+	errStartClosed    = errors.New("this start is closed: another start took its place")
 	errCardArgs       = errors.New("invalid_params: card needs id and board")
 	errSessionID      = errors.New("invalid_params: session must be a new session id")
 	errKindSize       = errors.New("invalid_params: an agent session starts a session with kind (feature, fix, refactor, docs, test, ui-check, review or spike) and size (S up to 30 tool calls, M 30-90, L more)")
 	errWorktreeRepo   = errors.New("invalid_params: worktree and repo don't go together: worktree picks a worktree of a workspace folder, repo a task repo")
 	errSettingUser    = errors.New("only the user changes this setting")
+	errCodexRoute     = errors.New("invalid_params: route is direct or acp")
 )
 
 type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
@@ -283,13 +298,16 @@ type newArgs struct {
 	Handoff         string               `json:"handoff"`
 	Discuss         *discussArgs         `json:"discuss"`
 	UserStart       bool                 `json:"userStart"`
+	Task            int                  `json:"task"`
+	Settle          string               `json:"settle"`
+	StepModel       string               `json:"stepModel"`
 	review          *reviewSent
 	via             string
 	root            string
-	atSelected      bool
 	byUser          bool
 	gate            *gateFor
 	startedBy       string
+	clientStart     *clientStart
 }
 
 func (n newArgs) tuned() bool {
@@ -313,6 +331,7 @@ type promptArgs struct {
 	Text        string       `json:"text"`
 	Attachments []attachment `json:"attachments"`
 	CardLand    bool         `json:"cardLand"`
+	Key         string       `json:"key"`
 	From        string       `json:"-"`
 	Voice       bool         `json:"-"`
 	Review      *reviewSent  `json:"-"`
@@ -328,6 +347,10 @@ type promptArgs struct {
 	Lead        string       `json:"-"`
 	At          time.Time    `json:"-"`
 	Answers     bool         `json:"-"`
+	By          string       `json:"-"`
+	Keyless     bool         `json:"-"`
+	Auto        bool         `json:"-"`
+	ID          string       `json:"-"`
 	question    string
 }
 
@@ -419,6 +442,9 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	if err := a.refuseForeign(cmd.WorkspaceID, namedByCommand(cmd)); err != nil {
+		return nil, withReason(err)
+	}
 	if graphCommand(cmd.ID) {
 		return a.graphs.Command(ctx, cmd)
 	}
@@ -466,6 +492,16 @@ func withSession(fn func(*app, context.Context, pluginsdk.CommandRun, *session) 
 }
 
 func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args newArgs) (any, error) {
+	fromBacklog := cmd.Via == backlogPlugin && args.Task > 0 && agentsapi.FullID(args.Session)
+	if (args.Task != 0 || args.Settle != "") && !fromBacklog {
+		return nil, errStartOrigin
+	}
+	if args.Settle != "" {
+		return a.settleStart(ctx, cmd.WorkspaceID, args)
+	}
+	if fromBacklog {
+		defer a.starts.Come(args.Session)()
+	}
 	restricted := args.restricted()
 	if restricted && (cmd.Agent || cmd.Via != voicePlugin) {
 		return nil, errVoiceOnly
@@ -489,7 +525,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if args.Worktree != "" && !a.userWord(cmd) && !fromFactory && (cmd.Via != memoryPlugin || cmd.Agent) {
 		return nil, errWorktreeUser
 	}
-	if args.Session != "" && !a.userWord(cmd) && !fromFactory {
+	if args.Session != "" && !a.userWord(cmd) && !fromFactory && !fromBacklog {
 		return nil, errSessionUser
 	}
 	if again, ok := a.cardRetry(cmd.WorkspaceID, args); ok {
@@ -499,11 +535,10 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, errKindSize
 	}
 	args.via = cmd.Via
-	args.byUser = cmd.ByUser(pluginsdk.ViaRemote) || args.UserStart && !cmd.Agent && cmd.Caller == ""
-	args.atSelected = args.Worktree == "" && !restricted && args.Run == "" && !args.Background && cmd.Via == "" && a.userWord(cmd)
+	args.byUser = cmd.IsPerson() || args.UserStart && !cmd.Agent && cmd.Caller == ""
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)
 	if err != nil {
-		if args.Session == "" {
+		if args.Session == "" || fromBacklog {
 			return nil, err
 		}
 		if err := a.refuseStart(ctx, cmd.WorkspaceID, args, err); err != nil {
@@ -521,17 +556,8 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		a.kick(cmd.WorkspaceID)
 		return res, nil
 	}
-	if !a.shownScreen(cmd.WorkspaceID).HasViews() {
-		if err := a.render(ctx, cmd.WorkspaceID); err != nil {
-			return nil, err
-		}
-		return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
-	}
-	if err := a.renderSessionView(ctx, cmd.WorkspaceID, res.Session); err != nil {
-		return nil, err
-	}
 	a.kick(cmd.WorkspaceID)
-	return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
+	return res, a.focusChat(ctx, cmd.WorkspaceID, res.Session, composerNode)
 }
 
 func (a *app) agentSessionCall(cmd pluginsdk.CommandRun) bool {
@@ -551,25 +577,13 @@ func fromAway(cmd pluginsdk.CommandRun) bool {
 }
 
 func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) {
-	if ui := a.shownScreen(workspaceID); ui.HasViews() {
-		return slices.ContainsFunc(ui.ViewLocals(sectionID), func(local string) bool {
-			if id, ok := strings.CutPrefix(local, sessionLocal); ok {
-				return id == sid
-			}
-			id, ok := strings.CutPrefix(local, pageLocal)
-			return ok && askPageID(id) && askOwner(id) == sid
-		}), nil
-	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	restored, selected := p.restored, p.selected
-	a.uiMu.Unlock()
-	if !restored {
-		if _, err := a.saved().Get(ctx, selectedKey+workspaceID, &selected); err != nil {
-			return false, err
+	screens, err := a.host.ClientScreens(ctx, "")
+	for _, s := range screens {
+		if s.Workspace == workspaceID && s.Params[paramSession] == sid {
+			return true, nil
 		}
 	}
-	return askOwner(selected) == sid, nil
+	return false, err
 }
 
 func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args promptArgs) (any, error) {
@@ -583,10 +597,17 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
+	if args.Key != "" && !byFactory(cmd) {
+		return nil, errPromptKey
+	}
+	args.ID = args.Key
+	if args.CardLand && !a.factoryCard(cmd, s) {
+		return nil, errCardLandOrigin
+	}
+	if err := args.sign(ctx); err != nil {
+		return nil, err
+	}
 	if args.CardLand {
-		if !a.factoryCard(cmd, s) {
-			return nil, errCardLandOrigin
-		}
 		if s.edit((*record).setCardLand) {
 			a.saveNow(ctx, s)
 		}
@@ -599,7 +620,7 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if s.maskPrompt(&args, promptSurface(args)) {
 		res.Text = args.Text
 	}
-	if err := a.prompt(cmd.WorkspaceID, args); err != nil {
+	if err := a.prompt(ctx, cmd.WorkspaceID, args); err != nil {
 		return nil, err
 	}
 	if turn := s.currentTurn(); turn > before {
@@ -611,14 +632,22 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return res, nil
 }
 
-func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args answerArgs) (any, error) {
+func (a *app) answerCommand(ctx context.Context, cmd pluginsdk.CommandRun, args answerArgs) (any, error) {
 	if a.bySession(cmd) && !a.descendantOf(args.Session, cmd.Caller) {
 		return nil, errNotDescendant
 	}
-	if s, err := a.lookup(cmd.WorkspaceID, args.Session); err == nil && a.userWrote(cmd) {
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	answer := promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd), Answers: askCaller(cmd) == nil, Keyless: s.snapshot().askedID() != ""}
+	if err := answer.sign(ctx); err != nil {
+		return nil, err
+	}
+	if a.userWrote(cmd) {
 		s.userSpoke()
 	}
-	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd), Answers: askCaller(cmd) == nil})
+	return nil, a.prompt(ctx, cmd.WorkspaceID, answer)
 }
 
 func (a *app) permissionCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.PermissionArgs) (any, error) {
@@ -638,7 +667,7 @@ func (a *app) permissionCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	if !asUser(cmd) && s.userOnlyPermission(args.Request) {
 		return nil, errUserOnly
 	}
-	return nil, s.answer(args.Request, args.Option, deviceOf(cmd.Via == remotePlugin))
+	return nil, s.answer(ctx, args.Request, args.Option, deviceOf(cmd.Via == remotePlugin))
 }
 
 func (a *app) modeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args modeArgs) (any, error) {
@@ -655,6 +684,23 @@ func (a *app) configCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return nil, a.setConfig(ctx, cmd.WorkspaceID, args)
 }
 
+const maxAncestors = 16
+
+// cardOf is the card that the session works for, itself or as a child of the one that does.
+func (a *app) cardOf(rec record) *agentsapi.Card {
+	for range maxAncestors {
+		if rec.Card != nil {
+			return rec.Card
+		}
+		parent := a.session(rec.ParentSession)
+		if parent == nil {
+			return nil
+		}
+		rec = parent.snapshot()
+	}
+	return nil
+}
+
 func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsArgs) (any, error) {
 	if args.SkipClosed && args.Since != nil {
 		return nil, errSkipClosed
@@ -667,9 +713,25 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	l, index, tree := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, args.leftOut)
+	reader := rowSkip{guest: pluginsdk.AskedBy(ctx) != "", owner: composerOwner(cmd.By, cmd.IsOwner())}
+	l, index, _ := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, func(recs []*record, index closedIndex) rowSkip {
+		skip := args.leftOut(recs, index)
+		skip.guest, skip.owner = reader.guest, reader.owner
+		return skip
+	})
 	infos := l.infos
 	setWorkCard(infos, args.Session, a.cardOf)
+	// Strip the old client draft after computing the common delta.
+	visible := func(rows []sessionInfo) []sessionInfo {
+		rows = onlyCard(onlySession(visibleInfos(cmd, rows), args.Session), args.Card)
+		for i := range rows {
+			if !reader.owner {
+				rows[i].ComposerDraft = nil
+			}
+			rows[i].Discussion = discussionFor(ctx, rows[i].Discussion)
+		}
+		return hideAccounts(cmd, rows)
+	}
 	if args.Since == nil {
 		if args.SkipClosed {
 			infos = slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind == "" && info.closed() })
@@ -677,22 +739,19 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if args.Session != "" && !cmd.Agent {
 			setClosedRows(infos, index)
 		}
-		return onlyCard(onlySession(visibleInfos(cmd, infos), args.Session), args.Card), nil
+		return visible(infos), nil
 	}
 	st := a.graphState(ctx, cmd.WorkspaceID, l, runs)
 	count := len(index.OldAll.seen(cmd))
 	setClosedRows(infos, index)
-	tree.setRuns(st.runs)
-	groups := tree.groups(infos)
-	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), tree.closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
+
+	page := a.sessionsPage(ctx, sessionsTracker(cmd.WorkspaceID, reader), infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), st, *args.Since, args.Lean, args.Older || args.Session != "")
 	if cmd.Agent {
 		page.withoutClosed()
 	}
-	page.Sessions = onlyCard(onlySession(visibleInfos(cmd, page.Sessions), args.Session), args.Card)
+	page.Sessions = visible(page.Sessions)
 	page.OlderCount = count
-	if !cmd.Agent {
-		page.Groups = groups
-	}
+
 	if args.Session != "" {
 		page.Removed = slices.DeleteFunc(page.Removed, func(id string) bool { return id != args.Session })
 	}
@@ -855,9 +914,6 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		now := time.Now()
 		key = decorationKey(rec, w, append(callStamp(lives, now), slotStamp(slot, now)...)...) + slotCallsKey(slot)
 	}
-	if cmd.Via == remotePlugin && a.userWord(cmd) && s.edit((*record).readEndWords) {
-		s.changed(changeUpdate, true)
-	}
 	var since *cursor
 	var always func(*entry) bool
 	if pos, seen, ok := parseCursor(args.Since); ok && !args.Last {
@@ -865,6 +921,13 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	}
 	v := s.viewSince(args.FromTurn, since, always)
 	v.Cursor = v.pos.format(key)
+	if !composerOwner(cmd.By, cmd.IsOwner()) {
+		v.Session.Returned = nil
+		v.Session.ComposerDraft = nil
+	}
+	if !readsAccounts(cmd) {
+		v.Session.dropLimitAccount()
+	}
 	if !cmd.Agent {
 		withPermissionContent(v.Session, v.Entries, w.Name, a.firstSteps.firstRun.get().NeedsYou)
 		withCallContent(&v, s, lives, slot, cmd.WorkspaceID)
@@ -874,11 +937,12 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	} else {
 		hidePicks(v.Entries)
 	}
+	keepOptionsFor(ctx, v.Entries)
 	if args.Last {
 		v = v.lastTurn()
 	} else {
 		if !cmd.Agent {
-			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), HandoffLimit: a.contextLimit()}
+			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), HandoffRule: a.contextRule().of(agentOf(v.Session))}
 			v.Chip, v.Pickers = composerChip(sc), pickers(sc)
 			a.withResultContent(&v, s)
 		}
@@ -932,13 +996,17 @@ func (a *app) handoffCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if a.bySession(cmd) && !a.descendantOf(args.Session, cmd.Caller) {
 		return nil, errNotDescendant
 	}
+	if needsOwner(s.snapshot(), args, a.userWord(cmd) && composerOwner(cmd.By, cmd.IsOwner())) {
+		return openAsk{app: a, of: s}.put(ctx, args, origin(cmd))
+	}
 	follow := !fromAway(cmd)
 	if !follow {
 		if follow, err = a.macOn(ctx, cmd.WorkspaceID, args.Session); err != nil {
 			return nil, err
 		}
 	}
-	next, err := a.handoff(ctx, s, args, origin(cmd))
+	h := &handover{app: a, old: s}
+	next, err := h.begin(ctx, args, origin(cmd))
 	if err != nil {
 		return nil, err
 	}
@@ -947,7 +1015,7 @@ func (a *app) handoffCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 			return nil, err
 		}
 	}
-	return handoffResult{Session: next.snapshot().ID}, nil
+	return handoffResult{Session: next.snapshot().ID, Warning: h.warning}, nil
 }
 
 func (a *app) cancelCommand(_ context.Context, cmd pluginsdk.CommandRun, args cancelArgs) (any, error) {
@@ -982,12 +1050,12 @@ func (a *app) stopperOf(cmd pluginsdk.CommandRun) stopper {
 	return stoppedByClubmate(via)
 }
 
-func (a *app) stopSubagentCommand(_ context.Context, cmd pluginsdk.CommandRun, args subagentArgs) (any, error) {
+func (a *app) stopSubagentCommand(ctx context.Context, cmd pluginsdk.CommandRun, args subagentArgs) (any, error) {
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.stopSubagent(args.Subagent, args.Turn)
+	return nil, s.stopSubagent(ctx, args.Subagent, args.Turn)
 }
 
 func (a *app) closeCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *session) (any, error) {
@@ -1045,7 +1113,7 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	if cmd.Viewer != "" {
+	if cmd.By.RemoteApp() {
 		return nil, nil
 	}
 	if args.Call != "" {
@@ -1058,14 +1126,6 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		}
 	}
 	return nil, a.reveal(ctx, cmd.WorkspaceID, s.snapshot().ID, a.openSession)
-}
-
-func (a *app) stepCommand(ctx context.Context, cmd pluginsdk.CommandRun, args stepArgs) (any, error) {
-	if a.bySession(cmd) {
-		return nil, errUserAction
-	}
-	raw := a.workspaceState(cmd.WorkspaceID).sentSidebar()
-	return navTarget{Session: stepSession(raw, args.By, a.keysSession(cmd.WorkspaceID))}, nil
 }
 
 func (n newArgs) restricted() bool {
@@ -1098,3 +1158,12 @@ func (a *app) searchCommand(_ context.Context, cmd pluginsdk.CommandRun, args se
 	}
 	return out, nil
 }
+
+var (
+	errTurnChanged = errors.New("the session's turn changed since you saw it")
+
+	refusals = map[string][]error{
+		contract.ReasonAnswered: {errConnectStale, errLandStale},
+		contract.ReasonStale:    {errConnectSeen, errArchiveSeen, errArchiveHeld, errNoTask, errNoSession, errTurnChanged},
+	}
+)

@@ -1,25 +1,17 @@
 type SectionId "a section's id from a plugin's manifest": identifier like Text
-type SlotName "<section>.sidebar, .main, .status, .chat or a name the section declares, or"
-  "<plugin>.settings": identifier like Text
+type SlotName "a local focus target": identifier like Text
+type ScreenRoute "a live route in the manifest": identifier like Text
 
-[partial("screens (ui.open, ui.screen.render, ui.act, ui.window): a slot with params, sent in acked frames")]
-[partial("ui.state.screen, ui.state.needs, ui.sections, ui.presence: they only read; ui.legacy.seed for old"
-    "builds")]
-[partial("`openedFor` of ui.focus and ui.section: whether the user came to edit or to review")]
-module Ui "what plugins show, who watches it, what the user does there, what a window remembers" in core {
-  code at "internal/sdui", "internal/rpc/methods_ui.go", "internal/rpc/methods_uistate.go",
-    "internal/rpc/presence.go", "internal/rpc/offer.go", "internal/workspace/uistate.go"
-  tests at "internal/sdui/store_test.go", "internal/rpc/ui_views_test.go"
-  docs at "docs/sdui-protocol.md" section "Slots"
+[partial("frames, row reads, action receipts and checks of the signed-in subject are in the live protocol")]
+module Ui "live subscriptions, actions and focus requests" in core {
+  code at "internal/sdui", "internal/rpc/methods_ui.go", "internal/rpc/methods_rows.go"
+  tests at "internal/rpc/live_test.go"
+  docs at "docs/sdui-protocol.md" section "Live screens"
 
-  value SlotKey { workspace: WorkspaceId?; slot: SlotName }
   value NeedKey { workspace: WorkspaceId; section: SectionId }
-  value Rendered { rev: Count }
   value Watching { subscription: SubscriptionId }
   value Watchers { conns: list of ConnId }
   value Focused { delivered: Count; offered: Flag "an agent asked: the user got a card and nothing moved" }
-  value Kept { state: Document? }
-  value Showing { section: Text }
 
   value Target "what a client is asked to show" {
     section: SectionId; slot: SlotName?
@@ -33,21 +25,15 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     app_wide: Flag
   }
 
-  record Place "a slot a plugin may render into; made with the sections" {
-    id: SlotName [key]
-    owner: PluginId "the section's plugin, or the one that claims the slot as its view"
-    app_wide: Flag "it belongs to no workspace"
-  }
-
-  record Slot "what a slot shows, for one workspace or for the app" {
-    id: SlotKey [key]
-    workspace: WorkspaceId? = id.workspace
+  record Place "a route declared by the plugin" {
+    id: ScreenRoute [key]
     owner: PluginId
-    rev: Count "grows by one with each render and each clearing; never given twice"
-    tree: Document? "none: it was cleared"
+    app_wide: Flag
   }
 
-  record Watch "a connection's subscription to the slots of one workspace, or of the app" {
+  record Watch "a subscription on a signed-in line" {
+    route: ScreenRoute
+    params: Document?
     id: SubscriptionId [key]
     conn: ConnId
     workspace: WorkspaceId?
@@ -59,24 +45,9 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     owner: PluginId; count: Count
   }
 
-  [partial("the pages behind, the place with the keys, the split and whether the user types")]
-  record Screen "what the window of a workspace has on screen, as its app said last" {
-    workspace: WorkspaceId [key]
-    conn: ConnId; onScreen: list of Text
-  }
-
-  record UiState "what clients keep about the window of a workspace" {
-    id: WorkspaceId [key]
-    value: Document "an object of at most 64 KiB"
-    section: Text = unstated "the text under `section` in `value`, else empty"
-  }
-
-  event ui.updated { workspace: WorkspaceId?; slot: SlotName; owner: PluginId; rev: Count }
   event ui.opened { workspace: WorkspaceId }
   event ui.idle { workspace: WorkspaceId }
-  event ui.section { workspace: WorkspaceId; section: Text }
   event ui.needs { workspace: WorkspaceId; section: SectionId; count: Count }
-  event ui.screen { workspace: WorkspaceId; onScreen: list of Text; section: Text? "none: no window is left" }
 
   port Viewer "the connections of these subscriptions; `told`: those that took it" [unbounded, once] {
     focus(to: list of SubscriptionId, target: Target): told(count: Count)
@@ -86,24 +57,21 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     offer(session: SessionId, workspace: WorkspaceId, target: Target): offered | refused [not undone]
   }
 
-  [partial("a watcher first gets what is shown now, then each newest view, whole or as what changed")]
-  log updates "ui.updated" carries ui.updated { on failure: drop }
-
-  [partial("answers the slots of the workspace, or of the app, that have a tree")]
-  command get(workspaceId: WorkspaceId?) by client, plugin {}
-
-  command subscribe(workspaceId: WorkspaceId?, presence: Flag [default yes]): Watching by client, plugin {
-    if workspaceId != none {
-      ask Workspaces.require(workspaceId)
+  command open_screen(workspaceId: WorkspaceId?, route: ScreenRoute, params: Document?,
+      presence: Flag [default yes]): Watching by client {
+    let place = Place of route
+    reject invalid if place = none
+    do must_fit(place, workspaceId)
+      if workspaceId != none {
       emit ui.opened(workspace = workspaceId) if presence and not any(w in Watch: w.present
         and w.workspace = workspaceId)
     }
-    create w: Watch { id = new SubscriptionId; conn = caller.conn; workspace = workspaceId;
+    create w: Watch { route; params; id = new SubscriptionId; conn = caller.conn; workspace = workspaceId;
       present = presence and workspaceId != none }
     return subscription = w.id
   }
 
-  command unsubscribe(subscription: SubscriptionId) by client, plugin {
+  command close_screen(subscription: SubscriptionId) by client, plugin {
     let w = Watch of subscription
     reject not_found if w = none or w.conn != caller.conn
     do leave(w)
@@ -115,17 +83,11 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
       do leave(w)
       remove Watch of w.id
     }
-    for each s in Screen where s.conn = conn {
-      emit ui.screen(workspace = s.workspace, onScreen = ())
-      remove Screen of s.workspace
-    }
   }
 
   block leave(w: Watch) "the last window of a workspace may be gone" {
     let left = w.workspace
     if w.present and left != none and not any(o in Watch: o.present and o.workspace = left and o.id != w.id) {
-      emit ui.screen(workspace = left, onScreen = ()) if a Screen of left exists
-      remove Screen of left if a Screen of left exists
       emit ui.idle(workspace = left)
     }
   }
@@ -159,67 +121,19 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     }
   }
 
-  [partial("a tree the catalog refuses is `invalid`: the slot keeps its old one, or shows the error")]
-  command render(workspaceId: WorkspaceId?, slot: SlotName, tree: Document?, base: Count [default 0],
-      delta: Document? "what changed since rev `base`"): Rendered by plugin {
-    let place = Place of slot
-    reject invalid if place = none or place.owner != caller.plugin
-    do must_fit(place, workspaceId)
-    let id = SlotKey(workspace = workspaceId, slot)
-    if tree != none and delta = none {
-      do put(place, id, tree)
-    } else if delta != none and tree = none and base > 0 {
-      let shown = Slot of id
-      reject stale_base if shown = none or shown.tree = none or shown.rev != base
-      do put(place, id, delta)
-    } else {
-      reject invalid
-    }
-  }
-
   block must_fit(place: Place, workspace: WorkspaceId?)
-      "a slot of the app has no workspace, any other has one" {
+      "a screen of the app has no workspace, any other has one" {
     reject invalid if place.app_wide != (workspace = none)
     if workspace != none { ask Workspaces.require(workspace) }
   }
 
-  block put(place: Place, id: SlotKey, tree: Document) "a delta is first worked into its base" {
-    create fresh: Slot { id; owner = place.owner; rev = 0 } unless a Slot of id exists
-    let s = Slot of id
-    set s.rev = s.rev + 1
-    set s.tree = tree
-    do tell(s)
-    return rev = s.rev
-  }
-
-  command drop(workspaceId: WorkspaceId?, slot: SlotName) by plugin {
-    let place = Place of slot
-    reject invalid if place = none or place.owner != caller.plugin
-    do must_fit(place, workspaceId)
-    let shown = Slot of SlotKey(workspace = workspaceId, slot)
-    if shown != none { do clear(shown) }
-  }
-
-  block clear(s: Slot) {
-    if s.tree != none {
-      set s.rev = s.rev + 1
-      set s.tree = none
-      do tell(s)
-    }
-  }
-
-  block tell(s: Slot) {
-    emit ui.updated(workspace = s.workspace, slot = s.id.slot, owner = s.owner, rev = s.rev)
-  }
-
   [partial("the answer is the plugin's; an agent is also `denied` what the tree asks the user to confirm")]
-  command event(workspaceId: WorkspaceId?, slot: SlotName, nodeId: Text?, action: Text [min 1],
-      value: Document?, agent: Flag [default no]) "the user did something in a slot" by client, plugin {
-    let place = Place of slot
+  command act(workspaceId: WorkspaceId?, route: ScreenRoute, nodeId: Text?, action: Text [min 1],
+      value: Document?, agent: Flag [default no]) "the user did something on a screen" by client, plugin {
+    let place = Place of route
     reject invalid if place = none
     do must_fit(place, workspaceId)
-    let shown = Slot of SlotKey(workspace = workspaceId, slot)
-    reject denied if agent and (shown = none or shown.tree = none)
+    reject denied if agent and not any(w in Watch: w.route = route and w.workspace = workspaceId)
     ask Plugins.call(place.owner, ui_event, Payload(args = value))
   }
 
@@ -229,56 +143,6 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     if workspaceId != none { ask Workspaces.require(workspaceId) }
     ask Clients.approve(workspaceId, command, Payload(args))
   }
-
-  command state_set(workspaceId: WorkspaceId, state: Document) by client {
-    ask Workspaces.require(workspaceId)
-    do keep(workspaceId, state)
-  }
-
-  command state_patch(workspaceId: WorkspaceId, key: Text [min 1], value: Document?,
-      merged: Document = unstated "the kept state with `key` set to `value`, or without it") by client {
-    ask Workspaces.require(workspaceId)
-    do keep(workspaceId, merged)
-  }
-
-  block keep(workspace: WorkspaceId, state: Document) {
-    let before = if a UiState of workspace exists then (UiState of workspace).section else ""
-    create fresh: UiState { id = workspace; value = state } unless a UiState of workspace exists
-    let kept = UiState of workspace
-    set kept.value = state
-    if kept.section != before {
-      emit ui.section(workspace, section = kept.section)
-      let screen = Screen of workspace
-      if screen != none { do tell_screen(screen, kept.section) }
-    }
-  }
-
-  command state_get(workspaceId: WorkspaceId): Kept by client {
-    ask Workspaces.require(workspaceId)
-    let kept = UiState of workspaceId
-    if kept != none { return state = kept.value } else { return state = none }
-  }
-
-  command state_section(workspaceId: WorkspaceId): Showing "the plugin the window shows" by client, plugin {
-    ask Workspaces.require(workspaceId)
-    let kept = UiState of workspaceId
-    return section = if kept != none then kept.section else ""
-  }
-
-  command screen_set(workspaceId: WorkspaceId, onScreen: list of Text) by client {
-    ask Workspaces.require(workspaceId)
-    let last = Screen of workspaceId
-    let same = last != none and last.onScreen = onScreen
-    remove Screen of workspaceId if last != none
-    create s: Screen { workspace = workspaceId; conn = caller.conn; onScreen }
-    let kept = UiState of workspaceId
-    do tell_screen(s, if kept != none then kept.section else "") unless same
-  }
-
-  block tell_screen(s: Screen, section: Text) {
-    emit ui.screen(workspace = s.workspace, onScreen = s.onScreen, section)
-  }
-
   command needs_set(workspaceId: WorkspaceId, section: SectionId, count: Count) by plugin {
     reject invalid unless a Section of section exists and (Section of section).owner = caller.plugin
     ask Workspaces.require(workspaceId)
@@ -291,14 +155,11 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
   }
 
   command workspace_gone(workspace: WorkspaceId) "its watchers stay until they leave" {
-    for each s in Slot where slot.workspace = workspace { do clear(s) }
-    remove UiState of workspace if a UiState of workspace exists
   }
 
-  policy plugin_stopped "a plugin that is down shows nothing and needs nobody" {
+  policy plugin_stopped "clear counts when the plugin stops" {
     whenever Plugins.plugin.changed(id, running) happens {
       if not running {
-        for each s in Slot where owner = id { do clear(s) }
         for each n in Need where owner = id {
           emit ui.needs(workspace = n.id.workspace, section = n.id.section, count = 0)
           remove Need of n.id
@@ -310,24 +171,18 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
   policy fresh_start {
     whenever Core starts {
       for each w in Watch { remove Watch of w.id }
-      for each s in Slot { remove Slot of s.id }
       for each n in Need { remove Need of n.id }
-      for each s in Screen { remove Screen of s.workspace }
     }
   }
 
-  call "ui.{command}"
-  call "ui.state.set" -> state_set
-  call "ui.state.patch" -> state_patch
-  call "ui.state.get" -> state_get
-  call "ui.state.section" -> state_section
-  call "ui.screen.set" -> screen_set
+  call "ui.open" -> open_screen
+  call "ui.close" -> close_screen
+  call "ui.act" -> act
+  call "ui.focus" -> focus
+  call "ui.approve" -> approve
   call "ui.needs.set" -> needs_set
   memory sections stores Section
   memory places stores Place
-  memory slots stores Slot
   memory watches stores Watch
   memory needs stores Need
-  memory screens stores Screen { onScreen: list of Text }
-  table ui_state "in clubmate.db, a row that goes with its workspace" stores UiState
 }

@@ -384,7 +384,7 @@ public struct ArchivePlan: Decodable, Sendable, Equatable {
     }
 
     public func rule(mac: String) -> String {
-        "Unpushed commits, uncommitted files, remote branches and transcripts are never deleted. Folders stay in \(workspace). Runs on \(mac); if it is offline, it waits and runs when the Mac is back."
+        "Unpushed commits, uncommitted files, remote branches and transcripts are never deleted. Folders stay in \(workspace). Runs on \(mac). Connect to the Mac to continue."
     }
 }
 

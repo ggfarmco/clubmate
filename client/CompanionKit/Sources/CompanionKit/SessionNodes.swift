@@ -1,6 +1,21 @@
 import Foundation
 
+import ClubmateClient
 import ClubmateProtocol
+import ClubmateShared
+
+@MainActor
+extension ScreenModel {
+    public var chatSession: String? { ref.chatSession(behaves) }
+}
+
+extension ScreenRef {
+    /// The session that the composer of this screen writes to: an aside beside a session has its own.
+    public func chatSession(_ behaves: ScreenBehaviour) -> String? {
+        if behaves.beside, let aside = params["aside"], !aside.isEmpty { return aside }
+        return params["session"]
+    }
+}
 
 extension SessionGroup {
     public var title: String {
@@ -31,7 +46,7 @@ public struct SessionSection: Sendable, Equatable, Identifiable {
 
     public func title(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
         guard let until else { return group.title }
-        return "Paused until \(LimitWindow.clock(until, now: now, calendar: calendar))"
+        return "Paused until \(UsageWords.clock(until, now: now, calendar: calendar))"
     }
 }
 
@@ -47,7 +62,7 @@ extension AgentSession {
     }
 
     public var agentName: String {
-        agent == "claude" ? "Claude" : agent.capitalized
+        agent.capitalized
     }
 
     public var displayStatus: AgentSessionStatus {
@@ -155,5 +170,13 @@ public struct SessionNode: Sendable, Equatable, Identifiable {
 
     static func newerFirst(_ a: SessionNode, _ b: SessionNode) -> Bool {
         a.updatedAt != b.updatedAt ? a.updatedAt > b.updatedAt : a.id < b.id
+    }
+}
+
+extension ReposCard {
+    public init?(screenNode: SDUINode) {
+        guard let data = try? JSONEncoder().encode(screenNode),
+              let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+        self.init(node: value)
     }
 }

@@ -60,8 +60,11 @@ struct MacDetailsView: View {
     @State private var choosing: MacColour?
     @State private var failure: String?
     @State private var forgetting = false
+    @State private var unsent = 0
+    @Environment(ClientHost.self) private var host
     @State private var thisMacFailure: String?
     @State private var renaming = false
+    @State private var verifying: CompanionModel.Proof?
     @State private var draft = ""
 
     var body: some View {
@@ -118,7 +121,7 @@ struct MacDetailsView: View {
                 Text(failure ?? reason ?? "Shown next to this Mac's name on your iPhone and iPad, and in the Mac's title bar. Changing it here changes it on the Mac.")
             }
             .disabled(reason != nil || choosing != nil)
-            if connection.pathChoices.isEmpty {
+            if pathChoices.isEmpty {
                 Section {
                     nameRow(connection, name: tag.name)
                     connectionRows(connection)
@@ -130,7 +133,7 @@ struct MacDetailsView: View {
             } else {
                 Section {
                     nameRow(connection, name: tag.name)
-                    PathPicker(connection: connection) { choose(path: $0) }
+                    PathPicker(connection: connection, choices: pathChoices) { choose(path: $0) }
                 } header: {
                     Text("This Mac")
                 } footer: {
@@ -141,7 +144,12 @@ struct MacDetailsView: View {
                 }
             }
             Section {
-                Button("Forget this Mac", role: .destructive) { forgetting = true }
+                Button("Forget this Mac", role: .destructive) {
+                    Task {
+                        unsent = await host.unsent(of: computerID)
+                        forgetting = true
+                    }
+                }
             }
         }
         .formList()
@@ -150,14 +158,17 @@ struct MacDetailsView: View {
         .confirmationDialog("Forget \(tag.name)?", isPresented: $forgetting, titleVisibility: .visible) {
             Button("Forget", role: .destructive) {
                 if navigation.isTop(.macDetails(computer: computerID)) { navigation.pop() }
-                if (try? model.remove(computerID)) != nil {
-                    navigation.forget(computerID)
+                Task {
+                    if (try? await model.remove(computerID)) != nil, model.connection(computerID) == nil {
+                        navigation.forget(computerID)
+                    }
+                    navigation.follow(model)
                 }
-                navigation.follow(model)
             }
         } message: {
-            Text("This phone forgets the Mac and its access token. Revoke the device in Clubmate on the Mac to cut access there too.")
+            Text(["This \(ClientHost.device.name) forgets the Mac and its access token.", OutboxWords.forgetting(unsent), "Revoke the device in Clubmate on the Mac to cut access there too."].compactMap(\.self).joined(separator: " "))
         }
+        .sheet(item: $verifying) { VerifyComputerView(computer: connection.computer, proof: $0) }
         .alert("Rename Mac", isPresented: $renaming) {
             TextField("Name", text: $draft)
                 .accessibilityIdentifier("mac.name.field")
@@ -170,7 +181,7 @@ struct MacDetailsView: View {
 
     @ViewBuilder
     private func nameRow(_ connection: ComputerConnection, name: String) -> some View {
-        if connection.renames, connection.state == .online {
+        if connection.renames, connection.link.state == .online {
             Button {
                 draft = name
                 renaming = true
@@ -229,6 +240,16 @@ struct MacDetailsView: View {
             .contentShape(.rect)
         }
         .accessibilityIdentifier("mac.connection")
+        if let proof = model.proof(of: computerID) {
+            Button {
+                verifying = proof
+            } label: {
+                Text(ConnectionWords.verify)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .accessibilityIdentifier("mac.verify")
+        }
         Button {
             navigation.reportSheet = ReportSheet(computer: computerID, about: nil)
         } label: {
@@ -249,21 +270,25 @@ struct MacDetailsView: View {
 
     @ViewBuilder
     private func pathFooter(_ connection: ComputerConnection) -> some View {
-        if let note = thisMacFailure ?? (connection.pathChoices.isEmpty ? nil : "Auto starts with the path that answered last and tries the other one when it can't connect.") {
+        if let note = thisMacFailure ?? (pathChoices.isEmpty ? nil : "Auto starts with the path that answered last and tries the other one when it can't connect.") {
             Text(note)
                 .accessibilityIdentifier("mac.path.footer")
         }
     }
 
+    private var pathChoices: [PathChoice] { host.computers[computerID]?.link.pathChoices ?? [] }
+
     private func summary(_ connection: ComputerConnection) -> String {
         let count = connection.workspaces.count
-        guard connection.state == .online, count > 0 else { return connection.presence }
-        return connection.presence + " · " + (count == 1 ? "1 workspace" : "\(count) workspaces")
+        let status = connection.link
+        guard status.state == .online, count > 0 else { return status.presence }
+        return status.presence + " · " + (count == 1 ? "1 workspace" : "\(count) workspaces")
     }
 
     private func connectionValue(_ connection: ComputerConnection) -> String {
-        guard connection.state == .online, let path = connection.activePath else { return connection.shortPresence }
-        return connection.shortPresence + " · " + path.label
+        let status = connection.link
+        guard status.state == .online, let path = host.computers[computerID]?.link.path else { return status.shortPresence }
+        return status.shortPresence + " · " + path.label
     }
 
     private func choose(path: PathChoice) {
@@ -276,8 +301,8 @@ struct MacDetailsView: View {
     }
 
     private func changeBlocked(_ connection: ComputerConnection) -> String? {
-        guard connection.state == .online else { return "Connect to change." }
-        guard connection.hello?.computer.colour != nil else { return "Update Clubmate on this Mac to change its colour." }
+        guard connection.link.state == .online else { return "Connect to change." }
+        guard connection.computer.colour != nil else { return "Update Clubmate on this Mac to change its colour." }
         return nil
     }
 
@@ -298,13 +323,14 @@ struct MacDetailsView: View {
 
 private struct PathPicker: View {
     let connection: ComputerConnection
+    let choices: [PathChoice]
     let choose: (PathChoice) -> Void
 
     var body: some View {
         let current = connection.computer.path
         Menu {
             Picker("Connect through", selection: Binding(get: { current }, set: choose)) {
-                ForEach(connection.pathChoices, id: \.self) { choice in
+                ForEach(choices, id: \.self) { choice in
                     Text(choice.label)
                         .tag(choice)
                         .accessibilityIdentifier("mac.path." + choice.rawValue)
@@ -337,7 +363,7 @@ private struct AwakeSection: View {
     @State private var failure: String?
 
     private var offline: Bool {
-        connection.state != .online
+        connection.link.state != .online
     }
 
     var body: some View {
@@ -351,7 +377,7 @@ private struct AwakeSection: View {
                 }
             }
             picker
-                .disabled(connection.state != .online || sending)
+                .disabled(connection.link.state != .online || sending)
                 .opacity(offline ? 0.45 : 1)
         } header: {
             Text(awake.labels?.section ?? "Keep Awake")
@@ -394,7 +420,7 @@ private struct AwakeSection: View {
 
     private var lastSeen: String {
         var parts: [String] = []
-        if let seen = connection.lastSeen { parts.append("Last seen " + ComputerConnection.clock(seen)) }
+        if let seen = connection.lastSeen { parts.append("Last seen " + LinkStatus.clock(seen)) }
         if awake.on {
             parts.append(awake.ends.isEmpty ? "it was awake" : "it was awake " + awake.ends)
         }

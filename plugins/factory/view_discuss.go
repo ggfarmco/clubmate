@@ -26,7 +26,7 @@ const (
 )
 
 func (a *app) talkGate(ws string, c Card) (Request, bool) {
-	if a.guest != nil || c.State != stateWaitsForApproval {
+	if c.State != stateWaitsForApproval {
 		return Request{}, false
 	}
 	r, ok := a.openGateOf(ws, c)
@@ -147,10 +147,17 @@ func (a *app) backForm(ws string, b Board, c Card, request string) pageForm {
 	if !ok || r.noteRev() == 0 {
 		return f
 	}
-	f.Rev, f.Note = r.Discuss.Rev, r.Discuss.Note
+	f.Rev = r.Discuss.Rev
 	places := a.returnsOf(ws, b, c, r.Step, true)
 	f.Step, f.Level = agentsapi.ReturnTo(places.Main, places.Earlier, r.Discuss.Next)
 	return f
+}
+
+func (r Request) backNote(f pageForm) string {
+	if f.Rev == 0 || f.Rev != r.noteRev() {
+		return ""
+	}
+	return r.talkNote()
 }
 
 func (a *app) staleNote(ws, id string, rev, seen int) bool {
@@ -264,12 +271,31 @@ func (a *app) talkForm(ws, id string, c Card, r Request, mac bool) agentpick.Tal
 }
 
 func (a *app) discussForm(ws, id string, c Card, r Request, mac bool) sdui.Node {
-	rows := a.talkForm(ws, id, c, r, mac).Rows()
-	if text := a.form(ws, id).Error; text != "" {
-		rows = append(rows, sdui.WithTone(sdui.Text(text), toneDanger))
+	talk := a.talkForm(ws, id, c, r, mac)
+	send := formSend(id+"/form/discuss/"+r.ID, agentsapi.LabelDiscuss, actionDiscuss)
+	var rows []sdui.Node
+	if mac {
+		cat := talk.Catalog.ForTalk()
+		line := "The agent reads the card and asks you. It changes no files."
+		if talk.Timer {
+			line += " The timer stops while you talk."
+		}
+		rows = []sdui.Node{sdui.StrongText("Discuss " + talk.Number + " with a new agent"), sdui.Text(line)}
+		rows = append(rows, agentpick.FormRows(cat, talk.Pick)...)
+		rows = append(rows, sdui.WithLines(sdui.TextField(talk.Field, "", agentpick.TalkHint), 3))
+		submit := sdui.Event(actionDiscuss)
+		submit.Value = agentpick.FormValue(cat)
+		submit.Offline = sdui.OfflineRefuse
+		send.On = map[string]sdui.Action{sdui.OnTap: submit}
+	} else {
+		rows = talk.Rows()
 	}
-	rows = append(rows, sdui.HStack(formSend(id+"/form/discuss/"+r.ID, agentsapi.LabelDiscuss, actionDiscuss), formCancel(id)))
-	return sdui.WithAction(sdui.Form(id+"/form/"+r.ID, rows...), actionDiscuss)
+	rows = append(rows, sdui.HStack(send, formCancel(id)))
+	form := sdui.WithAction(sdui.Form(id+"/form/"+r.ID, rows...), actionDiscuss)
+	if mac {
+		form.On = map[string]sdui.Action{sdui.OnSubmit: send.On[sdui.OnTap]}
+	}
+	return form
 }
 
 func (a *app) talkAgents(ws string) agentpick.Catalog {
@@ -304,18 +330,11 @@ func (a *app) warmTalk(ctx context.Context, ws, id string) {
 }
 
 func isTalkAction(action string) bool {
-	return action == actionDiscussOpen || action == actionDiscuss || action == actionTalkOpen || action == agentpick.DraftAction
+	return action == actionDiscussOpen || action == actionDiscuss || action == actionTalkOpen
 }
 
 func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, action string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	if action == agentpick.DraftAction {
-		pick, err := agentpick.Picked(ev.NodeID, ev.Value)
-		if err == nil {
-			a.editForm(ws, id, func(f *pageForm) { f.Pick = pick })
-		}
-		return nil, err
-	}
 	r, ok := a.talkGate(ws, c)
 	switch {
 	case !ok && action == actionDiscuss:
@@ -334,12 +353,22 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 		}
 		return nil, a.focusNode(ctx, ws, id, aboutNode[1:])
 	}
-	pick, about := a.talkForm(ws, id, c, r, mac).Picked(anyValues(ev.Value))
-	out, err := a.run(ctx, ev, cmdid.FactoryDiscuss, discussArgs{Card: c.ID, Request: r.ID, Agent: pick.Agent, Model: pick.Model, Effort: pick.Effort, About: about})
-	if err != nil && mac {
-		a.editForm(ws, id, func(f *pageForm) { f.Error = err.Error() })
-		return nil, nil
+	talk := a.talkForm(ws, id, c, r, mac)
+	var pick agentpick.Pick
+	var about string
+	if mac {
+		fields := fieldsValue(ev.Value)
+		var err error
+		pick, err = agentpick.FormPick(fields, talk.Pick)
+		if err != nil {
+			return nil, err
+		}
+		pick.Agent = cmp.Or(pick.Agent, fields["agentShown"])
+		about = fields[talk.Field]
+	} else {
+		pick, about = talk.Picked(anyValues(ev.Value))
 	}
+	out, err := a.run(ctx, ev, cmdid.FactoryDiscuss, discussArgs{Card: c.ID, Request: r.ID, Agent: pick.Agent, Model: pick.Model, Effort: pick.Effort, About: about})
 	if err != nil {
 		return nil, err
 	}

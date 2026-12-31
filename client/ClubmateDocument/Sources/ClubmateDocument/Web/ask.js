@@ -11,6 +11,7 @@
   let rendering = false;
   const ui = { focusQ: null, optFocus: null, cursor: null, open: new Set(), urgent: false, foldOpen: false };
   const fields = new Map();
+  const restored = new Map();
   const reported = new Set();
   let chartId = 0;
 
@@ -94,9 +95,9 @@
 
   const eventKey = (event) => JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-  const change = (event, apply) => {
+  const change = (event, apply, send = emit) => {
     echoes.push({ rev: Math.max(S.rev, echoes.at(-1)?.rev ?? 0) + 1, key: eventKey(event), apply });
-    emit(event);
+    send(event);
     apply();
   };
 
@@ -177,24 +178,34 @@
     fields.delete(key);
   };
 
-  const commit = (key, viaKey) => {
+  const commit = (key, explicit, send = emit) => {
     const f = fields.get(key);
     if (!f || rendering) return;
     const spec = specOf(key);
     const text = f.ta.value.trim();
-    const changed = text !== f.base.trim();
+    // Save and Return can resubmit an undone edit. Blur and menu flush cannot.
+    const changed = text !== f.base.trim() || (explicit && restored.get(key) === text);
     if (changed) {
       ui.urgent = false;
-      change(spec.event(idOf(key), text), () => spec.patch(idOf(key), text));
+      const event = spec.event(idOf(key), text);
+      if (['comment', 'note', 'docNote'].includes(event.op)) event.previous = f.base.trim();
+      // When the native screen owns drafts, its queue and Undo drive the preview.
+      if (S.localEdits) {
+        const prior = S.localEdits.find((e) => e.op === event.op && e.q === event.q && e.b === event.b);
+        if (prior?.previous !== undefined) event.previous = prior.previous;
+        restored.delete(key);
+        send(event);
+        spec.patch(idOf(key), text);
+      } else change(event, () => spec.patch(idOf(key), text), send);
       f.base = text;
     }
     if (spec.persistent) {
-      if (viaKey) f.ta.blur();
-      if (changed) renderSoon(viaKey);
+      if (explicit) f.ta.blur();
+      if (changed) renderSoon(explicit);
       return;
     }
     closeEditor(key);
-    renderSoon(viaKey);
+    renderSoon(explicit);
   };
 
   let pressing = false;
@@ -894,6 +905,12 @@
     }
   });
 
+  // The entry that the app adds to the menu of the page.
+  const appItem = () => {
+    const title = document.documentElement.dataset.menuItem;
+    return title ? [title, () => C.post({ type: 'menuItem' })] : null;
+  };
+
   const showCtx = (x, y, items) => {
     if (!items.some(Boolean)) {
       ctxEl.hidden = true;
@@ -916,7 +933,7 @@
     if (section) {
       const q = qById(section.dataset.q);
       if (!q) return false;
-      const items = [];
+      const items = [appItem()];
       if (optionRowEl && !ro()) {
         const value = optionRowEl.dataset.value;
         const o = q.options.find((x2) => x2.value === value);
@@ -932,7 +949,7 @@
     const el = target.closest('[data-b]');
     if (!el) return false;
     const b = el.dataset.b;
-    const items = [];
+    const items = [appItem()];
     if (el.matches('figure.cm-figure')) items.push([L('enlarge', 'Enlarge'), () => enlarge(el), '↩']);
     if (!ro()) {
       items.push([L('comment', 'Comment'), () => commentOn(b), 'c']);
@@ -1320,12 +1337,26 @@
     fitDiagrams();
   }).observe(doc);
 
+  C.hooks.topBlock = () => [...doc.querySelectorAll('[data-b], .cm-ask')].find((x) => x.offsetParent !== null && x.getBoundingClientRect().bottom > 0);
+
   C.setAsk = (json) => {
     const next = typeof json === 'string' ? JSON.parse(json) : json;
     const same = S?.request === next.request;
     if (same && next.rev < S.rev) return false;
-    received = JSON.stringify(next);
     S = next;
+    restored.clear();
+    if (!ro()) {
+      for (const edit of next.queuedEdits ?? []) {
+        if (Object.hasOwn(patch, edit.op)) patch[edit.op](edit.b ?? edit.q, edit.text);
+      }
+      // Compare against the saved and queued text before overlaying the draft.
+      for (const edit of next.localEdits ?? []) {
+        const key = edit.op === 'comment' ? `c:${edit.b}` : edit.op === 'note' ? `n:${edit.q}` : edit.op === 'docNote' ? 'd:' : null;
+        if (key && specOf(key).value(idOf(key)).trim() !== edit.text.trim()) restored.set(key, edit.text.trim());
+        if (Object.hasOwn(patch, edit.op)) patch[edit.op](edit.b ?? edit.q, edit.text);
+      }
+    }
+    received = JSON.stringify(next);
     echoes = same && !ro() ? echoes.filter((echo) => echo.rev > next.rev) : [];
     echoes.forEach((echo) => echo.apply());
     mount();
@@ -1367,9 +1398,16 @@
   C.askInsert = (key, text) => typed()?.key === key && document.execCommand('insertText', false, text);
 
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
+  const commitFields = (send) => [...fields.keys()].forEach((key) => commit(key, false, send));
+  // Back can destroy the message handler. Return edits in the reply instead.
+  C.askCommit = () => {
+    const edits = [];
+    commitFields((event) => edits.push(JSON.stringify(event)));
+    return edits;
+  };
   C.askMenu = (op) => {
     if (!S) return false;
-    [...fields.keys()].forEach((key) => commit(key, false));
+    commitFields(emit);
     if (op === 'asideOpen') {
       if (!S.asides?.next) return false;
       emit({ op, session: S.asides.next });

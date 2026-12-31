@@ -108,7 +108,7 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, err
 	}
 	res := hubPostResult{ID: msg.ID, Channel: channel, Woke: slices.Clone(msg.Woke), Deferred: deferred}
-	if failed := a.hubWake(cmd.WorkspaceID, msg); len(failed) > 0 {
+	if failed := a.hubWake(ctx, cmd.WorkspaceID, msg); len(failed) > 0 {
 		res.Woke = slices.DeleteFunc(res.Woke, func(id string) bool { return slices.Contains(failed, id) })
 		res.Deferred = append(res.Deferred, failed...)
 		logError("hub: drop failed wakes", a.hubLog.DropWakes(ctx, cmd.WorkspaceID, msg.ID, failed, open))
@@ -120,11 +120,11 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	return res, nil
 }
 
-func (a *app) hubWake(workspaceID string, msg hub.Entry) []string {
+func (a *app) hubWake(ctx context.Context, workspaceID string, msg hub.Entry) []string {
 	var failed []string
 	text := hub.WakeText(msg)
 	for _, target := range msg.Woke {
-		if err := a.prompt(workspaceID, promptArgs{Session: target, Text: text, From: msg.From}); err != nil {
+		if err := a.prompt(ctx, workspaceID, promptArgs{Session: target, Text: text, From: msg.From}); err != nil {
 			logError("hub: wake", err)
 			failed = append(failed, target)
 		}

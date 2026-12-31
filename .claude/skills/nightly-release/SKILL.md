@@ -19,6 +19,8 @@ When a job fails, its log is in `~/Library/Logs/clubmate-release/<version>/<job>
 
 `ship-local.sh --dry-run <workspace> [<sha>]` does everything except the tag and the release, also for a commit that is not on main yet.
 
+**Beta.** `ship-local.sh --beta [--dry-run] <workspace> <sha>` publishes a GitHub pre-release of a commit that is not on main, only when the user asks for one. Do not push main for it. First write `scripts/release/beta-notes.md` for this beta (what does not work, the release to go back to and how) and commit it on the branch. Run the dry run, open the DMG it keeps, then run it without `--dry-run`. Rules and numbers: [ARCHITECTURE.md](../../../ARCHITECTURE.md), Release.
+
 **Keychain.** The script needs three things in the login Keychain: the Developer ID Application certificate, the notarytool profile `clubmate-release` (made once with `xcrun notarytool store-credentials clubmate-release --key … --key-id … --issuer …`) and the Sparkle key of account `clubmate`. When one is missing it stops and says which; use the GitHub route then.
 
 **GitHub route** (this Mac cannot build, or the user asks for a CI build): `scripts/release/ship.sh <version> <sha> $CLUBMATE_WORKSPACE_ID`, detached the same way, version without the `v`. It pushes the tag, starts a `ci` run and `release.yml` on it, and `release.yml` publishes after the `ci` run passed; a red run deletes the tag. Details: [docs](../../../docs/agent-graphs.md#nightly).

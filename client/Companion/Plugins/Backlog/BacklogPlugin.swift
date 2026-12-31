@@ -1,17 +1,18 @@
 import SwiftUI
 
+import ClubmateClient
 import CompanionKit
 
 struct BacklogPlugin: CompanionPluginUI {
     let id = BacklogPluginInfo.id
     let title = "Backlog"
     let systemImage = "checklist"
-    let requiredCommands = BacklogPluginInfo.requiredCommands
+    let requiredCommands: [String] = []
     let tab: CompanionTab? = .backlog
 
     @MainActor
     func makeRoot(context: PluginContext) -> AnyView {
-        AnyView(BacklogListView(context: context))
+        AnyView(BacklogRoot(context: context))
     }
 
     @MainActor
@@ -25,14 +26,10 @@ struct BacklogPlugin: CompanionPluginUI {
     @MainActor
     func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
         switch destination {
-        case .task(let id):
-            guard context.connection.state != .unauthorized, let store = Self.store(context) else { return makeEmptyDetail(context: context) }
-            return AnyView(TaskDetailView(context: context, store: store, taskID: id).id(String(id)))
-        case .section(BacklogPluginInfo.newTask, _) where context.navigation.tab == .backlog:
-            guard context.connection.state != .unauthorized, let store = Self.store(context, newTask: true) else { return makeEmptyDetail(context: context) }
-            return AnyView(NewTaskView(context: context, store: store))
-        default:
-            return nil
+        case .task(let id): AnyView(ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogTask, params: ["id": String(id)]))
+        case .screen(CompanionKit.ScreenRoute.backlogNew, _): AnyView(ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogNew, params: [:]))
+        case .section(BacklogPluginInfo.newTask, _) where context.navigation.tab == .backlog: AnyView(ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogNew, params: [:]))
+        default: nil
         }
     }
 
@@ -42,77 +39,71 @@ struct BacklogPlugin: CompanionPluginUI {
     }
 
     @MainActor
-    static func store(_ context: PluginContext, newTask: Bool = false) -> BacklogStore? {
-        let shown = context.shownWorkspace?.id
-        guard let workspace = newTask ? context.navigation.newTaskWorkspaces[context.connection.computer.id] ?? shown : shown else { return nil }
-        return context.model.backlog(computer: context.connection.computer.id, workspace: workspace)
-    }
-
-    @MainActor
     static func startNew(_ context: PluginContext) {
         if !context.navigation.capture(context.model, picking: .task) { openNew(context) }
     }
 
     @MainActor
     static func openNew(_ context: PluginContext) {
-        if let workspace = context.navigation.workspace(for: context.connection) {
-            context.navigation.newTaskWorkspaces[context.connection.computer.id] = workspace.id
-        }
         context.navigation.select(BacklogPluginInfo.newTask, tab: .backlog)
-    }
-
-    @MainActor
-    static func owner(_ task: BacklogTask, context: PluginContext) -> String? {
-        guard let owner = task.claimedBy else { return nil }
-        if task.claimedByUser { return "you" }
-        guard AgentSessionID.matches(owner), let workspace = context.navigation.workspace(for: context.connection),
-              let session = context.model.agents(computer: context.connection.computer.id, workspace: workspace.id)?.session(owner) else { return owner }
-        return "\(session.agentName) · \(session.displayTitle)"
     }
 }
 
-struct BacklogEmptyDetail: View {
+private struct BacklogRoot: View {
     let context: PluginContext
 
     var body: some View {
+        ScreenRoot(context: context, route: CompanionKit.ScreenRoute.backlogList)
+            .tabRootChrome(context, title: "Backlog") {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Task", systemImage: "plus") { BacklogPlugin.startNew(context) }
+                        .disabled(context.shownWorkspace == nil || !context.connection.canWrite)
+                }
+            }
+    }
+}
+
+/// The page of a new task: the words that the sheet New hands over go into its form.
+private struct BacklogEmptyDetail: View {
+    let context: PluginContext
+    @Environment(ClientHost.self) private var host
+    @State private var list: ScreenModel?
+
+    private var screens: WorkspaceScreens? { context.navigation.workspaceKey.flatMap(host.screens) }
+
+    private var open: Int? {
+        list?.tree?.firstNode(type: "tree")?.treeItems().filter { ["group:in_progress", "group:todo"].contains($0.id) }.compactMap { $0.item.detail.flatMap(Int.init) }.reduce(0, +)
+    }
+
+    var body: some View {
         let workspace = context.shownWorkspace
-        let open = BacklogPlugin.store(context).map { $0.tasks.count { [.inProgress, .todo].contains($0.status) } } ?? 0
         ContentUnavailableView {
             Label("No Task Selected", systemImage: "checklist")
         } description: {
-            Text(workspace.map { open == 1 ? "1 open task in \($0.name)." : "\(open) open tasks in \($0.name)." } ?? "Pick a task to read it, start it or mark it done.")
+            if let workspace, let open {
+                Text("\(open) open \(open == 1 ? "task" : "tasks") in \(workspace.name).")
+            } else {
+                Text("Pick a task to read it, start it or mark it done.")
+            }
         } actions: {
             Button("New task") { BacklogPlugin.startNew(context) }
                 .buttonStyle(.glassProminent)
                 .disabled(workspace == nil || !context.connection.canWrite)
         }
+        .onChange(of: context.navigation.workspaceKey, initial: true) { show() }
+        .onChange(of: host.outbox != nil) { show() }
+        .onDisappear(perform: close)
     }
-}
 
-struct BacklogListView: View {
-    let context: PluginContext
-    @Environment(\.tabShown) private var shown
+    private func show() {
+        close()
+        guard let screens else { return }
+        list = screens.client.open(ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.backlogList))
+    }
 
-    var body: some View {
-        let workspace = context.navigation.workspace(for: context.connection)
-        Group {
-            if let workspace, let store = BacklogPlugin.store(context) {
-                TaskListView(context: context, store: store)
-                    .task(id: TabFetch(workspace: workspace.id, shown: shown)) {
-                        guard shown else { return }
-                        await store.refreshIfStale()
-                    }
-            } else if context.connection.state == .online {
-                ContentUnavailableView("No Workspaces", systemImage: "folder", description: Text("Open a workspace in Clubmate on \(context.connection.computer.name)."))
-            } else {
-                ConnectionUnavailableView(connection: context.connection)
-            }
-        }
-        .tabRootChrome(context, title: "Backlog") {
-            ToolbarItem(placement: .primaryAction) {
-                Button("New Task", systemImage: "plus") { BacklogPlugin.startNew(context) }
-                    .disabled(workspace == nil || !context.connection.canWrite)
-            }
-        }
+    private func close() {
+        guard let list else { return }
+        host.screens(WorkspaceKey(computer: list.ref.workspace.computer, workspace: list.ref.workspace.workspace))?.client.close(list.ref)
+        self.list = nil
     }
 }

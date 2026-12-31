@@ -15,12 +15,10 @@ public enum AgentCommand {
     public static let activity = "agents.activity"
     public static let transcript = "agents.transcript"
     public static let toolCall = "agents.tool-call"
-    public static let resultFold = "agents.result-fold"
     public static let prompt = "agents.prompt"
     public static let new = "agents.new"
     public static let sessionsOlder = "agents.sessions-older"
     public static let docSeen = "agents.doc-seen"
-    public static let noReply = "agents.no-reply"
 }
 
 public enum BacklogCommand {
@@ -43,7 +41,6 @@ public enum BacklogCommand {
 }
 
 public enum DocsCommand {
-    public static let read = "docs.read"
     public static let list = "docs.list"
 }
 

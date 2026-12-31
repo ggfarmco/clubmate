@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"time"
 
 	"clubmate/pkg/sdui"
@@ -15,7 +14,6 @@ type transcriptResult struct {
 	Turns    int                    `json:"turns"`
 	Current  bool                   `json:"current,omitempty"`
 	Foldable bool                   `json:"foldable,omitempty"`
-	Shown    bool                   `json:"shown,omitempty"`
 	Node     *sdui.Node             `json:"node,omitempty"`
 	Full     *sdui.Node             `json:"full,omitempty"`
 	Earlier  *sdui.Node             `json:"earlier,omitempty"`
@@ -42,7 +40,7 @@ func (a *app) withResultContent(v *transcriptView, s *session) {
 	}
 	v.Result = s.resultState(children).transcript(rec)
 	if v.Result != nil && s.results.Due(time.Now(), lateFactsEvery) {
-		go a.refreshResult(context.Background(), s)
+		go a.refreshResult(a.host.Own("read the result of a session"), s)
 	}
 }
 
@@ -52,7 +50,7 @@ func (st resultState) transcript(rec record) *transcriptResult {
 		return nil
 	}
 	newest := ended[len(ended)-1]
-	out := &transcriptResult{Turn: newest.Turn, Turns: st.Turns, Current: st.Last && !st.Running, Foldable: st.Foldable, Shown: rec.ResultFold != nil && rec.ResultFold.Shown == newest.Turn}
+	out := &transcriptResult{Turn: newest.Turn, Turns: st.Turns, Current: st.Last && !st.Running, Foldable: st.Foldable}
 	older := ended
 	if out.Current {
 		older = ended[:len(ended)-1]

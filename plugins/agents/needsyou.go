@@ -26,6 +26,7 @@ const (
 	actNoReply     = "noReply"
 	actNoReplyBack = "noReplyBack"
 	noReplyIcon    = "bell.slash"
+	needBackIcon   = "bell"
 	noReplyLabel   = "No Reply Needed"
 	noReplyHelp    = "No reply needed: take it out of Needs you"
 	needBackLabel  = "Put Back in Needs You"
@@ -171,7 +172,11 @@ func (a *app) noReplyCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	return nil, a.changeNeed(ctx, s, func(r *record, turn int) error { return r.setNoReply(turn, args.Back) })
+	return nil, a.noReply(ctx, s, args.Back)
+}
+
+func (a *app) noReply(ctx context.Context, s *session, back bool) error {
+	return a.changeNeed(ctx, s, func(r *record, turn int) error { return r.setNoReply(turn, back) })
 }
 
 func (r *record) setNoReply(turn int, back bool) error {
@@ -195,13 +200,10 @@ func (r *record) readEndWords() bool {
 	return unread
 }
 
-func (u *uiState) sessionsInFront(workspaceID string) []string {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	if !u.present[workspaceID] {
-		return nil
+func (s *session) wordsRead() {
+	if s.edit((*record).readEndWords) {
+		s.changed(changeUpdate, true)
 	}
-	return openSessions(u.screens[workspaceID])
 }
 
 func turnEndOf(rec record, turn int, entries, opens []*entry) asking.TurnEnd {
@@ -273,31 +275,33 @@ func (s *session) takeVerdict(turn int, ask string, err error) (asks, still bool
 	return s.asksLocked(), true
 }
 
+// notifyEnd posts the end of a turn after the model said if it waits for the user. Until then the mark of the end stays, so a
+// stop of the plugin does not lose the notification.
 func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
-	text, ok := s.toJudge(t, slices.Contains(a.sessionsInFront(t.Workspace), t.Session))
-	if !ok || !a.setupChecks.canAsk() {
+	text, ok := s.toJudge(t, a.chatRoutes.onScreen(t.Workspace, t.Session))
+	by := s.snapshot().Agent
+	if !ok || !rolesPart(a).summarizes(by) {
 		a.postEnd(s, t)
 		return
 	}
+	s.mu.Lock()
+	s.rec.noticeWaits()
+	s.mu.Unlock()
 	go func() {
-		ask, err := asking.Judge(a.quit, a.askClaude, text)
+		ask, err := asking.Judge(a.host.Own("judge the end of a turn"), a.quit, func(ctx context.Context, system, input string) (string, error) {
+			return rolesPart(a).summarize(ctx, by, system, input)
+		}, text)
 		if err != nil {
 			logError("judge the end of a turn", err)
 		}
 		asks, still := s.takeVerdict(t.Turn, ask, err)
-		if !still {
-			return
-		}
-		if err == nil {
-			fmt.Fprintf(os.Stderr, "agents: needs you: %s turn %d (%s): waits %t, question mark %t\n", t.Session, t.Turn, s.snapshot().Agent, ask != "", asking.ClosingQuestion(text) != "")
+		if still && err == nil {
+			fmt.Fprintf(os.Stderr, "agents: needs you: %s turn %d (%s): waits %t, question mark %t\n", t.Session, t.Turn, by, ask != "", asking.ClosingQuestion(text) != "")
 			s.changed(changeStatus, true)
 		}
 		t.Asks = asks
-		a.postEnd(s, t)
+		if !still || !a.postEnd(s, t) {
+			s.noticeOut(0)
+		}
 	}()
-}
-
-func (sc *setupChecks) canAsk() bool {
-	_, err := sc.claude.Find()
-	return err == nil
 }

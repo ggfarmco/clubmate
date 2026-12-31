@@ -73,11 +73,11 @@ func (a *app) callerDir(cmd pluginsdk.CommandRun, cwd string) string {
 	return cwd
 }
 
-func attributeTurn(rec record, turn int, checkpointSha, prompt string) []string {
+func attributeTurn(ctx context.Context, rec record, turn int, checkpointSha, prompt string) []string {
 	if checkpointSha == "" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(ctx, checkpointLimit)
 	defer cancel()
 	commits, err := provenance.Attribute(ctx, rec.Worktree, provenance.Attribution{
 		Session:    rec.ID,

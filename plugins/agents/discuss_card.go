@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -20,6 +21,8 @@ const (
 	actDiscussWay   = "discussWay"
 	actDiscussBoard = "discussBoard"
 	actDiscussTask  = "discussTask"
+
+	routeBacklogAsk = "backlog.ask"
 
 	discussNode    = "discuss"
 	discussUpdated = "#%d is updated"
@@ -36,6 +39,7 @@ var (
 	discussNext = map[string]string{backlogapi.WayWorkHere: cmdid.BacklogWorkHere, backlogapi.WaySend: cmdid.BacklogSend, backlogapi.WayKeep: cmdid.BacklogKeep}
 
 	errDiscussOver = errors.New("the discussion is over: open the task in Backlog")
+	errNoBoard     = errors.New("you have no right to send a task to a board here")
 )
 
 func discussCard(sc screen, held bool) (sdui.Node, bool) {
@@ -74,6 +78,32 @@ func discussDock(sid string, body sdui.Node) sdui.Node {
 	return sdui.WithDock(sdui.Form(sid+"/"+discussNode, body))
 }
 
+// mayTakeTask reports whether the one who asks may send a task to this board.
+func mayTakeTask(ctx context.Context, b backlogapi.Board) bool {
+	return pluginsdk.MayOn(ctx, b.ID, contract.RightBoardAct)
+}
+
+// discussionFor keeps the boards where the one who asks may send the task. The record holds them all.
+func discussionFor(ctx context.Context, d *agentsapi.Discussion) *agentsapi.Discussion {
+	if d == nil {
+		return nil
+	}
+	own := *d
+	own.Ways = nil
+	for _, w := range d.Ways {
+		if w.Send != nil {
+			send := *w.Send
+			send.Boards = slices.DeleteFunc(slices.Clone(send.Boards), func(b backlogapi.Board) bool { return !mayTakeTask(ctx, b) })
+			if len(send.Boards) == 0 {
+				continue
+			}
+			w.Send = &send
+		}
+		own.Ways = append(own.Ways, w)
+	}
+	return &own
+}
+
 func discussButton(id string, w backlogapi.Way, task, place int, board string) sdui.Node {
 	variant := sdui.VariantSecondary
 	switch {
@@ -85,19 +115,20 @@ func discussButton(id string, w backlogapi.Way, task, place int, board string) s
 	action := actDiscussWay + "." + w.ID
 	b := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+w.ID, w.Label, w.Icon), action), variant)
 	b = sdui.WithShortcut(b, "opt+"+strconv.Itoa(place+1))
-	if w.Send == nil {
+	if w.Send == nil || len(w.Send.Boards) == 0 {
 		return b
 	}
-	return sdui.WithPopover(b, backlogapi.SendForm{
+	form := backlogapi.SendForm{
 		ID: id + "/form", Task: task, Choices: *w.Send, Board: board, Pick: actDiscussBoard,
 		Action: func(board string) string { return action + "." + backlogapi.BoardRef(board) },
-	}.Node())
+	}.Node()
+	// The screen is drawn once for all and the form names each board, so only the owner gets it. For the others the core takes it
+	// out, and the button opens the sheet of Backlog, which is drawn for its person.
+	form.Right = contract.RightOwner
+	return sdui.WithPopover(b, form)
 }
 
-func isDiscussAction(action string) bool {
-	verb, _, _ := strings.Cut(action, ".")
-	return slices.Contains([]string{actDiscussWay, actDiscussBoard, actDiscussTask, actTalkWay, actTalkSteps, actTalkStep, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey}, verb)
-}
+var discussActions = []string{actDiscussWay, actDiscussBoard, actDiscussTask, actTalkWay, actTalkSteps, actTalkStep, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey}
 
 func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, st *sessionUI) error {
 	if talk := s.snapshot().cardTalk(); talk != nil {
@@ -109,8 +140,11 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	switch ev.Action {
 	case actDiscussTask:
-		if !ev.ByUser(pluginsdk.ViaRemote) {
+		if !ev.IsPerson() {
 			return errUserAction
+		}
+		if goesTo(ctx, routeTask, sdui.Params{"id": strconv.Itoa(d.Task)}) {
+			return nil
 		}
 		return a.revealTask(ctx, ev.WorkspaceID, d.Task)
 	case actDiscussBoard:
@@ -134,13 +168,30 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if d.Ways[i].Send != nil {
 			boards = d.Ways[i].Send.Boards
 		}
+		if ref == "" {
+			return openSend(ctx, d.Task, boards)
+		}
 		board, ok := backlogapi.BoardByRef(boards, ref)
 		if !ok {
 			return backlogapi.ErrBoardGone
 		}
+		if !mayTakeTask(ctx, board) {
+			return pluginsdk.ErrBoardRight
+		}
 		args["board"] = board.ID
 	}
 	return a.host.RunCommandFor(ctx, ev.Caller, discussNext[way], ev.WorkspaceID, args, nil)
+}
+
+// openSend opens the sheet with the boards of the one who pressed.
+func openSend(ctx context.Context, task int, boards []backlogapi.Board) error {
+	if !slices.ContainsFunc(boards, func(b backlogapi.Board) bool { return mayTakeTask(ctx, b) }) {
+		return errNoBoard
+	}
+	if !goesTo(ctx, routeBacklogAsk, sdui.Params{"id": strconv.Itoa(task), "way": backlogapi.WaySend}) {
+		return backlogapi.ErrBoardGone
+	}
+	return nil
 }
 
 func (sc screen) talk(c agentsapi.CardDiscussion, held bool) talkScreen {
@@ -207,16 +258,90 @@ func (a *app) talkAct(ctx context.Context, ev pluginsdk.UIEvent, c agentsapi.Car
 	a.uiMu.Lock()
 	st.talk = dock
 	a.uiMu.Unlock()
-	switch {
-	case verb == actTalkSteps && dock.Open:
-		a.focusAfterNode(ev.WorkspaceID, ev.Slot, talkNode(sid)+talkKeysNode)
-	case verb == actTalkSteps, verb == actTalkKey:
-		a.focusAfterNode(ev.WorkspaceID, ev.Slot, sid+"/composer")
-	}
 	return nil
 }
 
 func (a *app) answerTalk(ctx context.Context, ev pluginsdk.UIEvent, sid string, c agentsapi.CardDiscussion, p talkPress, notes string) error {
 	args := map[string]any{"card": c.Card.ID, "request": c.Request, "session": sid, "way": p.Way, "step": p.Step, "rev": p.Rev, "shown": p.Shown, "notes": notes}
 	return a.host.RunCommandFor(ctx, ev.Caller, cmdid.FactoryDiscussAnswer, ev.WorkspaceID, args, nil)
+}
+
+func discussionItem(rec record) string {
+	if c := rec.cardTalk(); c != nil {
+		return c.Request
+	}
+	if v := rec.discussion(); v != nil {
+		return strconv.Itoa(v.Task)
+	}
+	return ""
+}
+
+func columnDock(p sdui.Params, rec record) talkDock {
+	rev, _ := strconv.Atoi(p["rev"])
+	level, _ := strconv.Atoi(p["level"])
+	dock := talkDock{Whole: p["whole"] == "1", Open: p["form"] == "steps", Picked: p["step"], Rev: rev, Level: level, Again: p["again"] == "1"}
+	if c := rec.cardTalk(); c != nil && dock.Open && c.Rev == rev {
+		dock.Draft = c.Note
+	}
+	return dock
+}
+
+// The manifest authorizes the verb. Keep the revision and the target
+// shown on the button in its id, including when a later frame arrives.
+func discussionEvents(n sdui.Node) sdui.Node {
+	return onEach(n, func(n sdui.Node) sdui.Node {
+		action, _ := n.Props["action"].(string)
+		verb, rest, ok := strings.Cut(action, ".")
+		if ok && slices.Contains(discussActions, verb) {
+			n.ID += "/way/" + rest
+			n = sdui.WithAction(n, verb)
+		}
+		return n
+	})
+}
+
+func (a *app) discussRoute(ctx context.Context, ev pluginsdk.UIEvent, s *session) (sdui.Result, error) {
+	rec := s.snapshot()
+	item := discussionItem(rec)
+	if item == "" || !strings.HasPrefix(ev.NodeID, rec.ID+"/") {
+		return sdui.Result{}, errDiscussOver
+	}
+	p := sdui.Params{paramSession: rec.ID, paramItem: item}
+	if ev.Route == routeDiscuss {
+		p = ev.Params
+	}
+	if _, rest, ok := strings.Cut(ev.NodeID, "/way/"); ok {
+		ev.Action += "." + rest
+	}
+	st := &sessionUI{talk: columnDock(p, rec), discussBoard: p["board"]}
+	if err := a.discussAct(ctx, ev, s, st); err != nil {
+		return sdui.Result{}, err
+	}
+	switch verbOf(ev.Action) {
+	case actDiscussBoard, actTalkSteps, actTalkStep, actTalkKey, actTalkWhole, actTalkReview:
+		p = sdui.Params{paramSession: rec.ID, paramItem: item}
+		if st.discussBoard != "" {
+			p["board"] = st.discussBoard
+		}
+		dock := st.talk
+		if dock.Whole {
+			p["whole"] = "1"
+		}
+		if dock.Again {
+			p["again"] = "1"
+		}
+		if dock.Open {
+			p["form"] = "steps"
+			p["step"] = dock.Picked
+			p["level"] = strconv.Itoa(dock.Level)
+		}
+		if dock.Rev > 0 {
+			p["rev"] = strconv.Itoa(dock.Rev)
+		}
+		if ev.Route == routeDiscuss {
+			return replaceColumn(routeDiscuss, p), nil
+		}
+		goesTo(ctx, routeDiscuss, p)
+	}
+	return sdui.Result{}, nil
 }

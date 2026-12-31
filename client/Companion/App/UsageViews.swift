@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 struct UsageSheet: Identifiable, Hashable {
@@ -8,25 +9,16 @@ struct UsageSheet: Identifiable, Hashable {
     var id: String { computer }
 }
 
-extension UsageTone {
+extension UsageLevel {
     var ink: Color {
         switch self {
-        case .normal: .captionInk
         case .warning: .warningInk
-        case .danger: .dangerInk
+        case .exhausted: .dangerInk
         }
     }
 }
 
-extension UsageLine {
-    var styled: Text {
-        let lead = label.map { Text($0 + " · ").foregroundStyle(Color.captionInk) } ?? Text("")
-        return parts.reduce(lead) { text, part in
-            text + Text(part.text).fontWeight(part.strong ? .semibold : nil).foregroundStyle(tone.ink)
-        }
-    }
-}
-
+/// The nearest limit of the computer over a list. With nothing current to say it is a quiet door to the sheet.
 struct UsageHeaderLine: View {
     let computer: String
     @Environment(CompanionModel.self) private var model
@@ -34,191 +26,146 @@ struct UsageHeaderLine: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
-            if let line = model.claudeAccounts.line(for: computer, now: timeline.date) {
-                Button {
-                    navigation.usageSheet = UsageSheet(computer: computer)
-                } label: {
-                    line.styled
-                        .font(.subheadline)
-                        .lineLimit(1)
-                        .padding(.vertical, 12)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -12)
-                .accessibilityLabel("Claude usage: " + line.text)
-                .accessibilityHint("Shows the Claude usage of your Macs")
-                .accessibilityIdentifier("usage.header")
+            let line = model.limits(first: computer).line(now: timeline.date)
+            Button {
+                navigation.usageSheet = UsageSheet(computer: computer)
+            } label: {
+                Text(line?.sentence(now: timeline.date) ?? UsageWords.title)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(line?.level?.ink ?? .captionInk)
+                    .multilineTextAlignment(.trailing)
+                    .padding(.vertical, 12)
+                    .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .padding(.vertical, -12)
+            .accessibilityLabel([UsageWords.title, line?.detail(now: timeline.date)].compactMap(\.self).joined(separator: ". "))
+            .accessibilityHint("Shows the limits of each account")
+            .accessibilityIdentifier("usage.header")
         }
     }
 }
 
-struct ClaudeUsageView: View {
+struct UsageLimitsView: View {
     let computerID: String
+    @State private var refreshing = false
+    @State private var failed: [String] = []
     @Environment(CompanionModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                let accounts = model.claudeAccounts
-                let others = accounts.others(than: computerID)
+                let board = model.limits(first: computerID)
+                let mine = board.groups.first, others = board.groups.dropFirst().flatMap(\.entries)
                 List {
-                    if let mine = accounts.account(of: computerID) {
+                    if let source = mine?.source, !source.online {
                         Section {
-                            UsageWindowRows(usage: mine.usage, now: timeline.date)
                         } header: {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("This Mac's account")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                AccountHeader(name: mine.name, detail: seen(["via " + mine.via], mine, now: timeline.date))
-                            }
-                            .textCase(nil)
-                        } footer: {
-                            if others.isEmpty { note }
+                            title(source.name + " · Offline")
                         }
                     }
-                    ForEach(Array(others.enumerated()), id: \.element.id) { index, account in
-                        Section {
-                            UsageWindowRows(usage: account.usage, now: timeline.date)
-                        } header: {
-                            VStack(alignment: .leading, spacing: 12) {
-                                if index == 0 {
-                                    Text("Your other Macs")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                }
-                                AccountHeader(name: account.name, detail: seen([account.macs.joined(separator: ", ")], account, now: timeline.date))
-                            }
-                            .textCase(nil)
-                        } footer: {
-                            if index == others.count - 1 { note }
-                        }
+                    ForEach(mine?.entries ?? []) { section($0, now: timeline.date) }
+                    ForEach(others) { entry in
+                        section(entry, title: entry.id == others.first?.id ? "Your other Macs" : nil, now: timeline.date)
+                    }
+                    Section {
+                    } footer: {
+                        Text(note(board))
+                            .accessibilityIdentifier("usage.note")
                     }
                 }
                 .formList()
                 .accessibilityIdentifier("usage.sheet")
             }
-            .navigationTitle("Claude usage")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationTitle(UsageWords.title)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }
                 }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private var note: some View {
-        Text("Each account's windows are its own; the phone never adds them up.")
-    }
-
-    private func seen(_ lead: [String], _ account: UsageAccount, now: Date) -> String {
-        (lead + [account.seen(now: now)].compactMap { $0 }).joined(separator: " · ")
-    }
-}
-
-struct SessionInfoView: View {
-    let session: AgentSession
-    let context: String
-    let computerID: String
-    @Environment(CompanionModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                List {
-                    Section {
-                        InfoRow(title: "Context", value: context)
-                        InfoRow(title: "Share of 5-hour window", value: session.shareWord(.fiveHour))
-                        InfoRow(title: "Share of 7-day window", value: session.shareWord(.sevenDay))
-                    } header: {
-                        Text("This session")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .textCase(nil)
-                    } footer: {
-                        Text("≈ is an estimate: Claude reports only the account total, so each session gets a share of its growth by what it spent. Claude used outside Clubmate counts here too.")
+                if !model.limitReaders.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(refreshing ? "Refreshing" : "Refresh") { Task { await refresh() } }
+                            .disabled(refreshing)
+                            .accessibilityIdentifier("usage.refresh")
                     }
-                    if let account = model.claudeAccounts.account(of: computerID) {
-                        Section {
-                            InfoRow(title: "Account", value: account.email.isEmpty ? "—" : account.email)
-                            UsageWindowRows(usage: account.usage, now: timeline.date)
-                        } header: {
-                            AccountHeader(name: "Claude account", detail: (["via " + account.via] + [account.seen(now: timeline.date)].compactMap { $0 }).joined(separator: " · "))
-                                .textCase(nil)
-                        }
-                    }
-                }
-                .formList()
-                .accessibilityIdentifier("session.info")
-            }
-            .navigationTitle("Session info")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
+        .task { await refresh() }
     }
-}
 
-private struct AccountHeader: View {
-    let name: String
-    let detail: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(name)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.captionInk)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
-            Spacer(minLength: 8)
-            Text(detail)
-                .font(.footnote)
-                .foregroundStyle(Color.captionInk)
-                .lineLimit(1)
-        }
+    private func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        failed = await model.refreshLimits()
+        refreshing = false
     }
-}
 
-private struct UsageWindowRows: View {
-    let usage: ClaudeUsage
-    let now: Date
+    private func note(_ board: UsageBoard) -> String {
+        if let source = board.groups.first?.source, !source.online { return "Reconnect to \(source.name) to refresh." }
+        if !failed.isEmpty { return "Couldn't refresh \(failed.joined(separator: ", ")). Try again." }
+        return ["Each limit is separate.", UsageWords.byTurn(board.byTurn)].compactMap(\.self).joined(separator: " ")
+    }
 
-    var body: some View {
-        ForEach(LimitWindowKind.allCases, id: \.self) { kind in
-            if let window = usage.window(kind, now: now) {
-                InfoRow(title: kind.title, value: window.value(now: now), ink: window.tone.ink)
-            } else {
-                InfoRow(title: kind.title, value: "—")
+    private func title(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .textCase(nil)
+    }
+
+    private func section(_ entry: UsageEntry, title lead: String? = nil, now: Date) -> some View {
+        let source = [entry.computers.joined(separator: ", "), entry.status(now: now)].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Section {
+            ForEach(entry.rows(now: now)) { UsageRowView(row: $0) }
+            if let message = entry.message {
+                Text(message)
+                    .listRowDensity()
             }
+        } header: {
+            VStack(alignment: .leading, spacing: 12) {
+                if let lead { title(lead) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([entry.title, entry.account].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote.weight(.semibold))
+                    Text(source)
+                        .font(.footnote)
+                }
+                .foregroundStyle(Color.captionInk)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .textCase(nil)
+            .accessibilityElement(children: .combine)
         }
     }
 }
 
-private struct InfoRow: View {
-    let title: String
-    let value: String
-    var ink: Color = .captionInk
+private struct UsageRowView: View {
+    let row: UsageRow
 
     var body: some View {
-        LabeledContent {
-            Text(value)
-                .foregroundStyle(ink)
-                .lineLimit(1)
-        } label: {
-            Text(title)
-                .lineLimit(1)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(row.label)
+                Spacer(minLength: 0)
+                value.lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.label)
+                value.fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .listRowDensity()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var value: some View {
+        Text(row.sentence)
+            .monospacedDigit()
+            .foregroundStyle(row.level?.ink ?? .primary)
     }
 }

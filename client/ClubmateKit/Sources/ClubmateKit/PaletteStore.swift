@@ -2,12 +2,8 @@ import Foundation
 
 import ClubmateProtocol
 
-extension WorkspaceUIStore {
-    static let recentsKey = "recents"
-    static let recentCommandsKey = "recentCommands"
+extension WindowShell {
     static let docShownTopic = "docs.shown"
-    private static let docPopup = "docs.popup"
-    private static let docNode = "doc"
     private static let keptCommands = 4
 
     func makePaletteNames() -> PaletteNames {
@@ -23,11 +19,6 @@ extension WorkspaceUIStore {
         paletteNames.refresh(paletteKinds)
     }
 
-    func restoreRecents(from saved: [String: JSONValue]) {
-        recents = RecentThings((try? saved[Self.recentsKey]?.decode([RecentThing].self)) ?? [])
-        recentCommands = (saved[Self.recentCommandsKey]?.arrayValue ?? []).compactMap(\.stringValue)
-    }
-
     func record(left: String?, came: String?) {
         let left = RecentThings.thing(of: left), came = RecentThings.thing(of: came)
         guard left != came else { return }
@@ -37,7 +28,7 @@ extension WorkspaceUIStore {
     }
 
     func docShown(_ payload: JSONValue) {
-        guard userActed, payload["workspace"]?.stringValue == workspaceID, let path = payload["path"]?.stringValue else { return }
+        guard userActed, payload["workspace"]?.stringValue == wireID, let path = payload["path"]?.stringValue else { return }
         recordDoc(path)
     }
 
@@ -59,8 +50,7 @@ extension WorkspaceUIStore {
         recentCommands = Array(([entry] + recentCommands.filter { $0 != entry }).prefix(Self.keptCommands))
     }
 
-    public func paletteContext(_ commands: [PaletteEntry]) -> PaletteContext {
-        let doc = slot(Self.docPopup)?.tree.firstNode(type: "document").flatMap { $0.id == Self.docNode ? $0.string("path") : nil }
+    public func paletteContext(_ commands: [PaletteEntry], doc: String?) -> PaletteContext {
         let onScreen = [RecentThings.thing(of: activity), doc.map(PaletteThing.doc)].compactMap(\.self)
         return PaletteContext(commands: commands, lastCommands: recentCommands, recents: recents, onScreen: Set(onScreen), kinds: paletteKinds)
     }
@@ -68,14 +58,13 @@ extension WorkspaceUIStore {
     public func show(_ thing: PaletteThing) {
         markUser()
         show(thing.open ?? thing.id)
-        if let session = ActivityID.sessionID(of: thing.id) { send(select: session) }
     }
 
     public func searchSessions(_ text: String) async {
         markUser()
         pick(AgentsSection.id, focus: false)
         revealSidebar(AgentsSection.id)
-        _ = await send(UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "search", action: "search", value: .string(text)))
+        _ = await send(UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "search", action: "search", value: AgentSearch.request(text)))
         screens.place = .sidebar
         focus(slot: AgentsSection.sidebarSlot, field: true)
     }

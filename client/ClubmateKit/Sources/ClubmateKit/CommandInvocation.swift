@@ -18,6 +18,13 @@ public struct CommandInvocation: Sendable, Equatable {
         return new(section: section, commands: commands)
     }
 
+    /// The computer lists only the commands that the person has a right for. An empty list has not arrived yet.
+    public static func offersNew(_ target: ShellNew, commands: [Command]) -> Bool {
+        let section = if case .plugin(let plugin) = target { plugin } else { AgentsSection.id }
+        let id = [FactorySection.id: "factory.idea", "wiki": "wiki.write"][section] ?? "\(section).new"
+        return commands.isEmpty || commands.contains { $0.id == id }
+    }
+
     public static func close(section: String?, main: SDUINode?, commands: [Command]) -> CommandInvocation? {
         guard let session = main?.surfaceSessionID, let id = resolve("close", section: section, commands: commands) else { return nil }
         return CommandInvocation(id: id, args: .object(["sessionId": .string(session)]))
@@ -161,13 +168,18 @@ public enum AgentsSection {
         return message
     }
 
+    /// The window does step and jump by itself on the rows it shows. The plugin has no such commands; it only has to run.
+    private static func moves(_ commands: [Command]) -> Bool {
+        commands.contains { $0.id == needsCommand }
+    }
+
     public static func step(_ by: Int, commands: [Command]) -> CommandInvocation? {
-        guard commands.contains(where: { $0.id == stepCommand }) else { return nil }
+        guard moves(commands) else { return nil }
         return CommandInvocation(id: stepCommand, args: .object(["by": .number(Double(by))]))
     }
 
     public static func jump(_ n: Int, commands: [Command]) -> CommandInvocation? {
-        guard commands.contains(where: { $0.id == jumpCommand }) else { return nil }
+        guard moves(commands) else { return nil }
         return CommandInvocation(id: jumpCommand, args: .object(["n": .number(Double(n))]))
     }
 
@@ -196,11 +208,6 @@ extension SDUINode {
     public func node(type: String, id: String) -> SDUINode? {
         if self.type == type, self.id == id { return self }
         return children.lazy.compactMap { $0.node(type: type, id: id) }.first
-    }
-
-    public func firstNode(type: String) -> SDUINode? {
-        if self.type == type { return self }
-        return children.lazy.compactMap { $0.firstNode(type: type) }.first
     }
 
     public var surfaceSessionID: String? {

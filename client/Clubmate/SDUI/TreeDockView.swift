@@ -31,7 +31,7 @@ struct TreeDockView: View {
     private func header(_ section: SDUITreeDock) -> some View {
         HStack(spacing: 0) {
             let page = section.open
-            ItemRow(item: item(section), selected: page != nil && page == selected, active: active, cursor: cursor == section.id, tone: nil, fold: page == nil ? nil : false, foldTap: { open(section.id) }, note: section.state.map { ItemNote(text: $0, attention: section.attention) }, reserveTrailing: section.add == nil ? addColumn : 0, action: { page == nil ? toggle(section.id) : open(section.id) }) {
+            ItemRow(item: item(section), selected: page != nil && page == selected, active: active, cursor: cursor == section.id, tone: nil, fold: page == nil ? nil : false, foldTap: { open(section.id) }, note: section.state.map { ItemNote(text: $0, attention: section.attention) }, reserveTrailing: section.add == nil ? addColumn : 0, wrap: .free, action: { page == nil ? toggle(section.id) : open(section.id) }) {
                 if page == nil {
                     Button { toggle(section.id) } label: {
                         Image(systemName: "chevron.up")

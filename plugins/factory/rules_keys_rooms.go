@@ -6,15 +6,11 @@ type teamKeyFacts struct {
 	Board   string
 	Mac     bool
 	Form    string
-	Done    bool
 	Experts bool
 	Decides bool
 }
 
 func teamFormActions(f teamKeyFacts) []pageAction {
-	if f.Done {
-		return nil
-	}
 	switch f.Form {
 	case formFill:
 		return []pageAction{press("choice", stepCombos...), press("choose", keyReturn), held("apply", keySend)}
@@ -35,10 +31,6 @@ func teamFormActions(f teamKeyFacts) []pageAction {
 		return []pageAction{held("apply", keySend), newLineAction()}
 	case formNewAgent:
 		return []pageAction{held("make", keySend), newLineAction()}
-	case formInvite:
-		return []pageAction{held("go on", keySend)}
-	case formJoin:
-		return []pageAction{held("let in", keySend)}
 	case "":
 		return []pageAction{press("row", stepCombos...), press("open", keyReturn), press("change role", "c"), press("instructions", "e")}
 	}
@@ -57,10 +49,7 @@ func teamActions(f teamKeyFacts) []pageAction {
 	if f.Form == formRole {
 		leave = press(labelBack, "esc")
 	}
-	if f.Done || f.Form == formPerson {
-		leave = press(labelClose, "esc")
-	}
-	return joinActions(own, []pageAction{press("new agent", "n").on("/new"), press("new role", "r").on("/role"), press("invite a person", "p").on("/invite", menuNode+actionInvite)}, viewActions(f.Board), []pageAction{leave})
+	return joinActions(own, []pageAction{press("new agent", "n").on("/new"), press("new role", "r").on("/role")}, viewActions(f.Board), []pageAction{leave})
 }
 
 func heldOnly(actions []pageAction) []pageAction {
@@ -71,13 +60,6 @@ func heldOnly(actions []pageAction) []pageAction {
 		}
 	}
 	return out
-}
-
-func personActions(form string, done bool) []pageAction {
-	if done || form == "" {
-		return []pageAction{press(labelClose, "esc")}
-	}
-	return joinActions(heldOnly(teamFormActions(teamKeyFacts{Form: form})), []pageAction{press(labelClose, "esc")})
 }
 
 type agentKeyFacts struct {
@@ -197,8 +179,6 @@ func newBoardActions() []pageAction {
 
 type journalKeyFacts struct {
 	Board     string
-	Mac       bool
-	Rows      bool
 	Posts     bool
 	OnlyPosts bool
 	History   bool
@@ -206,16 +186,11 @@ type journalKeyFacts struct {
 }
 
 func journalActions(f journalKeyFacts) []pageAction {
-	var out []pageAction
+	out := []pageAction{held("card", stepCombos...), held("open", keyReturn), press("history", "h").on(historySuffix)}
 	leave := press("board", "esc")
-	switch {
-	case f.History:
-		out = append(out, press("the cards", "h").on(rowsSuffix), held("visit", "left", "right"), held("open the card", keyReturn))
+	if f.History {
+		out = []pageAction{press("the cards", "h").on(rowsSuffix), held("visit", "left", "right"), held("open the card", keyReturn)}
 		leave = press("the cards", "esc")
-	case f.Rows:
-		out = append(out, press("card", stepCombos...), press("open", keyReturn), press("history", "h").on(historySuffix))
-	default:
-		out = append(out, held("open", keyReturn), press("history", "h").on(historySuffix))
 	}
 	switch {
 	case f.History || f.OnlyPosts:
@@ -227,12 +202,7 @@ func journalActions(f journalKeyFacts) []pageAction {
 	if f.Spend {
 		out = append(out, press("time and cost", "t").on(spendButton))
 	}
-	out = append(out, press("period", "p"))
-	out = append(out, viewActions(f.Board)...)
-	if f.Mac {
-		out = append(out, leave)
-	}
-	return out
+	return slices.Concat(out, []pageAction{press("period", "p")}, viewActions(f.Board), []pageAction{leave})
 }
 
 func spendActions(own bool) []pageAction {
@@ -295,33 +265,4 @@ func tidyActions(f tidyKeyFacts) []pageAction {
 	return append(out, closeActions("")...)
 }
 
-func chooseBoardActions(rows bool) []pageAction {
-	if !rows {
-		return []pageAction{press(labelStop, "esc")}
-	}
-	return []pageAction{press("board", stepCombos...), press("pick", keyReturn), press(labelStop, "esc")}
-}
-
-func moveBoardActions(hosts bool) []pageAction {
-	if !hosts {
-		return []pageAction{held("open a link", keySend), press(labelStop, "esc")}
-	}
-	return []pageAction{held("move", keySend), press(labelStop, "esc")}
-}
-
-func movedBoardActions() []pageAction {
-	return []pageAction{press("invite a person", "p").on("/invite"), press(labelBack, "esc")}
-}
-
 func backActions() []pageAction { return []pageAction{press(labelBack, "esc")} }
-
-func linkActions() []pageAction {
-	return []pageAction{held("go on", keySend), press(labelStop, "esc")}
-}
-
-func linkedActions(code bool) []pageAction {
-	if !code {
-		return nil
-	}
-	return []pageAction{held("copy the code", "cmd+c")}
-}

@@ -1,0 +1,77 @@
+THREAD {"content":{"type":"text","text":"I"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"’ll"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" follow"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" those"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" steps"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" in"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" order"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"."},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15221}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15383}
+THREAD {"content":{"type":"text","text":"The"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"update"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"_plan"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" tool"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" isn"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"’t"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" available"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" in"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" this"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" session"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":","},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" so"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" I"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"’ll"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" state"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" the"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" two"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" steps"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" here"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":":"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" ("},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"1"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":")"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" inspect"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"ls"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" and"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"a"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":".md"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`;"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" ("},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"2"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":")"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" create"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"c"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":".txt"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" as"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"one"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`,"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" then"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" replace"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" it"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" with"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"two"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`."},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"kind":"read","name":"exec_command","sessionUpdate":"tool_call","status":"in_progress","title":"List files","toolCallId":"id-6"}
+THREAD {"_meta":{"terminal_output_delta":{"data":"a.md\nb.md\n","terminal_id":"id-6"}},"rawOutput":{"exit_code":0},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-6"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15770}
+THREAD {"kind":"read","locations":[{"path":"/work/project/a.md"}],"name":"exec_command","sessionUpdate":"tool_call","status":"in_progress","title":"Read file '/work/project/a.md'","toolCallId":"id-7"}
+THREAD {"_meta":{"terminal_output_delta":{"data":"hi\n","terminal_id":"id-7"}},"rawOutput":{"exit_code":0},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-7"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15840}
+THREAD {"content":[{"_meta":{"kind":"add"},"newText":"one\n","oldText":null,"path":"/work/project/c.txt","type":"diff"}],"kind":"edit","sessionUpdate":"tool_call","status":"in_progress","title":"Editing files","toolCallId":"id-8"}
+THREAD {"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-8"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15903}
+THREAD {"content":[{"_meta":{"kind":"update"},"newText":"two","oldText":"one","path":"/work/project/c.txt","type":"diff"}],"kind":"edit","sessionUpdate":"tool_call","status":"in_progress","title":"Editing files","toolCallId":"id-9"}
+THREAD {"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-9"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15970}
+THREAD {"content":{"type":"text","text":"done"},"messageId":"id-10","sessionUpdate":"agent_message_chunk"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":15999}

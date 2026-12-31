@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateDocument
+import ClubmateClient
 import ClubmateKit
 
 @main
@@ -69,8 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let link = urls.lazy.compactMap(BoardLink.invocation(for:)).first else { return }
-        AppDelegate.openLink?(link)
+        if let invitation = urls.lazy.compactMap(PairingLink.invitation(in:)).first {
+            AppDelegate.openInvitation?(invitation)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -83,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor static var willQuit: (() -> Void)?
-    @MainActor static var openLink: ((CommandInvocation) -> Void)?
+    @MainActor static var openInvitation: ((String) -> Void)?
 }
 
 @MainActor
@@ -143,7 +145,7 @@ private struct WorkspaceCommands: Commands {
     @FocusedValue(\.workspaceSession) private var session
     @FocusedValue(\.workspaceWindowID) private var windowID
 
-    private var store: WorkspaceUIStore? {
+    private var store: WindowShell? {
         session?.store
     }
 
@@ -156,11 +158,16 @@ private struct WorkspaceCommands: Commands {
     }
 
     private var recents: [Workspace] {
-        Array(Workspace.recents(app.workspaceStore?.workspaces ?? [], hiddenBefore: app.settings.recentsClearedAt).prefix(10))
+        Array(Workspace.recents(app.workspaces, hiddenBefore: app.settings.recentsClearedAt).prefix(10))
     }
 
     private var homeName: String {
         Workspace.home(in: app.workspaceStore?.workspaces ?? [])?.name ?? "Home"
+    }
+
+    /// The folders and the name of a workspace change on its own computer.
+    private var activeIsHere: Bool {
+        active.map { WorkspaceKey($0).isLocal } ?? false
     }
 
     private var activeIsHome: Bool {
@@ -199,7 +206,7 @@ private struct WorkspaceCommands: Commands {
                 .keyboardShortcut(AppShortcuts.openHome)
                 Divider()
                 ForEach(recents, id: \.id) { workspace in
-                    Button(workspace.name) { windows.open(workspace.id, in: windowID) }
+                    Button(app.placeName(workspace.id) ?? workspace.name) { windows.open(workspace.id, in: windowID) }
                 }
                 if !recents.isEmpty { Divider() }
                 Button("Clear Menu") { app.settings.recentsClearedAt = Date() }
@@ -207,19 +214,19 @@ private struct WorkspaceCommands: Commands {
             }
             Button("Open Doc") { session?.chooseDoc() }
                 .keyboardShortcut(AppShortcuts.openDoc)
-                .disabled(session == nil || !app.commands.contains { $0.id == DocsPicker.listCommand })
+                .disabled(session == nil || !app.commands(in: active).contains { $0.id == DocsPicker.listCommand })
             Button("Switch Popup Focus") { session?.switchPopupFocus() }
                 .keyboardShortcut(AppShortcuts.switchPopupFocus)
-                .disabled(store?.popup == nil)
+                .disabled(session?.popup == nil)
             Divider()
             Button("Add Folder to Workspace") { active.map(actions.addFolder) }
-                .disabled(active == nil)
+                .disabled(!activeIsHere)
             Button("Rename Workspace") { active.map(actions.rename) }
-                .disabled(active == nil)
+                .disabled(!activeIsHere)
             Button("Close Workspace") { closeWorkspace() }
                 .disabled(active == nil)
             Button("Remove Workspace") { active.map(actions.remove) }
-                .disabled(active == nil || activeIsHome)
+                .disabled(!activeIsHere || activeIsHome)
             Divider()
             Button(ending?.title ?? "Close Session") { [session, ending] in ending.map { session?.end($0) } }
                 .keyboardShortcut(AppShortcuts.closeSession)
@@ -310,6 +317,8 @@ private struct WorkspaceCommands: Commands {
                 .disabled(windowID == nil)
         }
         CommandGroup(after: .help) {
+            Button("Check connection") { app.showLinkPanel(.check, in: windowID) }
+                .disabled(!app.canShowLinkPanel)
             Button(Diagnostics.title) { app.collectDiagnostics() }
             if app.startFailure != nil {
                 Button("Retry Core") { app.retry() }
@@ -332,11 +341,11 @@ private struct WorkspaceCommands: Commands {
     }
 
     private var canStepSession: Bool {
-        store != nil && AgentsSection.step(1, commands: app.commands) != nil
+        store != nil && AgentsSection.step(1, commands: app.commands(in: active)) != nil
     }
 
     private var canJumpSession: Bool {
-        store != nil && AgentsSection.jump(1, commands: app.commands) != nil
+        store != nil && AgentsSection.jump(1, commands: app.commands(in: active)) != nil
     }
 
     private var canSwitchWorkspace: Bool {
@@ -351,7 +360,7 @@ private struct WorkspaceCommands: Commands {
     private func newItem() {
         guard store != nil else { return actions.newHomeTerminal(in: windowID) }
         guard let session, let store else { return }
-        session.new(store.newTarget, commands: app.commands)
+        session.new(store.newTarget, commands: app.commands(in: active))
     }
 
     private func closeWorkspace() {
@@ -360,7 +369,7 @@ private struct WorkspaceCommands: Commands {
     }
 
     private var ending: WorkspaceSession.Ending? {
-        session?.ending(commands: app.commands)
+        session?.ending(commands: app.commands(in: active))
     }
 
     private func closePane() {
@@ -375,14 +384,14 @@ private struct WorkspaceCommands: Commands {
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.applicationVersion: Bundle.main.clubmateVersion, .version: ""])
     }
 
-    private func show(_ resolve: (WorkspaceUIStore, [Command]) -> CommandInvocation?) {
+    private func show(_ resolve: (WindowShell, [Command]) -> CommandInvocation?) {
         guard let session, let store else { return }
-        session.show(resolve(store, app.commands))
+        session.show(resolve(store, app.commands(in: active)))
     }
 
-    private func run(_ resolve: (WorkspaceUIStore, [Command]) -> CommandInvocation?) {
+    private func run(_ resolve: (WindowShell, [Command]) -> CommandInvocation?) {
         guard let session, let store else { return }
-        session.run(resolve(store, app.commands))
+        session.run(resolve(store, app.commands(in: active)))
     }
 
     private var dockPlugins: [LaunchSection] {
@@ -401,7 +410,7 @@ private struct WorkspaceCommands: Commands {
     }
 }
 
-extension WorkspaceUIStore {
+extension WindowShell {
     var mainTree: SDUINode? {
         activity.flatMap(viewSlot(of:)).flatMap { slot($0)?.tree }
     }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -14,16 +15,16 @@ import (
 	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
-	"clubmate/plugins/internal/slots"
 	"clubmate/plugins/internal/wikiapi"
 )
 
 type wiki struct {
 	h       *pluginsdk.Host
+	people  *pluginsdk.People
 	now     func() time.Time
 	mu      sync.Mutex
-	ui      map[string]*workspaceUI
-	painter *slots.Painter
+	spaces  map[string]bool
+	read    map[string]*readState
 	sigs    map[string]string
 	links   map[string]map[string]linkEntry
 	editors *editorcall.Watcher
@@ -41,16 +42,21 @@ type changedEvent struct {
 }
 
 func newWiki() *wiki {
-	return &wiki{now: time.Now, ui: map[string]*workspaceUI{}, painter: slots.NewPainter(viewPrefix, pagesOf), sigs: map[string]string{}, links: map[string]map[string]linkEntry{}, versions: map[versionKey]pageVersion{}, tasks: coalesce.Lists[taskKey, linkedTask]{Limit: keptTaskSets}}
+	return &wiki{now: time.Now, spaces: map[string]bool{}, read: map[string]*readState{}, sigs: map[string]string{}, links: map[string]map[string]linkEntry{}, versions: map[versionKey]pageVersion{}, tasks: coalesce.Lists[taskKey, linkedTask]{Limit: keptTaskSets}}
 }
 
 func main() {
 	w := newWiki()
-	pluginsdk.Main(pluginsdk.Plugin{Init: w.init, Command: w.command, UIEvent: w.uiEvent, BusEvent: w.busEvent})
+	pluginsdk.Main(pluginsdk.Plugin{Init: w.init, Command: w.command, BusEvent: w.busEvent})
 }
 
 func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	w.h, w.cards.Host = h, h
+	w.editors = editorcall.New(h, func() { w.redrawAll(context.WithoutCancel(ctx), pageRoutes...) })
+	w.people = h.NewPeople(func(ctx context.Context, workspace string) {
+		w.redraw(ctx, workspace, routeList, routePage, routeHistory)
+	})
+	w.addScreens(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -58,23 +64,38 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceDeleted, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range append([]string{"ui.*", backlogapi.TopicChanged, backlogapi.TopicReady}, factoryapi.RefTopics...) {
+	for _, topic := range append([]string{contract.TopicPeopleChanged, contract.TopicUIOpened, contract.TopicUIIdle, backlogapi.TopicChanged, backlogapi.TopicReady}, factoryapi.RefTopics...) {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
 	}
-	w.editors = editorcall.New(h, func() { w.renderAll(context.WithoutCancel(ctx)) })
 	if err := w.editors.Start(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	go w.poll(context.Background())
-	return w.loadPresence(ctx)
+	present, err := h.Presence(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range present {
+		w.present(ctx, id, true)
+	}
+	go w.poll(h.Own("look for changed wiki pages"))
+	return nil
 }
 
 func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if ev.Topic == contract.TopicPeopleChanged {
+		logError(ev.Topic, w.people.Changed(ev))
+		return
+	}
 	w.editors.Handle(ev.Topic, ev.Payload)
 	if strings.HasPrefix(ev.Topic, "ui.") {
-		w.presenceEvent(ctx, ev)
+		var ui contract.UIPresence
+		if err := json.Unmarshal(ev.Payload, &ui); err != nil {
+			logError(ev.Topic, err)
+			return
+		}
+		w.present(ctx, ui.Workspace, ev.Topic == contract.TopicUIOpened)
 		return
 	}
 	if w.tasksEvent(ctx, ev) {
@@ -89,32 +110,39 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 		logError(ev.Topic, err)
 		return
 	}
-	w.painter.Forget(p.Workspace)
 	w.cards.Forget(p.Workspace)
 	w.tasks.Forget(func(key taskKey) bool { return key.workspace == p.Workspace })
 	w.mu.Lock()
-	delete(w.ui, p.Workspace)
+	delete(w.spaces, p.Workspace)
+	delete(w.read, p.Workspace)
 	w.mu.Unlock()
 	logError("forget read state "+p.Workspace, w.h.StorageDelete(ctx, readKey(p.Workspace)))
 }
 
-func (w *wiki) changed(ctx context.Context, workspaceID, page string) {
-	_, err := w.h.Publish(ctx, wikiapi.TopicChanged, changedEvent{Workspace: workspaceID, Page: page})
-	logError("publish "+wikiapi.TopicChanged, err)
-	if !w.painter.Present(workspaceID) {
+func (w *wiki) present(ctx context.Context, workspaceID string, on bool) {
+	w.mu.Lock()
+	w.spaces[workspaceID] = on
+	w.mu.Unlock()
+	if on {
 		logError("activities "+workspaceID, w.refreshActivities(ctx, workspaceID))
 	}
 }
 
-func (w *wiki) pageShown(ctx context.Context, u *workspaceUI, ev wikiapi.Page) {
-	if u.shown == ev {
-		return
+func (w *wiki) changed(ctx context.Context, workspaceID string, pages ...string) {
+	for _, page := range pages {
+		_, err := w.h.Publish(ctx, wikiapi.TopicChanged, changedEvent{Workspace: workspaceID, Page: page})
+		logError("publish "+wikiapi.TopicChanged, err)
 	}
-	if _, err := w.h.Publish(ctx, wikiapi.TopicPage, ev); err != nil {
-		logError("publish "+wikiapi.TopicPage, err)
-		return
+	w.mu.Lock()
+	spaces := maps.Clone(w.spaces)
+	w.mu.Unlock()
+	spaces[workspaceID] = true
+	for id, on := range spaces {
+		w.redraw(ctx, id, allRoutes...)
+		if on {
+			logError("activities "+id, w.refreshActivities(ctx, id))
+		}
 	}
-	u.shown = ev
 }
 
 func logError(what string, err error) {

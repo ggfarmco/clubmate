@@ -12,7 +12,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/imaging"
 )
 
@@ -38,7 +38,7 @@ func NewSentImages(uploads string) SentImages {
 	return SentImages{dir: uploads}
 }
 
-func (i *SentImages) Show(entry string, blocks []acp.ContentBlock) []sdui.ImageRef {
+func (i *SentImages) Show(entry string, blocks []harness.ContentBlock) []sdui.ImageRef {
 	var paths []string
 	var sent []lostImage
 	lost := false

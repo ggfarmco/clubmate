@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/transcript"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -42,7 +43,7 @@ const (
 
 	showTranscript = "Show transcript"
 	hideTranscript = "Hide transcript"
-	checkTitle     = "For you to check"
+	checkTitle     = agentsapi.CheckTitle
 	notDoneTitle   = "Not done"
 	namedNothing   = "The agent named nothing"
 	quoteTitle     = "From the agent’s last message"
@@ -87,16 +88,15 @@ type resultPart struct {
 	last []sdui.Node
 }
 
-func (sc screen) folded() bool {
-	return sc.Fold && sc.Code == nil && sc.Sending == nil && sc.Result.Folded
-}
-
 func resultPage(sc screen) sdui.Node {
 	rec := sc.View.Session
 	v, _ := sc.Result.view(rec.ID)
-	v.More = sc.Expanded[resultMore]
+	body := v.nodes()
+	if sc.Live != nil {
+		body = liveNodes(v)
+	}
 	show := sdui.WithDetail(foldButton(v.id("show"), showTranscript, "chevron.right", actResultShow), plural(sc.Result.Turns, "1 turn", strconv.Itoa(sc.Result.Turns)+" turns"))
-	nodes := append([]sdui.Node{show, sdui.StyledText(cmp.Or(rec.Title, "New session"), sdui.StyleHeading)}, v.nodes()...)
+	nodes := append([]sdui.Node{show, sdui.StyledText(cmp.Or(rec.Title, "New session"), sdui.StyleHeading)}, body...)
 	if len(sc.Open.Items) > 0 {
 		for _, en := range sc.View.Entries {
 			if en.Kind != entryOpenItems || en.ID != sc.Open.Entry {
@@ -119,11 +119,12 @@ func resultPage(sc screen) sdui.Node {
 	if n, ok := v.shots(); ok {
 		nodes = append(nodes, n)
 	}
-	page := sdui.WithTop(sdui.WithFold(sdui.Transcript(rec.ID+"/"+resultPageNode, nodes...), actResultFold, foldShortcut))
-	if sc.Anchor == openKeysID(rec.ID) || sc.Anchor == reposKeysID(rec.ID) {
-		return sdui.WithAnchorRev(sdui.WithAnchor(page, sc.Anchor), sc.AnchorRev)
+	list := sdui.WithTop(sdui.Transcript(rec.ID+"/"+resultPageNode, nodes...))
+	if sc.Live != nil {
+		list.Props["foldShortcut"] = foldShortcut
+		return list
 	}
-	return sdui.WithAnchorRev(sdui.WithAnchor(page, show.ID), sc.FoldRev)
+	return sdui.WithAnchorRev(sdui.WithAnchor(sdui.WithFold(list, actResultFold, foldShortcut), show.ID), 0)
 }
 
 func resultParts(sc screen) map[int]resultPart {
@@ -132,21 +133,20 @@ func resultParts(sc screen) map[int]resultPart {
 	for i, r := range ended {
 		v := resultView{Session: sc.View.Session.ID, Result: r}
 		current := sc.Result.Last && i == len(ended)-1
-		key := resultPrefix + strconv.Itoa(r.Turn)
+		if sc.Live != nil {
+			parts[r.Turn] = resultPart{body: []sdui.Node{liveResult(sc, v, current)}}
+			continue
+		}
 		var part resultPart
 		switch {
 		case current:
-			v.More = sc.Expanded[resultMore]
 			part.body = append([]sdui.Node{resultHead(v, sc.Fold && sc.Code == nil && sc.Result.Foldable)}, v.nodes()...)
-		case sc.Expanded[key]:
-			part.body = append([]sdui.Node{v.line(true)}, v.opened()...)
 		default:
 			part.body = []sdui.Node{v.line(false)}
 		}
-		if n, ok := v.shots(); ok && (current || sc.Expanded[key]) {
+		if n, ok := v.shots(); ok && current {
 			part.last = []sdui.Node{n}
 		}
-		slices.Reverse(part.body)
 		parts[r.Turn] = part
 	}
 	return parts

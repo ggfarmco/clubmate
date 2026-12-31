@@ -16,7 +16,7 @@ public final class ConnectionSupervisor {
 
     @ObservationIgnored private let connect: @MainActor () async throws -> CoreClient
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
-    @ObservationIgnored private let stores: @MainActor () -> [WorkspaceUIStore]
+    @ObservationIgnored private let stores: @MainActor () -> [WindowShell]
     @ObservationIgnored private let browser: Bool
     @ObservationIgnored private var started = false
     @ObservationIgnored private var running = false
@@ -25,7 +25,7 @@ public final class ConnectionSupervisor {
 
     public init(
         connect: @escaping @MainActor () async throws -> CoreClient,
-        stores: @escaping @MainActor () -> [WorkspaceUIStore] = { [] },
+        stores: @escaping @MainActor () -> [WindowShell] = { [] },
         browser: Bool = false,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -51,7 +51,7 @@ public final class ConnectionSupervisor {
         supervise()
     }
 
-    public func attach(_ store: WorkspaceUIStore) {
+    public func attach(_ store: WindowShell) {
         guard phase == .ready, let client else { return }
         Task { await attach(store, client) }
     }
@@ -121,7 +121,7 @@ public final class ConnectionSupervisor {
         }
     }
 
-    private func attach(_ store: WorkspaceUIStore, _ client: CoreClient) async {
+    private func attach(_ store: WindowShell, _ client: CoreClient) async {
         guard stores().contains(where: { $0 === store }) else { return }
         await store.attach(client)
     }

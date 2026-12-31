@@ -26,11 +26,16 @@ const (
 	clientDir  = "client"
 	ownDir     = "tools/archlint"
 	internal   = "internal"
+	pkgDir     = "pkg"
+	cmdDir     = "cmd"
 	modulePath = "clubmate/"
 	mainName   = "main"
 )
 
 var skippedDirs = []string{"testdata", "dist", "node_modules", "build"}
+
+// codeDirs hold the Go code whose functions are scored.
+var codeDirs = []string{pluginsDir, pkgDir, internal, cmdDir}
 
 type files map[string][]byte
 
@@ -53,10 +58,11 @@ type sources struct {
 }
 
 func topDirs(all bool) []string {
+	dirs := append(slices.Clone(codeDirs), ownDir)
 	if all {
-		return []string{pluginsDir, clientDir, ownDir}
+		return append(dirs, clientDir)
 	}
-	return []string{pluginsDir, ownDir}
+	return dirs
 }
 
 func wanted(all bool) func(string) bool {
@@ -67,11 +73,11 @@ func wanted(all bool) func(string) bool {
 			}
 		}
 		if strings.HasPrefix(name, ownDir+"/") {
-			return name == allowPath || name == ceilingPath
+			return name == allowPath || name == ceilingPath || name == complexityPath
 		}
 		switch path.Ext(name) {
 		case ".go":
-			return all || !strings.HasSuffix(name, "_test.go")
+			return !strings.HasSuffix(name, "_test.go") || all && strings.HasPrefix(name, pluginsDir+"/")
 		case ".md":
 			return path.Base(name) == mapName
 		case ".json", ".swift":

@@ -1,5 +1,7 @@
 # Usage limits on the phone — decided 16 Nov
 
+> Card #68 (29 Dec) wins over the rules below: the line shows one window with the name of its service (`Claude · 7d 100%`), stays as a quiet button when nothing is near, and opens the sheet "Usage limits" with the accounts of all services. As built: `design/screens/usage.md`.
+
 Direction A, "in place". Boards: `A-final.jpg` (List, Accounts, Session info, warning, reached), `C-UL-A-List`, `C-UL-A-Accounts`, `C-UL-A-Session-Light`, `C-UL-A-Close-Light`, `C-UL-A-Reached`; rules board `UL-Rules.png` / `UL-Rules.dc.html`. Rendered from the Claude Design project "Clubmate design".
 
 User rulings: direction A; paired Macs can be on different Claude accounts; warning stays amber text on the Mac and the phone.

@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/limits"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const contextWarnPercent = 80
 
-var shareLabels = map[string]string{limits.FiveHour: "5h", limits.SevenDay: "7d"}
+var shareLabels = map[string]string{limits.FiveHour: agentsapi.WindowLabel(agentsapi.FiveHours), limits.SevenDay: agentsapi.WindowLabel(agentsapi.SevenDays)}
 
 func spendParent(rec record) string {
 	if rec.ParentSession != "" {
@@ -37,8 +38,8 @@ func (a *app) sharesChanged(ids []string) {
 	}
 }
 
-func (a *app) usageCommand(context.Context, pluginsdk.CommandRun) (any, error) {
-	return a.usage.Report(a.spendTree()), nil
+func (a *app) usageCommand(_ context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	return quotasPart(a).report(cmd), nil
 }
 
 func shareParts(share map[string]float64) []string {
@@ -72,24 +73,27 @@ func shareLabel(share map[string]float64) string {
 	return ""
 }
 
-func usageLabel(u *acp.UsageUpdate, end int) string {
-	fill, ok := contextFill(u, end)
+func usageLabel(u *harness.UsageUpdate) string {
+	fill, ok := contextFill(u)
 	if !ok {
 		return ""
 	}
 	return strconv.Itoa(fill) + "% context"
 }
 
-func contextDenominator(u *acp.UsageUpdate, end int) int {
-	if end > 0 && end < u.Size {
-		return end
-	}
-	return u.Size
-}
-
-func contextFill(u *acp.UsageUpdate, end int) (int, bool) {
-	if u == nil || u.Size <= 0 {
+// contextFill is the share of the whole window, also when the session hands off before its end.
+func contextFill(u *harness.UsageUpdate) (int, bool) {
+	if windowOf(u) <= 0 {
 		return 0, false
 	}
-	return min(int(math.Round(float64(u.Used)*100/float64(contextDenominator(u, end)))), 100), true
+	return min(int(math.Round(float64(u.Used)*100/float64(u.Size))), 100), true
+}
+
+// contextWarns reports whether the context comes near to the handoff, or to the end of the window when that is first.
+func contextWarns(u *harness.UsageUpdate, handoff int) bool {
+	end := windowOf(u)
+	if handoff > 0 && handoff < end {
+		end = handoff
+	}
+	return end > 0 && u.Used*100 >= end*contextWarnPercent
 }

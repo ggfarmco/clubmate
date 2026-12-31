@@ -5,6 +5,8 @@ import ClubmateKit
 struct FuzzyPickerList: View {
     let model: FuzzyPickerModel
     let choose: (PickerItem) -> Void
+    /// ⌘↩ with the typed text.
+    var alternate: ((String) -> Void)?
     let dismiss: () -> Void
 
     @State private var submitting = false
@@ -19,9 +21,11 @@ struct FuzzyPickerList: View {
                 placeholder: model.placeholder,
                 move: model.move,
                 submit: submit,
-                cancel: dismiss
+                cancel: dismiss,
+                commandSubmit: alternate.map { alternate in { alternate(model.query) } }
             )
             .frame(height: 30)
+            .testNode("picker.field", role: "textField")
             .padding(.horizontal, theme.gutter)
             theme.border.frame(height: 1)
             results
@@ -57,7 +61,9 @@ struct FuzzyPickerList: View {
     }
 
     private func row(_ item: PickerItem, selected: Bool) -> some View {
-        HStack(spacing: theme.gutter) {
+        // The detail of a worktree or branch row is Clubmate's word: the name shortens, not the word.
+        let worded = item.id.hasPrefix("tree:") || item.id.hasPrefix("branch:")
+        return HStack(spacing: theme.gutter) {
             if item.icon.isEmpty {
                 Image(systemName: "checkmark")
                     .font(.system(size: 9, weight: .bold))
@@ -79,6 +85,8 @@ struct FuzzyPickerList: View {
             Text(item.detail)
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
+                .fixedSize(horizontal: worded, vertical: false)
+                .layoutPriority(worded ? 2 : 0)
         }
         .pickerRow(selected: selected)
     }

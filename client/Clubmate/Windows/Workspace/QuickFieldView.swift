@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateClient
 
 extension View {
     func captureField(_ session: WorkspaceSession) -> some View {
@@ -271,11 +272,28 @@ struct QuickFieldView: View {
         .padding(.horizontal, inset)
     }
 
-    private var commands: [String] { app.commands.map(\.id) }
+    private var commands: [String] { app.commands(in: session.workspaceID).map(\.id) }
 
     private func submit() {
         guard said == nil else { return }
-        prompt.submit(commands: commands)
+        guard let screens = session.screens, let outbox = app.hosts.shelf.outbox else {
+            session.banner.show("Clubmate is still starting")
+            return
+        }
+        let workspace = screens.ref
+        prompt.enqueue { thought in
+            var params: [String: String] = [:]
+            if let root = thought.worktree, !root.isEmpty { params["root"] = root }
+            let ref = ScreenRef(workspace: workspace, route: ScreenRoute.newSession, params: params)
+            let value: JSONValue = .object(["session": .string(thought.session), "text": .string(thought.text)])
+            let act = ScreenAct(workspace: workspace.workspace, route: ref.route, params: params,
+                                node: "start", action: "start", value: value, requestId: "rq_" + thought.id.lowercased())
+            let draft = ActionDraft(ref: ref, value: .object(["fields": .object(["start": .string(thought.text)])]))
+            let action = QueuedAction(act: act, computer: workspace.computer, object: thought.session,
+                                      title: "New Session", at: Date(), text: thought.text, draft: draft)
+            try await outbox.enqueueFromQuickEntry(action)
+            return { await outbox.delivered(action) }
+        }
     }
 
     private func took(_ focused: Bool) {

@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	sidebarSlot  = "triggers.sidebar"
-	mainSlot     = "triggers.main"
 	listID       = "triggers"
 	groupPrefix  = "graph:"
 	actGraph     = "graph"
@@ -25,11 +23,10 @@ const (
 	graphOutcome = emitPrefix + "graph."
 
 	actOpenSession = "openSession"
-	runJSONFormID  = "runJson"
 )
 
-func sidebarView(triggers []*Trigger, selected string, expanded map[string]bool, titles map[string]string) sdui.Node {
-	items := []sdui.TreeItem{automation.HelpItem("How triggers work")}
+func listView(triggers []*Trigger, titles map[string]string) sdui.Node {
+	items := []sdui.TreeItem{automation.HelpItem(helpTitle)}
 	var groups []sdui.TreeItem
 	index := map[string]int{}
 	for _, t := range triggers {
@@ -47,19 +44,15 @@ func sidebarView(triggers []*Trigger, selected string, expanded map[string]bool,
 			groups = append(groups, sdui.TreeItem{ID: id, Label: runName(t), Icon: graphIcon, Muted: true, Action: true, HasChildren: true})
 		}
 		groups[i].Children = append(groups[i].Children, item)
-		if t.ID == selected {
-			groups[i].Expanded = true
-		}
 	}
 	for i := range groups {
-		if open, ok := expanded[groups[i].ID]; ok {
-			groups[i].Expanded = open
-		}
 		groups[i].Label = "from graph " + groups[i].Label
 		groups[i].Detail = strconv.Itoa(len(groups[i].Children))
 	}
 	slices.SortStableFunc(groups, func(x, y sdui.TreeItem) int { return cmp.Compare(x.Label, y.Label) })
-	return sdui.Tree(listID, append(items, groups...), selected)
+	tree := sdui.Tree(listID, append(items, groups...), "")
+	tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routeTrigger, map[string]any{automation.ParamID: sdui.X("item.id")}, nil)}
+	return tree
 }
 
 func triggerItem(t *Trigger, titles map[string]string) sdui.TreeItem {
@@ -75,10 +68,7 @@ func triggerItem(t *Trigger, titles map[string]string) sdui.TreeItem {
 	}
 }
 
-func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *graphShape, open automation.Open, runs automation.RunsView, cat agentpick.Catalog) sdui.Node {
-	if t == nil {
-		return helpView(triggers)
-	}
+func triggerView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *graphShape, cat agentpick.Catalog) sdui.Node {
 	props := sdui.HeaderProps{Icon: headerIcon(t), Badges: automation.StateBadges(t.Enabled, t.History)}
 	var actions []sdui.Node
 	for _, act := range automation.StateActions(t.Enabled, t.Run == "") {
@@ -108,24 +98,22 @@ func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *
 	if t.Command == agentNewCommand {
 		pick := agentpick.FromArgs(t.Args)
 		words = cat.Words(pick)
-		control := agentpick.Control(cat, pick, agentpick.Panel{Owner: t.ID, Action: agentpick.Action})
+		control := agentpick.WithSeen(agentpick.Control(cat, pick, agentpick.Panel{Owner: t.ID, Action: agentpick.Action}), automation.SeenOf(t, pickFields))
 		if t.Run != "" {
 			control = sdui.Text(words)
 		}
 		rows = append(rows, sdui.HStack(sdui.MutedText("Agent"), control))
 	}
-	rows = append(rows, automation.Does(t.ID, t.Command, t.Args, titles, open, words)...)
+	rows = append(rows, automation.Does(t.ID, t.Command, t.Args, titles, words)...)
 	caption, flow, lanes, drawn := drawnRuns(t, triggers, titles, shape, time.Local)
 	var body []sdui.Node
 	if drawn {
+		flow.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(automation.ActOpen), sdui.OnSelect: sdui.Event(actOpenEdge)}
 		body = append(body, sdui.Form(t.ID+captionSuffix, sdui.MutedText(caption)), flow)
 	}
 	if len(t.History) == 0 {
 		body = append(body, automation.Properties(append(rows, automation.Property("Runs", "No runs yet.", ""))...))
 		return sdui.VStack(header, sdui.Scroll(sdui.VStack(body...)))
-	}
-	cells := func(r Run) ([]string, string) {
-		return []string{eventWords(r, titles)}, automation.Words(t.Command, t.Args, r, titles)
 	}
 	link := func(r Run) (string, string) {
 		if r.Status != automation.StatusError || titles[runSession(t, r)] == "" {
@@ -134,11 +122,16 @@ func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *
 		return actOpenSession, "Open session"
 	}
 	event := []sdui.Column{{ID: "event", Title: "Event", Priority: 1}}
-	table, run, picked := automation.RunsTable(t.History, time.Local, event, cells, link, runs)
-	runJSON := sdui.Form(runJSONFormID, automation.RunJSONRows(t.ID, run, picked, open.RunJSON)...)
-	lanes.Children = []sdui.Node{table, runJSON}
+	lanes.On = map[string]sdui.Action{sdui.OnSelect: sdui.Event(actOpenMove)}
+	lanes.Children = []sdui.Node{automation.RunsTable(t.History, time.Local, event, runCells(t, titles), link), automation.LatestRun(t.ID, routeRun, t.History)}
 	body = append(body, automation.Properties(rows...), lanes)
 	return sdui.VStack(header, sdui.Scroll(sdui.VStack(body...)))
+}
+
+func runCells(t *Trigger, titles map[string]string) automation.RunCells {
+	return func(r Run) ([]string, string) {
+		return []string{eventWords(r, titles)}, automation.Words(t.Command, t.Args, r, titles)
+	}
 }
 
 func whenLine(t *Trigger, titles map[string]string) string {

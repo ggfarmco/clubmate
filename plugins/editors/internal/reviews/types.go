@@ -33,6 +33,7 @@ type Record struct {
 	Command        string                `json:"command,omitempty"`
 	Tree           string                `json:"tree,omitempty"`
 	UsedAt         time.Time             `json:"usedAt"`
+	SentAt         time.Time             `json:"sentAt,omitzero"`
 }
 
 func (r Record) scopeID() string {
@@ -105,6 +106,11 @@ type idParams struct {
 type aboutParams struct {
 	ID    string `json:"id"`
 	About About  `json:"about"`
+}
+
+type Layout struct {
+	Root   string `json:"root"`
+	Layout string `json:"layout"`
 }
 
 type layoutParams struct {

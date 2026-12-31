@@ -8,12 +8,33 @@ struct ComposerInstead {
     let run: () -> Void
 }
 
+extension Color {
+    /// The ink of an empty field's hint, the same as a system prompt.
+    static var hint: Color { Color(uiColor: .placeholderText) }
+}
+
+/// Offers its content at most this height and keeps the size that the content takes.
+private struct HeightCap: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(.init(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: height))
+    }
+}
+
 struct ComposerView: View {
     @Binding var draft: String
     let dictation: String
     @Binding var attachments: [ComposerAttachment]
     @Binding var focused: Bool
     let session: AgentSession?
+    var liveSession: String?
+    var sendTitle: String?
+    var hasFiles = false
     let enabled: Bool
     var blocked: String? = nil
     var note: String? = nil
@@ -21,6 +42,8 @@ struct ComposerView: View {
     var canSend = true
     let sending: Bool
     var wide = false
+    /// The height that the whole composer may take before its text scrolls.
+    var maxHeight: CGFloat?
     var hint: String?
     var ask: AskComposer?
     var askChipClose: (String) -> Void = { _ in }
@@ -37,17 +60,34 @@ struct ComposerView: View {
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
     @State private var tooLarge = false
+    @State private var wholeHeight: CGFloat = 0
+    @State private var textHeight: CGFloat = 0
     @State private var caret = ComposerCaret()
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(\.chatSeat) private var seat
+    @Environment(\.ownerTab) private var tab
+
+    private var field: ComposerFocus.Field? {
+        guard let page = seat?.drawn?.ref, let liveSession else { return nil }
+        return .init(page: page, tab: tab, id: liveSession)
+    }
+
     @Environment(VoiceSession.self) private var voice
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var height
+
+    @Environment(\.objectQueue) private var queue
+    private var compactInput: Bool {
+        height == .compact || (maxHeight == nil && horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
+    }
 
     private var attachedBytes: Int {
         attachments.reduce(0) { $0 + $1.bytes }
     }
 
     private var empty: Bool {
-        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty && !hasFiles
     }
 
     private func closedLabel(short: Bool) -> some View {
@@ -152,6 +192,23 @@ struct ComposerView: View {
         hint ?? session?.composerPlaceholder ?? "What should the agent do?"
     }
 
+    /// The height left for the text and the hint under `maxHeight`.
+    private var room: CGFloat? { maxHeight.map { $0 - (wholeHeight - textHeight) } }
+
+    /// A hint sizes the empty field, so under `maxHeight` one that is too tall gives its place to shorter words.
+    @ViewBuilder private var emptyHint: some View {
+        if maxHeight == nil {
+            Text(placeholder).wholeText()
+        } else {
+            HeightCap(height: ComposerTextView.limit(line: UIFont.preferredFont(forTextStyle: .body).lineHeight, singleLine: compactInput, room: room) + 1) {
+                ViewThatFits(in: .vertical) {
+                    Text(placeholder).wholeText()
+                    Text("Describe the task").wholeText()
+                }
+            }
+        }
+    }
+
     var body: some View {
         if session?.isClosed == true, let continued {
             continuedFooter(continued)
@@ -164,17 +221,17 @@ struct ComposerView: View {
                         Text(hint)
                             .font(.caption)
                             .foregroundStyle(Color.captionInk)
-                            .lineLimit(1)
+                            .wholeText()
                             .padding(.leading, 4)
                             .accessibilityIdentifier("composer.hint")
                     }
                     if !attachments.isEmpty || importing > 0 {
                         AttachmentsRow(attachments: $attachments, importing: importing)
-                            .disabled(!enabled)
+                            .disabled(!enabled || sending)
                     }
-                    HStack(alignment: .bottom, spacing: 10) {
+                    HStack(alignment: compactInput ? .center : .bottom, spacing: 10) {
                         ComposerMic(into: dictation)
-                        if let id = session?.id { VoiceModeEntry(session: id) }
+                        if let id = liveSession ?? session?.id { VoiceModeEntry(session: id) }
                         Menu {
                             Button("Photos or Videos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
                             Button("Files", systemImage: "folder") { choosingFiles = true }
@@ -196,27 +253,31 @@ struct ComposerView: View {
                             if let ask, let chip = ask.chip {
                                 AskComposerChip(text: chip) { askChipClose(ask.request) }
                             }
-                            ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go)
-                                .overlay(alignment: .topLeading) {
-                                    if draft.isEmpty {
-                                        Text(placeholder)
-                                            .foregroundStyle(Color(uiColor: .placeholderText))
-                                            .lineLimit(1)
-                                            .allowsHitTesting(false)
-                                            .accessibilityHidden(true)
+                            // The empty hint sizes the field, so a long one is read whole; a tap under its first line still focuses the editor.
+                            ZStack(alignment: .topLeading) {
+                                ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, room: room, field: field)
+                                if draft.isEmpty {
+                                    HStack(spacing: 6) {
+                                        emptyHint.foregroundStyle(Color.hint)
+                                        if let trailing { Text(trailing).font(.caption).hidden() }
                                     }
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
                                 }
-                                .overlay(alignment: .trailing) {
-                                    if let trailing, draft.isEmpty {
-                                        Text(trailing)
-                                            .font(.caption)
-                                            .foregroundStyle(Color.captionInk)
-                                            .allowsHitTesting(false)
-                                    }
+                            }
+                            .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { textHeight = $0 }
+                            .background { Color.clear.contentShape(.rect).onTapGesture { focused = true } }
+                            .overlay(alignment: .trailing) {
+                                if let trailing, draft.isEmpty {
+                                    Text(trailing)
+                                        .font(.caption)
+                                        .foregroundStyle(Color.captionInk)
+                                        .allowsHitTesting(false)
                                 }
+                            }
                         }
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 11)
+                            .padding(.vertical, compactInput ? 4 : 11)
                             .glassEffect(.regular, in: .rect(cornerRadius: 22))
                             .disabled(!enabled)
                         if !(wide && empty && !sending) {
@@ -232,7 +293,7 @@ struct ComposerView: View {
                             Text(caption)
                                 .font(.caption)
                                 .foregroundStyle(Color.captionInk)
-                                .lineLimit(ask?.caption == nil && blocked == nil && note == nil ? 1 : typeSize.isAccessibilitySize ? 5 : 2)
+                                .wholeText()
                                 .frame(maxWidth: instead == nil ? nil : .infinity, alignment: .leading)
                                 .accessibilityIdentifier("composer.caption")
                             if let instead {
@@ -262,13 +323,24 @@ struct ComposerView: View {
                 }
             }
             .onAppear {
-                if session == nil { focused = true }
+                if let field, let selection = navigation.composerFocus.take(field, text: draft) {
+                    caret.requested = selection
+                    focused = true
+                }
+                if session == nil && liveSession == nil { focused = true }
             }
             .onChange(of: voice.dictated, initial: true) { old, new in insertDictation(shown: old == new) }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .frame(maxWidth: 820)
+            .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { wholeHeight = $0 }
         }
+    }
+
+    @Environment(\.chatKeyboard) private var keyboard
+
+    private var sendable: Bool {
+        enabled && canSend && !empty && !sending && importing == 0 && attachedBytes <= ComposerAttachment.maxBytes
     }
 
     private var sendButton: some View {
@@ -284,14 +356,18 @@ struct ComposerView: View {
         }
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.circle)
-        .disabled(!canSend || empty || sending || importing > 0 || attachedBytes > ComposerAttachment.maxBytes)
-        .accessibilityLabel(ask?.send ?? session?.sendLabel ?? "Send")
+        .disabled(!sendable)
+        .keyboardShortcut(keyboard == nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
+        .onChange(of: sendable ? (sendTitle ?? "Send") : nil, initial: true) { _, label in keyboard?.sendLabel = label }
+        .onChange(of: keyboard?.submission) { if sendable { submit() } }
+        .onDisappear { keyboard?.sendLabel = nil }
+        .accessibilityLabel(sendTitle ?? ask?.send ?? session?.sendLabel ?? "Send")
     }
 
     private func insertDictation(shown: Bool) {
         guard let dictated = voice.take(dictation) else { return }
         let inserted = Dictation.insert(dictated.text, into: draft, at: caret.offset)
-        caret.requested = inserted.caret
+        caret.requested = ComposerTextView.range(at: inserted.caret, in: inserted.text)
         draft = inserted.text
         guard dictated.send, !shown, enabled, canSend, !sending, importing == 0, attachedBytes <= ComposerAttachment.maxBytes else { return }
         submit()

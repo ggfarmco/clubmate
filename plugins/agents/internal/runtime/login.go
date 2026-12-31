@@ -24,7 +24,7 @@ type LoginWatch struct {
 }
 
 func NewLoginWatch(s sessions, limits []string) *LoginWatch {
-	ctx, stop := context.WithCancel(context.Background())
+	ctx, stop := context.WithCancel(pluginsdk.Own("watch the sign-in"))
 	return &LoginWatch{sessions: s, limits: limits, now: time.Now, ctx: ctx, stop: stop}
 }
 

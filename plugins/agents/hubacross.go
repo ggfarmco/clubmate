@@ -12,7 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/hub"
 )
 
@@ -102,9 +102,9 @@ func pickAsk(place hub.Place, recs []record, takes func(record) bool, text strin
 	if more > 0 {
 		input[acrossMoreKey] = strconv.Itoa(more)
 	}
-	options := make([]acp.PermissionOption, len(shown))
+	options := make([]harness.PermissionOption, len(shown))
 	for i, label := range hub.Labels(shown) {
-		options[i] = acp.PermissionOption{OptionID: shown[i].Session, Name: label, Kind: secretOnce}
+		options[i] = harness.PermissionOption{OptionID: shown[i].Session, Name: label, Kind: secretOnce}
 	}
 	return ask, optionParams(acrossCall(ask, input), options), nil
 }
@@ -125,7 +125,7 @@ func (a *app) acrossTarget(home, id string) (record, error) {
 
 func (a *app) deliverAcross(ctx context.Context, from, to record, text string) error {
 	message := hub.Message(from.Title, from.ID, hub.PlaceName(ctx, a.host, from.Workspace), text)
-	if err := a.prompt(to.Workspace, promptArgs{Session: to.ID, Text: message, From: from.ID}); err != nil {
+	if err := a.prompt(ctx, to.Workspace, promptArgs{Session: to.ID, Text: message, From: from.ID}); err != nil {
 		logError("across: deliver", err)
 		return hub.ErrUndelivered
 	}
@@ -159,13 +159,13 @@ func (a *app) openAcross(ctx context.Context, s *session, ask hub.Ask, params js
 
 func (a *app) awaitAcross(s *session, entryID string, perm *pendingPermission) {
 	out := <-perm.reply
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("wait for the answer to a message across workspaces"), callTimeout)
 	defer cancel()
 	s.mu.Lock()
 	request, asks := perm.secret.request, s.rec.HubAsks
 	s.mu.Unlock()
 	note := ""
-	if i := slices.IndexFunc(asks, func(o hub.Ask) bool { return o.ID == request }); i >= 0 && out.Outcome == acp.OutcomeSelected {
+	if i := slices.IndexFunc(asks, func(o hub.Ask) bool { return o.ID == request }); i >= 0 && out.Outcome == harness.OutcomeSelected {
 		note = a.answerAcross(ctx, s.snapshot(), asks[i], out.OptionID)
 	}
 	s.mu.Lock()
@@ -270,7 +270,7 @@ func pickCard(c *permissionContent, en *entry, f toolFields, agentName string) {
 }
 
 func isPick(en *entry) bool {
-	return hub.IsAsk(en.Secret) && slices.ContainsFunc(en.Options, func(o acp.PermissionOption) bool { return acrossLabels[o.OptionID] == "" })
+	return hub.IsAsk(en.Secret) && slices.ContainsFunc(en.Options, func(o harness.PermissionOption) bool { return acrossLabels[o.OptionID] == "" })
 }
 
 func foldPicks(c *permissionContent) {

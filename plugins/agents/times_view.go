@@ -2,6 +2,8 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -9,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/agent/codex"
 	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
@@ -24,10 +26,6 @@ const (
 	timesIcon    = "stopwatch"
 	timesKey     = "opt+cmd+i"
 	timesBackKey = "cmd+["
-
-	timesSection     = "agents.times"
-	timesSidebarSlot = timesSection + ".sidebar"
-	timesMainSlot    = timesSection + ".main"
 
 	timesRowsMac   = 12
 	timesRowsPhone = 8
@@ -69,7 +67,7 @@ const (
 	timesMuted       = "muted"
 
 	timesNoteEstimated = "≈ Estimated: can include unrecorded waits. Parallel calls can look shorter."
-	timesNoteCodex     = "Not measured: Codex sent the start and the result of some calls together."
+	timesNoteJoined    = "Not measured: %s sent the start and the result of some calls together."
 	timesNoteExtra     = "Subagents and Advisor are not in the first three rows."
 	timesNoteDeleted   = "The numbers stay for 90 days. With no log, the longest call is not a link."
 	timesHintFull      = "Parallel calls count in full here and once in the time above"
@@ -183,14 +181,6 @@ func timesPage(sc timesScreen) sdui.Node {
 	return sdui.VStack(top, sdui.Scroll(sdui.WithGap(sdui.WithInset(sdui.VStack(body...), sdui.InsetPage), timesGap)))
 }
 
-func timesSidebar(page, title string) sdui.Node {
-	items := []sdui.Item{{ID: timesPageID, Label: timesTitle, Icon: timesIcon}}
-	if page != timesPageID {
-		items = append(items, sdui.Item{ID: page, Label: title, Icon: timesIcon})
-	}
-	return sdui.List("pages", items, page)
-}
-
 func (sc timesScreen) node(name string) string {
 	return sc.Page + "/" + name
 }
@@ -277,13 +267,10 @@ func (sc timesScreen) body() (nodes []sdui.Node, scrolls bool) {
 		nodes = append(nodes, sdui.VStack(sc.tools()...))
 	}
 	icon := "chevron.right"
-	if sc.State.Open[timesHelp] {
-		icon = "chevron.down"
-	}
 	help := []sdui.Node{sdui.Divider(), sdui.WithVariant(sdui.WithAction(sdui.Button(sc.node(timesHelpNode), "How this is counted", icon), actTimesHelp), sdui.VariantGhost)}
-	if sc.State.Open[timesHelp] {
-		help = append(help, sc.help())
-	}
+	facts := sc.help()
+	facts.ShowIf = timesHelp
+	help = append(help, facts)
 	return append(nodes, sdui.WithGap(sdui.VStack(help...), timesGapSmall)), true
 }
 
@@ -504,8 +491,8 @@ func (sc timesScreen) timeFoot() string {
 	if !sc.workspace() && len(r.Agents) == 1 {
 		agent = r.Agents[0]
 	}
-	if agent == codex.ID && r.Parts.Unknown > 0 {
-		foot = append(foot, timesNoteCodex)
+	if agent != "" && r.Parts.Unknown > 0 && callTimes(agent).JoinsCalls {
+		foot = append(foot, fmt.Sprintf(timesNoteJoined, agentLabel(agent)))
 	}
 	if p := sc.prev(); p != nil {
 		var names []string
@@ -532,7 +519,7 @@ func (sc timesScreen) tokenBar() sdui.Node {
 		if agent == "" && len(r.Agents) == 1 {
 			agent = r.Agents[0]
 		}
-		if agent != "" && agent != agentClaude {
+		if agent != "" && !callTimes(agent).ClaudeSession {
 			note = timesNotMeasured + " for " + agentLabel(agent) + "."
 		}
 		return sdui.TimebarOf(id, sdui.TimebarProps{Title: "Tokens", Note: note, Style: sdui.TimebarValues})
@@ -614,7 +601,7 @@ func (sc timesScreen) tools() []sdui.Node {
 		}) {
 			hints = append(hints, timesHintLongest)
 		}
-		out = append(out, sdui.HStack(title, sdui.Spacer(), sdui.WithLines(sdui.MutedText(strings.Join(hints, timesHintGap)), 1)))
+		out = append(out, sdui.HStack(title, sdui.Spacer(), sdui.MutedText(strings.Join(hints, timesHintGap))))
 	}
 	out = append(out, table)
 	if deleted {
@@ -677,9 +664,7 @@ func (sc timesScreen) rows(columns []sdui.Column) []sdui.TableRow {
 		for i, t := range tools {
 			if i == limit {
 				rows = append(rows, group(more, moreTools(tools[limit:]), depth))
-				if !open[more] {
-					return
-				}
+
 				depth++
 			}
 			rows = append(rows, sc.row(prefix, t, columns, depth))
@@ -690,9 +675,7 @@ func (sc timesScreen) rows(columns []sdui.Column) []sdui.TableRow {
 		return rows
 	}
 	rows = append(rows, group(timesInner, "Subagents · "+countOf(r.InnerCalls, "call")+", not in the totals above", 0))
-	if open[timesInner] {
-		add(timesInnerRow, sortTools(r.Inner, by), timesInnerMore, 1)
-	}
+	add(timesInnerRow, sortTools(r.Inner, by), timesInnerMore, 1)
 	return rows
 }
 
@@ -961,4 +944,76 @@ func lastDays(days int) string {
 
 func previousDays(days int) string {
 	return fmt.Sprintf("Previous %d days", days)
+}
+
+func (p agentPages) report(ctx context.Context, ws string, params sdui.Params) (timesScreen, error) {
+	a := p.a
+	sc := timesScreen{Page: timesPageID, State: newTimesState(), Linked: a.timesLinked(ws), Named: a.timesNamed(ws), Loc: time.Local}
+	w, err := a.host.GetWorkspace(ctx, ws)
+	if err != nil {
+		return sc, err
+	}
+	sc.Workspace = w.Name
+	if sid := params["session"]; sid != "" {
+		s, err := a.lookup(ws, sid)
+		if err != nil {
+			return sc, pluginsdk.ErrGone
+		}
+		rec := s.snapshot()
+		sc.Session = &rec
+		sc.Page = timesPrefix + sid
+	}
+	for _, key := range []string{"day", "agent", "model", "turn"} {
+		if v := params[key]; v != "" {
+			name := key
+			if key == "day" {
+				name = timesDaysNode
+			}
+			apply, err := timesPick(sc.Page, name, v)
+			if err != nil {
+				return sc, err
+			}
+			apply(&sc.State)
+		}
+	}
+	if raw := params["sort"]; raw != "" {
+		if json.Unmarshal([]byte(raw), &sc.State.Sort) != nil || !slices.Contains(timesColumns, sc.State.Sort.Column) {
+			return sc, errTimesColumn
+		}
+	}
+	for _, key := range strings.Split(params["open"], ",") {
+		if key != "" {
+			sc.State.Open[key] = true
+		}
+	}
+	sc.Report, sc.Ready = a.times.report(timesKeyOf(ws, sc.Page, sc.State))
+	sc.Reading.Read, sc.Reading.Of = a.times.progress()
+	return sc, nil
+}
+
+func (p agentPages) times(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	sc, err := p.report(ctx, r.WorkspaceID, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	mac := timesPage(sc)
+	mac.When = &sdui.When{Input: "pointer"}
+	sc.Phone = true
+	touch := timesPage(sc)
+	prefixTouchIDs(&touch)
+	touch.When = &sdui.When{Input: "touch"}
+	tree := sdui.VStack(mac, touch)
+	pageNodes(&tree, func(n *sdui.Node, name string) {
+		switch name {
+		case actTimesBack:
+			delete(n.Props, "action")
+			n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPop}}
+		case actTimesHelp:
+			delete(n.Props, "action")
+			n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoToggle, State: timesHelp}}
+		case actTimesAll:
+			n.On = map[string]sdui.Action{sdui.OnTap: pageEventAction(name, nil)}
+		}
+	})
+	return sdui.Screen{Tree: tree, Meta: sdui.ScreenMeta{Title: timesTitle}, State: map[string]sdui.StateDef{timesHelp: {Type: "bool", Default: false}}}, nil
 }

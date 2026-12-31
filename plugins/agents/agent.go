@@ -16,7 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
+	"clubmate/plugins/agents/internal/procgroups"
 )
 
 const (
@@ -25,8 +27,6 @@ const (
 	drainWait     = time.Second
 	stderrCap     = 64 << 10
 	stderrTailCap = 4 << 10
-	clientName    = "clubmate"
-	clientVersion = "0.1.0"
 	maxOrphans    = 1000
 	maxWithdrawn  = 256
 )
@@ -36,25 +36,27 @@ var (
 )
 
 type launch struct {
+	connect    harness.Connect
 	argv       []string
 	env        []string
-	mcp        []acp.McpServer
+	mcp        []harness.McpServer
 	registered bool
+	onQuota    func([]harness.Quota)
 }
 
 type agentProc struct {
 	agent      string
+	route      string
 	root       string
 	cmd        *exec.Cmd
 	pgid       int
 	stdin      *os.File
-	conn       *acp.Conn
+	conn       harness.Conn
 	stderr     ring
-	caps       acp.AgentCapabilities
-	steering   bool
-	auth       []acp.AuthMethod
+	caps       harness.Caps
+	auth       []harness.AuthMethod
 	launch     launch
-	mcp        []acp.McpServer
+	mcp        []harness.McpServer
 	sessionEnv map[string]string
 	onExit     func(p *agentProc, reason string)
 	onUsage    func(agentSession, session string, update json.RawMessage)
@@ -65,6 +67,8 @@ type agentProc struct {
 	sessions map[string]*session
 	children map[string]*session
 	orphans  map[string][]json.RawMessage
+	// oldAccount says that the user signed in after the process read its account. The next turn takes a new process.
+	oldAccount bool
 
 	attaching int
 
@@ -85,6 +89,9 @@ type ring struct {
 }
 
 func startProc(l launch, agent, root string, onExit func(p *agentProc, reason string), onUsage func(agentSession, session string, update json.RawMessage)) (*agentProc, error) {
+	if err := procgroups.Check(); err != nil {
+		return nil, err
+	}
 	stdinR, stdinW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -104,7 +111,8 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 	cmd.Env = l.env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdinR, stdoutW, stderrW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	release, err := procgroups.Start(cmd)
+	if err != nil {
 		closeAll(stdinR, stdinW, stdoutR, stdoutW, stderrR, stderrW)
 		return nil, fmt.Errorf("start %s: %w", l.argv[0], err)
 	}
@@ -122,11 +130,10 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 			}
 		}
 	}()
-	p.conn = acp.NewConn(stdoutR, stdinW, p, func(line []byte) {
+	p.conn = l.connect(harness.Stream{In: stdinW, Out: stdoutR, BadLine: func(line []byte) {
 		fmt.Fprintf(os.Stderr, "agents: %s: skipped non-JSON line: %.200s\n", agent, line)
-	})
-	p.conn.Start()
-	go p.wait(stdoutR, stderrR, stderrDone)
+	}}, p)
+	go func() { defer release(); p.wait(stdoutR, stderrR, stderrDone) }()
 	return p, nil
 }
 
@@ -162,33 +169,14 @@ func (p *agentProc) settle() {
 }
 
 func (p *agentProc) initialize(ctx context.Context) error {
-	req := acp.InitializeRequest{
-		ProtocolVersion:    acp.ProtocolVersion,
-		ClientCapabilities: acp.ClientCapabilities{Session: acp.ClientSessionCapabilities{Notices: &acp.Capability{}, Compaction: &acp.Capability{}, ConfigOptions: &acp.ConfigOptionsCapabilities{Boolean: &acp.Capability{}}, Cursors: &acp.Capability{}, Rewind: &acp.Capability{}}, Auth: &acp.AuthCapabilities{Terminal: true}, Subagents: &acp.Capability{}},
-		ClientInfo:         &acp.Implementation{Name: clientName, Version: clientVersion},
-	}
-	req.ClientCapabilities.Elicitation = &acp.ElicitationCapabilities{Form: &acp.Capability{}, URL: &acp.Capability{}}
-	var res acp.InitializeResponse
-	if err := p.conn.Call(ctx, acp.MethodInitialize, req, &res); err != nil {
-		return fmt.Errorf("initialize: %w", err)
-	}
-	if res.ProtocolVersion != acp.ProtocolVersion {
-		return fmt.Errorf("initialize: unsupported ACP protocol version %d", res.ProtocolVersion)
-	}
-	p.caps = res.AgentCapabilities
-	p.steering = res.Meta != nil && res.Meta.Steering.Supported
-	for _, raw := range res.AuthMethods {
-		var m acp.AuthMethod
-		if json.Unmarshal(raw, &m) == nil && m.ID != "" {
-			p.auth = append(p.auth, m)
-		}
-	}
-	return nil
+	info, err := p.conn.Init(ctx)
+	p.caps, p.auth = info.Caps, info.Auth
+	return err
 }
 
 func (p *agentProc) terminalAuth() (authCommand, bool) {
 	for _, m := range p.auth {
-		if m.Type != acp.AuthTerminal {
+		if m.Type != harness.AuthTerminal {
 			continue
 		}
 		env := make([]string, 0, len(m.Env))
@@ -203,52 +191,49 @@ func (p *agentProc) terminalAuth() (authCommand, bool) {
 	return authCommand{}, false
 }
 
-func (p *agentProc) Notify(method string, params json.RawMessage) {
-	if method == acp.MethodCancelRequest {
-		var n acp.CancelRequestNotification
-		if json.Unmarshal(params, &n) == nil {
-			request := acp.RequestKey(n.RequestID)
-			p.noteWithdrawn(request)
-			for _, s := range p.attached() {
-				if s.withdrawCall != nil && s.withdrawCall(request) || s.cancelRequest(request) {
-					p.takeWithdrawn(request)
-					return
-				}
-			}
+func (p *agentProc) Withdrawn(request string) {
+	p.noteWithdrawn(request)
+	for _, s := range p.attached() {
+		if s.withdrawCall != nil && s.withdrawCall(request) || s.cancelRequest(request) {
+			p.takeWithdrawn(request)
+			return
 		}
-		return
 	}
-	if method == acp.MethodElicitationComplete {
-		p.completeElicitation(params)
-		return
-	}
-	if method != acp.MethodSessionUpdate {
-		return
-	}
-	var n acp.SessionNotification
-	if json.Unmarshal(params, &n) != nil {
-		return
-	}
+}
+
+func (p *agentProc) signedOver() bool {
 	p.mu.Lock()
-	s := p.ownerLocked(n.SessionID)
+	defer p.mu.Unlock()
+	return p.oldAccount
+}
+
+func (p *agentProc) Quota(q []harness.Quota) {
+	if p.launch.onQuota != nil && !p.signedOver() {
+		p.launch.onQuota(q)
+	}
+}
+
+func (p *agentProc) Update(thread string, u harness.Update) {
+	p.mu.Lock()
+	s := p.ownerLocked(thread)
 	var deliver []json.RawMessage
 	if s != nil {
-		deliver = p.adoptLocked(s, params)
+		deliver = p.adoptLocked(s, u.Record)
 	} else {
-		queue := p.orphans[n.SessionID]
+		queue := p.orphans[thread]
 		if len(queue) >= maxOrphans {
-			fmt.Fprintf(os.Stderr, "agents: %s: dropped an update for unknown session %.64s\n", p.agent, n.SessionID)
+			fmt.Fprintf(os.Stderr, "agents: %s: dropped an update for unknown session %.64s\n", p.agent, thread)
 			queue = queue[1:]
 		}
-		p.orphans[n.SessionID] = append(queue, params)
+		p.orphans[thread] = append(queue, u.Record)
 	}
 	p.mu.Unlock()
 	if p.onUsage != nil {
 		owner := ""
-		if s != nil && bytes.Contains(n.Update, []byte(`"cost"`)) {
+		if s != nil && bytes.Contains(u.Body, []byte(`"cost"`)) {
 			owner = s.snapshot().ID
 		}
-		p.onUsage(n.SessionID, owner, n.Update)
+		p.onUsage(thread, owner, u.Body)
 	}
 	for _, params := range deliver {
 		s.update(params)
@@ -275,68 +260,65 @@ func (p *agentProc) takeWithdrawn(request string) bool {
 	return true
 }
 
-func (p *agentProc) mcpFor(rec record) []acp.McpServer {
+func (p *agentProc) mcpFor(rec record) []harness.McpServer {
 	if p.launch.registered && !rec.restricted() && !rec.lean() {
-		return []acp.McpServer{}
+		return []harness.McpServer{}
 	}
 	return p.mcp
 }
 
-func withMcpEnv(servers []acp.McpServer, env map[string]string) []acp.McpServer {
+func withMcpEnv(servers []harness.McpServer, env map[string]string) []harness.McpServer {
 	if len(env) == 0 {
 		return servers
 	}
-	out := make([]acp.McpServer, 0, len(servers))
+	out := make([]harness.McpServer, 0, len(servers))
 	for _, s := range servers {
-		s.Env = slices.DeleteFunc(slices.Clone(s.Env), func(v acp.EnvVariable) bool { _, ok := env[v.Name]; return ok })
+		s.Env = slices.DeleteFunc(slices.Clone(s.Env), func(v harness.EnvVariable) bool { _, ok := env[v.Name]; return ok })
 		for _, k := range slices.Sorted(maps.Keys(env)) {
-			s.Env = append(s.Env, acp.EnvVariable{Name: k, Value: env[k]})
+			s.Env = append(s.Env, harness.EnvVariable{Name: k, Value: env[k]})
 		}
 		out = append(out, s)
 	}
 	return out
 }
 
-func (p *agentProc) Request(ctx context.Context, id, method string, params json.RawMessage) (any, error) {
-	if method == acp.MethodElicitationCreate {
-		return p.elicit(ctx, id, params), nil
-	}
-	if method != acp.MethodRequestPermission {
-		return nil, acp.MethodNotFound(method)
-	}
-	var req acp.RequestPermissionRequest
-	if err := json.Unmarshal(params, &req); err != nil {
-		return nil, &acp.Error{Code: -32602, Message: err.Error()}
-	}
+func (p *agentProc) Permission(ctx context.Context, thread string, req harness.PermissionRequest) harness.PermissionOutcome {
 	p.mu.Lock()
-	s := p.ownerLocked(req.SessionID)
+	s := p.ownerLocked(thread)
 	p.mu.Unlock()
 	if s == nil {
-		return acp.RequestPermissionResponse{Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}}, nil
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 	}
-	params = s.maskRequest(params)
+	s.mu.RLock()
+	stopping := s.stoppingLocked()
+	s.mu.RUnlock()
+	if stopping {
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
+	}
+	params := s.maskRequest(req.Params())
 	if err := json.Unmarshal(params, &req); err != nil {
-		return nil, &acp.Error{Code: -32602, Message: err.Error()}
+		logError("read a masked permission request", err)
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 	}
 	if out, refused := s.refuseDiscussed(req); refused {
-		return acp.RequestPermissionResponse{Outcome: out}, nil
+		return out
 	}
 	if s.holdCall != nil {
-		if out, held := s.holdCall(ctx, p, id, req); held {
-			return acp.RequestPermissionResponse{Outcome: out}, nil
+		if out, held := s.holdCall(ctx, p, req.ID, req); held {
+			return out
 		}
 	}
 	if s.snapshot().quiet() {
-		return acp.RequestPermissionResponse{Outcome: quietAnswer(s.discussCallOf(req), req.Options)}, nil
+		return quietAnswer(s.discussCallOf(req), req.Options)
 	}
-	if s.snapshot().Night != "" {
+	if rec := s.snapshot(); rec.Night != "" || purposeOf(rec) == agent.PurposeVoice {
 		s.noteRefused()
-		return acp.RequestPermissionResponse{Outcome: nightOutcome(req.Options)}, nil
+		return nightOutcome(req.Options)
 	}
-	if out, allowed := s.allowDiscussed(id, req); allowed {
-		return acp.RequestPermissionResponse{Outcome: out}, nil
+	if out, allowed := s.allowDiscussed(req.ID, req); allowed {
+		return out
 	}
-	return acp.RequestPermissionResponse{Outcome: s.requestPermission(ctx, p, id, params)}, nil
+	return s.requestPermission(ctx, p, req.ID, params)
 }
 
 func (p *agentProc) register(agentSessionID string, s *session) bool {
@@ -383,6 +365,7 @@ func (p *agentProc) registerSession(agentSessionID string, s *session) bool {
 		s.proc = p
 		s.attached = time.Now()
 		s.rec.AgentSessionID = agentSessionID
+		s.rec.Route = p.route
 		s.rec.Suspended = false
 		s.rec.SignIn = ""
 	}
@@ -500,16 +483,16 @@ func (r *ring) tail() string {
 }
 
 func subagentOf(params json.RawMessage) string {
-	if !bytes.Contains(params, []byte(acp.UpdateSubagent)) {
+	if !bytes.Contains(params, []byte(harness.UpdateSubagent)) {
 		return ""
 	}
 	var n struct {
 		Update struct {
-			acp.UpdateHeader
-			acp.SubagentUpdate
+			harness.UpdateHeader
+			harness.SubagentUpdate
 		} `json:"update"`
 	}
-	if json.Unmarshal(params, &n) != nil || n.Update.SessionUpdate != acp.UpdateSubagent {
+	if json.Unmarshal(params, &n) != nil || n.Update.SessionUpdate != harness.UpdateSubagent {
 		return ""
 	}
 	return n.Update.SessionID

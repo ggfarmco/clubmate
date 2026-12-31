@@ -65,7 +65,7 @@ struct WorkspaceWindow: View {
     }
 
     var workspaceName: String {
-        active.flatMap { app.workspace($0)?.name ?? app.launchCache.record($0)?.name } ?? "Clubmate"
+        active.flatMap { app.placeName($0) ?? app.launchCache.record($0)?.name } ?? "Clubmate"
     }
 
     @ViewBuilder private var content: some View {

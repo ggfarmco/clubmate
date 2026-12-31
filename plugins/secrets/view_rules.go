@@ -18,12 +18,15 @@ import (
 )
 
 const (
-	actRules       = "rules"
-	actRulesFormat = "rulesFormat"
-	actAddAsset    = "addAsset"
-	actDropAsset   = "dropAsset"
-	actSaveRules   = "saveRules"
-	actCloseRules  = "closeRules"
+	actRules     = "rules"
+	actSaveRules = "saveRules"
+
+	stateRows  = "assets"
+	stateGone  = "gone"
+	spareRows  = 8
+	fieldAsset = "asset"
+	fieldOne   = "one"
+	fieldDay   = "day"
 
 	fieldActions = "actions"
 	fieldCoins   = "coins"
@@ -65,16 +68,14 @@ type limitRow struct {
 }
 
 type rulesForm struct {
-	id     string
 	key    string
 	alg    string
+	seen   string
+	ruled  bool
 	ticked map[string]bool
 	text   map[string]string
 	known  map[string]coin
 	limits []limitRow
-	rows   int
-	errs   map[string]string
-	saving bool
 }
 
 func rulesFormats(alg string) []string {
@@ -117,12 +118,12 @@ func count(n int, word string) string {
 	return strconv.Itoa(n) + " " + word
 }
 
-func newRulesForm(id string, s Secret) *rulesForm {
+func newRulesForm(s Secret) *rulesForm {
 	r := s.Rules
 	if r == nil {
 		r = &Rules{}
 	}
-	f := &rulesForm{id: id, key: s.Name, alg: s.Algorithm, ticked: map[string]bool{sign.Digest: r.Digest}, known: maps.Clone(r.Known), errs: map[string]string{}}
+	f := &rulesForm{key: s.Name, alg: s.Algorithm, seen: s.seen(), ruled: !s.Rules.empty(), ticked: map[string]bool{sign.Digest: r.Digest}, known: maps.Clone(r.Known)}
 	for _, format := range r.Formats {
 		f.ticked[format] = true
 	}
@@ -140,7 +141,7 @@ func newRulesForm(id string, s Secret) *rulesForm {
 	}
 	maps.Copy(assets, r.MaxPerSign)
 	for _, asset := range slices.Sorted(maps.Keys(assets)) {
-		f.addLimit(limitRow{asset: asset, one: r.MaxPerSign[asset], day: r.MaxPerDay[asset]})
+		f.limits = append(f.limits, limitRow{id: len(f.limits), asset: asset, one: r.MaxPerSign[asset], day: r.MaxPerDay[asset]})
 	}
 	return f
 }
@@ -156,39 +157,26 @@ func typedCoin(id string, c coin) string {
 	return text
 }
 
-func (f *rulesForm) addLimit(row limitRow) {
-	f.rows++
-	row.id = f.rows
-	f.limits = append(f.limits, row)
-}
-
-func (f *rulesForm) clone() *rulesForm {
-	c := *f
-	c.ticked, c.text, c.known, c.errs, c.limits = maps.Clone(f.ticked), maps.Clone(f.text), maps.Clone(f.known), maps.Clone(f.errs), slices.Clone(f.limits)
-	return &c
-}
-
-func (f *rulesForm) take(raw json.RawMessage) error {
-	var values map[string]any
-	if json.Unmarshal(raw, &values) != nil {
-		return errBadEvent
-	}
+// take reads the whole form of the client: the ticks, the lists and each limit that was not taken away.
+func (f *rulesForm) take(values map[string]any) {
 	for _, format := range formatOrder {
-		if on, ok := values[formatPrefix+format].(bool); ok {
-			f.ticked[format] = on
-		}
+		f.ticked[format] = values[formatPrefix+format] == true
 	}
-	for _, field := range append(slices.Collect(maps.Keys(ruleLabels)), fieldMinute) {
-		if _, ok := values[field].(string); ok {
-			f.text[field] = textIn(values, field)
-		}
+	for _, id := range append(slices.Collect(maps.Keys(ruleLabels)), fieldMinute) {
+		f.text[id] = textIn(values, id)
 	}
-	for i, row := range f.limits {
-		if _, ok := values[row.field("asset")].(string); ok {
-			f.limits[i] = limitRow{id: row.id, asset: textIn(values, row.field("asset")), one: textIn(values, row.field("one")), day: textIn(values, row.field("day"))}
+	f.limits = nil
+	for id := range values {
+		text, ok := strings.CutPrefix(id, fieldAsset+"/")
+		row := limitRow{}
+		var err error
+		if row.id, err = strconv.Atoi(text); !ok || err != nil || values[row.field(stateGone)] == true {
+			continue
 		}
+		row.asset, row.one, row.day = textIn(values, row.field(fieldAsset)), textIn(values, row.field(fieldOne)), textIn(values, row.field(fieldDay))
+		f.limits = append(f.limits, row)
 	}
-	return nil
+	slices.SortFunc(f.limits, func(a, b limitRow) int { return a.id - b.id })
 }
 
 func (r limitRow) field(name string) string { return name + "/" + strconv.Itoa(r.id) }
@@ -248,17 +236,17 @@ func (f *rulesForm) checkLimits(r *Rules, errs map[string]string) {
 		asset, ok := sign.Asset(row.asset)
 		switch {
 		case !ok:
-			errs[row.field("asset")] = "Write ETH, USDC or another coin that Clubmate knows, or the full address of a token."
+			errs[row.field(fieldAsset)] = "Write ETH, USDC or another coin that Clubmate knows, or the full address of a token."
 			continue
 		case seen[asset]:
-			errs[row.field("asset")] = asset + " has a limit already."
+			errs[row.field(fieldAsset)] = asset + " has a limit already."
 			continue
 		}
 		seen[asset] = true
 		for name, limit := range map[string]struct {
 			text string
 			to   map[string]string
-		}{"one": {row.one, r.MaxPerSign}, "day": {row.day, r.MaxPerDay}} {
+		}{fieldOne: {row.one, r.MaxPerSign}, fieldDay: {row.day, r.MaxPerDay}} {
 			if limit.text == "" {
 				continue
 			}
@@ -286,14 +274,16 @@ func checkChain(text string) (string, error) {
 	return strconv.FormatUint(n, 10), nil
 }
 
-func (p *plugin) saveRules(ctx context.Context, name string, r Rules) error {
+func (p *plugin) saveRules(ctx context.Context, name, seen string, r Rules) error {
 	defer p.lockName(name)()
 	s, ok, err := p.secret(ctx, name)
 	switch {
 	case err != nil:
 		return err
 	case !ok || s.Kind != kindSigner:
-		return errBadEvent
+		return pluginsdk.ErrGone
+	case s.seen() != seen:
+		return errStale
 	}
 	s.Rules, s.Updated = &r, p.now()
 	if err := p.storeMeta(ctx, s); err != nil {
@@ -309,189 +299,153 @@ func (p *plugin) saveRules(ctx context.Context, name string, r Rules) error {
 	return nil
 }
 
-func (p *plugin) openRules(ctx context.Context, ev pluginsdk.UIEvent) error {
-	name := textOf(ev.Value)
-	p.view.mu.Lock()
-	if name == "" && p.view.sheet != nil && p.view.sheet.edit != nil {
-		name = p.view.sheet.edit.Name
+func (p *plugin) signer(ctx context.Context, name string) (Secret, error) {
+	s, err := p.stored(ctx, name)
+	if err == nil && (s.Kind != kindSigner || len(rulesFormats(s.Algorithm)) == 0) {
+		err = pluginsdk.ErrGone
 	}
-	p.view.mu.Unlock()
-	if id, ok := strings.CutPrefix(ev.NodeID, actRules+"/"); ok && name == "" {
-		u, err := p.useByID(refusedPrefix, pluginsdk.UIEvent{NodeID: actRules + "/" + id})
-		if err != nil {
-			return err
-		}
-		name = u.Secret
-	}
-	s, ok, err := p.secret(ctx, name)
-	if err != nil || !ok || s.Kind != kindSigner || len(rulesFormats(s.Algorithm)) == 0 {
-		return errors.Join(err, errBadEvent)
-	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.sheets++
-	p.view.sheet, p.view.rules = nil, newRulesForm("rules/"+strconv.Itoa(p.view.sheets), s)
-	return nil
+	return s, err
 }
 
-func (p *plugin) onRules(change func(f *rulesForm, ev pluginsdk.UIEvent) error) uiAction {
-	return func(_ context.Context, ev pluginsdk.UIEvent) error {
-		p.view.mu.Lock()
-		defer p.view.mu.Unlock()
-		if p.view.rules == nil || p.view.rules.saving || !strings.HasPrefix(ev.NodeID, p.view.rules.id) && ev.Action != actRulesFormat {
-			return errBadEvent
-		}
-		return change(p.view.rules, ev)
-	}
-}
-
-func (f *rulesForm) tick(ev pluginsdk.UIEvent) error {
-	var on bool
-	format, ok := strings.CutPrefix(ev.NodeID, formatPrefix)
-	if !ok || json.Unmarshal(ev.Value, &on) != nil {
-		return errBadEvent
-	}
-	f.ticked[format] = on
-	return nil
-}
-
-func (f *rulesForm) add(ev pluginsdk.UIEvent) error {
-	if err := f.take(ev.Value); err != nil {
-		return err
-	}
-	f.addLimit(limitRow{})
-	return nil
-}
-
-func (f *rulesForm) drop(ev pluginsdk.UIEvent) error {
-	if err := f.take(ev.Value); err != nil {
-		return err
-	}
-	f.limits = slices.DeleteFunc(f.limits, func(r limitRow) bool { return ev.NodeID == f.id+"/"+r.field("drop") })
-	return nil
-}
-
-func (p *plugin) closeRules(context.Context, pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.rules = nil
-	return nil
-}
-
-func (p *plugin) saveRulesPage(ctx context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	f := p.view.rules
-	if f == nil || f.saving || ev.NodeID != f.id {
-		p.view.mu.Unlock()
-		return errBadEvent
-	}
-	if err := f.take(ev.Value); err != nil {
-		p.view.mu.Unlock()
-		return err
-	}
-	r, typed, errs := f.rules()
-	name, known := f.key, maps.Clone(f.known)
-	f.errs, f.saving = errs, len(errs) == 0
-	p.view.mu.Unlock()
-	if len(errs) > 0 {
-		return nil
-	}
-	p.render(ctx)
-	ids, found, err := p.findCoins(ctx, typed, known)
-	if err == nil {
-		r.Coins, r.Known = ids, found
-		if err = p.saveRules(ctx, name, r); err != nil {
-			logError("save the rules of "+name, err)
-			errs[fieldForm] = "The rules were not saved. Try again."
-		}
-	} else {
-		errs[fieldCoins] = sentence(err)
-	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	if p.view.rules != f {
-		return nil
-	}
-	f.saving = false
+func (p *plugin) rulesScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	s, err := p.signer(ctx, r.Params[paramName])
 	if err != nil {
-		f.errs = errs
-		return nil
+		return sdui.Screen{}, err
 	}
-	p.view.rules, p.view.note = nil, "The rules of "+name+" are saved."
-	return nil
+	today, err := p.signedToday(ctx, s.Name)
+	logError("read the day count", err)
+	f := newRulesForm(s)
+	state := map[string]sdui.StateDef{stateRows: {Type: "number", Default: len(f.limits)}}
+	for i := range len(f.limits) + spareRows {
+		state[stateGone+strconv.Itoa(i)] = sdui.StateDef{Type: "bool", Default: false}
+	}
+	return sdui.Screen{Tree: sdui.Scroll(f.node(today)), State: state, Meta: sdui.ScreenMeta{Title: "Rules"}}, nil
 }
 
-func (pg page) rulesNode() sdui.Node {
-	f := pg.rules
-	back := sdui.WithVariant(sdui.WithAction(sdui.Button(f.id+"/back", "Back", ""), actCloseRules), sdui.VariantGhost)
+func (p *plugin) pressRules(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveWait)
+	defer cancel()
+	var values map[string]any
+	if json.Unmarshal(ev.Value, &values) != nil || textIn(values, paramName) == "" || textIn(values, valueSeen) == "" {
+		return sdui.Result{}, errNoObject
+	}
+	s, err := p.signer(ctx, textIn(values, paramName))
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	f := newRulesForm(s)
+	f.take(values)
+	r, typed, errs := f.rules()
+	if err := formError(errs, f.labels()); err != nil {
+		return sdui.Result{}, err
+	}
+	if r.Coins, r.Known, err = p.findCoins(ctx, typed, f.known); err != nil {
+		return sdui.Result{}, formError(map[string]string{fieldCoins: sentence(err)}, f.labels())
+	}
+	if err := p.saveRules(ctx, s.Name, textIn(values, valueSeen), r); err != nil {
+		if pluginsdk.ReasonOf(err) != "" {
+			return sdui.Result{}, err
+		}
+		logError("save the rules of "+s.Name, err)
+		return sdui.Result{}, errors.New("the rules were not saved. Try again")
+	}
+	return popped(), nil
+}
+
+func (f *rulesForm) labels() [][2]string {
+	var out [][2]string
+	for _, id := range []string{fieldActions, fieldCoins, fieldTo, fieldChains, fieldSelect, fieldDomains, fieldPrimary} {
+		out = append(out, [2]string{id, ruleLabels[id]})
+	}
+	for _, row := range f.limits {
+		out = append(out, [2]string{row.field(fieldAsset), "Asset"}, [2]string{row.field(fieldOne), row.asset + ", one signature"}, [2]string{row.field(fieldDay), row.asset + ", one day"})
+	}
+	return append(out, [2]string{fieldMinute, "Per minute"})
+}
+
+func (f *rulesForm) node(today map[string]string) sdui.Node {
+	back := sdui.WithOn(sdui.WithVariant(sdui.Button("back", "Back", ""), sdui.VariantGhost), sdui.OnTap, sdui.Action{Do: sdui.DoPop})
 	crumb := sdui.Crumb(sdui.CrumbProps{Parts: []string{"Secrets", f.key}, Leaf: "Rules"}, back)
 	head := "No rules yet: you get a card for each signature."
-	if pg.ruled {
+	if f.ruled {
 		head = "Inside these rules a signature goes out at once. Outside them you get a card for each one."
 	}
 	rows := []sdui.Node{sdui.Text(head), sdui.StrongText("What it may sign")}
 	formats := rulesFormats(f.alg)
 	for _, format := range formats {
-		rows = append(rows, sdui.WithAction(sdui.Checkbox(formatPrefix+format, formatBoxes[format], f.ticked[format]), actRulesFormat))
+		rows = append(rows, sdui.Checkbox(formatPrefix+format, formatBoxes[format], f.ticked[format]))
 	}
 	if slices.Contains(formats, sign.Digest) {
-		blind := sdui.MutedText("Raw hash is blind signing: nobody can see what is signed. On: a card for each one. Off: refused with no card.")
-		if f.ticked[sign.Digest] {
-			blind = sdui.WithTone(sdui.Text("Raw hash is blind signing: nobody can see what is signed. On: a card for each one. Off: refused with no card."), "warning")
-		}
-		rows = append(rows, blind)
+		const blind = "Raw hash is blind signing: nobody can see what is signed. On: a card for each one. Off: refused with no card."
+		rows = append(rows, bound(sdui.MutedText(blind), "tone", field(formatPrefix+sign.Digest)+" ? 'warning' : 'muted'"))
 	}
-	shown := map[string]bool{}
-	for _, format := range formats {
-		if !f.ticked[format] || formatRows[format] == nil {
-			continue
-		}
-		var group []sdui.Node
-		for _, field := range formatRows[format] {
-			if !shown[field] {
-				shown[field] = true
-				group = append(group, f.listRows(field)...)
-			}
-		}
-		if len(group) > 0 {
-			rows = append(append(rows, sdui.StrongText(formatBoxes[format])), group...)
-		}
-	}
-	rows = append(rows, pg.limitRows()...)
-	if text := f.errs[fieldForm]; text != "" {
-		rows = append(rows, sdui.WithTone(sdui.Text(text), "danger"))
-	}
-	cancel := sdui.WithVariant(sdui.WithAction(sdui.Button(f.id+"/cancel", "Cancel", ""), actCloseRules), sdui.VariantSecondary)
-	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button(f.id+"/save", "Save rules", ""), sdui.VariantPrimary), saveKey)
-	if f.saving {
-		save = sdui.WithLoading(save, "Saving")
-	}
-	form := sdui.WithAction(sdui.Form(f.id, append(rows, sdui.WithGap(sdui.HStack(sdui.Spacer(), cancel, save), rowGap))...), actSaveRules)
+	rows = append(rows, f.listRows(formats)...)
+	value := map[string]any{paramName: f.key, valueSeen: f.seen}
+	rows = append(rows, f.limitRows(today, value)...)
+	cancel := sdui.WithOn(sdui.WithVariant(sdui.Button("cancel", "Cancel", ""), sdui.VariantSecondary), sdui.OnTap, sdui.Action{Do: sdui.DoPop})
+	bar := sdui.WithGap(sdui.HStack(sdui.Spacer(), cancel, submitButton("Save rules")), rowGap)
+	form := sdui.WithOn(sdui.Form("rules", append(rows, bar)...), sdui.OnSubmit, event(actSaveRules, value))
 	return sdui.WithGap(sdui.VStack(crumb, form), 12)
 }
 
-func (f *rulesForm) listRows(field string) []sdui.Node {
-	control := sdui.TextField(field, f.text[field], ruleHints[field])
-	if text := f.errs[field]; text != "" {
-		control = sdui.WithError(control, text)
-	}
-	rows := []sdui.Node{propertyRow(ruleLabels[field], control)}
-	captions := []string{listText}
-	switch field {
-	case fieldTo:
-		captions = []string{"Full addresses of accounts and contracts, with commas between them. " + listText}
-		if f.ticked[sign.HyperliquidAction] {
-			captions = append(captions, "An order for a vault or a subaccount needs its address here.")
+// listRows are the lists of the ticked formats. A list of one format is under its name, one that more formats use comes once, after them.
+func (f *rulesForm) listRows(formats []string) []sdui.Node {
+	users := map[string][]string{}
+	for _, format := range formats {
+		for _, id := range formatRows[format] {
+			users[id] = append(users[id], format)
 		}
-	case fieldChains:
-		captions = append(chainWords(f.text[field]), captions...)
-	case fieldCoins:
-		captions = append(f.coinWords(), captions...)
-	case fieldActions:
-		captions = append(captions, "An order counts price × size in USDC, a cancel counts nothing. A sell can fill above its price, so it can be worth more than its limit.")
 	}
-	for _, text := range captions {
-		rows = append(rows, captionRow(text))
+	ticked := func(formats []string) string {
+		var out []string
+		for _, format := range formats {
+			out = append(out, field(formatPrefix+format))
+		}
+		return strings.Join(out, " || ")
+	}
+	var own, shared []sdui.Node
+	placed := map[string]bool{}
+	for _, format := range formats {
+		var mine []sdui.Node
+		for _, id := range formatRows[format] {
+			switch {
+			case placed[id]:
+			case len(users[id]) == 1:
+				mine = append(mine, f.listRow(id, ticked(users[id]))...)
+			default:
+				shared = append(shared, f.listRow(id, ticked(users[id]))...)
+			}
+			placed[id] = true
+		}
+		if len(mine) > 0 {
+			own = append(append(own, showIf(sdui.StrongText(formatBoxes[format]), ticked([]string{format}))), mine...)
+		}
+	}
+	return append(own, shared...)
+}
+
+func (f *rulesForm) listRow(id, shown string) []sdui.Node {
+	rows := []sdui.Node{showIf(propertyRow(ruleLabels[id], sdui.TextField(id, f.text[id], ruleHints[id])), shown)}
+	caption := func(text string) { rows = append(rows, showIf(captionRow(text), shown)) }
+	switch id {
+	case fieldTo:
+		caption("Full addresses of accounts and contracts, with commas between them. " + listText)
+		if slices.Contains(rulesFormats(f.alg), sign.HyperliquidAction) {
+			rows = append(rows, showIf(captionRow("An order for a vault or a subaccount needs its address here."), field(formatPrefix+sign.HyperliquidAction)))
+		}
+		return rows
+	case fieldChains:
+		for _, text := range chainWords(f.text[id]) {
+			caption(text)
+		}
+	case fieldCoins:
+		for _, text := range f.coinWords() {
+			caption(text)
+		}
+	}
+	caption(listText)
+	if id == fieldActions {
+		caption("An order counts price × size in USDC, a cancel counts nothing. A sell can fill above its price, so it can be worth more than its limit.")
 	}
 	return rows
 }
@@ -526,37 +480,38 @@ func (f *rulesForm) coinWords() []string {
 	return []string{strings.Join(out, ", ") + ", as of the last save."}
 }
 
-func (pg page) limitRows() []sdui.Node {
-	f := pg.rules
+// limitRows has some empty rows more than there are limits: "Add an asset" shows the next one on the client, and "×" takes one away there.
+func (f *rulesForm) limitRows(today map[string]string, value map[string]any) []sdui.Node {
 	rows := []sdui.Node{sdui.StrongText("Limits")}
-	for _, r := range f.limits {
-		field := func(name, value, hint string) sdui.Node {
-			n := sdui.TextField(r.field(name), value, hint)
-			if text := f.errs[n.ID]; text != "" {
-				n = sdui.WithError(n, text)
-			}
-			return n
+	all := slices.Clone(f.limits)
+	for len(all) < len(f.limits)+spareRows {
+		all = append(all, limitRow{id: len(all)})
+	}
+	for _, r := range all {
+		gone := stateGone + strconv.Itoa(r.id)
+		value[r.field(stateGone)] = sdui.X(stateRows + " <= " + strconv.Itoa(r.id) + " || " + gone)
+		shown := func(n sdui.Node) sdui.Node {
+			return showIf(n, stateRows+" > "+strconv.Itoa(r.id)+" && !"+gone)
 		}
-		drop := sdui.WithForm(sdui.WithVariant(sdui.WithAction(sdui.Button(f.id+"/"+r.field("drop"), "×", ""), actDropAsset), sdui.VariantGhost))
-		rows = append(rows,
-			propertyRow("Asset", field("asset", r.asset, "USDC"), sdui.MutedText("signed today: "+pg.signed(r.asset)), drop),
-			propertyRow("One signature", field("one", r.one, "asks")),
-			propertyRow("One day (UTC)", field("day", r.day, "asks")))
+		asset := []sdui.Node{sdui.TextField(r.field(fieldAsset), r.asset, "USDC")}
+		if r.asset != "" {
+			asset = append(asset, sdui.MutedText("signed today: "+signed(today, r.asset)))
+		}
+		drop := sdui.WithOn(sdui.WithVariant(sdui.Button(r.field("drop"), "×", ""), sdui.VariantGhost), sdui.OnTap, sdui.Action{Do: sdui.DoSet, State: gone, Value: true})
+		rows = append(rows, shown(propertyRow("Asset", append(asset, drop)...)),
+			shown(propertyRow("One signature", sdui.TextField(r.field(fieldOne), r.one, "asks"))),
+			shown(propertyRow("One day (UTC)", sdui.TextField(r.field(fieldDay), r.day, "asks"))))
 	}
-	add := sdui.WithForm(sdui.WithVariant(sdui.WithAction(sdui.Button(f.id+"/add", "Add an asset", ""), actAddAsset), sdui.VariantSecondary))
-	rows = append(rows, sdui.HStack(add, sdui.Spacer()),
+	add := sdui.WithOn(sdui.WithVariant(sdui.Button("add", "Add an asset", ""), sdui.VariantSecondary), sdui.OnTap, sdui.Action{Do: sdui.DoSet, State: stateRows, Value: sdui.X(stateRows + " + 1")})
+	return append(rows, showIf(sdui.HStack(add, sdui.Spacer()), stateRows+" < "+strconv.Itoa(len(all))),
 		sdui.MutedText("An asset that is not here always asks. An unlimited approval always asks."),
-		sdui.MutedText("The network fee counts too, so a token transfer also needs a limit for the coin of its chain."))
-	minute := sdui.TextField(fieldMinute, f.text[fieldMinute], "no limit")
-	if text := f.errs[fieldMinute]; text != "" {
-		minute = sdui.WithError(minute, text)
-	}
-	return append(rows, propertyRow("Per minute", minute, sdui.Text("signatures")))
+		sdui.MutedText("The network fee counts too, so a token transfer also needs a limit for the coin of its chain."),
+		propertyRow("Per minute", sdui.TextField(fieldMinute, f.text[fieldMinute], "no limit"), sdui.Text("signatures")))
 }
 
-func (pg page) signed(text string) string {
+func signed(today map[string]string, text string) string {
 	asset, ok := sign.Asset(text)
-	n, isNumber := new(big.Int).SetString(cmp.Or(pg.today[asset], "0"), 10)
+	n, isNumber := new(big.Int).SetString(cmp.Or(today[asset], "0"), 10)
 	switch {
 	case !ok || !isNumber:
 		return "0"

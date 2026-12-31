@@ -42,25 +42,13 @@ func (v *voice) startAck(heard string) *ackJob {
 		c.mu.Unlock()
 		return nil
 	}
-	sum := c.asum
-	if sum != nil {
-		c.asum = nil
-	}
 	c.mu.Unlock()
-	if sum != nil {
-		v.restock(func(c *convState) *cleaner { return &c.asum }, v.acker)
-	}
 	job := &ackJob{done: make(chan struct{}), text: ackFixed[wordingFor(heard) == russian]}
-	if sum == nil {
-		close(job.done)
-		return job
-	}
 	go func() {
 		defer close(job.done)
 		ctx, cancel := context.WithTimeout(v.ctx, ackTimeout)
-		said, err := sum.Clean(ctx, heard)
+		said, err := v.write(ctx, ackWriting, heard)
 		cancel()
-		sum.Close()
 		switch {
 		case err != nil:
 			logError("acknowledgement", err)

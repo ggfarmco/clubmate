@@ -15,7 +15,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/memoryfiles"
 	"clubmate/plugins/agents/internal/selfrepo"
 	"clubmate/plugins/internal/claudecli"
@@ -135,7 +135,7 @@ func (ns *nightShift) nightRunCommand(ctx context.Context, _ pluginsdk.CommandRu
 	}
 	go func() {
 		defer ns.nightMu.Unlock()
-		if err := ns.night(context.Background()); err != nil {
+		if err := ns.night(pluginsdk.After(ctx)); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: night:", err)
 		}
 	}()
@@ -146,12 +146,12 @@ func (ns *nightShift) nightTick(now time.Time) {
 	if !inNightWindow(now) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(ns.host.Own("run the night"), callTimeout)
 	defer cancel()
 	if !ns.core.selfEnabled(ctx) || !nightDue(now, ns.lastNight(ctx)) {
 		return
 	}
-	if err := ns.runNight(context.Background()); err != nil {
+	if err := ns.runNight(ns.host.Own("run the night")); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night:", err)
 	}
 }
@@ -350,12 +350,12 @@ func (ns *nightShift) awaitNight(ctx context.Context, s *session) error {
 	defer timer.Stop()
 	for {
 		woken := ns.core.statusWake()
-		r := s.waitResult()
+		r := s.waitResult(ctx)
 		switch {
 		case r.Status == statusError, r.Status == statusClosed:
 			return fmt.Errorf("%w: %s", errNightFailed, r.Status+" "+r.Error)
-		case r.Status == statusDone && r.StopReason == acp.StopCancelled:
-			return fmt.Errorf("%w: %s", errNightFailed, acp.StopCancelled)
+		case r.Status == statusDone && r.StopReason == harness.StopCancelled:
+			return fmt.Errorf("%w: %s", errNightFailed, harness.StopCancelled)
 		case r.Status == statusDone:
 			return nil
 		}
@@ -383,7 +383,7 @@ func (ns *nightShift) sealNight(s *session) {
 }
 
 func (ns *nightShift) closeNight(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(ns.host.Own("close a night session"), callTimeout)
 	defer cancel()
 	if !ns.core.closeIdle(ctx, s) {
 		ns.core.closeSession(ctx, s, false)

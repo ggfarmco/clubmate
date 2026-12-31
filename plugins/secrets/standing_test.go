@@ -91,7 +91,7 @@ func TestUnattendedRefusalSetsANeedsYouEntry(t *testing.T) {
 	e.restart()
 	assert.Equal(t, got.ID, entry(sent).ID)
 
-	require.NoError(t, e.ui(actAllowRefused, "allowRefused/"+got.ID, nil))
+	require.NoError(t, e.press(e.p.allowRefused, map[string]string{fieldJob: got.ID}))
 	testutil.Eventually(t, func() bool { set, _ := n.last(); return len(set.Entries) == 0 }, 5*time.Second)
 	_, err := e.begin(e.sessionToken(agt1), []string{argvGH, "pr", "list"}, "GH_TOKEN")
 	assert.NoError(t, err)
@@ -104,7 +104,7 @@ func TestDismissTakesTheRowAndTheEntryAway(t *testing.T) {
 	require.ErrorIs(t, err, errUnattended)
 	testutil.Eventually(t, func() bool { set, _ := n.last(); return len(set.Entries) == 1 }, 5*time.Second)
 	e.p.jobs.wake(true)
-	require.NoError(t, e.ui(actDismiss, "dismiss/"+needID(nightlyJob, "GH_TOKEN"), nil))
+	require.NoError(t, e.press(e.p.dismissRefused, map[string]string{fieldJob: needID(nightlyJob, "GH_TOKEN")}))
 	testutil.Eventually(t, func() bool { set, _ := n.last(); return len(set.Entries) == 0 }, 5*time.Second)
 	assert.NotContains(t, e.tree(), "could not use")
 	_, err = e.begin(token, []string{argvGH}, "GH_TOKEN")

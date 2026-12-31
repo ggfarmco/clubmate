@@ -32,8 +32,6 @@ public struct AgentAlert: Sendable, Equatable, Identifiable {
 
 public struct AgentNotifier: Sendable {
     public static let section = "agents"
-    public static let sidebarSlot = "agents.sidebar"
-    public static let sessionsNode = "sessions"
 
     private var posted: Set<String> = []
 
@@ -66,20 +64,8 @@ public struct AgentNotifier: Sendable {
     public mutating func markPosted(_ alert: AgentAlert) {
         posted.insert(alert.id)
     }
-
-    public static func selectEvent(workspace: String, session: String) -> UIEvent {
-        UIEvent(workspaceId: workspace, slot: sidebarSlot, nodeId: sessionsNode, action: "select", value: .string(session))
-    }
 }
 
 public enum GraphRun {
     public static let capPrefix = "cap-"
-    public static let section = AgentNotifier.section
-    public static let sidebarSlot = AgentNotifier.sidebarSlot
-    public static let runsNode = AgentNotifier.sessionsNode
-    public static let rowPrefix = "run:"
-
-    public static func selectEvent(workspace: String, run: String) -> UIEvent {
-        UIEvent(workspaceId: workspace, slot: sidebarSlot, nodeId: runsNode, action: "select", value: .string(rowPrefix + run))
-    }
 }

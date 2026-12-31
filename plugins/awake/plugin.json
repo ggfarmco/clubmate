@@ -8,18 +8,17 @@
     "awake"
   ],
   "contributes": {
-    "views": [
-      {
-        "slot": "awake.settings"
-      }
+    "screens": [
+      {"id": "awake.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
+       "actions": {"choice": {"right": "owner", "repeat": "safe"}, "hours": {"right": "owner", "repeat": "safe"}, "battery": {"right": "owner", "repeat": "safe"}, "display": {"right": "owner", "repeat": "safe"}, "lid": {"right": "owner", "repeat": "safe"}}}
     ],
     "commands": [
       {
         "id": "awake.state",
+        "right": "owner",
         "readOnly": true,
         "title": "Keep awake state",
         "hidden": true,
-        "remote": true,
         "agent": true,
         "scope": "app",
         "description": "Whether the Mac is kept awake and why: {on, armed, text, detail, mode, hours, until, value, ends, holds: [{kind, title, trailing, id?, session?, workspace?}], labels, laptop, onBattery, battery, display, lid}. mode is the user's one choice (hours, agents, on, or empty = off); ends is \"until HH:MM\" while mode is hours, else empty; holds are the lines under the status; labels holds every word of the switch. Every change publishes awake.changed with the same shape. Show every string as it is.",
@@ -115,9 +114,9 @@
       },
       {
         "id": "awake.set",
+        "right": "owner",
         "title": "Set keep awake",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Set the user's one keep-awake choice: mode hours (with hours 1, 2, 4, 8 or 24), agents (while agents work), on (until turned off) or off. Returns the state as awake.state does.",
         "args": {
@@ -151,24 +150,28 @@
       },
       {
         "id": "awake.on",
+        "right": "owner", "needs": ["local"],
         "title": "Keep Mac awake until turned off",
         "scope": "app",
         "description": "Keep the Mac awake until you turn it off."
       },
       {
         "id": "awake.off",
+        "right": "owner", "needs": ["local"],
         "title": "Turn off Keep Awake",
         "scope": "app",
         "description": "End your keep-awake choice; agents' own holds stay."
       },
       {
         "id": "awake.agents",
+        "right": "owner", "needs": ["local"],
         "title": "Keep Mac awake while agents work",
         "scope": "app",
         "description": "Keep the Mac awake while any agent session is running or waiting for you."
       },
       {
         "id": "awake.toggle",
+        "right": "owner", "needs": ["local"],
         "title": "Toggle Keep Awake",
         "hidden": true,
         "scope": "app",
@@ -176,6 +179,7 @@
       },
       {
         "id": "awake.hold",
+        "right": "owner", "needs": ["local"],
         "title": "Hold the Mac awake",
         "hidden": true,
         "agent": true,
@@ -218,6 +222,7 @@
       },
       {
         "id": "awake.release",
+        "right": "owner", "needs": ["local"],
         "title": "Release the Mac",
         "hidden": true,
         "agent": true,
@@ -236,9 +241,9 @@
       },
       {
         "id": "awake.settings-set",
+        "right": "owner",
         "title": "Set keep awake settings",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Change the keep-awake settings; returns the state as awake.state does.",
         "args": {

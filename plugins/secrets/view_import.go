@@ -6,28 +6,23 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
-	actImportEnv     = "importEnv"
-	actPickEnv       = "pickEnv"
-	actTickEnv       = "tickEnv"
 	actReadEnv       = "readEnv"
 	actSaveEnv       = "saveEnv"
-	actOpenProfile   = "openProfile"
 	actDeleteProfile = "deleteProfile"
 
 	fieldEnvFile = "envFile"
@@ -57,53 +52,23 @@ var (
 	skipFolders = []string{"node_modules", "vendor", "dist", "build", "target", "Pods", "DerivedData"}
 )
 
-type importForm struct {
-	found   []sdui.Option
-	looked  bool
-	pick    string
-	path    string
-	file    *envFile
-	saved   map[string]plannedVar
-	ticks   map[int]bool
-	masks   map[int]bool
-	profile string
-	served  string
-	policy  string
-	takeOut bool
-	ignore  bool
-	ignored bool
+// importLook is what the form shows of a .env file. It has no value of a line, and nothing made from one.
+type importLook struct {
+	path     string
+	lines    []lookLine
+	variable bool
+	ignored  bool
+	seen     string
 }
 
-func (f *importForm) clone() *importForm {
-	if f == nil {
-		return nil
-	}
-	c := *f
-	c.found, c.saved, c.ticks, c.masks = slices.Clone(f.found), maps.Clone(f.saved), maps.Clone(f.ticks), maps.Clone(f.masks)
-	return &c
+type lookLine struct {
+	name  string
+	why   string
+	note  string
+	plain bool
 }
 
-func (p *plugin) openImportEnv(context.Context, pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	p.view.open("import", sheet{imp: &importForm{}})
-	s := p.view.sheet
-	p.view.mu.Unlock()
-	go func() {
-		found := p.findEnvFiles(p.bg)
-		p.view.mu.Lock()
-		if p.view.sheet == s {
-			s.imp.found, s.imp.looked, s.imp.pick = found, true, otherFile
-			if len(found) > 0 {
-				s.imp.pick = found[0].Value
-			}
-		}
-		p.view.mu.Unlock()
-		p.redraw()
-	}()
-	return nil
-}
-
-func (p *plugin) findEnvFiles(ctx context.Context) []sdui.Option {
+func (p *plugin) findEnvFiles(ctx context.Context) ([]sdui.Option, error) {
 	ctx, cancel := context.WithTimeout(ctx, findWait)
 	defer cancel()
 	spaces, err := p.h.ListWorkspaces(ctx)
@@ -120,7 +85,7 @@ func (p *plugin) findEnvFiles(ctx context.Context) []sdui.Option {
 		return cmp.Or(strings.Compare(a.Label, b.Label), strings.Compare(a.Value, b.Value))
 	})
 	out = slices.CompactFunc(out, func(a, b sdui.Option) bool { return a.Value == b.Value })
-	return out[:min(len(out), findMost)]
+	return out[:min(len(out), findMost)], nil
 }
 
 func envFilesIn(ctx context.Context, root string) []sdui.Option {
@@ -153,78 +118,100 @@ func isEnvFile(name string) bool {
 	return (name == ".env" || strings.HasPrefix(name, ".env.")) && !slices.ContainsFunc(copyEndings, func(end string) bool { return strings.HasSuffix(name, end) })
 }
 
-func (s *sheet) pickFile(path string) {
-	if s.imp != nil && s.imp.file == nil {
-		s.imp.pick, s.errs = path, nil
+func (p *plugin) importScreen(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if text := p.view.notes.get(r.Params[paramNote]); text != "" {
+		return importPage(sdui.VStack(sheetTitle("Import a .env file"), sdui.Text(text), sdui.HStack(closeButton("Close")))), nil
 	}
+	path := r.Params[paramFile]
+	if path == "" {
+		found, looked, err := p.view.files.get(p, struct{}{}, p.findEnvFiles)
+		logError("look for .env files", err)
+		return importPage(pickNode(found, looked)), nil
+	}
+	look, looked, err := p.view.looks.get(p, path, func(ctx context.Context) (importLook, error) { return p.lookAt(ctx, path) })
+	switch {
+	case err != nil:
+		return sdui.Screen{}, pressError(err)
+	case !looked:
+		return importPage(sdui.VStack(sheetTitle("Import a .env file"), sdui.MutedText("Reading"), sdui.HStack(closeButton("Cancel")))), nil
+	}
+	return importPage(look.node()), nil
 }
 
-func (p *plugin) importSheet(ev pluginsdk.UIEvent) (*sheet, map[string]any, error) {
-	var values map[string]any
-	if json.Unmarshal(ev.Value, &values) != nil {
-		return nil, nil, errBadEvent
-	}
-	s := p.view.sheet
-	if s == nil || s.imp == nil || s.id != ev.NodeID || s.saving {
-		return nil, nil, errBadEvent
-	}
-	return s, values, nil
+func importPage(n sdui.Node) sdui.Screen {
+	return sdui.Screen{Tree: sdui.Scroll(n), Meta: sdui.ScreenMeta{Title: "Import a .env file"}}
 }
 
-func (p *plugin) readEnv(_ context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	s, values, err := p.importSheet(ev)
+func (p *plugin) readEnv(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	in, err := pressed[struct {
+		File string `json:"envFile"`
+		Path string `json:"envPath"`
+	}](ev)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
-	f := s.imp
-	if pick := textIn(values, fieldEnvFile); pick != "" {
-		f.pick = pick
+	path := in.File
+	if path == "" || path == otherFile {
+		path = strings.TrimSpace(in.Path)
 	}
-	f.path = textIn(values, fieldEnvPath)
-	path := f.pick
-	if len(f.found) == 0 || f.pick == otherFile {
-		path = f.path
+	f, err := readEnvFile(path)
+	if err != nil {
+		return sdui.Result{}, err
 	}
-	s.saving, s.errs = true, nil
-	go p.finishRead(s, path)
-	return nil
+	p.view.looks.stale()
+	return replaced(routeImport, sdui.Params{paramFile: f.path}), nil
 }
 
-func (p *plugin) finishRead(s *sheet, path string) {
-	ctx, cancel := context.WithTimeout(p.bg, saveWait)
-	defer cancel()
-	next, err := p.lookAt(ctx, path)
-	p.view.mu.Lock()
-	if s.saving = false; err != nil {
-		s.errs = map[string]string{fieldEnvPath: sentence(err)}
-	} else {
-		next.found, next.looked, next.pick, next.path = s.imp.found, s.imp.looked, s.imp.pick, s.imp.path
-		s.imp = next
-	}
-	p.view.mu.Unlock()
-	p.render(p.bg)
-}
-
-func (p *plugin) lookAt(ctx context.Context, path string) (*importForm, error) {
+func (p *plugin) lookAt(ctx context.Context, path string) (importLook, error) {
 	file, err := readEnvFile(path)
 	if err != nil {
-		return nil, err
+		return importLook{}, err
 	}
-	f := &importForm{file: file, saved: map[string]plannedVar{}, ticks: map[int]bool{}, masks: map[int]bool{}, profile: defaultProfile, served: filepath.Base(file.path), policy: policySession, takeOut: true, ignore: true, ignored: ignored(ctx, file.path)}
+	out := importLook{path: file.path, ignored: ignored(ctx, file.path)}
+	out.seen, err = file.seen()
+	if err != nil {
+		return importLook{}, err
+	}
+	in := importArgs{Policy: policySession}
 	var clear []envLine
-	for i, l := range file.lines {
-		f.ticks[i], f.masks[i] = l.Why == "", !l.plain()
+	for _, l := range file.lines {
 		if l.Why == "" {
 			clear = append(clear, l)
+			if l.plain() {
+				in.NoMask = append(in.NoMask, l.Name)
+			}
 		}
 	}
-	vars, err := p.planVars(ctx, clear, defaultProfile, f.args())
-	for _, v := range vars {
-		f.saved[v.Env] = v
+	vars, err := p.planVars(ctx, clear, defaultProfile, in)
+	if err != nil {
+		return importLook{}, err
 	}
-	return f, err
+	planned := map[string]plannedVar{}
+	for _, v := range vars {
+		planned[v.Env] = v
+	}
+	for _, l := range file.lines {
+		line := lookLine{name: l.Name, why: l.Why, plain: l.plain()}
+		if l.Why == "" {
+			line.note = l.note(planned[l.Name])
+		}
+		out.variable = out.variable || l.Why == whyVariable
+		out.lines = append(out.lines, line)
+	}
+	return out, nil
+}
+
+// seen tells one reading of the file from the next by its names, its size and its time: a mark made from a value would let a short one be guessed.
+func (f *envFile) seen() (string, error) {
+	info, err := os.Stat(f.real)
+	if err != nil {
+		return "", errors.New("the file cannot be read")
+	}
+	names := make([]string, 0, len(f.lines))
+	for _, l := range f.lines {
+		names = append(names, l.Name+" "+l.Why)
+	}
+	return pluginsdk.Seen(f.real, names, info.Size(), info.ModTime())
 }
 
 func (l envLine) plain() bool {
@@ -241,123 +228,55 @@ func (l envLine) plain() bool {
 	return !slices.ContainsFunc(append(strings.Split(u.Path, "/"), strings.Split(u.Hostname(), ".")...), func(part string) bool { return len(part) >= plainPart })
 }
 
-func (p *plugin) tickEnv(_ context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	s := p.view.sheet
-	at, err := strconv.Atoi(strings.TrimPrefix(ev.NodeID, linePrefix))
-	var on bool
-	if s == nil || s.imp == nil || s.imp.file == nil || s.saving || err != nil || at < 0 || at >= len(s.imp.file.lines) || json.Unmarshal(ev.Value, &on) != nil {
-		return errBadEvent
-	}
-	s.imp.ticks[at] = on && s.imp.file.lines[at].Why == ""
-	return nil
+type importSubmit struct {
+	File    string `json:"file"`
+	Seen    string `json:"seen"`
+	Profile string `json:"profile"`
+	Served  string `json:"served"`
+	Policy  string `json:"policy"`
+	TakeOut bool   `json:"takeOut"`
+	Ignore  bool   `json:"ignore"`
 }
 
-func (p *plugin) saveEnv(_ context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	s, values, err := p.importSheet(ev)
-	if err != nil || s.imp.file == nil {
-		return cmp.Or(err, errBadEvent)
+// saveEnv takes the whole choice from the submit: the file, each tick and each mask by the name of its line.
+func (p *plugin) saveEnv(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveWait)
+	defer cancel()
+	var values map[string]any
+	in, err := pressed[importSubmit](ev)
+	if err != nil || json.Unmarshal(ev.Value, &values) != nil || in.File == "" || in.Seen == "" {
+		return sdui.Result{}, errNoObject
 	}
-	s.imp.take(values)
-	s.saving, s.errs = true, nil
-	go p.finishImport(s, s.imp.file, s.imp.args())
-	return nil
-}
-
-func (f *importForm) take(values map[string]any) {
-	for i, l := range f.file.lines {
-		if on, ok := values[linePrefix+strconv.Itoa(i)].(bool); ok {
-			f.ticks[i] = on && l.Why == ""
-		}
-		if on, ok := values[maskPrefix+strconv.Itoa(i)].(bool); ok {
-			f.masks[i] = on
-		}
+	defer p.view.looks.stale()
+	file, err := readEnvFile(in.File)
+	if err != nil {
+		return sdui.Result{}, err
 	}
-	for field, at := range map[string]*string{fieldProfile: &f.profile, fieldServed: &f.served, fieldPolicy: &f.policy} {
-		if _, ok := values[field].(string); ok {
-			*at = textIn(values, field)
-		}
+	seen, err := file.seen()
+	if err != nil {
+		return sdui.Result{}, err
 	}
-	for field, at := range map[string]*bool{fieldTakeOut: &f.takeOut, fieldIgnore: &f.ignore} {
-		if on, ok := values[field].(bool); ok {
-			*at = on
-		}
+	if seen != in.Seen {
+		return sdui.Result{}, pluginsdk.WithReason(contract.ReasonStale, errFileChanged)
 	}
-}
-
-func (f *importForm) args() importArgs {
-	in := importArgs{Profile: f.profile, File: f.served, Policy: f.policy, KeepFile: !f.takeOut, Gitignore: f.ignore && !f.ignored}
-	for i, l := range f.file.lines {
-		if !f.ticks[i] {
+	args := importArgs{Profile: strings.TrimSpace(in.Profile), File: strings.TrimSpace(in.Served), Policy: in.Policy, KeepFile: !in.TakeOut, Gitignore: in.Ignore}
+	for _, l := range file.lines {
+		if l.Why != "" || values[linePrefix+l.Name] != true {
 			continue
 		}
-		in.Lines = append(in.Lines, l.Name)
-		if !f.masks[i] {
-			in.NoMask = append(in.NoMask, l.Name)
+		args.Lines = append(args.Lines, l.Name)
+		if values[maskPrefix+l.Name] != true {
+			args.NoMask = append(args.NoMask, l.Name)
 		}
 	}
-	return in
-}
-
-func (p *plugin) finishImport(s *sheet, file *envFile, in importArgs) {
-	ctx, cancel := context.WithTimeout(p.bg, saveWait)
-	defer cancel()
-	reply, err := p.importEnv(ctx, file, in)
-	var again *importForm
+	reply, err := p.importEnv(ctx, file, args)
 	if errors.Is(err, errFileChanged) {
-		var readErr error
-		if again, readErr = p.lookAt(ctx, file.path); readErr != nil {
-			err = readErr
-		}
+		err = pluginsdk.WithReason(contract.ReasonStale, err)
 	}
-	p.view.mu.Lock()
-	open := p.view.sheet == s
-	s.saving = false
-	switch {
-	case err == nil:
-		if open {
-			p.view.sheet = nil
-		}
-		p.view.note = reply.words()
-	case !open:
-		p.view.problem = file.path + " was not imported. " + sentence(err)
-	default:
-		s.errs = map[string]string{importField(err): sentence(err)}
-		if again != nil {
-			again.keep(s.imp)
-			s.imp = again
-		}
+	if err != nil {
+		return sdui.Result{}, err
 	}
-	p.view.mu.Unlock()
-	p.render(p.bg)
-}
-
-func importField(err error) string {
-	_, taken := errors.AsType[takenError](err)
-	switch {
-	case taken, errors.Is(err, errProfileName):
-		return fieldProfile
-	case errors.Is(err, errServed):
-		return fieldServed
-	}
-	return fieldForm
-}
-
-func (f *importForm) keep(old *importForm) {
-	ticks, masks := map[string]bool{}, map[string]bool{}
-	for i, l := range old.file.lines {
-		ticks[l.Name], masks[l.Name] = old.ticks[i] || l.Why != "", old.masks[i]
-	}
-	for i, l := range f.file.lines {
-		if on, ok := ticks[l.Name]; ok {
-			f.ticks[i], f.masks[i] = on && l.Why == "", masks[l.Name]
-		}
-	}
-	f.found, f.looked, f.pick, f.path = old.found, old.looked, old.pick, old.path
-	f.profile, f.served, f.policy, f.takeOut, f.ignore = old.profile, old.served, old.policy, old.takeOut, old.ignore
+	return replaced(routeImport, sdui.Params{paramNote: p.view.notes.add(reply.words())}), nil
 }
 
 func (r importReply) words() string {
@@ -371,31 +290,37 @@ func (r importReply) words() string {
 	return strings.TrimSpace(text + " " + r.Note)
 }
 
-func (p *plugin) openProfile(_ context.Context, ev pluginsdk.UIEvent) error {
-	key := textOf(ev.Value)
+func (p *plugin) profileOf(key string) (Profile, error) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	pf, ok := p.profiles[key]
-	p.mu.Unlock()
 	if !ok {
-		return errBadEvent
+		return Profile{}, pluginsdk.ErrGone
 	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.open("profile", sheet{profile: &pf})
-	return nil
+	return pf, nil
 }
 
-func (p *plugin) deleteProfile(ctx context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	s := p.view.sheet
-	if s == nil || s.profile == nil || !strings.HasPrefix(ev.NodeID, s.id) {
-		p.view.mu.Unlock()
-		return errBadEvent
+func (p *plugin) deleteProfile(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	in, err := pressed[struct {
+		Profile string `json:"profile"`
+	}](ev)
+	if err != nil || in.Profile == "" {
+		return sdui.Result{}, errNoObject
 	}
-	p.view.sheet = nil
-	p.view.mu.Unlock()
-	defer p.lockName(s.profile.key())()
-	return p.dropProfile(ctx, *s.profile)
+	defer p.lockName(in.Profile)()
+	pf, err := p.profileOf(in.Profile)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	return popped(), p.dropProfile(ctx, pf)
+}
+
+func (p *plugin) profileScreen(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	pf, err := p.profileOf(r.Params[paramProfile])
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	return sdui.Screen{Tree: sdui.Scroll(profileNode(pf, p.all())), Meta: sdui.ScreenMeta{Title: pf.label()}}, nil
 }
 
 func (pg page) profileRows() []sdui.Node {
@@ -406,7 +331,7 @@ func (pg page) profileRows() []sdui.Node {
 	for _, pf := range pg.profiles {
 		items = append(items, sdui.Item{ID: pf.key(), Label: pf.label(), Icon: "doc.text", Caption: count(len(pf.Vars), "value") + " · served as " + pf.File, Detail: pg.profileUse(pf)})
 	}
-	list := sdui.WithAction(sdui.List("profiles", items, ""), actOpenProfile)
+	list := sdui.WithOn(sdui.List("profiles", items, ""), sdui.OnSelect, present(routeProfile, map[string]any{paramProfile: sdui.X("item.id")}))
 	list.Props["focus"] = items[0].ID
 	return []sdui.Node{sdui.StrongText(".env profiles"), list}
 }
@@ -424,16 +349,15 @@ func (pg page) profileUse(pf Profile) string {
 	return ago(last, pg.now)
 }
 
-func (pg page) profileNode() sdui.Node {
-	s, pf := pg.sheet, *pg.sheet.profile
+func profileNode(pf Profile, secrets []Secret) sdui.Node {
 	command := "cm secrets run --profile " + pf.Name + " -- npm run dev"
 	rows := []sdui.Node{
 		sheetTitle(pf.label()),
 		propertyRow("Served as", sdui.Text(pf.File)),
-		propertyRow("Run with", sdui.MonoText(command), sdui.WithCopy(sdui.WithVariant(sdui.Button(s.id+"/copy", "Copy", ""), sdui.VariantGhost), command)),
+		propertyRow("Run with", sdui.MonoText(command), sdui.WithCopy(sdui.WithVariant(sdui.Button("copy", "Copy", ""), sdui.VariantGhost), command)),
 	}
 	stored := map[string]bool{}
-	for _, one := range pg.secrets {
+	for _, one := range secrets {
 		stored[one.Name] = one.Kind == kindEnv
 	}
 	for i, v := range pf.Vars {
@@ -451,94 +375,64 @@ func (pg page) profileNode() sdui.Node {
 		}
 		rows = append(rows, propertyRow(label, value))
 	}
-	drop := sdui.WithVariant(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(s.id+"/delete", "Delete profile", ""), actDeleteProfile), "Delete "+pf.label()+"?", "The secrets stay."), sdui.VariantDanger)
-	rows = append(rows, propertyRow("", drop), captionRow("The secrets stay."),
-		sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/cancel", "Close", ""), actCancel), sdui.VariantSecondary)))
-	form := sdui.WithAction(sdui.Form(s.id, rows...), actCancel)
-	form.Props["sheet"] = true
-	return form
+	drop := sdui.WithOn(sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("delete", "Delete profile", ""), "Delete "+pf.label()+"?", "The secrets stay."), sdui.VariantDanger), sdui.OnTap, event(actDeleteProfile, map[string]any{paramProfile: pf.key()}))
+	return sdui.VStack(append(rows, propertyRow("", drop), captionRow("The secrets stay."), sdui.HStack(closeButton("Close")))...)
 }
 
-func (pg page) importNode() sdui.Node {
-	s := pg.sheet
-	rows, action, label, verb := s.pickRows(), actReadEnv, "Read file", "Reading"
-	if s.imp.file != nil {
-		rows, action, label, verb = pg.lineRows(), actSaveEnv, "Import", "Importing"
-	}
-	if text := s.errs[fieldForm]; text != "" {
-		rows = append(rows, sdui.WithTone(sdui.Text(text), "danger"))
-	}
-	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button(s.id+"/save", label, ""), sdui.VariantPrimary), saveKey)
-	if s.saving {
-		save = sdui.WithLoading(save, verb)
-	}
-	rows = append(rows, sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/cancel", "Cancel", ""), actCancel), sdui.VariantSecondary), save))
-	form := sdui.WithAction(sdui.Form(s.id, rows...), action)
-	form.Props["sheet"] = true
-	return form
-}
-
-func (s *sheet) pickRows() []sdui.Node {
-	f := s.imp
+func pickNode(found []sdui.Option, looked bool) sdui.Node {
 	rows := []sdui.Node{sheetTitle("Import a .env file")}
-	if !f.looked {
-		return append(rows, propertyRow("File", sdui.MutedText("Looking in your workspaces")))
+	path := propertyRow("Path", sdui.WithDrop(sdui.TextField(fieldEnvPath, "", "Drop the file, or type its path")))
+	switch {
+	case !looked:
+		rows = append(rows, propertyRow("File", sdui.MutedText("Looking in your workspaces")))
+	case len(found) > 0:
+		options := append(slices.Clone(found), sdui.Option{Value: otherFile, Label: "Another file"})
+		rows = append(rows, propertyRow("File", sdui.Select(fieldEnvFile, options, found[0].Value)), captionRow("Found in your workspaces: "+count(len(found), "file")+". For another one, pick “Another file”."), showIf(path, is(fieldEnvFile, otherFile)))
+	default:
+		rows = append(rows, path)
 	}
-	if len(f.found) > 0 {
-		options := append(slices.Clone(f.found), sdui.Option{Value: otherFile, Label: "Another file"})
-		pick := sdui.WithAction(sdui.Select(fieldEnvFile, options, f.pick), actPickEnv)
-		if text := s.errs[fieldEnvPath]; text != "" && f.pick != otherFile {
-			pick = sdui.WithError(pick, text)
-		}
-		rows = append(rows, propertyRow("File", pick), captionRow("Found in your workspaces: "+count(len(f.found), "file")+". For another one, pick “Another file”."))
-	}
-	if len(f.found) == 0 || f.pick == otherFile {
-		rows = append(rows, s.field("Path", sdui.WithDrop(sdui.TextField(fieldEnvPath, f.path, "Drop the file, or type its path")))...)
-	}
-	return rows
+	bar := sdui.HStack(closeButton("Cancel"), submitButton("Read file"))
+	return sdui.WithOn(sdui.Form("import/file", append(rows, bar)...), sdui.OnSubmit, sdui.Event(actReadEnv))
 }
 
-func (pg page) lineRows() []sdui.Node {
-	s, f := pg.sheet, pg.sheet.imp
-	name := filepath.Base(f.file.path)
-	rows := []sdui.Node{sheetTitle("Import " + filepath.Join(filepath.Base(filepath.Dir(f.file.path)), name)), sdui.MutedText("Each ticked line becomes a secret. Values are not shown.")}
-	variable := false
-	for i, l := range f.file.lines {
-		variable = variable || l.Why == whyVariable
-		rows = append(rows, f.lineRow(i, l))
+func (l importLook) node() sdui.Node {
+	name := filepath.Base(l.path)
+	rows := []sdui.Node{sheetTitle("Import " + filepath.Join(filepath.Base(filepath.Dir(l.path)), name)), sdui.MutedText("Each ticked line becomes a secret. Values are not shown.")}
+	for _, line := range l.lines {
+		rows = append(rows, line.row())
 	}
-	rows = append(rows, s.field("Profile", sdui.TextField(fieldProfile, f.profile, defaultProfile), "Agents run a program with it: cm secrets run --profile "+cmp.Or(f.profile, defaultProfile))...)
-	rows = append(rows, s.field("Served as", sdui.TextField(fieldServed, f.served, name))...)
-	rows = append(rows, propertyRow("Ask me", sdui.Select(fieldPolicy, policyOptions, f.policy)))
 	take := "Take the lines out of " + name
-	if !variable {
+	if !l.variable {
 		take += "; delete it when empty"
 	}
-	rows = append(rows, sdui.Checkbox(fieldTakeOut, take, f.takeOut))
-	if !f.ignored {
-		rows = append(rows, sdui.Checkbox(fieldIgnore, "Add "+name+" to .gitignore", f.ignore))
+	const command = "Agents run a program with it: cm secrets run --profile "
+	rows = append(rows, propertyRow("Profile", sdui.TextField(fieldProfile, defaultProfile, defaultProfile)),
+		sdui.WithGap(sdui.HStack(sdui.MutedText(""), bound(sdui.MutedText(command+defaultProfile), "text", "'"+command+"' + "+field(fieldProfile))), rowGap),
+		propertyRow("Served as", sdui.TextField(fieldServed, name, name)),
+		propertyRow("Ask me", sdui.Select(fieldPolicy, policyOptions, policySession)),
+		sdui.Checkbox(fieldTakeOut, take, true))
+	if !l.ignored {
+		rows = append(rows, sdui.Checkbox(fieldIgnore, "Add "+name+" to .gitignore", true))
 	}
-	return rows
+	bar := sdui.HStack(closeButton("Cancel"), submitButton("Import"))
+	return sdui.WithOn(sdui.Form("import/lines", append(rows, bar)...), sdui.OnSubmit, event(actSaveEnv, map[string]any{paramFile: l.path, valueSeen: l.seen}))
 }
 
-func (f *importForm) lineRow(i int, l envLine) sdui.Node {
-	at := strconv.Itoa(i)
-	if l.Why != "" {
-		return sdui.WithGap(sdui.HStack(sdui.Text(clipLine(l.Name, maxNameShown)), sdui.MutedText(l.Why+", "+staysText), sdui.Spacer()), rowGap)
+func (l lookLine) row() sdui.Node {
+	shown := clipLine(l.name, maxNameShown)
+	if l.why != "" {
+		return sdui.WithGap(sdui.HStack(sdui.Text(shown), sdui.MutedText(l.why+", "+staysText), sdui.Spacer()), rowGap)
 	}
-	cells := []sdui.Node{sdui.WithAction(sdui.Checkbox(linePrefix+at, clipLine(l.Name, maxNameShown), f.ticks[i]), actTickEnv)}
-	if note := f.note(l); note != "" {
-		cells = append(cells, sdui.MutedText(note))
+	cells := []sdui.Node{sdui.Checkbox(linePrefix+l.name, shown, true)}
+	if l.note != "" {
+		cells = append(cells, sdui.MutedText(l.note))
 	}
-	end := sdui.MutedText(staysText)
-	if f.ticks[i] {
-		end = sdui.Checkbox(maskPrefix+at, "mask", f.masks[i])
-	}
-	return sdui.WithGap(sdui.HStack(append(cells, sdui.Spacer(), end)...), rowGap)
+	on := field(linePrefix + l.name)
+	return sdui.WithGap(sdui.HStack(append(cells, sdui.Spacer(), showIf(sdui.MutedText(staysText), "!"+on), showIf(sdui.Checkbox(maskPrefix+l.name, "mask", !l.plain), on))...), rowGap)
 }
 
-func (f *importForm) note(l envLine) string {
-	v, first := f.saved[l.Name], importName(l.Name, "", 0)
+func (l envLine) note(v plannedVar) string {
+	first := importName(l.Name, "", 0)
 	var notes []string
 	if l.plain() {
 		notes = append(notes, "plain setting")

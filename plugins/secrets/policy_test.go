@@ -88,7 +88,7 @@ func runOf(token string, argv []string, names ...string) contract.SecretRunBegin
 func (e *testEnv) begin(token string, argv []string, names ...string) (contract.SecretRun, error) {
 	e.t.Helper()
 	var out contract.SecretRun
-	err := e.run(pluginsdk.CommandRun{ID: "secrets.run-begin"}, runOf(token, argv, names...), &out)
+	err := e.run(pluginsdk.CommandRun{By: testutil.Owner, ID: "secrets.run-begin"}, runOf(token, argv, names...), &out)
 	return out, err
 }
 
@@ -96,7 +96,7 @@ func (e *testEnv) beginAsync(token string, argv []string, names ...string) <-cha
 	done := make(chan error, 1)
 	go func() {
 		raw, _ := json.Marshal(runOf(token, argv, names...))
-		_, err := e.p.command(e.t.Context(), pluginsdk.CommandRun{ID: "secrets.run-begin", WorkspaceID: testWorkspace, Args: raw})
+		_, err := e.p.command(e.t.Context(), pluginsdk.CommandRun{By: testutil.Owner, ID: "secrets.run-begin", WorkspaceID: testWorkspace, Args: raw})
 		done <- err
 	}()
 	return done

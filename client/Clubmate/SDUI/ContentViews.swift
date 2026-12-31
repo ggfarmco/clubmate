@@ -24,6 +24,7 @@ struct TextNodeView: View {
 
     @Environment(\.sduiReading) private var reading
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.captionHang) private var captionHang
     @Environment(\.theme) private var theme
 
     private var lines: Int? {
@@ -59,6 +60,7 @@ struct TextNodeView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .help(lines == nil ? "" : text)
+                .padding(.leading, style == "caption" ? captionHang : 0)
         } else if node.string("style") == "strong" {
             Text(text)
                 .font(theme.strong)
@@ -322,6 +324,7 @@ struct HeaderBackChip: View {
     let label: String
     let id: String
     var key: String?
+    var yields = false
     let action: () -> Void
 
     @State private var hovering = false
@@ -340,7 +343,7 @@ struct HeaderBackChip: View {
             .foregroundStyle(hovering ? theme.foreground : theme.text2)
             .padding(.horizontal, theme.spacing.l)
             .frame(maxWidth: theme.labelMaxWidth * 1.5, minHeight: theme.control)
-            .fixedSize()
+            .fixedSize(horizontal: !yields, vertical: true)
             .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.pressed : theme.hover))
             .contentShape(Rectangle())
         }
@@ -589,10 +592,18 @@ struct HeaderNodeView: View {
         var meta = false
         var icons = true
         var title: CGFloat?
+        var below = false
         let inline: Int
     }
 
     private var editsTitle: Bool { node.string("field") != nil && (form != nil || pageBar?.part == .top) }
+
+    /// A text that was refused goes again with a press: the page never sends it by itself.
+    private var unsaved: Bool { node.headerState?.unsaved == true && form?.autosave == true && form?.saving == false }
+
+    private var saveButton: SDUINode {
+        SDUINode(type: "button", id: "form.save", props: ["label": .string("Save"), "variant": .string("secondary"), "disabled": .bool(node.bool("disabled") == true)])
+    }
 
     private var barName: String? { node.string("number").flatMap { $0.isEmpty ? nil : $0 } ?? (editsTitle ? node.string("meta") : nil) }
 
@@ -600,8 +611,10 @@ struct HeaderNodeView: View {
 
     private var barFolds: [BarFold] {
         let count = barActions.count
-        return [BarFold(meta: true, icons: false, inline: count), BarFold(icons: false, inline: count), BarFold(icons: false, title: 160, inline: count)]
-            + stride(from: count, through: 0, by: -1).map { BarFold(title: 120, inline: $0) }
+        // Clubmate's state and meta are never cut: once they do not fit beside the title they take a line below.
+        let below = node.headerState != nil || node.string("meta") != nil && !editsTitle
+        return [BarFold(meta: true, icons: false, inline: count), BarFold(icons: false, below: below, inline: count), BarFold(icons: false, title: 160, below: below, inline: count)]
+            + stride(from: count, through: 0, by: -1).map { BarFold(title: 120, below: below, inline: $0) }
     }
 
     @ViewBuilder private var barContent: some View {
@@ -609,7 +622,17 @@ struct HeaderNodeView: View {
             SessionHeaderRow(node: node)
         } else {
             ViewThatFits(in: .horizontal) {
-                ForEach(barFolds, id: \.self) { barRow($0) }
+                ForEach(barFolds, id: \.self) { fold in
+                    if fold.below {
+                        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                            barRow(fold)
+                            barBelow
+                        }
+                        .padding(.vertical, theme.spacing.s)
+                    } else {
+                        barRow(fold)
+                    }
+                }
             }
         }
     }
@@ -618,13 +641,9 @@ struct HeaderNodeView: View {
         HStack(spacing: theme.spacing.m) {
             back
             HeaderTitleMenu(node: node) { barTitle(fold.title) }
-            if let state = node.headerState {
-                Text([state.place, state.text].compactMap(\.self).joined(separator: " · "))
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.tone(state.tone) ?? theme.text2)
+            if !fold.below, barState != nil {
+                barStateText
                     .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(fold.title == nil ? 0 : 0.5)
             }
             if let tabs = node.headerTabs {
                 SDUINodeView(node: tabs.node).equatable()
@@ -650,6 +669,30 @@ struct HeaderNodeView: View {
         }
     }
 
+    private var barState: String? {
+        node.headerState.map { [$0.place, $0.text].compactMap(\.self).joined(separator: " · ") }
+    }
+
+    private var barStateText: some View {
+        Text(barState ?? "")
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.tone(node.headerState?.tone) ?? theme.text2)
+    }
+
+    private var barBelow: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            if barState != nil { barStateText.wholeText() }
+            if !editsTitle, let meta = node.string("meta") {
+                Text(meta)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .wholeText()
+            }
+        }
+        // Its own width must not choose the fold of the row above it.
+        .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+
     private func barTitle(_ width: CGFloat?) -> some View {
         let title = node.string("title") ?? ""
         let shown = barName ?? title
@@ -668,8 +711,11 @@ struct HeaderNodeView: View {
             VStack(alignment: .leading, spacing: theme.spacing.l) {
                 if editsTitle {
                     HeaderTitleField(title: node.string("title") ?? "", field: node.string("field") ?? "", error: node.string("error").flatMap { $0.isEmpty ? nil : $0 })
-                    if !node.headerWays.isEmpty {
-                        FlowLayout(spacing: theme.spacing.m) { buttons(node.headerWays) }
+                    if !node.headerWays.isEmpty || unsaved {
+                        FlowLayout(spacing: theme.spacing.m) {
+                            if unsaved { SDUINodeView(node: saveButton).equatable() }
+                            buttons(node.headerWays)
+                        }
                     }
                 }
                 keyLine
@@ -1054,18 +1100,14 @@ struct HeaderNodeView: View {
             let place = Text(state.place)
                 .font(theme.strong)
                 .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .truncationMode(.label)
             let text = state.text.map {
                 Text($0)
                     .font(theme.ui)
                     .foregroundStyle(theme.tone(state.tone) ?? theme.text2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) { place; text }
-                VStack(alignment: .leading, spacing: theme.spacing.xs) { place; text }
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) { place.fixedSize(); text?.fixedSize() }
+                VStack(alignment: .leading, spacing: theme.spacing.xs) { place.wholeText(); text?.wholeText() }
             }
             .help([state.place, state.text].compactMap { $0 }.joined(separator: " · "))
             .accessibilityElement(children: .combine)
@@ -1349,6 +1391,7 @@ private struct HeaderTitleField: View {
         if refocus { self.refocus() }
         guard text != shown else { return }
         committed = text
+        form?.touch(field)
         form?.values[field] = .string(text)
         if form?.autosave == true {
             form?.edited()

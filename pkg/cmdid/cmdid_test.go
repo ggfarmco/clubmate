@@ -27,6 +27,7 @@ var (
 	busTopicsNamedLikeCommands = []string{
 		"plugins/internal/agentsapi/agentsapi.go agents.usage",
 		"plugins/remote/events.go agents.usage",
+		"internal/rpc/signin.go agents.usage",
 		"plugins/triggers/event.go editor-nvim.review",
 		"plugins/triggers/event.go editors.review",
 		"plugins/internal/editorapi/editorapi.go editors.review",

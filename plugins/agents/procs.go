@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -38,6 +39,8 @@ type procSlot struct {
 	ready chan struct{}
 	proc  *agentProc
 	err   error
+	// waiting counts the callers of a slot that is not ready. Each of them gets its share of attaching with the process.
+	waiting int
 }
 
 func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
@@ -52,29 +55,30 @@ func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
 		if !ok {
 			slot = &procSlot{ready: make(chan struct{})}
 			a.procs[k] = slot
+			// The start is apart from its callers, so one that gives up does not take the process from the others.
+			go func() {
+				p, err := a.startProc(context.WithoutCancel(ctx), rec)
+				a.mu.Lock()
+				slot.fill(p, err)
+				if err != nil {
+					delete(a.procs, k)
+				}
+				a.mu.Unlock()
+				close(slot.ready)
+				if err == nil {
+					a.release(p)
+				}
+			}()
+		}
+		if slot.proc == nil {
+			slot.waiting++
 			a.mu.Unlock()
-			p, err := a.startProc(ctx, rec)
-			a.mu.Lock()
-			slot.proc, slot.err = p, err
-			if err != nil {
-				delete(a.procs, k)
-			} else {
-				p.attaching++
+			p, unused, err := slot.wait(ctx, &a.mu)
+			if unused != nil {
+				a.attachEnded(unused)
 			}
-			a.mu.Unlock()
-			close(slot.ready)
 			return p, err
 		}
-		a.mu.Unlock()
-		select {
-		case <-slot.ready:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		if slot.err != nil {
-			return nil, slot.err
-		}
-		a.mu.Lock()
 		if a.procs[k] == slot && slot.proc.alive() {
 			slot.proc.attaching++
 			a.mu.Unlock()
@@ -87,6 +91,28 @@ func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
 	}
 }
 
+func (slot *procSlot) fill(p *agentProc, err error) {
+	slot.proc, slot.err = p, err
+	if err == nil {
+		p.attaching += slot.waiting
+	}
+}
+
+// wait gives up with ctx. It then returns the process if one came in the meantime, since this caller has a share of attaching in it.
+func (slot *procSlot) wait(ctx context.Context, mu sync.Locker) (p, unused *agentProc, err error) {
+	select {
+	case <-slot.ready:
+		return slot.proc, nil, slot.err
+	case <-ctx.Done():
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if slot.proc == nil {
+		slot.waiting--
+	}
+	return nil, slot.proc, ctx.Err()
+}
+
 func procKey(rec record) string {
 	if agentOf(rec).Scope() == agent.PerSession {
 		return rec.Agent + "\x00" + rec.ID
@@ -95,22 +121,27 @@ func procKey(rec record) string {
 }
 
 func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
+	if err := procgroups.Check(); err != nil {
+		return nil, err
+	}
 	id, workspace, root := rec.Agent, rec.Workspace, rec.Worktree
-	ag, ok := agent.Get(id)
-	if !ok {
+	if _, ok := agent.Get(id); !ok {
 		return nil, agent.Unknown(id)
 	}
+	ag := agentOf(rec)
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), rec.quiet(), a.setupChecks.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), rec.ownToolsOnly(), a.setupChecks.installingFor(ag.ID()))
 	a.setupChecks.launched(ag.ID(), err)
 	if err != nil {
 		return nil, err
 	}
-	p, err := startProc(l, id, root, a.procExited, a.usage.Observe)
+	quotas := quotasPart(a)
+	l.onQuota = quotas.observer(id)
+	p, err := startProc(l, id, root, a.procExited, quotas.meter(ag))
 	if err != nil {
 		return nil, err
 	}
-	p.sessionEnv = env
+	p.sessionEnv, p.route = env, rec.Route
 	p.onHosts = a.syncHosts
 	a.groups.Add(p.pgid)
 	go a.registerProc(ctx, p, workspace)
@@ -134,9 +165,9 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, err
 	}
 	a.uiMu.Lock()
-	a.resumable[id] = p.caps.SessionCapabilities.Resume != nil
-	a.forks[id] = p.caps.SessionCapabilities.Fork != nil
-	a.steers[id] = p.steering
+	a.resumable[id] = p.caps.Resume
+	a.forks[id] = p.caps.Fork
+	a.steers[id] = p.caps.Steer
 	a.uiMu.Unlock()
 	return p, nil
 }
@@ -154,7 +185,7 @@ func (a *app) registerProc(ctx context.Context, p *agentProc, workspace string) 
 		if !p.alive() {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d), its shell counts as the user until it is registered: %v\n", p.pgid, attempt, registerAttempts, err)
+		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d): %v\n", p.pgid, attempt, registerAttempts, err)
 		if attempt == registerAttempts {
 			return
 		}
@@ -171,7 +202,7 @@ func (a *app) syncHosts(p *agentProc) {
 	defer p.hostMu.Unlock()
 	for attempt, delay := 1, hostsRetryDelay; ; attempt, delay = attempt+1, delay*2 {
 		ids := p.hostedIDs()
-		callCtx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		callCtx, cancel := context.WithTimeout(a.host.Own("name the sessions of a process"), callTimeout)
 		err := a.host.SetAgentProcessSessions(callCtx, p.pgid, ids)
 		cancel()
 		if err == nil || !p.alive() {
@@ -201,9 +232,15 @@ func (a *app) procExited(p *agentProc, reason string) {
 			s.mu.Unlock()
 			continue
 		}
+		quiet := p.quiet.Load() || s.rec.closed()
 		sent := s.runsOnLocked(p)
 		running := s.running && sent
 		attaching := s.running && !sent
+		if running && !quiet {
+			// The turn waits for the answer of this process, so it ends itself: only it knows if the prompt went out.
+			s.rec.processGone(reason)
+			attaching = true
+		}
 		s.dropProcLocked()
 		asked := s.processPermsLocked()
 		if !s.busyLocked() && len(asked) == 0 {
@@ -227,7 +264,6 @@ func (a *app) procExited(p *agentProc, reason string) {
 			s.cancelPermissionLocked(id)
 		}
 		s.endCallsLocked(false)
-		quiet := p.quiet.Load() || s.rec.closed()
 		var ended agentsapi.Turn
 		if !quiet {
 			s.running = false
@@ -242,9 +278,6 @@ func (a *app) procExited(p *agentProc, reason string) {
 			s.turned(ended)
 			s.changed(changeStatus, true)
 		}
-		if !quiet && running {
-			a.notifyEnd(s, ended)
-		}
 	}
 	p.settle()
 	a.unregisterProc(p)
@@ -257,14 +290,14 @@ func (s *session) dropProcLocked() {
 }
 
 func (a *app) publishProcExited(p *agentProc) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("publish the end of a process"), callTimeout)
 	defer cancel()
 	_, err := a.host.Publish(ctx, procExitedTopic, procExitEvent{Agent: p.agent, PID: p.pgid})
 	logError("publish "+procExitedTopic, err)
 }
 
 func (a *app) unregisterProc(p *agentProc) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("publish the end of a process"), callTimeout)
 	defer cancel()
 	if err := a.host.UnregisterProcess(ctx, p.pgid); err != nil && !p.quiet.Load() {
 		fmt.Fprintln(os.Stderr, "agents: unregister agent process:", err)
@@ -296,11 +329,6 @@ func (a *app) shutdown(ctx context.Context, _ *pluginsdk.Host) {
 		logError("save sessions before stop", a.notes.flush(fctx))
 		cancel()
 	}
-	if a.host != nil {
-		fctx, cancel := context.WithTimeout(ctx, envDelay(shutdownFlushEnv, shutdownFlush))
-		logError("save ui state before stop", a.saved().Flush(fctx))
-		cancel()
-	}
 	a.stopAll()
 }
 
@@ -329,6 +357,7 @@ func (a *app) stopAll() {
 		for _, p := range procs {
 			wg.Go(p.shutdown)
 		}
+		wg.Go(a.codexService.Stop)
 		wg.Wait()
 		for _, s := range sessions {
 			s.flushLog()
@@ -393,9 +422,9 @@ func (a *app) envTurn(s *session) bool {
 	s.mu.RLock()
 	p := s.proc
 	s.mu.RUnlock()
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("compare the environment before a turn"), checkpointLimit)
 	defer cancel()
-	if p == nil || !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
+	if p == nil || !p.signedOver() && !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
 		return false
 	}
 	res, _ := a.detachForHook(s, true, sync.OnceValues(proc.List))
@@ -407,6 +436,9 @@ func orphanMarkers() []string {
 	for _, id := range agent.IDs() {
 		ag, _ := agent.Get(id)
 		out = append(out, ag.Bin(), os.Getenv(agent.CommandEnv(id)))
+		if m, ok := ag.(agent.Marked); ok {
+			out = append(out, m.Marker())
+		}
 	}
 	return out
 }

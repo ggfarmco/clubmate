@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -257,7 +258,7 @@ func (a *app) openFolders(ctx context.Context, args []string) error {
 }
 
 func (a *app) launchWithoutClients(ctx context.Context, clients int, id string) error {
-	if clients > 0 || os.Getenv("CLUBMATE_TEST_MODE") != "" {
+	if clients > 0 || runtime.GOOS == "linux" || os.Getenv("CLUBMATE_TEST_MODE") != "" {
 		return nil
 	}
 	return a.launch(ctx, id)

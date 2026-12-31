@@ -305,7 +305,8 @@
             "shortcut": "opt+2",
             "rule": "Bash(go test:*)",
             "scope": "in demo on this Mac",
-            "workspace": "demo"
+            "workspace": "demo",
+            "right": "admin"
           },
           {
             "id": "deny",
@@ -317,7 +318,8 @@
             "id": "deny_always",
             "label": "Always reject",
             "kind": "reject_always",
-            "menu": true
+            "menu": true,
+            "right": "admin"
           }
         ],
         "note": "The agent waits until you answer. Anything waiting also shows under Needs you and in notifications."
@@ -331,7 +333,7 @@
     {
       "text": "Claude",
       "title": "Agent",
-      "help": "Chosen when the session started. Another agent: right-click + › New session in worktree (⌃⌘N)"
+      "help": "Chosen when the session started. For another agent, use Hand off in the header."
     },
     {
       "text": "Ask before edits",

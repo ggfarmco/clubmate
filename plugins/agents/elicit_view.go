@@ -12,8 +12,7 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -25,7 +24,7 @@ const (
 	actElicitDoc      = "elicitationDoc"
 	askDocNode        = "/doc/"
 	maxOptionShortcut = 9
-	customSuffix      = "_custom"
+	customSuffix      = harness.OwnAnswerSuffix
 	cardTone          = "warning"
 	textLines         = 4
 	questionGap       = 10
@@ -50,10 +49,15 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc, sc.NoDocOnCard)
 	}
 	if en.Response != nil || !sc.Pending[en.ID] {
-		return sdui.MutedText(elicitationOutcome(en) + " · " + texts.FirstLine(el.Message))
+		summary := sdui.MutedText(elicitationOutcome(en) + " · " + el.asks())
+		if len(el.Fields) != 0 && (en.Response == nil || en.Response.Action == harness.AnswerCancel) {
+			// Keep the entry id for paging. Only a cancelled request can show its local draft.
+			return sdui.VStack(sdui.WithID(summary, elicitationNode(sc.View.Session.ID, en.ID)+"/cancelled"))
+		}
+		return summary
 	}
 	id, who := elicitationNode(sc.View.Session.ID, en.ID), agentLabel(sc.View.Session.Agent)
-	if el.Mode == acp.ElicitationURL {
+	if el.Mode == harness.QuestionURL {
 		open := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/open", "Open in browser", "safari"), actElicitOpen), "primary")
 		decline := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", "Decline", ""), actElicitDecline), "ghost")
 		return sdui.Form(id, askingCard(cardTone, "person.badge.key.fill", askingTitle(fmt.Sprintf(signInHead, who)), sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
@@ -86,7 +90,7 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if ad, rec := el.AskDoc, sc.View.Session; ad != nil && rec.Night == "" && rec.ParentSession == "" {
 		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
 	}
-	return sdui.WithDock(form)
+	return sdui.WithDock(sdui.GiveBack(form, returnedFields(sc.View.Session, id)))
 }
 
 func askingTitle(text string) sdui.Node {
@@ -115,7 +119,7 @@ func questionLead(el elicitation) string {
 
 func asksWithDocs(en *entry) bool {
 	el := en.Elicitation
-	return en.Kind == entryElicitation && el != nil && el.Mode != acp.ElicitationURL && en.Response == nil
+	return en.Kind == entryElicitation && el != nil && el.Mode != harness.QuestionURL && en.Response == nil
 }
 
 func askDocButtons(id string, docs []sdui.DocCard) []sdui.Node {
@@ -152,9 +156,9 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 		}
 		return a.host.RunCommand(ctx, docsOpenCmd, ev.WorkspaceID, docsOpenArgs{Path: path, Session: s.snapshot().ID}, nil)
 	case actElicitDecline:
-		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline}, "")
+		return s.respond(id, harness.Answer{Action: harness.AnswerDecline}, "")
 	case actElicitAskAgain:
-		return a.askAgain(s, id)
+		return a.askAgain(ctx, s, id)
 	case actElicitAnswerHere:
 		return a.answerHere(s, id)
 	case actElicitAskDoc:
@@ -167,14 +171,14 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 		if err := openInBrowser(el.URL); err != nil {
 			return err
 		}
-		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept}, "")
+		return s.respond(id, harness.Answer{Action: harness.AnswerAccept}, "")
 	}
 	var values map[string]any
 	if err := decode(ev.Value, &values); err != nil {
 		return err
 	}
 	s.userSpoke()
-	return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(elicitationNode(s.snapshot().ID, id), el, values)}, "")
+	return s.respond(id, harness.Answer{Action: harness.AnswerAccept, Content: formContent(elicitationNode(s.snapshot().ID, id), el, values)}, "")
 }
 
 func docked(sc screen) bool {
@@ -185,16 +189,16 @@ func docked(sc screen) bool {
 func elicitationOutcome(en *entry) string {
 	el, resp := en.Elicitation, en.Response
 	switch {
-	case resp == nil || resp.Action == acp.ElicitationCancel:
+	case resp == nil || resp.Action == harness.AnswerCancel:
 		return formLabels.Cancelled
-	case resp.Action == acp.ElicitationDecline:
-		if el.Mode == acp.ElicitationURL {
+	case resp.Action == harness.AnswerDecline:
+		if el.Mode == harness.QuestionURL {
 			return "Declined"
 		}
 		return formLabels.Skipped
-	case el.Mode == acp.ElicitationURL && en.Completed:
+	case el.Mode == harness.QuestionURL && en.Completed:
 		return "Done"
-	case el.Mode == acp.ElicitationURL:
+	case el.Mode == harness.QuestionURL:
 		return "Opened in the browser"
 	}
 	var parts []string

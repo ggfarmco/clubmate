@@ -66,12 +66,6 @@ func pinStrip(p *sdui.ChoiceProps, parent, option string, rec record) {
 	}
 }
 
-type asideFocus struct {
-	section string
-	slot    string
-	node    string
-}
-
 func (a *app) besideOf(workspaceID, selected string) string {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
@@ -104,41 +98,13 @@ func (a *app) setBeside(workspaceID, parent, aside string) {
 	p.beside[parent] = aside
 }
 
-func (a *app) focusAfterNode(workspaceID, slot, node string) {
-	section := sectionID
-	if slot == factoryChatSlot {
-		section = factorySection
-	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	p.focusNode = asideFocus{section: section, slot: slot, node: node}
-	a.uiMu.Unlock()
-}
-
-func (a *app) takeFocusNode(workspaceID string) asideFocus {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	f := p.focusNode
-	p.focusNode = asideFocus{}
-	return f
-}
-
-func (a *app) asideScreen(ctx context.Context, workspaceID string, id string, children string) (screen, bool) {
-	s := a.session(id)
-	if s == nil {
-		return screen{}, false
-	}
-	sc := a.screen(ctx, workspaceID, s, children)
-	sc.Beside, sc.Pinned = true, nil
-	return sc, true
-}
-
 func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string) error {
+	if goesTo(ctx, routeAside, sdui.Params{paramSession: parent, "aside": aside}) {
+		return nil
+	}
 	a.setBeside(workspaceID, parent, aside)
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.queue = false
 	selected := p.selected
 	a.uiMu.Unlock()
 	if askOwner(selected) != parent {
@@ -146,7 +112,6 @@ func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string)
 			return err
 		}
 	}
-	a.focusAfterNode(workspaceID, asideSlot, aside+"/composer")
 	return nil
 }
 
@@ -196,6 +161,38 @@ func (a *app) askArmed(ctx context.Context, workspaceID string, s *session, item
 
 func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
 	rec := s.snapshot()
+	if ev.Route != "" {
+		if !namedPerson(ev.By, ev.IsPerson()) {
+			return errUserAction
+		}
+		if ev.Action == actAsideNext {
+			parent, current := rec.ID, ""
+			if rec.isAside() {
+				parent, current = rec.ParentSession, rec.ID
+			}
+			return a.nextFrom(ctx, ev.WorkspaceID, parent, current)
+		}
+		if !rec.isAside() {
+			return errNotAside
+		}
+		switch ev.Action {
+		case actAsideKeep:
+			if err := a.keepAside(ctx, s); err != nil {
+				return err
+			}
+			fallthrough
+		case actAsideFull:
+			goesToPage(ctx, rec.ID)
+		case actAsideBeside:
+			return a.showBeside(ctx, ev.WorkspaceID, rec.ParentSession, rec.ID)
+		case actAsideClose:
+			a.closeTree(ctx, s)
+			fallthrough
+		case actAsideParent, actAsideHide:
+			goesToPage(ctx, rec.ParentSession)
+		}
+		return nil
+	}
 	if ev.Action == actAsideNext {
 		return a.nextAside(ctx, ev.WorkspaceID, rec.ID)
 	}
@@ -209,7 +206,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
 	case actAsideBeside:
 		return a.showBeside(ctx, ev.WorkspaceID, parent, rec.ID)
 	case actAsideParent:
@@ -218,7 +214,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 			return err
 		}
 		a.anchorAside(ev.WorkspaceID, rec)
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
 	case actAsideKeep:
 		if err := a.keepAside(ctx, s); err != nil {
 			return err
@@ -227,7 +222,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
 	case actAsideHide:
 		a.setBeside(ev.WorkspaceID, parent, "")
 	case actAsideClose:
@@ -239,12 +233,14 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.selectSession(ctx, ev.WorkspaceID, parent); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
 	}
 	return nil
 }
 
 func (a *app) nextAside(ctx context.Context, workspaceID, parent string) error {
+	return a.nextFrom(ctx, workspaceID, parent, a.besideOf(workspaceID, parent))
+}
+func (a *app) nextFrom(ctx context.Context, workspaceID, parent, current string) error {
 	var ids []string
 	for _, c := range a.asides(parent) {
 		if rec := c.snapshot(); !rec.closed() {
@@ -255,7 +251,7 @@ func (a *app) nextAside(ctx context.Context, workspaceID, parent string) error {
 		return nil
 	}
 	next := ids[0]
-	if i := slices.Index(ids, a.besideOf(workspaceID, parent)); i >= 0 {
+	if i := slices.Index(ids, current); i >= 0 {
 		next = ids[(i+1)%len(ids)]
 	}
 	return a.showBeside(ctx, workspaceID, parent, next)
@@ -280,7 +276,6 @@ func (a *app) anchorAside(workspaceID string, rec record) {
 	if node == "" {
 		return
 	}
-	parent.showTranscript(true, true)
 	reveal := asideReveal(an, parent.openCard().Entry)
 	st := a.sessionState(workspaceID, pid)
 	current := parent.currentTurn()
@@ -325,7 +320,7 @@ func asideHeader(sc screen) sdui.Node {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideFullNode, asideBesideLabel, asideBesideIcon), actAsideBeside), sdui.VariantGhost), asideFullKey))
 	}
 	buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideKeepNode, asideKeepLabel, asideKeepIcon), actAsideKeep), sdui.VariantGhost), asideKeepKey))
-	if sc.Parent != "" && !sc.BesideDoc {
+	if sc.Parent != "" {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/parent", "from "+sc.Parent, asideParentIcon), actAsideParent), sdui.VariantGhost), asideParentKey))
 	}
 	closeButton := sdui.WithCorner(sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideCloseNode, asideCloseLabel, asideCloseIcon), actAsideClose), sdui.VariantGhost)), asideCloseHint))

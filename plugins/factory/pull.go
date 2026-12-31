@@ -32,6 +32,7 @@ const (
 	whyNoAsk    = "the session asks nothing"
 	whyNoStart  = "the step did not start: "
 	askYourStep = "the %s step is yours: do it, then move the card"
+	askToStart  = "a person brought this card: move it to start the work"
 
 	waitsForSignIn = "waits for a sign-in to %s"
 
@@ -67,7 +68,20 @@ type claim struct {
 	MoveModel   string `json:"moveModel,omitempty"`
 	MoveEffort  string `json:"moveEffort,omitempty"`
 
+	Handing *handingMark `json:"handing,omitempty"`
+	// Session is the one that the run was handed to. Empty is the session that the run started.
+	Session string `json:"session,omitempty"`
+
 	BoardTexts bool `json:"boardTexts,omitempty"`
+}
+
+// handingMark says that the session of the claim is being handed off to the agent that the user picked.
+type handingMark struct {
+	Request string    `json:"request"`
+	Runtime string    `json:"runtime,omitempty"`
+	Model   string    `json:"model,omitempty"`
+	Effort  string    `json:"effort,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 type pastRun struct {
@@ -76,6 +90,7 @@ type pastRun struct {
 	Agent   Address `json:"agent"`
 	Ended   bool    `json:"ended,omitempty"`
 	Runtime string  `json:"runtime,omitempty"`
+	Model   string  `json:"model,omitempty"`
 	Seat    string  `json:"seat,omitempty"`
 	Woken   bool    `json:"woken,omitempty"`
 	Turn    int     `json:"turn,omitempty"`
@@ -86,7 +101,7 @@ type pastRun struct {
 }
 
 func (cl claim) past() pastRun {
-	return pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime, BoardTexts: cl.BoardTexts}
+	return pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime, Model: cl.Model, BoardTexts: cl.BoardTexts}
 }
 
 type puller struct {
@@ -113,7 +128,7 @@ type puller struct {
 }
 
 func (a *app) startWork() {
-	bg, cancel := context.WithCancel(context.Background())
+	bg, cancel := context.WithCancel(ownContext("the engine of the boards starts agents by the rules of a board"))
 	a.ui = newScreenUI()
 	a.notes = newNoteCache()
 	a.spends = spendReads()
@@ -142,7 +157,6 @@ func (a *app) startWork() {
 func (a *app) startLoop() {
 	a.startScreens()
 	a.startRefs()
-	a.startLinks()
 	a.pl.wg.Add(3)
 	go a.loop()
 	go a.prLoop()
@@ -186,9 +200,8 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	}
 	errs := []error{a.waitPass(ctx, ws), a.swarmPass(ctx, ws), a.requeueOrphans(ctx, ws), a.councilPass(ctx, ws)}
 	for _, cl := range a.store.claimList(ws) {
-		ctx, ok := a.cardAction(ctx, ws, cl.Card)
 		switch {
-		case !ok || a.claimHalted(ws, cl):
+		case a.claimHalted(ws, cl):
 		case a.staleClaim(ws, cl):
 			errs = append(errs, a.dropStale(ctx, ws, cl))
 		case !cl.Started && !a.backingOff(cl.Run):
@@ -196,15 +209,11 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 		}
 	}
 	rts := a.runtimeReader(ctx, ws)
-	errs = append(errs, a.moveLimited(ctx, ws, rts))
+	errs = append(errs, a.handingPass(ctx, ws), a.moveLimited(ctx, ws, rts))
 	seen := map[string]bool{}
 	for _, line := range a.pullLines(ws) {
 		fairQueue(line, func(item pullItem, first bool) bool {
 			seen[item.Card.ID] = true
-			ctx, ok := a.loopAction(ctx, ws, item.Board.ID)
-			if !ok {
-				return false
-			}
 			later, err := a.take(ctx, ws, item, rts, first)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("card #%s: %w", cardNo(item.Card), err))
@@ -222,9 +231,7 @@ func (a *app) dropOldWaits(ctx context.Context, ws string, seen map[string]bool)
 		if seen[c.ID] || c.State != stateQueued || c.Waits == "" {
 			continue
 		}
-		if ctx, ok := a.loopAction(ctx, ws, c.Board); ok {
-			errs = append(errs, a.setWaits(ctx, ws, c, "", nil))
-		}
+		errs = append(errs, a.setWaits(ctx, ws, c, "", nil))
 	}
 	return errors.Join(errs...)
 }
@@ -233,10 +240,6 @@ func (a *app) requeueOrphans(ctx context.Context, ws string) error {
 	var errs []error
 	for _, c := range a.store.cardsAll(ws) {
 		if !a.orphaned(ws, c) {
-			continue
-		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
 			continue
 		}
 		_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
@@ -287,7 +290,7 @@ func (a *app) take(ctx context.Context, ws string, item pullItem, rts *runtimeRe
 		d := a.decide(ws, b, c, infos, open)
 		switch d.Kind {
 		case decideUser:
-			return false, a.handToUser(ctx, ws, c.ID, d.Step)
+			return false, a.handToUser(ctx, ws, c.ID, d.Step, d.Role.Filler)
 		case decideWait, decideNobody, decideSignIn:
 			return false, a.setWaits(ctx, ws, c, d.Why, d.Busy)
 		case decideLimit:
@@ -342,7 +345,7 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step string, r route
 		}
 		c.State, c.LimitBack, c.Limit = stateWaitsForLimit, r.Until, r.Limit
 		c.noWait()
-		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(r.Runtime, defaultRuntime), a.now())
+		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(r.Runtime, legacyRuntime), a.now())
 		return nil
 	})
 	if errors.Is(err, errNoChange) {
@@ -351,15 +354,18 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step string, r route
 	return err
 }
 
-func (a *app) handToUser(ctx context.Context, ws, cardID string, step Step) error {
+func (a *app) handToUser(ctx context.Context, ws, cardID string, step Step, who Address) error {
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
-		if c.State != stateQueued || c.Step != step.ID || c.Landing != nil || !a.stillFills(ws, c.Board, step.ID, userLocal) {
+		if c.State != stateQueued || c.Step != step.ID || c.Landing != nil || !a.stillFills(ws, c.Board, step.ID, who) {
 			return errNoChange
 		}
 		if _, held := a.store.claim(ws, c.ID); held {
 			return errNoChange
 		}
 		c.State, c.Ask = stateAsksYou, fmt.Sprintf(askYourStep, cmp.Or(step.Title, step.ID))
+		if c.Unstarted && isPerson(who) {
+			c.Ask = askToStart
+		}
 		return nil
 	})
 	if errors.Is(err, errNoChange) {
@@ -378,8 +384,8 @@ func (a *app) heldForLimit(ws string, cards []Card) []Card {
 	})
 }
 
-func (a *app) limitedFor(runtime string) (bool, *time.Time) {
-	c := a.exec.Capacity(runtime)
+func (a *app) limitedFor(runtime, model string) (bool, *time.Time) {
+	c := a.exec.Capacity(runtime, model)
 	return !c.Free, c.LimitUntil
 }
 
@@ -441,9 +447,6 @@ func (a *app) setWaits(ctx context.Context, ws string, c Card, text string, busy
 }
 
 func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, step Step, addr Address, r route, from branchFrom) (claim, bool, error) {
-	if a.still(ctx, ws, b.ID) != nil {
-		return claim{}, false, nil
-	}
 	var cl claim
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
 		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
@@ -469,7 +472,7 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 		if needsCouncil(*c, step) || c.opinionsUnposted() {
 			return errNoChange
 		}
-		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, defaultRuntime) == r.Runtime {
+		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, legacyRuntime) == r.Runtime {
 			cl.Run, cl.Reuse, cl.BoardTexts = past.Run, true, past.BoardTexts
 		} else if err := a.store.forgetParkedLocked(ctx, ws, c.ID, step.ID); err != nil {
 			return err
@@ -603,12 +606,8 @@ func (a *app) claimed(ws string, c Card, cl claim) (Board, Step, Agent, error) {
 }
 
 func (a *app) afterStart(ws string, cl claim, told comments, err error) {
-	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), writeTimeout)
 	defer cancel()
-	if stopped := a.stillCard(ctx, ws, cl.Card); stopped != nil {
-		fmt.Fprintf(os.Stderr, "factory: start run %s of card %s: %v\n", cl.Run, cl.Card, stopped)
-		return
-	}
 	if err == nil {
 		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
 		a.toldWaits(ctx, ws, cl.Card, cl.Run)
@@ -754,9 +753,6 @@ func (a *app) loop() {
 	defer pl.wg.Done()
 	ctx := pl.bg
 	for _, ws := range a.knownWorkspaces(ctx) {
-		for _, board := range a.store.sharedBoards(ws) {
-			a.startFeed(ws, board)
-		}
 		a.pass(ctx, ws)
 		a.tellDay(ws)
 	}
@@ -790,7 +786,6 @@ func (a *app) loop() {
 }
 
 func (a *app) tick(ctx context.Context, ws string) {
-	a.askAgain(ws)
 	a.settleDue(ctx, ws, a.scanRisk(ctx, ws))
 	a.pass(ctx, ws)
 	a.touchDates(ws)
@@ -810,11 +805,7 @@ func (a *app) touchDates(ws string) {
 }
 
 func (a *app) pass(ctx context.Context, ws string) {
-	ctx = noWait(ctx)
 	if err := a.store.ensure(ctx, ws); err == nil {
-		for _, board := range a.store.sharedBoards(ws) {
-			a.applyEvents(ctx, ws, board)
-		}
 		a.moveNotes(ctx, ws)
 		a.startLogs(ctx, ws)
 		a.dayPass(ctx, ws)
@@ -828,6 +819,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 	a.askCutOff(ctx, ws)
 	a.askNewYes(ctx, ws)
 	a.deliverHeld(ctx, ws)
+	a.sendAsks(ctx, ws)
 	if err := a.landPass(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
 	}
@@ -841,6 +833,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 	if ev.Kind == execReady {
 		a.forgetSent()
+		a.asksChecked.Clear()
 		for _, ws := range a.store.workspaces() {
 			a.askAfterStart(ctx, ws)
 			a.tellAsking(ws)
@@ -874,18 +867,11 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		a.dayEvent(ctx, ev)
 		return
 	}
-	if board, ok := a.boardOf(ev.Workspace, strings.TrimSuffix(ev.Card, revertSuffix)); ok {
-		if _, shared := a.store.share(ev.Workspace, board); shared {
-			board = liveBoard(board)
-			a.engines.hold(ev, board)
-			a.applyEvents(ctx, ev.Workspace, board)
-			return
-		}
-	}
 	a.applyEvent(ctx, ev)
 }
 
 func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
+	a.followHandoff(ctx, ev.Workspace, ev.Card)
 	if ev.Kind == execTalk {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
 			a.touch(ev.Workspace, c.ID, c.Board)
@@ -896,6 +882,10 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 	}
 	if slices.Contains(codeKinds, ev.Kind) {
 		a.renewReviews(func(rd reviewRead) bool { return rd.ws == ev.Workspace && rd.card == ev.Card })
+	}
+	if ev.Kind == execPerson || ev.Kind == execPeople {
+		a.peopleAsked(ctx, ev)
+		return
 	}
 	if ev.Kind == execDiff || ev.Kind == execResult || ev.Kind == execDoc {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
@@ -1123,11 +1113,11 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 		gate, waits := a.waitingGate(ev.Workspace, *c)
 		waits = waits && !held
 		switch {
-		case held && cl.Run != ev.Run, c.atWork() != nil, waits && ev.Kind == execLimit:
+		case held && !cl.holds(ev), c.atWork() != nil, waits && ev.Kind == execLimit:
 			return errNoChange
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
-			runtime := a.runtimeOfCard(ev.Workspace, *c)
-			limit := cmp.Or(ev.Limit, &agentsapi.Limit{Runtime: runtime})
+			limit := cmp.Or(ev.Limit, &agentsapi.Limit{Runtime: a.runtimeOfCard(ev.Workspace, *c)})
+			runtime := cmp.Or(limit.Runtime, a.runtimeOfCard(ev.Workspace, *c))
 			if c.State == stateWaitsForLimit && councils.SameTime(c.LimitBack, ev.Until) && councils.SameLimit(c.Limit, limit) {
 				return errNoChange
 			}
@@ -1214,7 +1204,7 @@ func (a *app) failed(ctx context.Context, ev ExecEvent) {
 	a.retroEnded(ctx, ev)
 	cl, ok := a.store.claim(ws, ev.Card)
 	switch {
-	case !ok || cl.Run != ev.Run:
+	case !ok || !cl.holds(ev):
 	case cl.Moving:
 		a.swapMoved(ctx, ws, ev.Card, ev.Run)
 	default:
@@ -1311,9 +1301,9 @@ func agentAddress(id string) Address {
 func (a *app) runtimeOfCard(ws string, c Card) string {
 	if cl, ok := a.store.claim(ws, c.ID); ok {
 		runtime, _ := a.runtimeOf(ws, cl.Agent)
-		return cmp.Or(cl.Runtime, runtime, defaultRuntime)
+		return cmp.Or(cl.Runtime, runtime, legacyRuntime)
 	}
-	return defaultRuntime
+	return legacyRuntime
 }
 
 func (s *store) workspaces() []string {
@@ -1562,4 +1552,29 @@ func claimKey(ws, card string) string {
 
 func pastKey(ws, card string) string {
 	return "runs/" + ws + "/" + card
+}
+
+func (a *app) tellAsking(ws string) {
+	runs := map[string]bool{}
+	for _, c := range a.store.cardsAll(ws) {
+		for _, r := range a.store.requestsOf(ws, c.ID) {
+			if r.Kind == requestQuestion && r.Verdict == nil && r.Run != "" {
+				runs[r.Run] = true
+			}
+		}
+	}
+	a.tell(runs)
+}
+
+func (a *app) tell(runs map[string]bool) {
+	if len(runs) == 0 || a.pl == nil || a.pl.bg.Err() != nil {
+		return
+	}
+	a.pl.wg.Add(1)
+	go func() {
+		defer a.pl.wg.Done()
+		for _, run := range slices.Sorted(maps.Keys(runs)) {
+			a.exec.Tell(a.pl.bg, run)
+		}
+	}()
 }

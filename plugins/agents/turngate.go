@@ -21,7 +21,6 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/lists"
-	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/toolgate"
@@ -129,7 +128,7 @@ func (a *app) planDone(s *session, cancelled bool) (plan donePlan) {
 	case !doneHoldable(rec):
 		return donePlan{base: clearedBase}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("gate a done turn"), checkpointLimit)
 	defer cancel()
 	if prior != nil && prior.Release != "" {
 		return donePlan{base: a.releasedBase(ctx, rec, *prior, prior.Release), release: prior.Release}
@@ -610,29 +609,34 @@ func (s *session) finishableLocked() bool {
 }
 
 func (s *session) finishLocked(p donePlan) (bool, bool) {
+	held, stale := s.holdsLocked(p)
 	s.ending = nil
+	if !stale {
+		s.applyPlanLocked(p, held)
+	}
+	return held, stale
+}
+
+func (s *session) holdsLocked(p donePlan) (held, stale bool) {
 	gate := p.carry
 	if p.held != nil {
 		gate = p.held.Gate
 	}
-	paused := s.pauses != nil && s.pauses.since(gate, p.pauses)
+	return planHolds(p, s.rec.HeldGate, s.rec.Held, s.pauses != nil && s.pauses.since(gate, p.pauses))
+}
+
+func (s *session) applyPlanLocked(p donePlan, held bool) {
 	switch {
-	case (p.held != nil || p.carry != "") && (p.seen != s.rec.HeldGate || paused):
-		return true, true
-	case (p.held != nil || p.carry != "") && s.rec.Held != p.from:
-		return true, true
+	case !held:
+		s.rec.HeldGate = p.carry
+		s.setStatusLocked(statusDone, "")
+		s.rebaseLocked(p.base)
 	case p.held != nil:
 		s.rec.Held, s.rec.HeldGate = p.held, ""
 		s.rec.UpdatedAt = time.Now().UTC()
-		return true, false
-	case p.stop && s.rec.Held != nil:
+	default:
 		s.setStatusLocked(statusIdle, "")
-		return true, false
 	}
-	s.rec.HeldGate = p.carry
-	s.setStatusLocked(statusDone, "")
-	s.rebaseLocked(p.base)
-	return false, false
 }
 
 func (a *app) finishTurn(s *session) {
@@ -650,46 +654,32 @@ func (a *app) finishTurn(s *session) {
 	}
 	prior := s.rec.Held
 	held, stale := s.finishLocked(plan)
+	v := settle(endFacts{Cancelled: cancelled, Planned: true, Held: held, Stale: stale})
 	ended := s.turnLocked()
 	ended.Stopped = cancelled
+	t := s.rec.keepTail(v, s.turn, freed(prior, plan.release))
 	s.mu.Unlock()
-	if stale {
+	switch v.End {
+	case endStale:
 		a.finishTurn(s)
 		return
+	case endHeld:
+		a.holdOn(s, plan, prior)
+	default:
+		a.closeHeldRound(s.doneHold(), prior)
+		a.doneTail(s, v, t, ended)
 	}
-	a.planned(s, plan, prior, held, ended, cancelled)
 	go a.rehookSession(s)
 }
 
-func (a *app) planned(s *session, plan donePlan, prior *heldTurn, held bool, ended agentsapi.Turn, cancelled bool) {
-	switch {
-	case plan.stop && prior != nil:
-		s.changed(changeStatus, true)
-		a.logHeld(s, *prior, gateStopped, landgate.ByUser)
-	case held:
-		s.changed(changeStatus, true)
-		a.reviewHeld(s.doneHold())
-	default:
-		a.closeHeldRound(s.doneHold(), prior)
-		a.doneTail(s, ended, cancelled)
-		if plan.release != "" && prior != nil {
-			a.logReleased(s, *prior, plan.release)
-		}
-	}
-}
-
-func (a *app) doneTail(s *session, ended agentsapi.Turn, cancelled bool) {
-	s.turned(ended)
+// holdOn goes on with work that a Done gate keeps, or that a person stopped while a gate kept it.
+func (a *app) holdOn(s *session, plan donePlan, prior *heldTurn) {
 	s.changed(changeStatus, true)
-	if !cancelled {
-		a.notifyEnd(s, ended)
+	if plan.stop && prior != nil {
+		a.logHeld(s, *prior, gateStopped, landgate.ByUser)
+		return
 	}
-	a.markReview(s)
-	a.recordFacts(s, true)
-	a.gateTurnEnded(s, !cancelled)
-	a.cleanupChild(s)
-	a.closeVanishedChildren(s)
-	a.handoffAfter(s, cancelled)
+	a.reviewHeld(s.doneHold())
 }
 
 func (s *session) rebaseLocked(b *gateBase) {
@@ -721,7 +711,7 @@ func (a *app) releaseHeld(s *session, key, by string) {
 	}
 	rec := s.rec
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("release held work"), checkpointLimit)
 	base := a.releasedBase(ctx, rec, *h, by)
 	cancel()
 	s.mu.Lock()
@@ -734,20 +724,26 @@ func (a *app) releaseHeld(s *session, key, by string) {
 	s.rebaseLocked(base)
 	s.setStatusLocked(statusDone, "")
 	ended := s.turnLocked()
+	v := settle(endFacts{Planned: true})
+	t := s.rec.keepTail(v, s.turn, freed(h, by))
 	s.mu.Unlock()
 	a.closeHeldRound(s.doneHold(), h)
-	a.doneTail(s, ended, false)
-	a.logReleased(s, *h, by)
+	a.doneTail(s, v, t, ended)
 }
 
-func (a *app) logReleased(s *session, h heldTurn, by string) {
+// logReleased writes one line for a key, also when the end of the turn runs again after a restart.
+func (a *app) logReleased(s *session, h heldTurn, by, key string) {
+	outcome := gateReleased
 	switch by {
 	case landgate.ByReviewer:
+		return
 	case landgate.ByUser:
-		a.logHeld(s, h, gateApproved, by)
-	default:
-		a.logHeld(s, h, gateReleased, by)
+		outcome = gateApproved
 	}
+	rec := s.snapshot()
+	v := heldVerdict(rec, h, outcome, by, callLine(rec, h.Gate))
+	v.Key = key
+	a.logGateVerdict(a.host.Own("log the verdict on held work"), v)
 }
 
 func (a *app) logHeld(s *session, h heldTurn, outcome, by string) {
@@ -755,8 +751,11 @@ func (a *app) logHeld(s *session, h heldTurn, outcome, by string) {
 }
 
 func (a *app) logHeldCall(s *session, h heldTurn, outcome, by, call string) {
-	rec := s.snapshot()
-	a.logGateVerdict(context.Background(), gateVerdict{Gate: h.Gate, Workspace: rec.Workspace, Outcome: outcome, By: by, Lander: rec.ID, Title: rec.Title, Call: call, Round: h.Round, Findings: h.Findings, Deferred: h.Deferred, Summary: h.Summary, At: time.Now().UTC()})
+	a.logGateVerdict(a.host.Own("log the verdict on held work"), heldVerdict(s.snapshot(), h, outcome, by, call))
+}
+
+func heldVerdict(rec record, h heldTurn, outcome, by, call string) gateVerdict {
+	return gateVerdict{Gate: h.Gate, Workspace: rec.Workspace, Outcome: outcome, By: by, Lander: rec.ID, Title: rec.Title, Call: call, Round: h.Round, Findings: h.Findings, Deferred: h.Deferred, Summary: h.Summary, At: time.Now().UTC()}
 }
 
 func (a *app) turnWrote(ctx context.Context, s *session, tree string) []string {

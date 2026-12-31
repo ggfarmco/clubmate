@@ -9,9 +9,9 @@
     "commands": [
       {
         "id": "capture.propose",
+        "right": "agent.prompt",
         "title": "What a thought becomes",
         "hidden": true,
-        "remote": true,
         "readOnly": true,
         "description": "The kind the capture field proposes for a text: {kind} is card, task or session. A text that ends with a question mark, or whose first word is a question word (как, почему, зачем, what, why, how), is a session; any other text is the first of card, task and session that is in kinds. It asks no model and no other plugin.",
         "args": {
@@ -29,9 +29,9 @@
       },
       {
         "id": "capture.look",
+        "right": "agent.prompt",
         "title": "Rows of the capture field",
         "hidden": true,
-        "remote": true,
         "readOnly": true,
         "timeout": 6,
         "description": "The rows of the capture field, each with what happens to a thought sent there. Returns {rows: [{kind, label, icon, words?, blocked?, worktree?, board?, boards?}], silent}. Show every string as it is; the order never changes.",
@@ -40,7 +40,7 @@
           "properties": {
             "board": {"type": "string", "description": "The board the user picked last; the first live board when it is not live."},
             "worktree": {"type": "string", "description": "The worktree on the user's screen, for agents.place."},
-            "selected": {"type": "boolean", "description": "Else use the worktree of the session selected on Agents (the Mac)."}
+            "selected": {"type": "boolean", "description": "Without worktree: the worktree of the session that the asking device has open; home when it has none or several."}
           }
         },
         "result": {

@@ -3,15 +3,22 @@ set -uo pipefail
 
 usage() {
   echo "usage: $0 [--dry-run] <workspace> [<sha>]" >&2
+  echo "       $0 --beta [--dry-run] <workspace> <sha>   a GitHub pre-release of a commit that is not on main" >&2
   exit 2
 }
 
 DRY=""
-if [[ "${1:-}" == --dry-run ]]; then
-  DRY=1
+BETA=""
+while [[ "${1:-}" == -* ]]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --beta) BETA=1 ;;
+    *) usage ;;
+  esac
   shift
-fi
-[[ $# -ge 1 && $# -le 2 && "$1" != -* ]] || usage
+done
+[[ $# -ge 1 && $# -le 2 ]] || usage
+[[ -z "$BETA" || $# -eq 2 ]] || usage
 
 WS="$1"
 VERSION="?"
@@ -25,7 +32,7 @@ export PATH="${SHIP_PATH:+$SHIP_PATH:}/opt/homebrew/bin:$PATH"
 
 if [[ -z "${SHIP_AWAKE:-}" ]]; then
   export SHIP_AWAKE=1
-  exec caffeinate -is "$0" ${DRY:+--dry-run} "$@"
+  exec caffeinate -is "$0" ${DRY:+--dry-run} ${BETA:+--beta} "$@"
 fi
 
 cd "$(dirname "$0")/../.." || exit 1
@@ -39,6 +46,20 @@ unset GH_TOKEN GITHUB_TOKEN
 NAMES=()
 PIDS=()
 WORK=""
+
+check_history() {
+  local commit bad=0
+  for commit in $(git rev-list "origin/main..$SHA"); do
+    git log -1 --format=%B "$commit" >"$WORK/message" &&
+      git show --no-ext-diff --no-color -U0 --format= "$commit" >"$WORK/diff" || return 1
+    sed -n 's/^+//p' "$WORK/diff" >"$WORK/added"
+    scripts/check-private.sh --message "$WORK/message" && scripts/check-private.sh --message "$WORK/added" || {
+      echo "private details in the message or the added lines of $commit"
+      bad=1
+    }
+  done
+  return "$bad"
+}
 
 stop_jobs() {
   local pid
@@ -68,7 +89,7 @@ stuck() {
 
 killed() {
   trap - TERM HUP INT
-  stuck "ship-local.sh got SIG$1${TAGGED:+ after pushing v$VERSION; check the release and the tag by hand}"
+  stuck "ship-local.sh got SIG$1${TAGGED:+ after pushing $TAG; check the release and the tag by hand}"
 }
 trap 'killed TERM' TERM
 trap 'killed HUP' HUP
@@ -76,27 +97,37 @@ trap 'killed INT' INT
 
 git fetch -q --tags origin || stuck "fetching from origin failed"
 SHA="$(git rev-parse -q --verify "${2:-origin/main}^{commit}")" || stuck "no commit ${2:-origin/main}"
-git merge-base --is-ancestor "$SHA" origin/main || [[ -n "$DRY" ]] || stuck "$SHA is not on origin/main; push main first"
-TAGS="$(git tag -l 'v*' --points-at "$SHA")"
+git merge-base --is-ancestor "$SHA" origin/main || [[ -n "$DRY$BETA" ]] || stuck "$SHA is not on origin/main; push main first"
+TAGS="$(git tag -l "$([[ -n "$BETA" ]] && echo 'beta-*' || echo 'v*')" --points-at "$SHA")"
 if [[ -n "$TAGS" && -z "$DRY" ]]; then
   echo "$SHA is already tagged $TAGS: nothing new to release"
   exit 0
 fi
 VERSION="$(next_version)" || stuck "no version for the release"
-[[ -n "$DRY" ]] && VERSION="$VERSION-dry"
-BUILD="$(git rev-list --count "$SHA")"
+if [[ -n "$BETA" ]]; then
+  N="$(next_beta "$VERSION")"
+  TAG="beta-$VERSION-$N"
+  VERSION="$VERSION-beta.$N${DRY:+.dry}"
+  BASE="$(git merge-base "$SHA" origin/main)" || stuck "$SHA has no common commit with origin/main"
+  BUILD="$(git rev-list --count "$BASE").$N"
+else
+  VERSION="$VERSION${DRY:+-dry}"
+  TAG="v$VERSION"
+  BUILD="$(git rev-list --count "$SHA")"
+fi
 IDENTITY="$(security find-identity -v -p codesigning | awk '/"Developer ID Application/ {print $2; exit}')"
 [[ -n "$IDENTITY" ]] || stuck "no Developer ID Application certificate in the Keychain"
-git push -q --dry-run origin "$SHA:refs/tags/v$VERSION" || stuck "no right to push the tag v$VERSION to $(git remote get-url origin); nothing built"
+git push -q --dry-run origin "$SHA:refs/tags/$TAG" || stuck "no right to push the tag $TAG to $(git remote get-url origin); nothing built"
 (use_ship_account && [[ "$("$GH" api "repos/$REPO" -q .permissions.push)" == true ]]) || stuck "the GitHub account $ACCOUNT of gh has no right to publish in $REPO; nothing built"
 
-echo "=== $(date) ship-local v$VERSION on $SHA${DRY:+ (dry run)}"
+echo "=== $(date) ship-local v$VERSION (build $BUILD) on $SHA${DRY:+ (dry run)}"
 START=$SECONDS
 pause_slots "release v$VERSION" || echo "agents' tests do not wait for this release: the app cannot pause them"
 LOGS="$LOGS_ROOT/$VERSION"
 mkdir -p "$CACHE" "$LOGS" || stuck "cannot create $CACHE and $LOGS"
 WORK="$(mktemp -d "$CACHE/build.XXXXXX")" || stuck "cannot create a build directory in $CACHE"
 SRC="$WORK/clubmate"
+[[ -z "$BETA" ]] || check_history || stuck "a commit that the tag $TAG would publish holds private details; nothing built"
 git clone -q --shared --no-checkout "$ROOT" "$SRC" &&
   git -C "$SRC" remote set-url origin "$(git remote get-url origin)" &&
   git -C "$SRC" config user.name "$(git config user.name || echo "$GIT_AUTHOR_NAME")" &&
@@ -120,7 +151,7 @@ job_swift() {
 
 job_checks() {
   (cd third_party/jsonrpc2 && go test ./...) &&
-    make lint-tests lint-copies lint-colours store-contract &&
+    make lint-tests lint-copies lint-colours &&
     scripts/check-private.sh &&
     scripts/check-private-test.sh &&
     scripts/release/ship-test.sh &&
@@ -138,7 +169,7 @@ lap() {
 
 job_app() {
   local nvim deltas key
-  SPARKLE_PUBLIC_KEY="$PUBLIC_KEY" scripts/release/build.sh "$VERSION" || return 1
+  SPARKLE_PUBLIC_KEY="$PUBLIC_KEY" scripts/release/build.sh "$VERSION" ${BETA:+"$BUILD"} || return 1
   lap build
   make nvim-test &
   nvim=$!
@@ -152,7 +183,7 @@ job_app() {
     scripts/release/dmg.sh dist/Clubmate.app "$VERSION" "$IDENTITY" || return 1
   lap dmg
   cp -c "$DMG" "$WORK/unstapled.dmg" || return 1
-  { scripts/release/deltas.sh "$WORK/unstapled.dmg" "$VERSION" && lap deltas; } &
+  { [[ -n "$BETA" ]] || scripts/release/deltas.sh "$WORK/unstapled.dmg" "$VERSION" && lap deltas; } &
   deltas=$!
   NOTARY_PROFILE="$PROFILE" scripts/release/notarize.sh "$DMG" && xcrun stapler validate "$DMG" || return 1
   lap notarize
@@ -196,33 +227,45 @@ while ((left > 0)); do
 done
 
 if [[ -s "$WORK/notes.md" ]]; then
-  git tag -a --cleanup=verbatim -F "$WORK/notes.md" "v$VERSION" "$SHA" || stuck "tagging failed"
+  git tag -a --cleanup=verbatim -F "$WORK/notes.md" "$TAG" "$SHA" || stuck "tagging failed"
 else
   echo "no user release notes; the release lists the commits"
-  git tag "v$VERSION" "$SHA" || stuck "tagging failed"
+  git tag "$TAG" "$SHA" || stuck "tagging failed"
 fi
-SPARKLE_KEY_ACCOUNT="$KEY_ACCOUNT" scripts/release/appcast.sh "$DMG" "$VERSION" "$BUILD" dist/deltas.tsv || stuck "writing the appcast failed, nothing published"
-scripts/release/notes.sh "v$VERSION" >"$WORK/release.md" || stuck "reading the release notes failed, nothing published"
+scripts/release/notes.sh "$TAG" >"$WORK/release.md" || stuck "reading the release notes failed, nothing published"
+ASSETS=("$DMG")
+if [[ -n "$BETA" ]]; then
+  # No appcast: the update feed reads releases/latest, and a beta must not reach it.
+  { cat scripts/release/beta-notes.md && echo && cat "$WORK/release.md"; } >"$WORK/beta.md" && mv "$WORK/beta.md" "$WORK/release.md" || stuck "writing the text of the beta failed, nothing published"
+  scripts/check-private.sh --message "$WORK/release.md" || stuck "the text of the beta holds private details, nothing published"
+else
+  SPARKLE_KEY_ACCOUNT="$KEY_ACCOUNT" scripts/release/appcast.sh "$DMG" "$VERSION" "$BUILD" dist/deltas.tsv || stuck "writing the appcast failed, nothing published"
+  ASSETS+=(dist/appcast.xml)
+  while IFS=$'\t' read -r name _; do
+    ASSETS+=("dist/$name")
+  done <dist/deltas.tsv
+fi
 
 if [[ -n "$DRY" ]]; then
+  if [[ -n "$BETA" ]]; then
+    KEPT="$CACHE/dry-run"
+    mkdir -p "$KEPT" && cp "$DMG" "$KEPT/" && cp "$WORK/release.md" "$KEPT/Clubmate-$VERSION.md" || stuck "keeping the dmg in $KEPT failed"
+    echo "kept $KEPT/$(basename "$DMG") and its release text"
+  fi
   echo "dry run ok in $((SECONDS - START)) s: v$VERSION built, tested, signed and notarized, nothing published"
   exit 0
 fi
 
-ASSETS=("$DMG" dist/appcast.xml)
-while IFS=$'\t' read -r name _; do
-  ASSETS+=("dist/$name")
-done <dist/deltas.tsv
 use_ship_account
-git -C "$ROOT" fetch -q --no-tags "$SRC" "refs/tags/v$VERSION:refs/tags/v$VERSION" || stuck "copying the tag v$VERSION to $ROOT failed, nothing published"
-if ! git -C "$ROOT" push -q origin "refs/tags/v$VERSION"; then
-  git -C "$ROOT" tag -d "v$VERSION" >/dev/null
-  stuck "pushing the tag v$VERSION failed, nothing published; if origin has it, another release took the version"
+git -C "$ROOT" fetch -q --no-tags "$SRC" "refs/tags/$TAG:refs/tags/$TAG" || stuck "copying the tag $TAG to $ROOT failed, nothing published"
+if ! git -C "$ROOT" push -q origin "refs/tags/$TAG"; then
+  git -C "$ROOT" tag -d "$TAG" >/dev/null
+  stuck "pushing the tag $TAG failed, nothing published; if origin has it, another release took the version"
 fi
 TAGGED=1
-if ! "$GH" release create "v$VERSION" "${ASSETS[@]}" -R "$REPO" --title "Clubmate $VERSION" --notes-file "$WORK/release.md" --verify-tag; then
-  "$GH" release view "v$VERSION" -R "$REPO" >/dev/null 2>&1 && stuck "gh release create failed, but v$VERSION exists on GitHub; check its files by hand"
-  git -C "$ROOT" push -q origin ":refs/tags/v$VERSION" && git -C "$ROOT" tag -d "v$VERSION" >/dev/null || stuck "publishing v$VERSION failed and so did deleting its tag; delete it by hand"
+if ! "$GH" release create "$TAG" "${ASSETS[@]}" ${BETA:+--prerelease --latest=false} -R "$REPO" --title "Clubmate $VERSION" --notes-file "$WORK/release.md" --verify-tag; then
+  "$GH" release view "$TAG" -R "$REPO" >/dev/null 2>&1 && stuck "gh release create failed, but $TAG exists on GitHub; check its files by hand"
+  git -C "$ROOT" push -q origin ":refs/tags/$TAG" && git -C "$ROOT" tag -d "$TAG" >/dev/null || stuck "publishing v$VERSION failed and so did deleting its tag; delete it by hand"
   stuck "publishing v$VERSION failed; tag deleted"
 fi
 echo "published v$VERSION in $((SECONDS - START)) s"

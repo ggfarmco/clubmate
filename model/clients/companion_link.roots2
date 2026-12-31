@@ -8,7 +8,7 @@ type PairedMac "a paired Mac: the id that its pairing link carries": identifier 
 module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps while it cannot" in clients {
   code at "client/CompanionKit", "client/Companion/App"
   docs at "docs/remote.md" section "Companion app: path per Mac"
-  docs at "docs/remote.md" section "Phone outbox"
+  docs at "docs/remote.md" section "Offline actions"
 
   value PathChoice: auto | tailnet | relay
   value LinkState: offline | connecting | online | unauthorized
@@ -73,11 +73,8 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
     id: PhoneCallId [key] "the Mac runs it once, however often it goes"
     mac: PairedMac [index]
     workspace: WorkspaceId?
-    command: CommandId? "none: a problem report"
+    command: CommandId
     args: Document?
-    report: Text?
-    files: list of Reports.PhoneFile
-    logs: Flag [default no] "with the logs of the Mac"
     target: Text "a task, a session, a request: writes to one target go in order"
     at: Time
     attempted: Flag [default no]
@@ -166,6 +163,7 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
     do tell_macs(mac.id)
   }
 
+  [partial("only agent messages, sessions with a first message, new tasks, comments and silent read marks")]
   command write(mac: Computer, workspace: WorkspaceId?, command: CommandId, args: Document?,
       target: Text) "it goes to the outbox first; online it leaves at once" by user {
     create w: Write {
@@ -174,7 +172,6 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
       workspace
       command
       args
-      files = ()
       target
       at = now
     }
@@ -185,7 +182,7 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
   }
 
   command send_now(mac: Computer, workspace: WorkspaceId, command: CommandId, args: Document?)
-      "never saved for later: a message with attachments, merge, ask"
+      "never saved for later: merge, ask"
           "it to fix, leave it unlanded, remove a folder" by user {
     reject offline unless a Live of mac.id exists and (Live of mac.id).state = online
     ask Devices.run(mac.token, command, workspace, args, new PhoneCallId) [within 20 seconds, once] {
@@ -198,38 +195,12 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
     remove Write of write.id
   }
 
-  [partial("only a report, and a change of a backlog task that changed on the Mac meanwhile")]
-  command send_again(write: Write) "a failed one goes as a new write" by user {
-    reject not_failed if write.failure = none
-    create w: Write {
-      id = new PhoneCallId
-      mac = write.mac
-      workspace = write.workspace
-      command = write.command
-      args = write.args
-      report = write.report
-      files = write.files
-      logs = write.logs
-      target = write.target
-      at = now
-    }
-    remove Write of write.id
-  }
-
+  [partial("draft and screenshot stay on the device until the user sends the report")]
   command report(mac: Computer, text: Text [min 1], files: list of Reports.PhoneFile,
-      logs: Flag [default yes]) "Report a Problem: it waits in the outbox too, with its files" by user {
-    create w: Write {
-      id = new PhoneCallId
-      mac = mac.id
-      report = text
-      files
-      logs
-      target = "report"
-      at = now
-    }
-    if a Live of mac.id exists {
-      let l = Live of mac.id
-      if l.state = online { do flush(mac, l.dedupes) }
+      logs: Flag [default yes]) by user {
+    reject offline unless a Live of mac.id exists and (Live of mac.id).state = online
+    ask Reports.report(mac.token, new PhoneCallId, text, This.app, logs, files) [within 3 minutes, once] {
+      no answer { reject may_have_run }
     }
   }
 
@@ -393,21 +364,14 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
       set w.attempted = yes
       set w.deduped = dedupes
       commit
-      if w.command != none {
-        ask Devices.run(c.token, w.command, w.workspace, w.args, w.id) [within 20 seconds, once] {
-          done { remove Write of w.id }
-          refused, not_allowed, not_found {
-            if first { remove Write of w.id } else { set w.failure = refused }
-          }
-          unknown { set w.failure = may_have_run }
-          failed { do back_off(w) }
-          no answer { change nothing }
+      ask Devices.run(c.token, w.command, w.workspace, w.args, w.id) [within 20 seconds, once] {
+        done { remove Write of w.id }
+        refused, not_allowed, not_found {
+          if first { remove Write of w.id } else { set w.failure = refused }
         }
-      } else if w.report != none {
-        ask Reports.report(c.token, w.id, w.report, This.app, w.logs, w.files) [within 3 minutes, once] {
-          done { remove Write of w.id }
-          no answer { do back_off(w) }
-        }
+        unknown { set w.failure = may_have_run }
+        failed { do back_off(w) }
+        no answer { change nothing }
       }
     }
   }
@@ -469,8 +433,6 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
   memory this_device stores This
   file computers "computers.json; the token and the ticket are in the Keychain" stores Computer
   file computer_hosts "computers.json" stores Computer.hosts
-  file outbox "queue.json; the files of a report stand beside it" stores Write {
-    files: list of Reports.PhoneFile
-  }
+  file outbox "the shared client queue" stores Write
   memory live stores Live
 }

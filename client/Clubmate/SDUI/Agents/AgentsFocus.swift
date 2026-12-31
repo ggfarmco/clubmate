@@ -5,7 +5,7 @@ import ClubmateKit
 
 @MainActor
 struct AgentsFocus {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let panes: PaneFocus
     let router: FocusRouter
     let side: SidebarSide
@@ -40,6 +40,13 @@ struct AgentsFocus {
         case .note(let text): panes.flash(text)
         case .stay: break
         }
+    }
+
+    /// False: nothing waits above the composer of this column.
+    func toQueue(_ column: AgentsColumn) -> Bool {
+        guard store.slot(slot(column))?.tree.firstNode(type: "waiting") != nil else { return false }
+        router.request(slot(column) + AgentsKeys.queueSuffix)
+        return true
     }
 
     func go(_ chord: TreeChord, from column: AgentsColumn) {
@@ -120,6 +127,16 @@ struct AgentsFocus {
             store.walk(delta, side: side)
             return true
         }
+        if chord == .stop {
+            let target = slot(place?.column ?? .main)
+            if let composer = store.slot(target)?.tree.firstNode(type: "composer"),
+               composer.bool("stops") == true, let id = composer.id {
+                let event = UIEvent(workspaceId: store.workspaceID, slot: target, nodeId: id, action: "tap")
+                Task { _ = await store.send(event) }
+                return true
+            }
+        }
+        if chord == .transcript, let column = place?.column, !layout.transcripts.contains(column), toQueue(column) { return true }
         var running = false
         if case .composer(running: true, queues: _, steps: _) = panes.pane { running = chord == .stepOut }
         apply(AgentsKeys.move(chord, from: place, in: layout), escape: chord == .stepOut)
@@ -186,13 +203,13 @@ struct PaneKeysCard: View {
                     .font(theme.strong)
                     .foregroundStyle(theme.foreground)
                 Spacer(minLength: theme.gutter)
-                KeyCapLabel(label: "⎋")
                 Button(action: close) {
                     Image(systemName: "xmark")
                         .font(theme.glyph)
                         .foregroundStyle(theme.muted)
                 }
                 .buttonStyle(.plain)
+                .help("Close keys ⎋")
                 .accessibilityLabel("Close keys")
             }
             .padding(theme.gutter)

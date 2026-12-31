@@ -7,6 +7,8 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/internal/sdui"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 )
 
@@ -39,6 +41,13 @@ type subscriptionEntry struct {
 	stop     func()
 	done     chan struct{}
 	finished chan struct{}
+}
+
+type liveScreen struct {
+	sub    *sdui.LiveSub
+	at     contract.Place
+	hidden bool
+	by     contract.Subject // with the rights that the client sees the screen with
 }
 
 type subscriptionsKey struct{}
@@ -74,6 +83,43 @@ func (r *subscriptions) addValue(kind string, value any, limit int, stop func(),
 		forward(sid, e.done)
 	})
 	return sid, nil
+}
+
+func (r *subscriptions) places() []contract.Place {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []contract.Place
+	for _, e := range r.entries {
+		switch shown := e.value.(type) {
+
+		case liveScreen:
+			if !shown.hidden {
+				out = append(out, shown.at)
+			}
+		}
+	}
+	return out
+}
+
+func (r *subscriptions) live(sid string) (liveScreen, error) {
+	value, _ := r.value(kindScreen, sid)
+	shown, ok := value.(liveScreen)
+	if !ok {
+		return liveScreen{}, errUnknownSubscription
+	}
+	return shown, nil
+}
+
+func (r *subscriptions) screens() map[string]liveScreen {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]liveScreen{}
+	for sid, e := range r.entries {
+		if shown, ok := e.value.(liveScreen); ok {
+			out[sid] = shown
+		}
+	}
+	return out
 }
 
 func (r *subscriptions) value(kind, sid string) (any, bool) {
@@ -115,12 +161,6 @@ func (r *subscriptions) remove(sid string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.entries, sid)
-}
-
-func (r *subscriptions) full(kind string, limit int) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.fullLocked(kind, limit)
 }
 
 func (r *subscriptions) fullLocked(kind string, limit int) bool {

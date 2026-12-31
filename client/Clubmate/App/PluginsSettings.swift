@@ -67,8 +67,11 @@ private struct PluginCell: View {
             } else if on, plugin.state == "backoff" {
                 Text("restarting").font(theme.uiSmall).foregroundStyle(theme.warningInk).lineLimit(1)
             } else if on, hovering || navigator.focus?.row == anchor {
-                SettingsButton(label: "Restart", icon: "arrow.clockwise", kind: .ghost, safe: false) { actions.restart(plugin.id) }
-                    .disabled(plugins.restarting.contains(plugin.id) || switching || plugin.state == "starting")
+                ViewThatFits(in: .horizontal) {
+                    restart(titled: true)
+                    restart(titled: false)
+                }
+                .layoutPriority(0.5)
             }
             SettingsSwitch(title: plugin.name, isOn: on, safe: false) { actions.turn(plugin.id, on: $0) }
                 .disabled(switching)
@@ -80,5 +83,11 @@ private struct PluginCell: View {
         .onHover { hovering = $0 }
         .settingsRowAnchor(anchor, title: plugin.name)
         .help("\(plugin.name) · \(plugin.id) \(plugin.manifest.version) · \(plugin.stateLabel)")
+    }
+
+    private func restart(titled: Bool) -> some View {
+        SettingsButton(label: "Restart", icon: "arrow.clockwise", kind: .ghost, safe: false, titled: titled) { actions.restart(plugin.id) }
+            .disabled(plugins.restarting.contains(plugin.id) || switching || plugin.state == "starting")
+            .help("Restart")
     }
 }

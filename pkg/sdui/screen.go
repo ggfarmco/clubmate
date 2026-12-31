@@ -49,11 +49,3 @@ type Caps struct {
 	Expr  int            `json:"expr,omitempty"`
 	Fns   map[string]int `json:"fns,omitempty"`
 }
-
-type ScreenLifecycle struct {
-	WorkspaceID string `json:"workspaceId"`
-	Route       string `json:"route"`
-	Params      Params `json:"params,omitempty"`
-	Viewer      string `json:"viewer,omitempty"`
-	Gen         int64  `json:"gen"`
-}

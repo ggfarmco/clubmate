@@ -25,6 +25,7 @@ public enum DictationTarget: Hashable, Sendable {
 
     public static let passwordNote = "Passwords are not dictated"
     public static let workspaceNote = "Open a workspace to dictate"
+    public static let fieldNote = "Click a text field, then click the mic"
 
     public static func pick(_ field: Field, quick: Bool, composer: String?, conversing: Bool) -> DictationTarget {
         switch field {

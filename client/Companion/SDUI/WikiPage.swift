@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateClient
 import ClubmateDocument
 import CompanionKit
 
@@ -13,7 +14,9 @@ struct WikiPlugin: CompanionPluginUI {
 
     @MainActor
     func makeRoot(context: PluginContext) -> AnyView {
-        AnyView(WikiRoot(context: context))
+        AnyView(ScreenRoot(context: context, route: CompanionKit.ScreenRoute.wikiList)
+            .tabRootChrome(context, title: "Wiki")
+            .onAppear { DocumentWebView.prepare() })
     }
 
     @MainActor
@@ -25,11 +28,7 @@ struct WikiPlugin: CompanionPluginUI {
     }
 
     @MainActor
-    func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
-        guard case .wikiPage(let id, let path, let title) = destination else { return nil }
-        guard context.connection.state != .unauthorized, let workspace = context.navigation.workspace(for: context.connection) else { return makeEmptyDetail(context: context) }
-        return AnyView(WikiPageView(connection: context.connection, workspace: workspace.id, page: id, path: path, title: title).readingMode().id("\(workspace.id)/\(id)"))
-    }
+    func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? { nil }
 
     @MainActor
     func badge(context: PluginContext) -> Int {
@@ -39,123 +38,53 @@ struct WikiPlugin: CompanionPluginUI {
 
 struct WikiHomeDetail: View {
     let context: PluginContext
-    @State private var empty = false
+    @Environment(ClientHost.self) private var host
+    @State private var list: ScreenModel?
+
+    private var screens: WorkspaceScreens? { context.navigation.workspaceKey.flatMap(host.screens) }
 
     var body: some View {
         Group {
-            if empty {
+            if let list, list.tree != nil, list.defaultParam?.isEmpty != false {
                 ContentUnavailableView("No Wiki Pages Yet", systemImage: "book", description: Text("Agents write here as they work. Pages show in the tree."))
+            } else if let screens, list?.status == .missing {
+                ScreenMissing(title: "Wiki", screens: screens, connection: context.connection)
             } else {
                 ProgressView()
             }
         }
-        .task(id: context.navigation.workspaceKey) { await open() }
+        .onChange(of: context.navigation.workspaceKey, initial: true) { open() }
+        .onChange(of: host.outbox != nil) { open() }
+        .onChange(of: list?.defaultParam) { show() }
+        .onChange(of: list?.status == .live) { show() }
+        .onDisappear { close() }
     }
 
-    private func open() async {
+    private func open() {
+        close()
         let navigation = context.navigation
-        guard let key = navigation.workspaceKey else { return }
-        if let last = navigation.lastWiki.removeValue(forKey: key) {
-            return navigation.setPath([last], tab: .wiki)
-        }
-        guard context.connection.supports(WikiCommand.locate),
-              let home = try? await context.connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(["home": .bool(true)]), as: WikiLocation.self) else { return empty = true }
-        guard navigation.workspaceKey == key, navigation.path(.wiki).isEmpty else { return }
-        guard let id = home.id, let path = home.path else { return empty = true }
-        navigation.setPath([StackEntry(.wikiPage(id: id, path: path, title: home.title ?? URL(filePath: path).deletingPathExtension().lastPathComponent))], tab: .wiki)
-    }
-}
-
-struct WikiRoot: View {
-    let context: PluginContext
-
-    var body: some View {
-        let workspace = context.navigation.workspace(for: context.connection)
-        Group {
-            if let workspace {
-                SectionScreen(connection: context.connection, workspace: workspace.id, section: WikiPluginInfo.id, tabRoot: true)
-                    .id(workspace.id)
-            } else {
-                ConnectionUnavailableView(connection: context.connection)
-            }
-        }
-        .tabRootChrome(context, title: "Wiki")
-        .onAppear { DocumentWebView.prepare() }
-    }
-}
-
-struct WikiPageGone: View {
-    var body: some View {
-        ContentUnavailableView("Page Not Found", systemImage: "book", description: Text("It was deleted or moved on the Mac."))
-    }
-}
-
-struct WikiPageView: View {
-    let connection: ComputerConnection
-    let page: String
-    let path: String
-    let title: String
-    @State private var ui: WorkspaceUI
-    @State private var owner = UUID()
-    @State private var visible = false
-    @State private var shown: PageTree?
-    @State private var find = DocumentFind()
-    @State private var pushed = false
-    @Environment(\.tabShown) private var tabShown
-    private static let sidebar = WikiPluginInfo.id + ".sidebar"
-    private static let main = WikiPluginInfo.id + ".main"
-
-    init(connection: ComputerConnection, workspace: String, page: String, path: String, title: String) {
-        self.connection = connection
-        self.page = page
-        self.path = path
-        self.title = title
-        _ui = State(initialValue: connection.workspaceUI(workspace))
+        if let key = navigation.workspaceKey, let last = navigation.lastWiki.removeValue(forKey: key), !wasDeleted(last.destination.wikiPage) { return navigation.setPath([last], tab: .wiki) }
+        guard let screens else { return }
+        list = screens.client.open(ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.wikiList))
+        show()
     }
 
-    var body: some View {
-        Group {
-            if ui.missing.contains(page) {
-                WikiPageGone()
-            } else if let shown = shown ?? ui.page(page, path: path, in: Self.main) {
-                SectionSlot(ui: ui, slot: Self.main, tree: shown.tree, connection: connection)
-                    .environment(\.sduiPage, SDUIPage(title: title, find: find))
-                    .environment(\.documentHeld, !pushed)
-                    .overlay(alignment: .bottom) {
-                        if shown.updating {
-                            UpdatingLine()
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .glassEffect(.regular, in: .capsule)
-                                .padding(.bottom, 8)
-                                .transition(.opacity)
-                        }
-                    }
-                    .animation(.easeOut(duration: 0.2), value: shown.updating)
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(PushSettled { pushed = true })
-        .background(Color.plainGround)
-        .navigationTitle(title)
-        .modifier(PadPageTitle(title: title))
-        .onAppear {
-            visible = true
-            shown = ui.page(page, path: path, in: Self.main) ?? shown
-        }
-        .onDisappear {
-            visible = false
-        }
-        .onChange(of: ui.page(page, path: path, in: Self.main)) { _, fresh in
-            if visible || shown == nil, let fresh { shown = fresh }
-        }
-        .modifier(TabShownWatch(ui: ui, slots: [Self.sidebar, Self.main], owner: owner))
-        .modifier(ChatButton(connection: connection, workspace: ui.workspace, visible: visible && tabShown))
-        .task(id: "\(visible && tabShown)|\(PhoneSections.selected(in: ui.view(Self.sidebar)) ?? "")") {
-            guard visible, tabShown else { return }
-            await ui.select(page, in: Self.sidebar)
-        }
+    private func show() {
+        let navigation = context.navigation
+        guard let list, let page = list.defaultParam, !page.isEmpty, navigation.path(.wiki).isEmpty, navigation.workspaceKey == screens?.key else { return }
+        // The copy of the list on this device can still name the page that was deleted here.
+        guard list.status == .live || !wasDeleted(page) else { return }
+        navigation.setPath([StackEntry(.wiki(page))], tab: .wiki)
+    }
+
+    private func wasDeleted(_ page: String?) -> Bool {
+        guard let page, let screens else { return false }
+        return screens.deletedPages.contains(page)
+    }
+
+    private func close() {
+        guard let list else { return }
+        host.screens(WorkspaceKey(computer: list.ref.workspace.computer, workspace: list.ref.workspace.workspace))?.client.close(list.ref)
+        self.list = nil
     }
 }

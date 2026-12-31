@@ -19,23 +19,25 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/callpolicy"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/masking"
-	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/agents/internal/repairs"
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/agents/internal/resources"
+	"clubmate/plugins/agents/internal/roles"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/agents/internal/selfrepo"
+	"clubmate/plugins/agents/internal/starts"
 	"clubmate/plugins/agents/internal/textsearch"
 	"clubmate/plugins/agents/internal/transcript"
-	"clubmate/plugins/agents/internal/uistate"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
@@ -43,7 +45,6 @@ import (
 	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/secretsapi"
-	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
@@ -73,8 +74,6 @@ type app struct {
 	host         *pluginsdk.Host
 	envDrop      envDrop
 	masks        masking.Book
-	savedOnce    sync.Once
-	savedUI      *uistate.Store
 	folders      repocache.Folders
 	stateDir     string
 	catalog      *catalog
@@ -89,7 +88,7 @@ type app struct {
 	quit         chan struct{}
 	halting      atomic.Bool
 	closeAfter   atomic.Int64
-	handoffAt    atomic.Int64
+	handoffAt    atomic.Pointer[handoffRule]
 	notes        *notifier
 	groups       *procgroups.Groups
 	codePanel    bool
@@ -112,6 +111,9 @@ type app struct {
 	self         *selfrepo.Store
 	news         *newsWire
 	repairs      *repairs.Store
+	roles        *roles.Book
+	callPolicies *callpolicy.Policies
+	codexService *runtime.Service
 
 	sessionRevs delta.Observed
 	runNeeds    runNeeds
@@ -128,27 +130,28 @@ type app struct {
 	taskLookups taskLookups
 	openWake    chan struct{}
 	inbox       inboxMemo
+	ownerInbox  inboxMemo
+	starts      starts.Book
 
-	spawnMu        sync.Mutex
-	asideMu        sync.Mutex
-	leaving        map[string]int
-	worktreeMu     sync.Mutex
-	connectMu      sync.Mutex
-	askRefs        askRefCache
-	askHolds       askHoldTimers
-	cloners        map[string]bool
-	landMu         sync.Mutex
-	gateMu         sync.Mutex
-	gatePrep       map[string]bool
-	queues         landQueues
-	resources      resources.Board
-	slotEdit       slotEditor
+	spawnMu    sync.Mutex
+	asideMu    sync.Mutex
+	leaving    map[string]int
+	worktreeMu sync.Mutex
+	connectMu  sync.Mutex
+	askRefs    askRefCache
+	askHolds   askHoldTimers
+	cloners    map[string]bool
+	landMu     sync.Mutex
+	gateMu     sync.Mutex
+	gatePrep   map[string]bool
+	queues     landQueues
+	resources  resources.Board
+
 	gateTreeRun    func(ctx context.Context, workspaceID string, args map[string]any, out any) error
 	gateStart      func(ctx context.Context, gr graphs.GateRun) (string, string, error)
-	classify       func(ctx context.Context, prompt string) (string, error)
+	classify       func(ctx context.Context, by roles.Choice, prompt string) (string, error)
 	gateRuns       sync.Map
 	docsRun        func(ctx context.Context, id, workspaceID string, args map[string]any) error
-	screenRead     func(ctx context.Context, workspaceID string) (contract.UIScreen, error)
 	docRetry       time.Duration
 	gateLogMu      sync.Mutex
 	historyMu      sync.Mutex
@@ -174,16 +177,17 @@ type app struct {
 	hookMu         sync.Mutex
 	hookPrimaries  sync.Map
 	landWork       coalesced
-	onceLocks      onceLocks
 	archiving      archiveClaims
 	stopOnce       sync.Once
 
 	memory      memoryHooks
 	limitWait   limitWaits
+	questions   *asking.Questions
 	setupChecks setupChecks
 	firstSteps  firstSteps
 	secretAsks  secretAsks
 	nightShift  nightShift
+	chatRoutes  chatRoutes
 	registry
 	uiState
 	waiters
@@ -235,10 +239,12 @@ func stampStderr() func() {
 
 func main() {
 	flush := stampStderr()
-	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState()}
-	a.classify = a.setupChecks.classify
+	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState(), roles: &roles.Book{}}
+	a.classify = func(ctx context.Context, by roles.Choice, prompt string) (string, error) {
+		return rolesPart(a).classify(ctx, by, prompt)
+	}
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
-	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
+	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, Command: a.command, Admit: admission{registry: &a.registry, loaded: a.loaded}.admit, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
 	a.stopAll()
 	flush()
 	if err != nil {
@@ -248,274 +254,6 @@ func main() {
 
 func newRegistry() registry {
 	return registry{sessions: map[string]*session{}, procs: map[string]*procSlot{}, live: map[*agentProc]bool{}, dropped: map[string]dropState{}}
-}
-
-func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
-	done := startStages()
-	a.masks.Open()
-	a.host, a.taskLookups.cards.Host = h, h
-	a.sessionRevs.Store = h
-	a.stateDir = pluginsdk.StateDir()
-	if a.stateDir == "" {
-		return errNoStateDir
-	}
-	a.secureOutcomes()
-	stored, err := news.Load(ctx, h, time.Now)
-	if err != nil {
-		return err
-	}
-	a.news = news.NewWire[record](stored)
-	a.times = newTimesKeeper(a)
-	a.notes = newNotifier(h, a.stateDir)
-	a.notes.news = a.news
-	a.notes.above = a.ancestors
-	a.catalog = newCatalog(a.stateDir)
-	a.sendHold = envDelay(sendHoldEnv, 0)
-	a.attachHold = envDelay(attachHoldEnv, 0)
-	a.rechecks = recheckDelays(envDelay(recheckEnv, 0))
-	a.trustPoll = envDelay(trustPollEnv, trustPollDefault)
-	a.takeHold = envDelay(takeHoldEnv, 0)
-	askHold = askHoldFromEnv()
-	a.closeGate = os.Getenv(closeGateEnv)
-	a.roundAfter = envDelay(roundResetEnv, roundReset)
-	a.olderAfter = envDelay(olderAfterEnv, olderAfter)
-	a.permHold = envDelay(permHoldEnv, permHold)
-	a.groups = procgroups.New(a.stateDir, termGrace)
-	a.groups.Reap(orphanMarkers())
-	a.self = selfrepo.New(a.stateDir)
-	a.repairs = repairs.New(filepath.Join(a.stateDir, outcomesDirName), logError)
-	a.graphs = a.newGraphs(h)
-	a.wire()
-	installHooks(a.stateDir)
-	a.loadSlots(ctx)
-	a.loadCloseAfter(ctx)
-	a.loadHandoffLimit(ctx)
-	a.memory.loadMemoryEngine(ctx)
-	logError("write the tool hooks", a.syncToolHooks(ctx))
-	a.sweepToolHooks(time.Now())
-	go a.hookLoop(envDelay(toolHookPollEnv, toolHookPoll))
-	var sections []sectionRef
-	if err := h.Call(ctx, "ui.sections", nil, &sections); err != nil {
-		return err
-	}
-	a.usage.OnShare, a.usage.Tree = a.sharesChanged, a.spendTree
-	if err := a.usage.Load(ctx, h); err != nil {
-		return err
-	}
-	a.codePanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == editorSection })
-	logError("editor state", a.editors.Load(ctx))
-	a.wikiPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == wikiSection })
-	a.factoryPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == factorySection })
-	done("settings")
-	recs, err := loadRecords(ctx, h)
-	if err != nil {
-		return err
-	}
-	done("session records")
-	if err := a.firstSteps.firstRun.load(ctx, h, len(recs) > 0); err != nil {
-		return err
-	}
-	cut := map[*session]string{}
-	var left []*session
-	for _, rec := range recs {
-		if !busy(rec.Status) {
-			rec.Held = nil
-		}
-		stale := busy(rec.Status) && rec.Held == nil
-		if stale {
-			rec.Status = statusIdle
-		}
-		if rec.Held != nil {
-			rec.Status = statusRunning
-			a.watchdog.heldAtStart(rec.ID)
-		}
-		cleared := rec.clearCalls()
-		queue, spilled := rec.Queue, rec.QueueSpilled
-		rec.Queue, rec.QueueSpilled = nil, false
-		owed := rec.TurnsOwed
-		rec.TurnsOwed = nil
-		gaveUp := rec.Status == statusError && !rec.waitsToContinue() && rec.giveUp()
-		s := a.addSession(rec, false, nil)
-		if gaveUp {
-			a.notes.mark(s, changeUpdate, true)
-		}
-		for _, t := range owed {
-			s.owe(t)
-			a.notes.turnOwed(s, t)
-		}
-		s.unmarkCalls(cleared)
-		unsent := false
-		if !rec.closed() {
-			if spilled {
-				if queue, err = readSpilledQueue(a.stateDir, rec.ID); err != nil {
-					fmt.Fprintln(os.Stderr, "agents: read spilled queue:", err)
-				}
-			}
-			stored := slices.Clone(queue)
-			queue, unsent = restoredQueue(a.stateDir, rec.ID, queue)
-			s.restoreQueue(queue)
-			if s.settleDelivered(stored, queue) {
-				a.notes.mark(s, changeStatus, true)
-			}
-		}
-		if rec.Elsewhere && !rec.closed() && !gone(rec) {
-			go a.waitHere(s, promptArgs{Text: runsHereText}, envDelay(runsHereEnv, runsHereAgain))
-		}
-		waitsAlone := !rec.closed() && len(rec.HereCards) > 0 && a.restoreHere(s)
-		if !rec.closed() && len(rec.HubAsks) > 0 && a.restoreAcross(s) {
-			waitsAlone = true
-		}
-		if !rec.AskHoldUntil.IsZero() {
-			a.askRearm(s)
-		}
-		if gone(rec) {
-			if !rec.closed() {
-				left = append(left, s)
-			}
-			continue
-		}
-		if stale || waitsAlone {
-			a.notes.mark(s, changeStatus, true)
-			if rec.Night == "" && !waitsAlone {
-				cut[s] = cutOffText
-				if unsent {
-					cut[s] = ""
-				}
-			}
-		}
-	}
-	a.repairHandoffs(ctx, cut)
-	a.sweepInputs()
-	a.resources.Restore(ctx)
-	go a.resources.Run(a.quit, a.trackHolderPIDs)
-	go a.texts.Warm(a.logPaths(recs))
-	go a.limitWait.reconcileLimitWaits()
-	go a.seedGateRuns()
-	go a.dropClosedGateTrees()
-	go a.publishAllActivities(context.WithoutCancel(ctx))
-	done("sessions")
-	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
-	if err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, "workspace.*", ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, "session.exited", ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, "ui.*", ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, gitChangedTopic, ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, worktreeCreatedTopic, ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, pluginChangedTopic, ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, factoryapi.TopicReady+","+factoryapi.TopicRefsChanged, ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, editorapi.TopicFile+","+editorapi.TopicChanged, ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, currentReviewTopic+","+wikiapi.TopicPage, 0); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, nvimInstancesTopic+","+terminalInstancesTopic, 0); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, secretsapi.TopicReady+","+secretsapi.TopicChanged, ready.Seq); err != nil {
-		return err
-	}
-	go a.editors.Refresh(context.WithoutCancel(ctx))
-	go a.envDrop.refreshStoredNames()
-	go func() { logError("remove the Qwen caches", dropQwenCaches(a.stateDir)) }()
-	time.AfterFunc(masking.Grace, a.masks.Settle)
-	go a.masks.Refresh(a.host, logError)
-	if _, err := h.Subscribe(ctx, memoryChangedTopic, ready.Seq); err != nil {
-		return err
-	}
-	go a.memory.refreshMemoryEngine(context.WithoutCancel(ctx))
-	reviewsAfter, err := a.loadReviews(ctx, h)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "agents: load reviews:", err)
-	}
-	if _, err := h.Subscribe(ctx, editorapi.TopicReview+","+editorapi.TopicReady, reviewsAfter); err != nil {
-		return err
-	}
-	if err := a.startNews(ctx, h, ready.Seq); err != nil {
-		return err
-	}
-	for _, topic := range []string{docsOpenedTopic, docsapi.TopicPresented, docsReadyTopic} {
-		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
-			return err
-		}
-	}
-	watched, err := h.WatchedSections(ctx, ready.Seq)
-	if err != nil {
-		return err
-	}
-	for id, sections := range watched {
-		a.setWatched(id, sections)
-	}
-	if _, err := h.Subscribe(ctx, remoteChangedTopic, ready.Seq); err != nil {
-		return err
-	}
-	if _, err := h.Subscribe(ctx, contract.TopicRemoteWatching, ready.Seq); err != nil {
-		return err
-	}
-	if err := a.loadPresence(ctx); err != nil {
-		return err
-	}
-	a.nightShift.reapNight(ctx)
-	a.requeueLandPrompts()
-	if err := a.restoreQueues(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: restore landing queues:", err)
-	}
-	close(a.loaded)
-	done("subscriptions and queues")
-	if err := a.setupChecks.loadSetupFixes(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: load setup fixes:", err)
-	}
-	a.setupChecks.loadInstallFailures()
-	a.setupChecks.recheckSetup()
-	go a.setupChecks.login.Run(a.quit, envDelay(loginEnv, loginEvery))
-	a.resumeClones()
-	go a.landingAtStart()
-	go a.readAsksAgain()
-	a.refreshSettings(ctx)
-	go a.suspendIdleLoop(envDelay(suspendAfterEnv, suspendAfter))
-	go a.closeDoneLoop()
-	go a.times.run()
-	go a.deleteOldLoop(envDelay(deleteAfterEnv, deleteAfter))
-	go a.pruneVerdictsLoop(envDelay(verdictKeepEnv, verdictKeep))
-	go a.prCheckLoop(envDelay(prCheckEnv, prCheckEvery))
-	go a.landQueueLoop(envDelay(queueLoopEnv, queueLoopEvery))
-	go a.ageOpenLoop(envDelay(openAfterEnv, openAfter))
-	go a.roundResetLoop(a.roundAfter)
-	a.settleAllGatedDocs()
-	go a.openAllOnSelect()
-	go func() {
-		a.closeGone(context.WithoutCancel(ctx), left)
-		a.continueCutOff(cut)
-		for _, s := range a.allSessions() {
-			if _, goesOn := cut[s]; !goesOn && s.snapshot().HandoffNotes != "" {
-				a.handoffAfter(s, false)
-			}
-		}
-	}()
-	go a.ensureSelf(context.WithoutCancel(ctx))
-	go a.nightShift.nightLoop()
-	done("setup")
-	a.renderAll(ctx)
-	done("first render")
-	go a.firstSteps.loadCompanion(context.WithoutCancel(ctx))
-	go a.startGraphs(ctx, ready.Seq)
-	return nil
 }
 
 func startStages() func(stage string) {
@@ -538,11 +276,11 @@ func (a *app) pluginChanged(payload json.RawMessage) {
 		return
 	}
 	if !p.Running {
-		go a.dropHomeNeeds(context.Background(), p.ID, !p.Enabled)
-		go a.dropHomeNews(context.Background(), p.ID)
+		go a.dropHomeNeeds(a.host.Own("follow a plugin that changed"), p.ID, !p.Enabled)
+		go a.dropHomeNews(a.host.Own("follow a plugin that changed"), p.ID)
 	}
 	if p.ID == remotePlugin {
-		go a.firstSteps.loadCompanion(context.Background())
+		go a.firstSteps.loadCompanion(a.host.Own("follow a plugin that changed"))
 	}
 }
 
@@ -570,7 +308,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 		go a.envDrop.refreshStoredNames()
 		go a.masks.Refresh(a.host, logError)
-	case gitLandedTopic, returnedTopic:
+	case gitLandedTopic, returnedTopic, noticeTopic:
 		a.news.Event(ev)
 	case factoryapi.TopicReady, factoryapi.TopicRefsChanged:
 		a.cardsEvent(ev)
@@ -611,11 +349,6 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		if json.Unmarshal(ev.Payload, &c) == nil && a.setCurrentReview(c) {
 			a.kick(c.WorkspaceID)
 		}
-	case wikiapi.TopicPage:
-		var p wikiapi.Page
-		if json.Unmarshal(ev.Payload, &p) == nil && a.setWikiPage(p) {
-			a.kick(p.Workspace)
-		}
 	case editorapi.TopicReview:
 		if ws, people, ok := a.reviews.apply(ev.Payload); ok {
 			a.reviewsChanged(ctx, ev.Seq, map[string][]string{ws: people})
@@ -629,35 +362,44 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 	case docsReadyTopic:
 		a.settleAllGatedDocs()
-		go a.openAllOnSelect()
+	case contract.TopicPeopleChanged:
+		questionPart(a).peopleChanged(ev)
 	case remoteChangedTopic:
-		go a.firstSteps.loadCompanion(context.Background())
+		go a.firstSteps.loadCompanion(a.host.Own("follow the phone"))
 	case contract.TopicRemoteWatching:
 		var p contract.RemoteWatching
 		if json.Unmarshal(ev.Payload, &p) == nil {
-			a.setWatched(p.Workspace, p.Sections)
 			a.kick(p.Workspace)
 		}
 	case contract.TopicWorkspaceCreated:
 		var p contract.WorkspaceChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.kick(p.Workspace)
+			go agentPages{a}.refreshRepos(p.Workspace)
 			a.news.SpacesChanged()
 		}
 	case contract.TopicWorkspaceDeleted:
 		var p contract.WorkspaceDeleted
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.forgetWorkspace(p.Workspace)
+			a.taskLookups.cards.Forget(p.Workspace)
+			logError("refresh Inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 			go forgetNews(a.news, p.Workspace)
 			go a.grants.DropWorkspace(p.Workspace)
-			logError("forget sessions", a.sessionRevs.Forget(ctx, sessionsTracker(p.Workspace)))
+			go a.questions.Forget(p.Workspace)
+			for _, tracker := range sessionsTrackers(p.Workspace) {
+				logError("forget sessions", a.sessionRevs.Forget(ctx, tracker))
+			}
 			go a.dropWorkspace(p.Workspace, nil, true)
 		}
 	case contract.TopicWorkspaceUpdated:
 		var p contract.WorkspaceChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.kick(p.Workspace)
+			go agentPages{a}.refreshRepos(p.Workspace)
 			a.news.SpacesChanged()
+			refreshNew(ctx, a.host, p.Workspace)
+			logError("refresh Inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 			go a.dropWorkspace(p.Workspace, a.worktreeGone, false)
 			go a.offerRepos(p.Workspace)
 			go a.cleanupOnSeen(p.Workspace)
@@ -674,8 +416,19 @@ func (a *app) busClosed(ctx context.Context, _ *pluginsdk.Host, sub string, err 
 }
 
 func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
+	s, show := a.buildSession(rec, loaded, ready)
+	show()
+	return s
+}
+
+// buildSession makes a session that nobody can find and that tells no change before show.
+func (a *app) buildSession(rec record, loaded bool, ready *setup) (_ *session, show func()) {
+	var shown atomic.Bool
 	var s *session
 	s = newSession(rec, newEventLog(logPath(a.stateDir, rec.ID)), loaded, func(kind string, save bool) {
+		if !shown.Load() {
+			return
+		}
 		if kind == changeStream {
 			a.kickStream(rec.Workspace, rec.ID)
 			return
@@ -689,6 +442,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 			a.wakeWaiters()
 			a.statusChanged(s)
 			a.settleGatedDocs(s)
+			questionPart(a).turned(s.snapshot())
 			if child := s.snapshot(); child.RepoPath != "" && child.ParentSession != "" {
 				go a.landingChanged()
 			}
@@ -721,7 +475,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 			a.journalSession(s)
 		}
 	}
-	s.holdCall = func(ctx context.Context, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
+	s.holdCall = func(ctx context.Context, p *agentProc, request string, req harness.PermissionRequest) (harness.PermissionOutcome, bool) {
 		return a.holdCall(ctx, s, p, request, req)
 	}
 	s.withdrawCall = func(request string) bool { return a.withdrawCall(s, request) }
@@ -748,7 +502,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	s.ran = func(c endedCall) { a.judgeCall(s, c) }
 	s.slotted = func(c slotCall) { a.resources.CallEnded(rec.ID, c.call, c.task) }
 	s.onProgress = func(p agentsapi.Progress) {
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("publish the progress of a session"), callTimeout)
 		defer cancel()
 		if _, err := a.host.Publish(ctx, agentsapi.TopicProgress, p); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish progress:", err)
@@ -768,6 +522,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		last := a.lastGates.Load()
 		return last == nil || len(toolGatedRepos(*last)) > 0
 	}
+	s.halting = a.stopping
 	s.resolved = func(kind, request string) { a.notes.resolved(s, kind, request) }
 	s.began = a.notes.superseded
 	s.bounced = func() { a.steerText(s, askBounceText) }
@@ -793,11 +548,13 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 			a.notes.requested(s, kind, request)
 		}
 	}
-	a.mu.Lock()
-	a.sessions[rec.ID] = s
-	a.mu.Unlock()
-	recordsRev.Add(1)
-	return s
+	return s, func() {
+		shown.Store(true)
+		a.mu.Lock()
+		a.sessions[rec.ID] = s
+		a.mu.Unlock()
+		recordsRev.Add(1)
+	}
 }
 
 func (r *registry) session(id string) *session {
@@ -829,7 +586,7 @@ func (a *app) presentRecord(rec *record) {
 }
 
 func (r *record) presentsLive() bool {
-	return r.AsksParent || r.Status == statusWaiting || r.Status == statusDone || len(r.OpenOnSelect) > 0
+	return r.AsksParent || r.Status == statusWaiting || r.Status == statusDone || len(r.UnreadDocs) > 0
 }
 
 func (a *app) refs(workspaceID string) []*record {
@@ -862,36 +619,46 @@ func (a *app) listByWorkspace() map[string][]*record {
 	return out
 }
 
-func (a *app) infos(workspaceID string) []sessionInfo {
+func (a *app) infos(workspaceID string, owner bool) []sessionInfo {
 	recs := a.refs(workspaceID)
-	return a.infosOf(workspaceID, recs, skipQuiet(recs, unitRoots(recs, recordsByID(recs)))).infos
+	skip := skipQuiet(recs, unitRoots(recs, recordsByID(recs)))
+	skip.owner = owner
+	return a.infosOf(workspaceID, recs, skip).infos
 }
 
 func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows {
-	l := listRows{recs: recs, nests: nestsOf(recs), kids: kidsOf(recs), children: childStatuses(recs, a.gateRunOpen), needs: a.runNeeds.byRun(workspaceID)}
+	l := listRows{recs: recs, nests: nestsOf(recs), kids: kidsOf(recs), children: childStatuses(recs, a.gateRunOpen)}
+	var needs []sessionInfo
+	if !skip.guest {
+		l.needs, needs = a.runNeeds.byRun(workspaceID), a.needRows(workspaceID, recs)
+	}
 	skip.keepAsking(recs, l.needs)
 	tree := a.spendTree()
 	owners := a.queueOwners(workspaceID, recs)
-	needs := a.needRows(workspaceID, recs)
 	built := slices.DeleteFunc(slices.Clone(recs), func(rec *record) bool { return skip.skips(rec.ID) })
 	l.infos = make([]sessionInfo, 0, len(built)+len(needs))
 	for _, shared := range built {
 		rec := shared.forWire()
 		discussion, cardTalk := shared.discussion(), shared.cardTalk()
 		own := rec
+		own.forReader(skip.owner, shared.HandoffAsk)
 		info := baseInfo(&own, l.nests)
-		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
+		info.AgentLabel, info.Can = agentLabel(rec.Agent), policyPart(a).can(rec, agent.Can(agentOf(rec)))
 		info.AgentWords = rowAgentWords(rec)
 		info.Discussion, info.CardDiscussion = discussion, cardTalk
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), l.children[rec.ID]
 		var live liveWaits
 		if s := a.session(rec.ID); s != nil {
 			live = s.liveWaits(rec)
+			live.askedPeople = a.questions.Of(rec.ID)
 			if started := s.turnStart().UTC(); rec.Status == statusRunning && !started.IsZero() {
 				info.TurnStartedAt = &started
 			}
 		}
 		fillWaiting(&info, live)
+		if skip.owner {
+			info = ownerRow(info, *shared)
+		}
 		if at, ok := a.reminders.at(rec.Workspace, rec.ID); ok && rec.Reminding {
 			info.Activity, info.TurnStartedAt = &toolActivity{Title: reminderActivity(at), At: rec.UpdatedAt}, nil
 		}
@@ -935,7 +702,7 @@ func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows
 			reopen := reopenAction(rec.ID, cannotResume, ownsTask(rec))
 			info.Reopen = &reopen
 		}
-		a.handoffInfo(&info, rec)
+		a.handoffInfo(&info, *shared)
 		if !rec.AskHoldUntil.IsZero() {
 			info.AskHoldWord = askHoldWord
 		}
@@ -952,7 +719,11 @@ func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows
 	l.infos = append(l.infos, needs...)
 	underCards(l.infos)
 	setGroups(l.infos)
-	a.inbox.apply(workspaceID, l.infos)
+	seen := &a.inbox
+	if skip.owner {
+		seen = &a.ownerInbox
+	}
+	seen.apply(workspaceID, l.infos, !skip.guest)
 	return l
 }
 
@@ -971,7 +742,7 @@ func (a *app) needRows(workspaceID string, recs []*record) []sessionInfo {
 }
 
 func baseInfo(rec *record, nest map[string]reviewerNest) sessionInfo {
-	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), NoReply: noReplyWay(*rec), Service: rec.restricted()}
+	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), NoReply: noReplyWay(*rec), Service: rec.restricted(), ComposerDraft: rec.oldDraft()}
 	if n, ok := nest[rec.ID]; ok {
 		info.applyNest(n)
 	}

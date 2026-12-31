@@ -1,8 +1,29 @@
 import Foundation
 
+import ClubmateProtocol
+
+/// What carries the calls of a client: the socket of this Mac or the line to another computer.
+public protocol CoreTransport: Sendable {
+    var notifications: AsyncStream<RPCNotification> { get }
+    var requests: AsyncStream<RPCRequest> { get }
+
+    func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P, timeout: Duration) async throws -> R
+    func reply<R: Encodable & Sendable>(id: Int, result: R) async throws
+    func replyError(id: Int, code: Int, message: String) async throws
+    func close() async
+}
+
+extension CoreTransport {
+    func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P) async throws -> R {
+        try await call(method, params, timeout: .seconds(10))
+    }
+}
+
+extension RPCConnection: CoreTransport {}
+
 @MainActor
 public final class CoreClient {
-    private let connection: RPCConnection
+    private let connection: any CoreTransport
     private var subscribers: [UUID: AsyncStream<RPCNotification>.Continuation] = [:]
     private var pumpFinished = false
     public private(set) var stoppedIntentionally = false
@@ -20,7 +41,7 @@ public final class CoreClient {
 
     var isAlive: Bool { !pumpFinished }
 
-    public init(connection: RPCConnection) {
+    public init(connection: any CoreTransport) {
         self.connection = connection
         Task { [weak self, notifications = connection.notifications] in
             for await notification in notifications {
@@ -37,6 +58,17 @@ public final class CoreClient {
 
     public static func connect(paths: ClubmatePaths) async throws -> CoreClient {
         CoreClient(connection: try await RPCConnection.connect(paths: paths))
+    }
+
+    public static func signedIn(paths: ClubmatePaths, build: String) async throws -> CoreClient {
+        let client = try await connect(paths: paths)
+        do {
+            try await client.signIn(build: build)
+            return client
+        } catch {
+            await client.close()
+            throw error
+        }
     }
 
     public func close() async {
@@ -72,6 +104,11 @@ public final class CoreClient {
 
     public func call(method: String, params: JSONValue = .object([:]), timeout: Duration = .seconds(10)) async throws -> JSONValue {
         try await connection.call(method, params, timeout: timeout)
+    }
+
+    @discardableResult
+    public func signIn(build: String) async throws -> ClientSignedIn {
+        try await connection.call("client.sign-in", ClientSignIn(app: ClientApp(build: build)))
     }
 
     public func register(handles: [String]) async throws {
@@ -125,25 +162,8 @@ public final class CoreClient {
         let _: NoParams = try await connection.call("workspace.delete", IDParams(id: id), timeout: .seconds(60))
     }
 
-    public func uiSections() async throws -> [SectionInfo] {
-        try await connection.call("ui.sections", NoParams())
-    }
-
-    public func uiGet(workspaceID: String) async throws -> [SlotView] {
-        try await connection.call("ui.get", WorkspaceParams(workspaceId: workspaceID))
-    }
-
-    public func uiSubscribe(workspaceID: String) async throws -> String {
-        let result: SubscriptionParams = try await connection.call("ui.subscribe", UISubscribeParams(workspaceId: workspaceID, delta: true, append: true, keep: true))
-        return result.subscription
-    }
-
-    public func uiUnsubscribe(_ subscription: String) async throws {
-        let _: NoParams = try await connection.call("ui.unsubscribe", SubscriptionParams(subscription: subscription))
-    }
-
-    public func uiEvent(_ event: UIEvent) async throws -> JSONValue {
-        try await connection.call("ui.event", CalledEvent(event: event, caller: pressCaller), timeout: .seconds(20))
+    public func uiSections(workspace: String) async throws -> [SectionInfo] {
+        try await connection.call("ui.sections", ["workspace": workspace])
     }
 
     public func pluginList() async throws -> [PluginStatus] {
@@ -179,33 +199,12 @@ public final class CoreClient {
         try await connection.call("diagnostics.collect", DiagnosticsParams(workspaceId: workspaceID, appVersion: appVersion, extra: extra), timeout: .seconds(60))
     }
 
-    public func uiStateGet(workspaceID: String) async throws -> JSONValue? {
-        let result: StateResult = try await connection.call("ui.state.get", WorkspaceParams(workspaceId: workspaceID))
-        return result.state == .null ? nil : result.state
-    }
-
     public func uiStateNeeds(workspaceID: String) async throws -> [String: Int] {
-        try await connection.call("ui.state.needs", WorkspaceParams(workspaceId: workspaceID))
-    }
-
-    public func uiStateSet(workspaceID: String, state: JSONValue) async throws {
-        let _: NoParams = try await connection.call("ui.state.set", StateSetParams(workspaceId: workspaceID, state: state))
-    }
-
-    public func uiStatePatch(workspaceID: String, key: String, value: JSONValue) async throws {
-        let _: NoParams = try await connection.call("ui.state.patch", StatePatchParams(workspaceId: workspaceID, key: key, value: value))
-    }
-
-    public func uiScreenSet(_ report: ShellScreenReport) async throws {
-        let _: NoParams = try await connection.call("ui.screen.set", report)
+        try await connection.call("ui.needs.get", WorkspaceParams(workspaceId: workspaceID))
     }
 
     public func activitiesList(workspaceID: String) async throws -> [Activities] {
         try await connection.call("activities.list", ActivitiesListParams(workspace: workspaceID))
-    }
-
-    public func uiStateScreen(workspaceID: String) async throws -> JSONValue {
-        try await connection.call("ui.state.screen", WorkspaceParams(workspaceId: workspaceID))
     }
 
     public func busSubscribe(pattern: String, after: Int64 = 0) async throws -> String {
@@ -384,13 +383,6 @@ private struct ActivitiesListParams: Encodable, Sendable {
     let workspace: String
 }
 
-private struct UISubscribeParams: Encodable, Sendable {
-    let workspaceId: String
-    let delta: Bool
-    let append: Bool
-    let keep: Bool
-}
-
 private struct CreateWorkspaceParams: Encodable, Sendable {
     let name: String
     let repos: [String]
@@ -407,40 +399,10 @@ private struct CommandRunParams: Encodable, Sendable {
     let caller: String?
 }
 
-private struct CalledEvent: Encodable, Sendable {
-    let event: UIEvent
-    let caller: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case caller
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try event.encode(to: encoder)
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encodeIfPresent(caller, forKey: .caller)
-    }
-}
-
 private struct DiagnosticsParams: Encodable, Sendable {
     let workspaceId: String?
     let appVersion: String
     let extra: [String: Data]
-}
-
-private struct StateResult: Decodable, Sendable {
-    let state: JSONValue
-}
-
-private struct StateSetParams: Encodable, Sendable {
-    let workspaceId: String
-    let state: JSONValue
-}
-
-private struct StatePatchParams: Encodable, Sendable {
-    let workspaceId: String
-    let key: String
-    let value: JSONValue
 }
 
 private struct BusSubscribeParams: Encodable, Sendable {

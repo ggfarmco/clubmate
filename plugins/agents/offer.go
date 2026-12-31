@@ -70,6 +70,7 @@ var (
 	errOfferUser   = errors.New("only the user takes an offer")
 	errOfferCaller = errors.New("offers come from Clubmate's plugins, not from an agent session")
 	errNoOffer     = errors.New("not an offer of this session")
+	errOfferNoApp  = pluginsdk.ErrNoApp
 	errBadOffer    = errors.New("an offer needs a known tool and a label")
 	errOfferHome   = errors.New("an agent never moves the Mac: its offer goes to its own workspace, and this session is not in the workspace asked for")
 )
@@ -421,6 +422,15 @@ func (a *app) replayOffer(ctx context.Context, workspaceID, sessionID string, ca
 		var opened secretsapi.RequestOpened
 		err = a.host.RunCommand(ctx, cmdid.SecretsRequestOpen, workspaceID, secretsapi.RequestOpen{Request: args.Request}, &opened)
 		return opened.Gone, "", err
+	case contract.OfferFocus:
+		if args.Route == "" {
+			return "", "", nil
+		}
+		got, err := a.host.OpenPlace(ctx, contract.ClientOpenParams{Place: contract.Place{Workspace: workspaceID, Route: args.Route, Params: args.Params, Node: args.Node}})
+		if err == nil && !got.Delivered {
+			err = errOfferNoApp
+		}
+		return "", "", err
 	}
 	return "", "", nil
 }
@@ -512,6 +522,20 @@ func offerDone(look offerLook, c *offerCard) string {
 	return line
 }
 
+// quietOffer is the line for a phone, where an offer that needs an editor of the Mac can never be taken.
+func quietOffer(c *offerCard) string {
+	switch c.Tool {
+	case contract.OfferOpen, contract.OfferQuickfix, contract.OfferReview:
+		return offerLabel(c)
+	case contract.OfferEditor:
+		if c.args.For == offerReviews {
+			return "Another tool for reviews"
+		}
+		return "Another editor for files"
+	}
+	return ""
+}
+
 func offerLabel(c *offerCard) string {
 	return strings.TrimSuffix(c.Label, oldPlacesLabel)
 }
@@ -530,6 +554,9 @@ func moveFor(rec record, card offerCard) *offerMove {
 	case contract.OfferSecret:
 		return &offerMove{Kind: moveSettings, Plugin: args.Plugin}
 	case contract.OfferFocus:
+		if args.Route != "" {
+			return nil
+		}
 		if args.Section != editorSection || args.Root == "" {
 			return &offerMove{Kind: movePlace, Section: args.Section, Slot: args.Slot, Node: args.Node}
 		}
@@ -635,5 +662,6 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 			p.Text, p.Detail, p.Button, p.Word, p.Until = handoffTaken, handoffTakenDetail, "", handoffTakenWord, ""
 		}
 	}
+	p.Quiet = quietOffer(c)
 	return sdui.ToolOffer(sid+offerNode+cmp.Or(en.ID, offerIDPrefix), p), true
 }

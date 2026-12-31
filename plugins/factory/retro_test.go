@@ -33,7 +33,7 @@ func TestADoneCardStartsNoRetroAndTheUserStartsOneByHand(t *testing.T) {
 	var stale Retro
 	testutil.Eventually(t, func() bool { stale, _ = e.a.store.retro(testWS, start.Run); return stale.Started }, waitFor)
 	stale.Started = false
-	require.NoError(t, e.a.startRetroRun(withAction(t.Context()), testWS, stale))
+	require.NoError(t, e.a.startRetroRun(t.Context(), testWS, stale))
 	assert.Len(t, e.fx.Started(), 1)
 }
 

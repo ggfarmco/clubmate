@@ -1,1743 +1,418 @@
 import SwiftUI
-
+import ClubmateProtocol
+import ClubmateClient
 import CompanionKit
 
-struct SessionDetailView: View {
-    let context: PluginContext
-    let store: AgentsStore
-    let sessionID: String
-    var role: SessionRole = .plain
+extension EnvironmentValues {
+    @Entry var chatPanes: PaneKeys?
+    @Entry var chatEditorFocus: Binding<Bool>?
+    @Entry var hideChatHeader = false
+    @Entry var chatSeat: ScreenSeat?
+    @Entry var chatAsideAction: String?
+    /// The transcript that offers Ask a person, without its rows.
+    @Entry var chatAskPerson: SDUINode?
+    @Entry var materialTarget: Binding<String?>?
+    /// Only for the header of a chat with no session menu: Stop stands there.
+    @Entry var chatStop: ChatStop?
+}
+
+/// Asks before it stops the turn, and then stops it.
+struct ChatStop {
+    static let action = "stop"
+
+    let agent: String?
+    let offline: Bool
+    let asking: Binding<Bool>
+    let ask: () -> Void
+    let confirm: () -> Void
+}
+
+struct ChatBody: View {
+    let tree: SDUINode
+    let context: SDUIContext
+    let seat: ScreenSeat
+    @Environment(VoiceMode.self) private var mode
     @Environment(AppNavigation.self) private var navigation
-    @Environment(VoiceSession.self) private var voice
-    @Environment(VoiceMode.self) private var voiceMode
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ownerTab) private var ownerTab
-    @State private var draft = ""
-    @State private var attachments: [ComposerAttachment] = []
-    @State private var sending = false
-    @State private var sent = 0
-    @State private var failure: String?
-    @State private var answeredElsewhere = 0
-    @State private var position = ScrollPosition(edge: .bottom)
-    @State private var scrolledDock: SessionDock??
-    @State private var confirmingClose = false
-    @State private var confirmingStop = false
-    @State private var confirmingHeaderStop = false
-    @State private var showingSettings = false
-    @State private var showingInfo = false
-    @State private var alwaysAsked: AlwaysAsk?
-    @State private var width = 0.0
-    @State private var composerFocused = false
-    @FocusState private var cardField: String?
-    @FocusState private var transcriptFocused: Bool
-    @State private var cursor: String?
-    @State private var leader = false
-    @State private var keysShown = false
-    @State private var newNote: String?
-    @State private var stopHint = 0
-    @State private var page = PageMetrics()
-    @State private var reviewing: LandCard?
-    @State private var archiving = false
-    @State private var window = TranscriptWindow()
-    @State private var atBottom = ScrollFlag()
-    @State private var scrollY = ScrollOffset()
-    @State private var growing: String?
-    @State private var scrolled = false
-    @State private var scrollPhase = ScrollPhase.idle
-    @State private var moreVisible = false
-    @State private var draftSeen: Int?
-    @State private var showingAsides = false
-    @State private var pickedAside: String?
-    @State private var asideSheetUp = false
-    @State private var pushReady = false
-    @State private var sendingBack: SendBackStart?
-    @State private var closeQuestion: String?
-    @State private var foldingOpen = false
-    @State private var askToast: String?
-    @State private var fold = ResultFold()
-    @State private var loadsSeen: Int?
-    @Environment(\.scenePhase) private var scenePhase
-
-    private static let pairedWidth = 520.0
-    private static let entryWait = Duration.seconds(10)
-    private static let entryScrolls = 7
-    private static let rowsSpace = "transcript-rows"
-
-    private func updateWindow(count: Int, atBottom: Bool) {
-        var next = window
-        next.update(count: count, atBottom: atBottom)
-        if next != window { window = next }
-    }
-
-    private func pin(_ rows: [TranscriptRow]) {
-        var next = window
-        next.pin(rows)
-        if next != window { window = next }
-    }
-
-    private func drawMore(_ rows: [TranscriptRow], keepingOffset: Bool) {
-        var next = window
-        next.drawMore(rows)
-        guard next != window else { return }
-        growing = keepingOffset ? rows[window.drawn(rows)].id : nil
-        window = next
-    }
-
-    private func drawAtRest(_ rows: [TranscriptRow]) {
-        guard scrolled, moreVisible, scrollPhase == .idle, scrollY.value <= 1 else { return }
-        var next = window
-        next.drawAll(rows)
-        guard next != window else { return }
-        growing = nil
-        window = next
-    }
-
-    private var mode: SessionRole {
-        role == .plain && store.session(sessionID)?.isAside == true ? .asideFull : role
-    }
-
-    var body: some View {
-        let session = store.session(sessionID)
-        let transcript = store.transcripts[sessionID]
-        let blocked = context.connection.blocked
-        DeferredView { screen }
-        .holdsScreen(when: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || store.hasDraft(sessionID))
-        .sheet(item: asideSheet, onDismiss: asideSheetDismissed) { item in
-            NavigationStack {
-                SessionDetailView(context: context, store: store, sessionID: item.id, role: .asideSheet)
-            }
-            .presentationDetents([.fraction(0.62)])
-            .presentationDragIndicator(.visible)
-            .onAppear { asideSheetUp = true }
-        }
-        .sheet(isPresented: $showingAsides, onDismiss: {
-            if let id = pickedAside { store.asidePresentation[sessionID] = .sheet(id) }
-            pickedAside = nil
-        }) {
-            AsideListSheet(asides: store.asides(of: sessionID)) { pickedAside = $0 }
-        }
-        .sheet(item: $sendingBack) { start in
-            if let parent = session?.parentSession {
-                SendBackSheet(store: store, aside: sessionID, parent: parent, parentTitle: store.session(parent)?.displayTitle ?? "the session", blocked: blocked, to: start.to)
-                    .presentationDetents([.large])
-            }
-        }
-        .navigationDestination(item: asidePushed) { id in
-            SessionDetailView(context: context, store: store, sessionID: id, role: .asideFull)
-        }
-        .confirmationDialog(closeQuestion ?? "", isPresented: Binding(get: { closeQuestion != nil }, set: { if !$0 { closeQuestion = nil } }), titleVisibility: .visible) {
-            Button("Send back") { sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft) }
-            Button("Close", role: .destructive) { perform { try await closeAside() } }
-        }
-        .task(id: sessionID) {
-            guard role == .plain, (ownerTab ?? navigation.tab) == .agents else { return }
-            await store.reveal(sessionID, unfolds: context.navigation.takeUnfold(sessionID))
-        }
-        .task(id: sessionID) {
-            guard role != .plain else { return }
-            store.watch(sessionID)
-            defer { store.unwatch(sessionID) }
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
-        }
-        .onChange(of: transcript?.askDraft, initial: true) { _, next in
-            guard let next, store.askOnce.take("draft/" + next.id), draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            draft = next.text
-        }
-        .onChange(of: transcript?.askNotice, initial: true) { _, next in
-            if case .askDoc(let doc, _) = navigation.path.last?.destination, doc == sessionID { return }
-            guard let next, store.askOnce.take("notice/" + next.id) else { return }
-            withAnimation { askToast = next.text }
-        }
-        .task(id: store.shownEntry[sessionID]) {
-            guard let entry = store.shownEntry[sessionID] else { return }
-            await showEntry(entry)
-        }
-        .onChange(of: store.askFocus, initial: true) { _, id in
-            guard id == sessionID else { return }
-            store.askFocus = nil
-            composerFocused = true
-        }
-        .onChange(of: session?.composerDraft, initial: true) { _, next in
-            guard let next else { return }
-            if let text = next.apply(local: draft, seen: draftSeen) { draft = text }
-            draftSeen = next.rev
-        }
-        .onChange(of: store.asidePresentation[sessionID]) { _, presentation in
-            switch presentation {
-            case .full where !asideSheetUp: pushReady = true
-            case .kept(let id) where !asideSheetUp:
-                store.asidePresentation[sessionID] = nil
-                replaceSession(id)
-            case .full, .kept: break
-            default: pushReady = false
-            }
-        }
-    }
-
-    @ViewBuilder private func loadState(loaded: Bool, empty: Bool) -> some View {
-        if !loaded, let failure = store.transcriptErrors[sessionID] {
-            ContentUnavailableView {
-                Label("Couldn't Load the Transcript", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(failure)
-            } actions: {
-                Button("Try Again") { Task { await store.loadTranscript(sessionID) } }
-            }
-        } else if !loaded && empty {
-            ProgressView()
-        } else if empty {
-            ContentUnavailableView("No Messages Yet", systemImage: "text.bubble", description: Text("Send the first prompt below."))
-        }
-    }
-
-    @ViewBuilder private var screen: some View {
-        let _ = StackBudget.check("SessionDetailView.screen")
-        let transcript = store.transcripts[sessionID]
-        let entries = store.entries(sessionID)
-        let session = store.session(sessionID)
-        let repos = store.repos(sessionID)
-        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos, askBar: transcript?.askBar, askDock: transcript?.askDock, result: transcript?.result)
-        let blocked = context.connection.blocked
-        let queued = store.queue?.item(sessionID)
-        let rows = screen.rows
-        let skip = window.skip(rows)
-        let echoes = entries.count { $0.isOutgoing }
-        let result = transcript?.result
-        let onResult = foldedNow(result, echoes: echoes)
-        let drawn = onResult ? rows.count : window.drawn(rows)
-        let anchor = growing ?? (drawn < rows.count ? rows[drawn].id : nil)
-        let cardTyping = typingInCard(screen)
-        let keySend: (() -> Void)? = cardTyping ? nil : { if !openNextKey() { send() } }
-        let keyStop = stopKey(session)
-        let keyPanes = paneKeys(session, hasMessages: !entries.isEmpty, cardTyping: cardTyping)
-        let answerDocked = switch screen.dock {
-        case .permission, .docked, .elicitation, .connect, .land: true
-        case .open(let card): !closing && (!folded(card) || store.openDraft(sessionID).unfolded)
-        default: false
-        }
-        let parent = session?.aside == nil ? session?.parentSession.flatMap(store.session) : nil
-        let leadCard = session?.aside != nil || parent != nil
-        DeferredView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let session, let aside = session.aside {
-                        ForkedFromCard(anchor: aside.anchor, panel: transcript?.asidePanel)
-                    } else if let parent {
-                        StartedByCard(parent: parent) { reachSession(parent.id) }
-                    }
-                    if leadCard && entries.isEmpty && transcript == nil {
-                        loadState(loaded: false, empty: true)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
-                    }
-                    if onResult, let result {
-                        ResultPageView(result: result, keys: PadLayout.on(horizontalSizeClass))
-                    }
-                    if !onResult, let earlier = window.earlier(rows) {
-                        EarlierRowsButton(left: earlier, page: TranscriptWindow.page) { window.showEarlier(rows) }
-                    }
-                    if !onResult, drawn > skip {
-                        Color.clear
-                            .frame(height: 1)
-                            .onScrollVisibilityChange(threshold: 0.01) { visible in
-                                moreVisible = visible
-                                guard visible, scrolled else { return }
-                                switch scrollPhase {
-                                case .interacting, .decelerating: drawMore(rows, keepingOffset: true)
-                                case .idle: drawAtRest(rows)
-                                default: break
-                                }
-                            }
-                    }
-                    if drawn < rows.count {
-                        TranscriptBlocks(blocks: Self.blocks(Array(rows[drawn...]), paired: width >= Self.pairedWidth), anchor: anchor, space: Self.rowsSpace) { old, new in
-                            guard growing != nil, new != old else { return }
-                            growing = nil
-                            position.scrollTo(y: scrollY.value + new - old)
-                        }
-                        .equatable()
-                    }
-                    if let session, !session.isClosed, !session.docsWaiting.isEmpty, context.connection.supports(DocsCommand.read) {
-                        WaitingDocs(cards: session.docsWaiting) { card in openWaiting(card) }
-                            .id("docs.waiting")
-                    }
-                    if let repos {
-                        ReposCardView(card: repos, fold: store.reposFold(sessionID), blocked: blocked) {
-                            var fold = store.reposFold(sessionID)
-                            fold.toggle(repos)
-                            store.setReposFold(fold, session: sessionID)
-                        } toggleRow: { row in
-                            var fold = store.reposFold(sessionID)
-                            fold.toggle(row)
-                            store.setReposFold(fold, session: sessionID)
-                        } run: { action, row in
-                            run(action, row: row)
-                        } archive: {
-                            archiving = true
-                        }
-                        if case .land = screen.dock {
-                            Text("Nothing lands until you say so. The next screen lists the commits and has its own Merge.")
-                                .font(.footnote)
-                                .foregroundStyle(Color.captionInk)
-                                .padding(.horizontal, 4)
-                        }
-                    }
-                    if onResult, let result {
-                        ResultPageFoot(result: result)
-                    }
-                    if session?.status == .error, let line = session?.failure?.line, !line.isEmpty {
-                        Label(line, systemImage: "xmark.circle")
-                            .font(.footnote)
-                            .foregroundStyle(Color.dangerInk)
-                    }
-                    if let session, !failureButtons.isEmpty || !session.failureOnMac(context.connection.computer.name).isEmpty {
-                        FailureActionsView(buttons: failureButtons, onMac: session.failureOnMac(context.connection.computer.name), blocked: blocked) { action in
-                            perform {
-                                if let next = try await store.recover(sessionID, with: action) {
-                                    replaceSession(next)
-                                }
-                            }
-                        }
-                    }
-                    if reviewable {
-                        ReviewedActionView(blocked: blocked) {
-                            perform { try await store.reviewed(sessionID) }
-                        }
-                    }
-                    if let round = session?.heldRound {
-                        HeldRoundLine(round: round) { run in pushRun(run) }
-                    } else if session?.status == .running, session?.turnHeld != true, session?.callHeld != true, session?.slotWaits != true {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("Working").foregroundStyle(Color.captionInk)
-                        }
-                        .font(.callout)
-                        .id("working")
-                    } else if store.refreshing.contains(sessionID) {
-                        UpdatingLine()
-                            .id("updating")
-                    }
-                }
-                .coordinateSpace(.named(Self.rowsSpace))
-                .wholeWidth()
-                .padding(.horizontal)
-                .padding(.bottom, 12)
-                .frame(maxWidth: 820)
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-                .frame(maxWidth: .infinity)
-                .onChange(of: rows.count, initial: true) { _, count in
-                    if transcript != nil { updateWindow(count: count, atBottom: atBottom.value) }
-                    pin(rows)
-                }
-            }
-            .environment(\.subagentStop, context.connection.supports("agents.stop-subagent") ? SubagentStop(session: sessionID, enabled: blocked == nil) { id in
-                do {
-                    try await store.stopSubagent(id, in: sessionID)
-                    return true
-                } catch {
-                    failure = Self.message(error)
-                    return false
-                }
-            } : nil)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if mode == .asideFull, let pinned = transcript?.pinned, let session, let parent = session.parentSession {
-                    AsideStrip(pinned: pinned, panel: transcript?.asidePanel, anchorOption: session.aside?.anchor.option, blocked: blocked) { value in
-                        perform { try await store.asidePick(sessionID, parent: parent, value: value) }
-                    } other: {
-                        sendingBack = SendBackStart(to: .answer)
-                    }
-                } else if mode == .plain, !(answerDocked && verticalSizeClass == .compact) {
-                    RequestBannerHost()
-                        .padding(.horizontal)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: 820)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.ground)
-                }
-            }
-            .environment(\.folderRemove, blocked == nil && context.connection.supports(TaskCommand.folderRemove) ? FolderRemove(key: sessionID) { path in
-                do {
-                    failure = try await store.removeFolder(path)
-                    await context.connection.refreshWorkspaces()
-                } catch {
-                    failure = Self.message(error)
-                }
-            } : nil)
-            .environment(\.openDoc, docOpener)
-            .environment(\.openAskDoc, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/ask") { request in openAskDoc(request) })
-            .environment(\.askDocAct, askDocActor(blocked))
-            .environment(\.foldScope, sessionID)
-            .environment(\.resultPage, ResultPage(key: sessionID) { open in foldResult(!open, rows: rows) })
-            .environment(\.openTask, taskOpener)
-            .environment(\.openCard, cardOpener)
-            .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
-            .environment(\.toolCallLoader, ToolCallLoader(session: sessionID) { [store, sessionID] id in await store.toolCall(id, in: sessionID) })
-            .environment(\.imageStore, context.connection.supports(AgentsStore.imageCommand) ? store : nil)
-            .environment(\.imageSession, sessionID)
-            .transcriptViewers(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)", store: context.connection.supports(AgentsStore.imageCommand) ? store : nil)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                TranscriptWindow.atBottom(offset: geometry.contentOffset.y, insetTop: geometry.contentInsets.top, container: geometry.containerSize.height, content: geometry.contentSize.height)
-            } action: { _, bottom in
-                atBottom.value = bottom
-                if transcript != nil { updateWindow(count: rows.count, atBottom: bottom) }
-            }
-            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, new in
-                scrollY.value = new.contentOffset.y + new.contentInsets.top
-                page.viewport = new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom
-                page.bottom = new.contentSize.height + new.contentInsets.top + new.contentInsets.bottom - new.containerSize.height
-                if !onResult { drawAtRest(rows) }
-                if !onResult, new.contentSize.height < new.containerSize.height { drawMore(rows, keepingOffset: false) }
-                if !onResult, !scrolled, !moreVisible, new.contentSize.height > new.containerSize.height, TranscriptWindow.atBottom(offset: new.contentOffset.y, insetTop: new.contentInsets.top, container: new.containerSize.height, content: new.contentSize.height) { scrolled = true }
-            }
-            .onScrollPhaseChange { _, phase in
-                scrollPhase = phase
-                switch phase {
-                case .interacting, .decelerating:
-                    scrolled = true
-                    if moreVisible { drawMore(rows, keepingOffset: true) }
-                case .idle:
-                    drawAtRest(rows)
-                default:
-                    break
-                }
-            }
-            .contentMargins(.top, 12, for: .scrollContent)
-            .scrollPosition($position)
-            .defaultScrollAnchor(onResult ? .top : .bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .background(Color.ground)
-            .overlay {
-                if !leadCard {
-                    loadState(loaded: transcript != nil, empty: entries.isEmpty)
-                }
-            }
-            .modifier(PaneFocusMark(focused: $transcriptFocused, label: "Transcript has keyboard focus", id: "transcript.focus") { press in
-                transcriptPress(press, escape: keyPanes?.escape, rows: rows, drawn: drawn)
-            })
-            .modifier(CursorWatch(focused: transcriptFocused, rows: rows.map(\.id), cursor: cursor, keysShown: $keysShown) { focused in
-                focusChanged(focused, rows: Array(rows[drawn...]))
-            } rowsChanged: { old in
-                rowsChanged(old, rows: rows, drawn: drawn)
-            } cursorChanged: {
-                showBar()
-            })
-            .simultaneousGesture(TapGesture().onEnded {
-                if composerFocused || cardField != nil {
-                    composerFocused = false
-                    cardField = nil
-                } else if cardDock(screen) == "open", blocked == nil {
-                    foldOpen()
-                }
-            })
-        }
-        .safeAreaInset(edge: .bottom) {
-            DeferredView {
-                VStack(spacing: 10) {
-                    docBanner
-                    if transcript != nil, let failure = store.transcriptErrors[sessionID] {
-                        RefreshFailedBanner(message: failure) {
-                            Task { await store.loadTranscript(sessionID, incremental: true) }
-                        }
-                    }
-                    ForEach(store.queue?.notes(session: sessionID) ?? []) { note in
-                        QueueNoteRow(note: note) { store.queue?.dismiss(note) }
-                            .padding(.horizontal, 12)
-                            .frame(maxWidth: 820)
-                    }
-                    if let queued, queued.kind != .connect {
-                        QueuedLine(item: queued, queuedLine: context.connection.queuedLine) {
-                            store.queue?.cancel(queued)
-                        }
-                        .padding(12)
-                        .background(Color.surface1, in: .rect(cornerRadius: 20))
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: 820)
-                    }
-                    stopHintBanner
-                    if leader {
-                        CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
-                            .transition(.opacity)
-                    } else if let askToast {
-                        askNote(askToast)
-                    } else if let newNote {
-                        CursorNote(text: newNote, id: "transcript.newer")
-                            .transition(.opacity)
-                            .task(id: newNote) {
-                                try? await Task.sleep(for: .seconds(StopHint.seconds))
-                                withAnimation { self.newNote = nil }
-                            }
-                    }
-                    if answeredElsewhere > 0 {
-                        AnsweredElsewhereBanner()
-                            .transition(.opacity)
-                            .task(id: answeredElsewhere) {
-                                try? await Task.sleep(for: .seconds(3))
-                                withAnimation { answeredElsewhere = 0 }
-                            }
-                    }
-                    if let agreed = screen.agreed { agreedCard(agreed) }
-                    if let session, !session.isClosed, let dock = screen.dock {
-                        Group {
-                            switch dock {
-                            case .permission(let request, let more):
-                                PermissionCard(request: request, more: more, agentName: session.agentName, place: session.worktreeName, blocked: blocked, askAlways: alwaysAsked) { option in
-                                    try await answer(sessionID, request: request.id, option: option)
-                                }
-                                .id(request.id)
-                            case .docked(let card):
-                                PermissionCard(request: card.permission, more: 0, agentName: session.agentName, place: session.worktreeName, blocked: blocked, askAlways: alwaysAsked) { option in
-                                    try await answer(card.session, request: card.permission.id, option: option)
-                                }
-                                .id(card.session + "/" + card.permission.id)
-                            case .elicitation(let question):
-                                ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), folded: questionFold(question), focused: $cardField, composer: draft, askInDoc: {
-                                    try await store.askInDoc(sessionID, question: question, composer: draft)
-                                    draft = ""
-                                }) { action, answers in
-                                    try await store.respond(sessionID, request: question.id, action: action, answers: answers)
-                                }
-                                .environment(\.openDoc, docOpener)
-                                .id(question.id)
-                            case .question(let question):
-                                QuestionCard(question: question, agentName: session.agentName, subagent: session.parentSession != nil)
-                            case .onMac(let text):
-                                AnswerOnMacRow(text: text)
-                            case .askDoc, .askDock:
-                                askDocDock(dock)
-                            case .connect(let card):
-                                ConnectRepoCard(card: card, blocked: blocked, canQueue: context.connection.queues, queued: queued?.request == card.request ? queued : nil, queuedLine: context.connection.queuedLine, draft: Binding(get: { store.connectDraft(card.request) }, set: { store.setConnectDraft($0, request: card.request) })) { answers in
-                                    do {
-                                        if try await store.answerConnect(sessionID, card: card, answers: answers) == .sent { sent += 1 }
-                                    } catch AnswerError.alreadyAnswered {
-                                        withAnimation { answeredElsewhere += 1 }
-                                    }
-                                } undo: {
-                                    if let queued { store.queue?.cancel(queued) }
-                                }
-                                .id(card.request)
-                            case .land(let card) where card.choice:
-                                LandChoiceCard(card: card, blocked: blocked) { action in
-                                    do {
-                                        try await store.land(sessionID, card: card, action: action)
-                                    } catch AnswerError.alreadyAnswered {
-                                        withAnimation { answeredElsewhere += 1 }
-                                    }
-                                }
-                                .id(card.request)
-                            case .land(let card):
-                                LandDock(card: card, later: store.landLater.contains(card.request), session: repos?.row(named: card.name)?.session, blocked: blocked) {
-                                    reviewing = card
-                                } openSession: { session in
-                                    pushSession(session)
-                                } notNow: { later in
-                                    withAnimation {
-                                        if later { store.landLater.insert(card.request) } else { store.landLater.remove(card.request) }
-                                    }
-                                }
-                            case .open(let card):
-                                if closing {
-                                    OpenClosingLine(count: session.openCount, agentName: session.agentName) {
-                                        withAnimation { store.undoNoOpen(sessionID) }
-                                    }
-                                } else {
-                                    OpenItemsCard(card: card, count: session.openCount, folded: folded(card), blocked: blocked, draft: Binding(get: { store.openDraft(sessionID) }, set: { store.setOpenDraft($0, session: sessionID) }), focused: $cardField, fold: { Motion.disclose { store.foldOpen(sessionID) } }) {
-                                        try await store.laterOpen(sessionID)
-                                    } send: {
-                                        try await store.answerOpen(sessionID, items: card.items)
-                                        sent += 1
-                                    } no: {
-                                        withAnimation {
-                                            store.noOpenSoon(sessionID) { failure = Self.message($0) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: 820)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    if let session, session.isAside, !session.isClosed, mode != .plain {
-                        AsideActions(blocked: blocked) {
-                            sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft)
-                        } keep: {
-                            keepAside()
-                        }
-                    }
-                    if let session {
-                        composer(session, screen: screen, blocked: blocked, answerDocked: answerDocked, hidden: cardTyping, escape: keyPanes?.escape, go: keyPanes?.go)
-                    }
-                }
-                .animation(.snappy, value: screen.dock)
-                .animation(.snappy, value: screen.agreed)
-                .animation(.snappy, value: navigation.typing)
-                .animation(.snappy, value: store.openedDocs[sessionID])
-                .voiceDock()
-            }
-        }
-        .environment(\.asideEntry, asideEntry(session, blocked: blocked))
-        .environment(\.askedDocAction, blocked == nil ? { request, action in perform { try await store.respond(sessionID, request: request, action: action) } } : nil)
-        .navigationTitle(session?.displayTitle ?? "Session")
-        .toolbarTitleDisplayMode(.inline)
-        .toolbar {
-            if mode != .plain {
-                if !inAskColumn { asideToolbar(session) }
-            } else {
-            if let session {
-                if stopInHeader {
-                    ToolbarItem(placement: .principal) {
-                        PadHeader(title: session.displayTitle) {
-                            TimelineView(.periodic(from: .now, by: SessionHeader.tick(session))) { timeline in
-                                SessionHeader.subtitle(session, mac: context.model.tag(context.connection.computer.id), mode: true, now: timeline.date)
-                            }
-                        }
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .principal) {
-                        SessionHeader(session: session, mac: context.model.tag(context.connection.computer.id))
-                    }
-                }
-            }
-            if stopInHeader, session?.isTurnActive == true {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Stop", systemImage: "stop.fill") { confirmingHeaderStop = true }
-                        .stopConfirmation(agentName: session?.agentName, isPresented: $confirmingHeaderStop) {
-                            perform { try await store.cancel(sessionID) }
-                        }
-                }
-            }
-            if voiceHere, !PadLayout.on(horizontalSizeClass) {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Voice on", systemImage: "mic.fill") { navigation.voiceCall = true }
-                        .tint(Color.successInk)
-                        .accessibilityIdentifier("voice.on")
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu("More", systemImage: "ellipsis") {
-                    if let card = session?.card, session?.isCardEntry != true, hasFactory {
-                        Button("Back to the card", systemImage: "chevron.left") {
-                            navigation.openFactoryPage(CardEntry.page(of: card.id))
-                        }
-                        .accessibilityIdentifier("session.backToCard")
-                        Divider()
-                    }
-                    if let chain = session?.handoffChain, !chain.isEmpty {
-                        Menu("Handoff chain", systemImage: "clock.arrow.circlepath") {
-                            ForEach(Array(chain.enumerated()), id: \.element.session) { index, entry in
-                                Button { replaceSession(entry.session) } label: {
-                                    Text("\(index + 1). \(entry.title)")
-                                    Text(chainDetail(entry))
-                                }
-                                .disabled(entry.session == sessionID)
-                            }
-                        }
-                        Divider()
-                    } else if let from = session?.handoffFrom {
-                        Button("Earlier session", systemImage: "clock.arrow.circlepath") { replaceSession(from) }
-                        Divider()
-                    }
-                    if case .open = screen.dock {
-                        Button("To Backlog", systemImage: "tray.and.arrow.down") {
-                            perform { try await store.backlogOpen(sessionID) }
-                        }
-                        .disabled(blocked != nil)
-                    }
-                    if session?.archivable == true, context.connection.supports(TaskCommand.archive) {
-                        Button("Archive Task", systemImage: "archivebox") { archiving = true }
-                    }
-                    if let way = session?.noReply, context.connection.supports(AgentCommand.noReply) {
-                        Button(way.label, systemImage: way.symbol) {
-                            perform { try await store.noReply(sessionID, way) }
-                        }
-                        .disabled(blocked != nil)
-                        .accessibilityIdentifier("session.noReply")
-                    }
-                    if session?.mayAsk == true, session?.isClosed == false, context.connection.supports(OpenCommand.convert) {
-                        Button("Turn into Items", systemImage: "checklist") {
-                            perform { try await store.convertOpen(sessionID) }
-                        }
-                        .disabled(blocked != nil)
-                    }
-                    if let docs = docsList?.docs, !docs.isEmpty {
-                        Menu("Docs", systemImage: "doc.richtext") {
-                            ForEach(docs) { doc in
-                                Button {
-                                    open(doc: doc.path)
-                                } label: {
-                                    Label(doc.name, systemImage: doc.symbol)
-                                    if let folder = doc.folder {
-                                        Text(folder)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if hasTimes {
-                        Button("Time and Tokens", systemImage: "stopwatch") {
-                            navigation.push(TimesEntry.destination(session: sessionID), from: navigation.origin())
-                        }
-                        .accessibilityIdentifier("session.times")
-                    }
-                    if !stopInHeader, session?.isTurnActive == true {
-                        Button("Stop", systemImage: "stop.circle") { confirmingStop = true }
-                    }
-                    if session?.isClosed == false && context.connection.supports("agents.config") {
-                        Button("Session Settings", systemImage: "slider.horizontal.3") { showingSettings = true }
-                    }
-                    if session != nil {
-                        Button("Session Info", systemImage: "info.circle") { showingInfo = true }
-                            .accessibilityIdentifier("session.info.open")
-                    }
-                    Button("Refresh", systemImage: "arrow.clockwise") {
-                        Task { await store.loadTranscript(sessionID) }
-                    }
-                    if session?.isClosed == false {
-                        Button("Close Session", systemImage: "archivebox", role: .destructive) { confirmingClose = true }
-                    }
-                }
-            }
-            if store.asides(of: sessionID).count >= 2 {
-                ToolbarItem(placement: .primaryAction) {
-                    AsidesPill(count: store.asides(of: sessionID).count) { showingAsides = true }
-                }
-            }
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if inAskColumn, let session {
-                HStack(spacing: 8) {
-                    AsideHeader(session: session, place: "")
-                    Spacer(minLength: 0)
-                    Button("Close Aside", systemImage: "xmark") { askClose() }
-                        .accessibilityIdentifier("aside.close")
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .disabled(context.connection.blocked != nil)
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 50)
-            }
-        }
-        .sheet(isPresented: $showingSettings) {
-            SessionSettingsView(store: store, sessionID: sessionID)
-        }
-        .sheet(isPresented: $showingInfo) {
-            if let session = store.session(sessionID) {
-                SessionInfoView(session: session, context: store.transcripts[sessionID]?.usage.map { "\($0.percent)%" } ?? "—", computerID: context.connection.computer.id)
-            }
-        }
-        .sheet(item: $reviewing, content: reviewSheet)
-        .sheet(isPresented: $archiving, content: archiveSheet)
-        .stopConfirmation(agentName: session?.agentName, isPresented: $confirmingStop) {
-            perform { try await store.cancel(sessionID) }
-        }
-        .confirmationDialog("Close this session?", isPresented: $confirmingClose, titleVisibility: .visible) {
-            Button("Close Session", role: .destructive) {
-                perform { try await store.close(sessionID) }
-            }
-        } message: {
-            Text("The agent stops when no other session uses its worktree. The transcript stays readable.")
-        }
-        .alert("Something Went Wrong", isPresented: failureShown) {
-            Button("OK") { failure = nil }
-        } message: {
-            Text(failure ?? "")
-        }
-        .safeAreaInset(edge: .trailing, spacing: 0) {
-            if voiceHere, PadLayout.on(horizontalSizeClass) { voiceModeView(column: true) }
-        }
-        .fullScreenCover(isPresented: Binding(get: { navigation.voiceCall && voiceHere && !PadLayout.on(horizontalSizeClass) }, set: { navigation.voiceCall = $0 })) {
-            voiceModeView(column: false)
-        }
-        .sensoryFeedback(.impact(weight: .medium), trigger: sent)
-        .sessionKeys(scope: sessionID, enabled: context.connection.state == .online || opensNext, pending: store.pendingPermission(sessionID), answer: { request, option in
-            perform { try await answer(sessionID, request: request.id, option: option) }
-        }, confirmAlways: { alwaysAsked = AlwaysAsk(option: $0) }, send: keySend, sendLabel: opensNext ? "Open new session" : "Send", stop: keyStop, panes: keyPanes, help: { keysShown = true }, result: resultKey(result, folded: onResult, rows: rows))
-        .followingRows(entries.count, echoes: echoes, atBottom: { atBottom.value && !onResult }) {
-            withAnimation { toEnd(rows, echoes: echoes) }
-        }
-        .onChange(of: FoldInput(result: result, loads: store.transcriptLoads[sessionID] ?? 0), initial: true) { old, new in
-            settleFold(new)
-            if !onResult, new.result?.current == true, old.result?.current != true, atBottom.value { withAnimation { toEnd(rows, echoes: echoes) } }
-        }
-        .onChange(of: echoes) {
-            if let result, echoes > 0, fold.folded { fold.choose(folded: false, of: result) }
-        }
-        .onChange(of: onResult, initial: true) { old, new in
-            guard old != new || new else { return }
-            if new { position = ScrollPosition(edge: .top) } else { toEnd(rows, echoes: echoes) }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .background else { return }
-            fold.leave()
-            loadsSeen = store.transcriptLoads[sessionID] ?? 0
-        }
-        .onChange(of: cardDock(screen)) {
-            cardField = nil
-        }
-        .task(id: screen.dock) {
-            guard scrolledDock != .some(screen.dock) else { return }
-            scrolledDock = .some(screen.dock)
-            guard !onResult else { return }
-            try? await Task.sleep(for: .milliseconds(150))
-            withAnimation { toEnd(rows, echoes: echoes) }
-        }
-        .task(id: sessionID) {
-            await docsList?.refresh()
-        }
-        .task(id: session?.taskFinished == true) {
-            store.opened(sessionID)
-        }
-        .task(id: planDue, loadPlan)
-    }
-
-    private func foldedNow(_ result: SessionResult?, echoes: Int) -> Bool {
-        var next = fold
-        next.update(result, fresh: loaded(store.transcriptLoads[sessionID] ?? 0))
-        return next.folded && echoes == 0
-    }
-
-    private func loaded(_ loads: Int) -> Bool {
-        loadsSeen.map { loads > $0 } ?? false
-    }
-
-    private func settleFold(_ input: FoldInput) {
-        if loadsSeen == nil { loadsSeen = input.loads }
-        var next = fold
-        next.update(input.result, fresh: loaded(input.loads))
-        if next != fold { fold = next }
-    }
-
-    private func foldResult(_ folded: Bool, rows: [TranscriptRow]) {
-        guard let result = store.transcripts[sessionID]?.result else { return }
-        guard folded != fold.folded else { return toEnd(rows, echoes: 0) }
-        fold.choose(folded: folded, of: result)
-        Task { await store.foldResult(sessionID, open: !folded) }
-    }
-
-    private func showTranscript() {
-        let result = store.transcripts[sessionID]?.result
-        let hidden = foldedNow(result, echoes: 0)
-        fold.choose(folded: false, of: result)
-        if hidden { Task { await store.foldResult(sessionID, open: true) } }
-    }
-
-    private func resultKey(_ result: SessionResult?, folded: Bool, rows: [TranscriptRow]) -> KeyedAction? {
-        guard result?.foldable == true else { return nil }
-        return KeyedAction(label: folded ? ResultPage.show : ResultPage.hide) { foldResult(!folded, rows: rows) }
-    }
-
-    private func toEnd(_ rows: [TranscriptRow], echoes: Int) {
-        let last = rows.last { if case .agent = $0 { true } else { false } }
-        if echoes == 0, let last, case .result = rows.last {
-            position.scrollTo(id: last.id, anchor: .top)
-        } else {
-            position.scrollTo(edge: .bottom)
-        }
-    }
-
-    private var asideSheet: Binding<AsideItem?> {
-        Binding(get: {
-            guard mode == .plain, case .sheet(let id) = store.asidePresentation[sessionID], liveAside(id) else { return nil }
-            return AsideItem(id: id)
-        }, set: { item in
-            if item == nil, case .sheet = store.asidePresentation[sessionID] { store.asidePresentation[sessionID] = nil }
-        })
-    }
-
-    private var asidePushed: Binding<String?> {
-        Binding(get: {
-            guard mode == .plain, pushReady, case .full(let id) = store.asidePresentation[sessionID], liveAside(id) else { return nil }
-            return id
-        }, set: { id in
-            guard id == nil else { return }
-            pushReady = false
-            if case .full(let aside) = store.asidePresentation[sessionID] { store.asidePresentation[sessionID] = .sheet(aside) }
-        })
-    }
-
-    private func liveAside(_ id: String) -> Bool {
-        store.session(id).map { $0.isAside && !$0.isClosed } ?? false
-    }
-
-    private func asideSheetDismissed() {
-        asideSheetUp = false
-        switch store.asidePresentation[sessionID] {
-        case .full: pushReady = true
-        case .kept(let id):
-            store.asidePresentation[sessionID] = nil
-            replaceSession(id)
-        default: break
-        }
-    }
-
-    private func asideEntry(_ session: AgentSession?, blocked: String?) -> AsideEntry? {
-        guard mode == .plain, let session, session.canAside, !session.isAside, blocked == nil, context.connection.supports(AsideCommand.ask) else { return nil }
-        return AsideEntry(key: sessionID) { anchor in
-            perform {
-                let id = try await store.askAside(sessionID, anchor: anchor)
-                store.asidePresentation[sessionID] = .sheet(id)
-            }
-        } mark: { anchor in
-            guard let option = anchor.option else { return nil }
-            let transcript = store.transcripts[sessionID]
-            let mark = if let request = anchor.elicitation, let field = anchor.field, let key = Self.fieldKey(transcript, request: request, index: field) {
-                transcript?.optionAside(elicitation: request, field: key, option: option)
-            } else if let item = anchor.open {
-                transcript?.optionAside(open: item, option: option)
-            } else {
-                nil as OptionAside?
-            }
-            return mark.map { store.session($0.id)?.aside?.state ?? $0.state }
-        }
-    }
-
-    private static func fieldKey(_ transcript: AgentTranscript?, request: String, index: Int) -> String? {
-        for entry in transcript?.entries ?? [] {
-            if case .elicitation(let question) = entry.content, question.id == request, question.request.fields.indices.contains(index) {
-                return question.request.fields[index].key
-            }
-        }
-        return nil
-    }
-
-    @ToolbarContentBuilder
-    private func asideToolbar(_ session: AgentSession?) -> some ToolbarContent {
-        if let session {
-            ToolbarItem(placement: .principal) {
-                AsideHeader(session: session, place: asideHeaderPlace)
-            }
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            if mode == .asideSheet, !askDocAside {
-                Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { moveAside { .full($0) } }
-                    .accessibilityIdentifier("aside.expand")
-            } else if mode != .asideSheet {
-                Button("Beside", systemImage: "arrow.down.right.and.arrow.up.left") { collapseAside() }
-                    .accessibilityIdentifier("aside.collapse")
-            }
-            Button("Close Aside", systemImage: "xmark") { askClose() }
-                .accessibilityIdentifier("aside.close")
-                .disabled(context.connection.blocked != nil)
-        }
-    }
-
-    private func moveAside(_ next: (String) -> AsidePresentation) {
-        guard let parent = store.session(sessionID)?.parentSession else { return }
-        store.asidePresentation[parent] = next(sessionID)
-    }
-
-    private func collapseAside() {
-        guard let parent = asideParent else { return }
-        let pushed = store.asidePresentation[parent] == .full(sessionID)
-        store.asidePresentation[parent] = .sheet(sessionID)
-        if !pushed { replaceSession(parent) }
-    }
-
-    private var asideParent: String? {
-        store.session(sessionID)?.parentSession ?? store.transcripts[sessionID]?.session.parentSession
-    }
-
-    private func askClose() {
-        guard context.connection.supports(AsideCommand.busy) else {
-            closeQuestion = "Close this aside?"
-            return
-        }
-        perform {
-            if let question = try await store.closeAsk(sessionID) {
-                closeQuestion = question
-            } else {
-                try await closeAside()
-            }
-        }
-    }
-
-    private func closeAside() async throws {
-        let parent = asideParent
-        try await store.close(sessionID)
-        guard let parent else { return }
-        store.asidePresentation[parent] = nil
-        if role == .plain { replaceSession(parent) }
-        await store.loadTranscript(parent, incremental: true)
-    }
-
-    private var asideHeaderPlace: String {
-        if askDocAside { return "" }
-        return mode == .asideSheet ? (store.transcripts[sessionID]?.asidePanel?.place ?? "an aside") + " · swipe down to the card" : "read-only · Plan"
-    }
-
-    private var inAskColumn: Bool {
-        mode == .asideSheet && askDocAside && navigation.askColumn
-    }
-
-    private var askDocAside: Bool {
-        store.session(sessionID)?.aside?.anchor.askDoc != nil
-    }
-
-    private func keepAside() {
-        let parent = asideParent
-        let fromDoc = askDocAside
-        perform {
-            try await store.asideKeep(sessionID)
-            guard let parent else { return }
-            if role != .plain, !fromDoc { store.asidePresentation[parent] = .kept(sessionID) }
-            await store.loadTranscript(parent, incremental: true)
-        }
-    }
-
-    private var failureShown: Binding<Bool> {
-        Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
-    }
-
-    private var planDue: Bool {
-        store.session(sessionID)?.archivable == true && context.connection.state == .online
-    }
-
-    @Sendable private func loadPlan() async {
-        guard planDue else { return }
-        try? await store.loadArchivePlan(sessionID)
-    }
-
-    private func reviewSheet(_ card: LandCard) -> some View {
-        LandReviewSheet(card: card, store: store, blocked: context.connection.blocked) { tip in
-            do {
-                try await store.land(sessionID, card: card, action: LandCard.merge, tip: tip)
-            } catch AnswerError.alreadyAnswered {
-                withAnimation { answeredElsewhere += 1 }
-            }
-        }
-    }
-
-    private func archiveSheet() -> some View {
-        ArchiveSheet(plan: store.archivePlans[sessionID], mac: context.connection.computer.name, unavailable: context.connection.queues) { plan, mode in
-            let (_, kept) = try await store.archive(sessionID, plan: plan, mode: mode)
-            if !kept.isEmpty { failure = kept.joined(separator: "\n") }
-        }
-        .task {
-            guard !context.connection.queues else { return }
-            do {
-                try await store.loadArchivePlan(sessionID)
-            } catch {
-                failure = Self.message(error)
-            }
-        }
-    }
-
-    @ViewBuilder private var docBanner: some View {
-        if let path = store.openedDocs[sessionID] {
-            DocOpenedBanner(name: URL(filePath: path).lastPathComponent) {
-                open(doc: path)
-            } dismiss: {
-                withAnimation { store.dismissOpenedDoc(sessionID) }
-            }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: path) {
-                try? await Task.sleep(for: .seconds(8))
-                withAnimation { store.dismissOpenedDoc(sessionID) }
-            }
-        }
-    }
-
-    private var failureButtons: [FailureAction] {
-        store.session(sessionID)?.failureButtons(supported: context.connection.supports) ?? []
-    }
-
-    private var reviewable: Bool {
-        store.session(sessionID)?.review == true && context.connection.supports(AgentsStore.reviewedCommand)
-    }
-
-    private var stopInHeader: Bool {
-        navigation.layout != .compact
-    }
-
-    private static func blocks(_ rows: [TranscriptRow], paired: Bool) -> [[TranscriptRow]] {
-        var blocks: [[TranscriptRow]] = []
-        for row in rows {
-            if paired, case .tools = row, let last = blocks.last, last.count == 1, case .entry(let entry) = last[0], case .plan = entry.content {
-                blocks[blocks.count - 1].append(row)
-            } else {
-                blocks.append([row])
-            }
-        }
-        return blocks
-    }
-
-    private var docsList: DocsListStore? {
-        guard context.connection.supports(DocsCommand.list), context.connection.supports(DocsCommand.read) else { return nil }
-        return context.model.docs(computer: context.connection.computer.id, workspace: store.workspace, session: sessionID)
-    }
-
-    private func askDocActor(_ blocked: String?) -> AskDocAct? {
-        guard blocked == nil else { return nil }
-        return AskDocAct(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/act") { request, action in askAct(request, action) }
-    }
-
-    private var docOpener: Opener? {
-        guard context.connection.supports(DocsCommand.read) else { return nil }
-        return Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { path in open(doc: path) }
-    }
-
-    private var hasFactory: Bool {
-        context.connection.workspaceUI(store.workspace).sections.contains { $0.id == FactoryPluginInfo.id }
-    }
-
-    private var hasTimes: Bool {
-        context.connection.workspaceUI(store.workspace).sections.contains { $0.id == TimesEntry.section }
-    }
-
-    private var cardOpener: Opener? {
-        guard hasFactory else { return nil }
-        return Opener(key: "\(context.connection.computer.id)/\(store.workspace)") { [navigation] card in navigation.openFactoryPage(CardEntry.page(of: card)) }
-    }
-
-    private var taskOpener: Opener? {
-        guard BacklogPluginInfo.requiredCommands.allSatisfy(context.connection.supports) else { return nil }
-        let computer = context.connection.computer.id
-        let workspace = store.workspace
-        let model = context.model
-        return Opener(key: "\(computer)/\(workspace)") { target in
-            Task { @MainActor in
-                let backlog = model.backlog(computer: computer, workspace: workspace)
-                if let backlog, !backlog.fetched || MarkdownTaskLink.id(target).flatMap(backlog.task) == nil { await backlog.refresh() }
-                guard let task = (backlog.map({ $0.detail(link: target) }) ?? MarkdownTaskLink.id(target).map(String.init)).flatMap(Int.init) else { return }
-                navigation.push(Destination.task(task), from: navigation.origin(), in: WorkspaceKey(computer: computer, workspace: workspace))
-            }
-        }
-    }
-
-    private func pushSession(_ session: String) {
-        context.navigation.push(Destination.session(session), from: context.navigation.origin())
-    }
-
-    private func pushRun(_ run: String) {
-        context.navigation.push(Destination.run(run), from: context.navigation.origin())
-    }
-
-    private func chainDetail(_ entry: HandoffChainEntry) -> String {
-        if entry.session == sessionID { return "This session" }
-        let start = entry.createdAt.map { date in
-            Calendar.current.isDateInToday(date) ? date.formatted(date: .omitted, time: .shortened) : date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
-        }
-        return [entry.state, start].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func continued(_ session: AgentSession) -> HandoffNext? {
-        if let next = session.continued { return next }
-        guard session.isClosed, let to = session.handoffTo, store.session(to) != nil else { return nil }
-        return HandoffNext(session: to, text: "Continued in a new session")
-    }
-
-    private func replaceSession(_ session: String) {
-        context.navigation.replaceTop(Destination.session(session))
-    }
-
-    @ViewBuilder
-    private func agreedCard(_ card: AgreedCard) -> some View {
-        let folded = composerFocused && context.navigation.typing
-        Group {
-            switch card.subject {
-            case .task(let task):
-                if let backlog = context.model.backlog(computer: context.connection.computer.id, workspace: store.workspace) {
-                    TaskAgreedCard(discussion: task, space: card.space, folded: folded, context: context, store: backlog) {
-                        context.navigation.reach(.task(task.task), from: context.navigation.origin())
-                    }
-                }
-            case .card(let talk):
-                if store.decidesTalk {
-                    CardNoteCard(talk: talk, space: card.space, folded: folded, blocked: context.connection.blocked("decide"), agentName: store.session(sessionID)?.agentName ?? "Claude") { decision in
-                        try await store.decideTalk(sessionID, talk, decision)
-                    } unfold: {
-                        composerFocused = false
-                    } openCard: {
-                        context.navigation.openFactoryPage(CardEntry.page(of: talk.card.id))
-                    }
-                    .id(talk.request)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: 820)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-
-    private func reachSession(_ session: String) {
-        context.navigation.reach(Destination.session(session), from: context.navigation.origin())
-    }
-
-    private func openAskDoc(_ request: String) {
-        navigation.push(.askDoc(session: sessionID, request: request), from: navigation.origin())
-    }
-
-    private func openAskDocOnce(_ request: String) {
-        if case .askDoc = navigation.path.last?.destination { return }
-        openAskDoc(request)
-    }
-
-    private func askNote(_ text: String) -> some View {
-        CursorNote(text: text, id: "askdoc.notice")
-            .transition(.opacity)
-            .task(id: text) {
-                try? await Task.sleep(for: .seconds(4))
-                withAnimation { askToast = nil }
-            }
-    }
-
-    @ViewBuilder private func askDocDock(_ dock: SessionDock) -> some View {
-        switch dock {
-        case .askDoc(let bar):
-            AskDocBarView(bar: bar) { openAskDoc(bar.request) }
-        case .askDock(let dock):
-            askDockView(dock)
-        default:
-            EmptyView()
-        }
-    }
-
-    private func askDockView(_ dock: AskDock) -> some View {
-        AskDockView(dock: dock, keys: horizontalSizeClass == .regular, undoKey: draft.isEmpty && cardField == nil) { action in
-            askAct(dock.request, action)
-        } next: { id in
-            navigation.openSession(id)
-        } close: {
-            askAct(dock.request, AskAction(op: "sentSeen", label: ""))
-        }
-        .id("askdock/" + dock.request)
-    }
-
-    private func askAct(_ request: String, _ action: AskAction) {
-        if action.op == "undo" { openAskDocOnce(request) }
-        perform {
-            try await store.askOp(AskDocKey(session: sessionID, request: request), action.op)
-            switch action.op {
-            case "reopen":
-                openAskDocOnce(request)
-            case "change":
-                if let copy = store.askDocWaiting(sessionID, besides: request) { openAskDocOnce(copy) }
-            default:
-                break
-            }
-        }
-    }
-
-    private func openWaiting(_ card: DocCard) {
-        open(doc: card.path)
-        guard context.connection.supports(AgentCommand.docSeen) else { return }
-        let store = store
-        let session = sessionID
-        Task { await store.docSeen(card.path, in: session) }
-    }
-
-    private func open(doc path: String) {
-        store.dismissOpenedDoc(sessionID)
-        let (file, anchor) = DocsStore.split(path)
-        navigation.openLink(file, anchor: anchor, from: navigation.origin())
-    }
-
-    private func questionFold(_ question: Elicitation) -> Binding<Bool> {
-        let key = QuestionFolds.key(session: sessionID, elicitation: question.id)
-        return Binding(get: { QuestionFolds.device.isFolded(key) }, set: { QuestionFolds.device.set($0, for: key) })
-    }
-
-    private func folded(_ card: OpenCard) -> Bool {
-        card.later || store.openDraft(sessionID).folding || store.session(sessionID)?.isTurnActive == true
-    }
-
-    private func foldOpen() {
-        guard !foldingOpen else { return }
-        foldingOpen = true
-        Motion.disclose { store.foldOpen(sessionID) }
-        perform {
-            defer { foldingOpen = false }
-            try await store.laterOpen(sessionID)
-        }
-    }
-
-    private var closing: Bool {
-        store.closingOpen.contains(sessionID)
-    }
-
-    private func answersGoWith(_ screen: SessionScreen) -> Bool {
-        guard attachments.isEmpty, !closing, case .open(let card) = screen.dock else { return false }
-        return !store.openDraft(sessionID).answered(card.items).isEmpty
-    }
-
-    private func composer(_ session: AgentSession, screen: SessionScreen, blocked: String?, answerDocked: Bool, hidden: Bool, escape: (() -> Void)?, go: ((PaneArrow) -> Void)?) -> some View {
-        ComposerView(
-            draft: $draft,
-            dictation: sessionID,
-            attachments: $attachments,
-            focused: $composerFocused,
-            session: session,
-            enabled: blocked == nil || context.connection.queues,
-            blocked: answerDocked || !failureButtons.isEmpty || reviewable ? nil : context.connection.queueNote ?? blocked,
-            sending: sending,
-            wide: stopInHeader,
-            hint: answersGoWith(screen) ? "Your answers go with it" : nil,
-            ask: store.transcripts[sessionID]?.askComposer,
-            askChipClose: { request in perform { try await store.askOp(AskDocKey(session: sessionID, request: request), "reopen") } },
-            trailing: session.isAside ? "Plan" : nil,
-            reopen: { action in
-                perform {
-                    if let next = try await store.recover(sessionID, with: action) {
-                        replaceSession(next)
-                    }
-                }
-            },
-            continued: continued(session),
-            offline: context.connection.state != .online,
-            openNext: replaceSession,
-            escape: escape,
-            go: go,
-            send: send
-        )
-        .frame(height: hidden ? 0 : nil, alignment: .top)
-        .opacity(hidden ? 0 : 1)
-        .disabled(hidden)
-        .accessibilityHidden(hidden)
-        .onChange(of: composerFocused) { _, focused in
-            if focused { navigation.menu.panes.listFocused = false }
-        }
-    }
-
-    @ViewBuilder private var stopHintBanner: some View {
-        if stopHint > 0 {
-            StopHintBanner()
-                .transition(.opacity)
-                .task(id: stopHint) {
-                    try? await Task.sleep(for: .seconds(Self.stopHintSeconds))
-                    withAnimation { stopHint = 0 }
-                }
-        }
-    }
-
-    private static var stopHintSeconds: Double {
-        #if DEBUG
-        let asked = UserDefaults.standard.double(forKey: "stopHintSeconds")
-        if asked > 0 { return asked }
-        #endif
-        return StopHint.seconds
-    }
-
-    private var presenting: Bool {
-        showingSettings || showingInfo || showingAsides || archiving || reviewing != nil || sendingBack != nil || closeQuestion != nil
-            || confirmingStop || confirmingHeaderStop || confirmingClose || asideSheet.wrappedValue != nil
-    }
-
-    private func paneKeys(_ session: AgentSession?, hasMessages: Bool, cardTyping: Bool) -> PaneKeys? {
-        guard let session, !presenting, voice.phase != .sending, voice.phase != .confirm else { return nil }
-        let facts = PaneFacts(
-            hasMessages: hasMessages,
-            canType: !session.isClosed && !cardTyping,
-            listReachable: navigation.layout != .compact && (ownerTab ?? navigation.tab) == .agents && mode != .asideSheet,
-            turnRunning: session.isTurnActive
-        )
-        return PaneKeys(facts: facts) {
-            guard !WindowCover.shown else { return }
-            guard !navigation.canEscape else { return navigation.stepOut() }
-            stepOut(facts)
-        } go: { arrow in
-            guard !WindowCover.shown, let pane = PaneLadder.arrow(arrow, facts) else { return }
-            focusPane(pane)
-        }
-    }
-
-    private func stepOut(_ facts: PaneFacts) {
-        let from: AgentsPane? = navigation.menu.panes.listFocused ? .list : composerFocused ? .composer : transcriptFocused ? .transcript : nil
-        let step = PaneLadder.escape(from: from, facts)
-        focusPane(step.pane)
-        if step.leftRunningPrompt, StopHint.take(from: .standard) {
-            withAnimation { stopHint += 1 }
-        }
-    }
-
-    private func focusPane(_ pane: AgentsPane) {
-        switch pane {
-        case .composer:
-            navigation.menu.panes.listFocused = false
-            transcriptFocused = false
-            composerFocused = true
-        case .transcript:
-            navigation.menu.panes.listFocused = false
-            composerFocused = false
-            transcriptFocused = true
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                if !composerFocused { transcriptFocused = true }
-            }
-        case .list:
-            composerFocused = false
-            transcriptFocused = false
-            if !navigation.listShown {
-                withAnimation(.easeInOut(duration: 0.3)) { navigation.toggleList() }
-            }
-            navigation.menu.panes.listFocused = true
-        }
-    }
-
-    private func stopKey(_ session: AgentSession?) -> (() -> Void)? {
-        guard session?.isTurnActive == true else { return nil }
-        return { askStop() }
-    }
-
-    private func askStop() {
-        if stopInHeader && mode == .plain {
-            confirmingHeaderStop = true
-        } else {
-            confirmingStop = true
-        }
-    }
-
-    private func transcriptKey(_ press: KeyPress, rows: [TranscriptRow], all: [TranscriptRow]) -> KeyPress.Result {
-        if press.modifiers == .command, press.characters == "c" {
-            guard let cursor, let text = TranscriptCursorRows.markdown(cursor, in: rows) else { return .ignored }
-            UIPasteboard.general.string = text
-            return .handled
-        }
-        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else {
-            leader = false
-            return .ignored
-        }
-        if leader {
-            leader = false
-            if let chord = TranscriptLeader.resolve(press.characters) { go(chord, rows: rows, all: all) }
-            return .handled
-        }
-        let arrow: TranscriptArrow? = switch press.key {
-        case .downArrow: .down
-        case .upArrow: .up
-        case .leftArrow: .left
-        case .rightArrow: .right
-        case .return: .enter
-        case .space: .space
-        default: nil
-        }
-        guard let key = TranscriptPress.resolve(press.characters, arrow: arrow, shift: press.modifiers.contains(.shift)) else { return .ignored }
-        switch key {
-        case .page(let direction): pageBy(Double(direction))
-        case .type: focusPane(.composer)
-        case .leader: leader = true
-        case .help: keysShown = true
-        case .answer(let characters): answerBare(characters)
-        case .step(let step): stepCursor(step, rows: rows, all: all)
-        }
-        return .handled
-    }
-
-    private func transcriptPress(_ press: KeyPress, escape: (() -> Void)?, rows: [TranscriptRow], drawn: Int) -> KeyPress.Result {
-        guard let escape, press.key == .escape || (press.key == "[" && press.modifiers == .control) else { return transcriptKey(press, rows: Array(rows[drawn...]), all: rows) }
-        if leader {
-            leader = false
-        } else {
-            escape()
-        }
-        return .handled
-    }
-
-    private func focusChanged(_ focused: Bool, rows: [TranscriptRow]) {
-        let blocks = cursorBlocks(rows)
-        if focused, cursor == nil || !blocks.contains(where: { $0.id == cursor }) { cursor = TranscriptCursor.landing(blocks) }
-        if !focused { leader = false }
-        showBar()
-    }
-
-    private func rowsChanged(_ old: [String], rows: [TranscriptRow], drawn: Int) {
-        FoldStore.shared.prune(scope: sessionID, keep: TranscriptCursorRows.ids(rows))
-        guard transcriptFocused else { return }
-        let kept = Set(old)
-        let follow = TranscriptCursor.follow(cursor, from: cursorBlocks(rows.filter { kept.contains($0.id) }), to: cursorBlocks(Array(rows[drawn...])))
-        cursor = follow.cursor
-        if follow.newer > 0 { withAnimation { newNote = TranscriptNote.newer(follow.newer) } }
-    }
-
-    private func cursorBlocks(_ rows: [TranscriptRow]) -> [TranscriptBlock] {
-        TranscriptCursorRows.blocks(rows, open: { FoldStore.shared.isOpen($0, $1, scope: sessionID) }, listed: navigation.layout == .compact ? nil : ToolGroupRow.listed)
-    }
-
-    private func showBar() {
-        if transcriptFocused {
-            CursorBar.shared.block = cursor
-        } else if CursorBar.shared.block == cursor {
-            CursorBar.shared.block = nil
-        }
-    }
-
-    private func stepCursor(_ step: TranscriptStep, rows: [TranscriptRow], all: [TranscriptRow]) {
-        guard let command = TranscriptCursor.resolve(step, cursor: cursor, in: cursorBlocks(rows)) else { return }
-        switch command {
-        case .cursor(let id):
-            reveal(id, rows: rows)
-        case .expand(let id):
-            FoldStore.shared.set(id, true, scope: sessionID)
-        case .collapse(let id, let to):
-            FoldStore.shared.set(id, false, scope: sessionID)
-            reveal(to, rows: rows)
-        case .press:
-            break
-        case .top(let id, _):
-            if window.earlier(all) != nil { window.showEarlier(all) }
-            reveal(id, rows: rows)
-        case .bottom(let id):
-            cursor = id
-            withAnimation { position.scrollTo(edge: .bottom) }
-        }
-    }
-
-    private func reveal(_ id: String, rows: [TranscriptRow]) {
-        cursor = id
-        scrolled = true
-        let row = TranscriptCursorRows.row(of: id, in: rows) ?? id
-        withAnimation(.easeInOut(duration: 0.2)) { position.scrollTo(id: row, anchor: .center) }
-    }
-
-    private func showEntry(_ id: String) async {
-        let deadline = ContinuousClock.now + Self.entryWait
-        while !Task.isCancelled {
-            let rows = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), result: store.transcripts[sessionID]?.result).rows
-            if let row = TranscriptCursorRows.row(of: id, in: rows) {
-                showTranscript()
-                window.show(id, in: rows)
-                if row != id { FoldStore.shared.set(row, true, scope: sessionID) }
-                try? await Task.sleep(for: .milliseconds(100))
-                for _ in 0..<Self.entryScrolls where !Task.isCancelled {
-                    reveal(id, rows: rows)
-                    try? await Task.sleep(for: .milliseconds(300))
-                    guard atBottom.value else { break }
-                }
-                return store.shownEntry[sessionID] = nil
-            }
-            guard ContinuousClock.now < deadline else {
-                store.shownEntry[sessionID] = nil
-                return withAnimation { askToast = "This call is no longer in the chat" }
-            }
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-    }
-
-    private func answerBare(_ characters: String) {
-        guard let request = store.pendingPermission(sessionID), let digit = request.bareDigit(characters) else { return }
-        navigation.menu.live.keys?.answers[digit]?.run()
-    }
-
-    private func go(_ chord: TranscriptLeader, rows: [TranscriptRow], all: [TranscriptRow]) {
-        let current = navigation.selected(.agents)
-        let target: String?
-        switch chord {
-        case .first:
-            return stepCursor(.first, rows: rows, all: all)
-        case .tree:
-            return focusPane(.list)
-        case .composer:
-            return focusPane(.composer)
-        case .jump(let n):
-            target = SessionJumps.numbered(store.shownSections).dropFirst(n - 1).first
-        case .needs(let by):
-            target = SessionJumps.step(SessionJumps.needs(store.sessions), from: current, by: by)
-        case .last:
-            target = navigation.lastSession.flatMap { store.session($0) }.flatMap { $0.isClosed ? nil : $0.id }
-        }
-        if let target { navigation.openSession(target) }
-    }
-
-    private func pageBy(_ direction: Double) {
-        scrolled = true
-        let target = scrollY.value + direction * max(80, page.viewport - 60)
-        withAnimation(.easeInOut(duration: 0.25)) {
-            if target >= page.bottom {
-                position.scrollTo(edge: .bottom)
-            } else {
-                position.scrollTo(y: max(0, target))
-            }
-        }
-    }
-
-    private func typingInCard(_ screen: SessionScreen) -> Bool {
-        cardField != nil && !voice.active && cardDock(screen) != nil
-    }
-
-    private func cardDock(_ screen: SessionScreen) -> String? {
-        switch screen.dock {
-        case .elicitation(let question): question.id
-        case .open(let card) where !closing && (!folded(card) || store.openDraft(sessionID).unfolded): "open"
-        default: nil
-        }
-    }
-
-    private var opensNext: Bool {
-        store.session(sessionID).map { $0.isClosed && continued($0)?.session != nil } ?? false
-    }
-
-    private func openNextKey() -> Bool {
-        guard let session = store.session(sessionID), session.isClosed, let id = continued(session)?.session else { return false }
-        replaceSession(id)
-        return true
-    }
-
-    private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attached = attachments
-        guard !text.isEmpty || !attached.isEmpty else { return }
-        let typed = draft
-        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar, askDock: store.transcripts[sessionID]?.askDock, result: store.transcripts[sessionID]?.result)
-        var answering: [OpenItem]?
-        if answersGoWith(screen), case .open(let card) = screen.dock { answering = card.items }
-        sending = true
-        draft = ""
-        attachments = []
-        Task {
-            do {
-                try await store.flushNoOpen(sessionID)
-                if let answering {
-                    try await store.answerOpen(sessionID, items: answering, note: text)
-                } else {
-                    try await store.send(text, attachments: attached, to: sessionID)
-                }
-                sent += 1
-            } catch {
-                if draft.isEmpty { draft = typed }
-                if attachments.isEmpty { attachments = attached }
-                failure = Self.message(error)
-            }
-            sending = false
-        }
+    @State private var editorFocused = false
+    // UIKit can clear SwiftUI focus as the editor resigns. Keep the keyboard destination
+    // until the user moves to another pane.
+    @State private var transcriptActive = false
+    @State private var keyboard = ChatKeyboard()
+    @State private var chatHeight: CGFloat?
+    @State private var dockHeight: CGFloat?
+    /// The rows between the bar and the chat. Zero when the chat goes under the bar.
+    @State private var headHeight: CGFloat = 0
+    @State private var materials = false
+    @State private var target: String?
+    @State private var stopping = false
+    @Environment(\.objectQueue) private var queue
+    @Environment(\.showIn) private var showIn
+    @Environment(\.horizontalSizeClass) private var size
+
+    private var needsBarSpace: Bool {
+        let largeStatus = typeSize.isAccessibilitySize && seat.screens.computer.status.state != .online
+        return height == .compact && navigation.typing && (!queue.isEmpty || largeStatus)
     }
 
     private var voiceHere: Bool {
-        (voiceMode.running || voiceMode.status == .linkLost) && (voiceMode.conversation?.session ?? sessionID) == sessionID
+        guard let session = seat.drawn?.chatSession else { return false }
+        return (mode.running || mode.status == .linkLost) && (mode.conversation?.session ?? session) == session
     }
 
-    private func voiceModeView(column: Bool) -> some View {
-        VoiceModeView(
-            title: store.session(sessionID)?.displayTitle ?? "Session",
-            computer: context.connection.computer.name,
-            request: store.pendingPermission(sessionID),
-            column: column,
-            answer: { request, option in perform { try await answer(sessionID, request: request.id, option: option.optionId) } },
-            minimise: { navigation.voiceCall = false }
-        )
+    private func call(_ column: Bool) -> some View {
+        VoiceModeView(title: seat.drawn?.title ?? "Session", computer: seat.screens.computer.status.computer,
+                      request: tree.children.last(where: { $0.type == "permissionCard" }), column: column, context: context, minimise: { navigation.voiceCall = false })
     }
 
-    private func answer(_ session: String, request: String, option: String) async throws {
-        do {
-            try await store.answer(session, request: request, option: option)
-        } catch AnswerError.alreadyAnswered {
-            withAnimation { answeredElsewhere += 1 }
-            return
+    private var dockedQuestion: String? {
+        tree.children.first { node in
+            (node.type == "form" && node.id?.contains("/elicitation/") == true) || node.type == "permissionCard"
+        }?.id
+    }
+
+    private var header: SDUINode? { tree.firstNode(type: "header") }
+
+    private var composer: SDUINode? { tree.firstNode(type: "composer") }
+
+    /// While the session waits for the user the plugin has Stop in the menu, else in the composer.
+    private var canStop: Bool {
+        header?.titleMenu.contains { $0.action == ChatStop.action } == true
+            || composer?.bool("running") == true && composer?.bool("stops") == true
+    }
+
+    private var stop: ChatStop? {
+        canStop ? ChatStop(agent: composer?.string("agent"), offline: seat.screens.computer.line == nil, asking: $stopping,
+                           ask: { keyboard.stop += 1 }, confirm: stopTurn) : nil
+    }
+
+    /// Whether the bar has •••. Stop stands in the bar or in that menu then, else in the header of the chat.
+    private var hasMenu: Bool {
+        guard let header else { return false }
+        return !header.titleMenu.isEmpty || header.headerMaterials != nil && (showIn != nil || !header.headerOverflow().more.isEmpty)
+    }
+
+    private func stopTurn() {
+        if let header, let entry = header.titleMenu.first(where: { $0.action == ChatStop.action }) {
+            context.run { await $0.fire(header, .named(entry.action, .string(entry.item ?? header.id ?? ""))) }
+        } else if let id = composer?.id {
+            seat.send(id, "tap", nil)
         }
-        sent += 1
     }
 
-    private func run(_ action: ReposCard.Action, row: ReposCard.Row) {
-        switch action.kind {
-        case .session:
-            if let session = row.session { pushSession(session) }
-        case .fix:
-            guard let path = row.path else { return }
-            perform { try await store.repoFix(sessionID, repo: path) }
-        case .leave:
-            guard let path = row.path else { return }
-            perform { try await store.repoLeave(sessionID, repo: path) }
-        }
+    private var reportForm: ScreenRef? {
+        guard let page = seat.drawn, page.ref.route == CompanionKit.ScreenRoute.session,
+              let run = page.ref.params["session"],
+              let form = seat.screens.client.presentedSheet(on: page, button: run + "/reportLink"),
+              form.route == CompanionKit.ScreenRoute.newSession, form.params["from"] == run else { return nil }
+        return form
     }
 
-    private func perform(_ work: @escaping @MainActor () async throws -> Void) {
-        Task {
-            do {
-                try await work()
-            } catch {
-                failure = Self.message(error)
+    var body: some View {
+        let form = reportForm
+        content
+            .task(id: form) {
+                if let form { _ = try? await seat.screens.client.fetch([form]) }
             }
+            .onChange(of: dockedQuestion) { old, _ in seat.dockChanged(old) }
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if voiceHere, PadLayout.on(size) { call(true) }
+            }
+            .fullScreenCover(isPresented: Binding(get: { voiceHere && navigation.voiceCall && !PadLayout.on(size) },
+                                                  set: { navigation.voiceCall = $0 })) { call(false) }
+            .environment(\.materialTarget, $target)
+            .environment(\.chatSeat, seat)
+            .environment(\.chatStop, hasMenu ? nil : stop)
+            .onChange(of: keyboard.stop) { if let stop, !stop.offline { stopping = true } }
+            .onChange(of: canStop) { _, can in if !can { stopping = false } }
+            .environment(\.sduiInset, PadLayout.on(size) ? 28 : 16)
+            .toolbar {
+                if let header, header.headerMaterials != nil {
+                    ToolbarItem(placement: .principal) {
+                        SessionBarTitle(header: header, title: seat.drawn?.title ?? header.string("title") ?? "")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+                if voiceHere, !PadLayout.on(size) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Voice on", systemImage: "waveform") { navigation.voiceCall = true }
+                    }
+                }
+                if hasMenu, PadLayout.on(size), let stop {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Stop", systemImage: "stop.fill", action: stop.ask)
+                            .disabled(stop.offline)
+                            .accessibilityIdentifier("chat.stop")
+                            .stopConfirmation(stop)
+                    }
+                }
+                if let header, hasMenu {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ChatMenu(header: header, composer: composer, context: context, stop: PadLayout.on(size) ? nil : stop)
+                    }
+                }
+                if let info = header?.headerMaterials {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { materials = true } label: {
+                            Image(systemName: "doc.on.doc")
+                                .overlay(alignment: .topTrailing) {
+                                    if info.waiting > 0 {
+                                        Circle().fill(Color.warningInk).frame(width: 7, height: 7).offset(x: 3, y: -3)
+                                    }
+                                }
+                        }
+                        .accessibilityLabel("Materials")
+                        .accessibilityValue(info.waiting > 0 ? "Needs you, \(info.waiting)" : "")
+                        .popover(isPresented: $materials) {
+                            MaterialsView(parent: seat, session: info.session) { id in
+                                target = id
+                                materials = false
+                            }
+                            .presentationCompactAdaptation(.sheet)
+                            .presentationDetents([.medium, .large])
+                        }
+                    }
+                }
+            }
+    }
+
+    private func paneKeys(history: SDUINode, composer: SDUINode?) -> PaneKeys? {
+        guard seat.drawn?.chatSession != nil, !materials else { return nil }
+        let facts = PaneFacts(hasMessages: !history.children.isEmpty, canType: composer != nil,
+                              listReachable: navigation.layout != .compact && (ownerTab ?? navigation.tab) == .agents
+                                && seat.drawn?.ref.route == CompanionKit.ScreenRoute.session,
+                              turnRunning: composer?.bool("running") == true)
+        let editor = $editorFocused
+        let transcript = $transcriptActive
+        let navigation = navigation
+        func focus(_ pane: AgentsPane) {
+            guard !UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .contains(where: { $0.keyWindow?.rootViewController?.presentedViewController != nil }) else { return }
+            navigation.menu.panes.listFocused = pane == .list
+            if pane == .list {
+                navigation.readingView = false
+                if !navigation.listShown { navigation.toggleList() }
+            } else {
+                navigation.listOver = false
+            }
+            editor.wrappedValue = pane == .composer
+            transcript.wrappedValue = pane == .transcript
+        }
+        return PaneKeys(facts: facts) {
+            let from: AgentsPane? = navigation.menu.panes.listFocused ? .list : editor.wrappedValue ? .composer : transcript.wrappedValue ? .transcript : nil
+            focus(PaneLadder.escape(from: from, facts).pane)
+        } go: { arrow in
+            if let pane = PaneLadder.arrow(arrow, facts) { focus(pane) }
         }
     }
 
-    private static func message(_ error: any Error) -> String {
-        (error as? RemoteError)?.message ?? error.localizedDescription
+    @ViewBuilder private var content: some View {
+        if let document = tree.firstNode(type: "document"), document.string("ask") != nil {
+            LiveAskDocument(node: document, context: context)
+        } else if tree.type == "stack", let index = tree.children.firstIndex(where: { $0.type == "transcript" || $0.type == "scroll" }) {
+            let children = tree.identifiedChildren
+            let end = children.last?.node.type == "composer" ? children.count - 1 : children.count
+            let panes = paneKeys(history: children[index].node, composer: end < children.count ? children[end].node : nil)
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    ForEach(children.prefix(index)) { child in
+                        SDUINodeView(node: child.node, context: context)
+                    }
+                }
+                .environment(\.hideChatHeader, navigation.typing && (height == .compact || !queue.isEmpty))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+                SDUINodeView(node: children[index].node, context: context)
+                    .id(children[index].id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .overlay(alignment: .top) {
+                        if headHeight > 0 {
+                            LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 14)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .environment(\.transcriptActive, transcriptActive && !keyboard.showHelp && !materials)
+                    .environment(\.chatPanes, panes)
+                    .overlay(alignment: .leading) {
+                        if transcriptActive {
+                            PaneBar(label: "Transcript has keyboard focus", id: "transcript.focus")
+                        }
+                    }
+                if end > index + 1 || !queue.isEmpty {
+                    // Keep the same field mounted when validation or the keyboard changes the available height.
+                    ScrollView {
+                        dock(children[(index + 1)..<end])
+                            .environment(\.chatDockLimit, dockLimit)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
+                    .frame(maxHeight: min(dockHeight ?? .infinity, dockLimit ?? .infinity))
+                    .layoutPriority(1)
+                }
+                if keyboard.leader {
+                    CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
+                } else if keyboard.newer > 0 {
+                    CursorNote(text: TranscriptNote.newer(keyboard.newer), id: "transcript.new")
+                }
+                if seat.answeredElsewhere { AnsweredElsewhereBanner() }
+                if end < children.count {
+                    SDUINodeView(node: children[end].node, context: context)
+                        .environment(\.chatEditorFocus, $editorFocused)
+                        .environment(\.chatPanes, panes)
+                        .voiceDock()
+                        .layoutPriority(2)
+                } else if seat.drawn?.ref.route == CompanionKit.ScreenRoute.session {
+                    ComposerMic().frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16).voiceDock()
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
+            .environment(\.chatKeyboard, keyboard)
+            .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.chatSession ?? "", panes: panes,
+                canStop: stop?.offline == false)))
+            .sheet(isPresented: $keyboard.showHelp) {
+                PaneKeysSheet { keyboard.showHelp = false }
+            }
+            .onChange(of: transcriptActive) {
+                keyboard.leader = false
+                keyboard.newer = 0
+            }
+            .task(id: keyboard.newer) {
+                guard keyboard.newer > 0 else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { keyboard.newer = 0 }
+            }
+            .onChange(of: editorFocused) {
+                if editorFocused {
+                    transcriptActive = false
+                    navigation.menu.panes.listFocused = false
+                }
+            }
+            .preference(key: HidePageBar.self, value: needsBarSpace)
+            .environment(\.sduiFramed, true)
+        } else {
+            SDUINodeView(node: tree, context: context)
+        }
+    }
+
+    private var dockLimit: CGFloat? { chatHeight.map { $0 * SDUIWaiting.share } }
+
+    private func dock(_ children: ArraySlice<SDUIChild>) -> some View {
+        VStack(spacing: 8) {
+            ForEach(children) { child in
+                SDUINodeView(node: child.node, context: context)
+                    // The queue has its own 16 pt at each side, so its text is as wide as the composer.
+                    .frame(maxWidth: PadLayout.on(size) ? (child.node.type == "waiting" ? 812 : 780) : .infinity)
+            }
+            QueueRows(entries: queue)
+                .environment(\.alignQueueUndoAtTop, true)
+        }
+        .environment(\.sduiInScroll, true)
+        .padding(.vertical, 6)
+    }
+}
+
+private struct ChatMenu: View {
+    let header: SDUINode
+    let composer: SDUINode?
+    let context: SDUIContext
+    let stop: ChatStop?
+    @State private var confirm: MenuChoice?
+    @State private var confirming: SDUINode?
+    @Environment(\.chatSeat) private var seat
+
+    var body: some View {
+        Menu {
+            if let stop {
+                Section {
+                    Button("Stop", systemImage: "stop.fill", action: stop.ask)
+                        .disabled(stop.offline)
+                        .accessibilityIdentifier("chat.stop")
+                }
+            }
+            if header.headerMaterials != nil {
+                ShowInButton()
+                HeaderMenuItems(buttons: header.headerOverflow().more) { button in
+                    if button.confirmation() != nil { confirming = button } else { SDUIPress.run(button, context: context, form: nil) }
+                }
+            }
+            MenuEntries(entries: header.titleMenu.filter { $0.action != ChatStop.action }) { entry in
+                context.choose(entry, item: entry.item ?? header.id ?? "", in: header, confirm: &confirm)
+            }
+            if let composer {
+                Menu("Session Settings") {
+                    let modes = composer.props["modes"]?.arrayValue?.compactMap(SDUIOption.init) ?? []
+                    if !modes.isEmpty {
+                        Picker("Mode", selection: Binding(get: { composer.string("mode") ?? "" }, set: { value in
+                            context.run { await $0.fire(composer, .named("mode", .object(["mode": .string(value)]))) }
+                        })) {
+                            ForEach(modes) { Text($0.label).tag($0.value) }
+                        }
+                    }
+                    ForEach(composer.props["pickers"]?.arrayValue?.compactMap(SDUIPicker.init) ?? []) { picker in
+                        if picker.toggle {
+                            Toggle(picker.title ?? picker.id, isOn: Binding(get: { picker.isOn }, set: {
+                                change(composer, picker, String($0))
+                            }))
+                        } else {
+                            Picker(picker.title ?? picker.id, selection: Binding(get: { picker.value }, set: {
+                                change(composer, picker, $0)
+                            })) {
+                                ForEach(picker.options) { Text($0.label).tag($0.value) }
+                            }
+                        }
+                    }
+                    if let seat, showsRoles(seat) {
+                        Button("Agent roles") { seat.sheet = ScreenRef(workspace: seat.screens.ref, route: CompanionKit.ScreenRoute.agentRoles) }
+                            .accessibilityIdentifier("chat.agentRoles")
+                    }
+                }
+                .disabled(seat?.screens.computer.line == nil)
+            }
+        } label: {
+            Label("Session", systemImage: "ellipsis")
+        }
+        .background { Color.clear.stopConfirmation(stop) }
+        .menuConfirm($confirm, node: header, context: context)
+        .modifier(HeaderConfirm(button: $confirming, context: context, form: nil))
+    }
+
+    /// Only the owner of the computer gets the roles, and an older computer has no such screen.
+    private func showsRoles(_ seat: ScreenSeat) -> Bool {
+        seat.screens.computer.line?.signedIn.subject.isOwner == true && seat.screens.routes.isSheet(CompanionKit.ScreenRoute.agentRoles)
+    }
+
+    private func change(_ composer: SDUINode, _ picker: SDUIPicker, _ value: String) {
+        context.run { await $0.fire(composer, .named("config", .object(["id": .string(picker.id), "value": .string(value)]))) }
+    }
+}
+
+/// Stop in the header of a chat with no session menu.
+struct ChatStopButton: View {
+    let stop: ChatStop
+
+    var body: some View {
+        Button(action: stop.ask) {
+            SDUIButtonLabel(label: "Stop", icon: "stop.fill", variant: "ghost", iconOnly: false, loading: nil)
+        }
+        .buttonStyle(.plain)
+        .disabled(stop.offline)
+        .opacity(stop.offline ? 0.5 : 1)
+        .accessibilityIdentifier("chat.stop")
+        .stopConfirmation(stop)
     }
 }
 
 extension View {
-    func stopConfirmation(agentName: String?, isPresented: Binding<Bool>, stop: @escaping () -> Void) -> some View {
-        confirmationDialog("Stop \(agentName ?? "the agent")?", isPresented: isPresented, titleVisibility: .visible) {
-            Button("Stop", role: .destructive, action: stop)
+    /// Stands on the control that asks, since the iPad points the question at it.
+    func stopConfirmation(_ stop: ChatStop?) -> some View {
+        confirmationDialog("Stop \(stop?.agent ?? "the agent")?", isPresented: stop?.asking ?? .constant(false), titleVisibility: .visible) {
+            Button("Stop", role: .destructive) { stop?.confirm() }
         } message: {
             Text("The current turn ends now. The session stays open for your next message.")
         }
     }
-}
-
-private final class ScrollFlag {
-    var value = true
-}
-
-private final class ScrollOffset {
-    var value = 0.0
-}
-
-@MainActor
-private enum WindowCover {
-    static var shown: Bool {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
-    }
-}
-
-private final class PageMetrics {
-    var viewport = 0.0
-    var bottom = 0.0
-}
-
-private struct PaneFocusMark: ViewModifier {
-    var focused: FocusState<Bool>.Binding
-    let label: String
-    let id: String
-    let key: (KeyPress) -> KeyPress.Result
-
-    func body(content: Content) -> some View {
-        content
-            .background {
-                Color.clear
-                    .focusable()
-                    .focused(focused)
-                    .focusEffectDisabled()
-                    .onKeyPress(phases: .down, action: key)
-                    .accessibilityHidden(true)
-            }
-            .overlay(alignment: .leading) {
-                if focused.wrappedValue {
-                    PaneBar(label: label, id: id)
-                }
-            }
-    }
-}
-
-private struct FoldInput: Equatable {
-    let result: SessionResult?
-    let loads: Int
-}
-
-private struct CursorWatch: ViewModifier {
-    let focused: Bool
-    let rows: [String]
-    let cursor: String?
-    @Binding var keysShown: Bool
-    let focusChanged: (Bool) -> Void
-    let rowsChanged: ([String]) -> Void
-    let cursorChanged: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: focused) { _, now in focusChanged(now) }
-            .onChange(of: rows) { old, _ in rowsChanged(old) }
-            .onChange(of: cursor) { cursorChanged() }
-            .sheet(isPresented: $keysShown) {
-                PaneKeysSheet { keysShown = false }
-            }
-    }
-}
-
-extension QuestionFolds {
-    static let device = QuestionFolds(defaults: UserDefaults.standard.string(forKey: "fixtures") == nil ? .standard : nil)
 }

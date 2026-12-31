@@ -6,7 +6,7 @@ Source of truth for the build. Claude Design round 2, canvas "Clubmate · Device
 
 | Decision | Source |
 |---|---|
-| Direction A (bars fold, cards fold, iPad columns step down) + B's reading mode for wiki/doc pages and the iPad reading view | user, after round 1 |
+| Direction A (bars fold, cards fold, iPad columns step down) + the iPad reading view. B's reading mode for wiki/doc pages was built and removed in card #78: a bar never hides on scroll | user, after round 1 |
 | Shared navigation: cross-section links push on the current stack with a named back chip; wiki/doc links open in place; one stack per tab | round 1, kept |
 | Sections are a native `TabView` (Liquid Glass): Agents · Backlog · Wiki · More (Search tab dropped 2026-11-20) | user («отдельная вкладка», Liquid Glass tabs) |
 | Docs section removed; no Docs row anywhere | user («docs можно убрать») |
@@ -28,7 +28,7 @@ Source of truth for the build. Claude Design round 2, canvas "Clubmate · Device
 - ~~**Search tab**~~: scope = current workspace. Groups in order Sessions · Tasks · Wiki pages · Docs (`docs.list`: docs this workspace's sessions opened), 3 each then "Show all n". A result pushes on the Search tab's own stack with its section line; Back returns to the results, query kept. Empty field: Recent searches (5), Recently opened (5). No results: "Nothing in shop for "x"". The field's own mic is dictation only.
 - **Mic**: Voice is a bar button on tab roots and pages and the first composer button in sessions. Nothing floats over content (the floating `VoiceButton` goes).
 - **Top bar trailing**: tab root = Inbox · Voice · the section's create action. Pages = up to two actions (e.g. Edit) · Voice · ••• (History inside). Sessions: mic in the composer.
-- **Tab bar hidden** in a session, on anything pushed above a session, and in reading mode.
+- **Tab bar hidden** in a session, and on anything pushed above a session.
 
 ## iPhone measurements (402 × 874 pt)
 
@@ -45,10 +45,9 @@ Source of truth for the build. Claude Design round 2, canvas "Clubmate · Device
 | Question card | peek 286 pt (grabber 36 × 5, header 36, question, option titles 46 each) · full ≤ 60% of the screen (366 here, with descriptions) · bar 56 pt (same row as the folded permission card) |
 | Other chip (composer under a question) | 32 pt, amber tint, "Other · for <header>…", placeholder "Type your own answer…" |
 | Composer row | 44 pt; dock padding 10 / 16 / 34; 10 pt between card and composer; Voice · Attach · field · Send/Queue |
-| Reading mode | status bar only; 2-pt progress line at y 58, tertiary grey |
 | Text | Body 17/26, side margins 20, code 14/21 mono |
 
-Resulting space: wiki page chrome 28% today → 21% at rest, 13% scrolled, 7% reading; transcript under a permission 35% → 47% open, 70% folded; under questions 15% → 41% (peek).
+Resulting space: wiki page chrome 28% today → 21% at rest, 13% scrolled; transcript under a permission 35% → 47% open, 70% folded; under questions 15% → 41% (peek).
 
 ## iPad columns (pt)
 
@@ -72,7 +71,6 @@ Resulting space: wiki page chrome 28% today → 21% at rest, 13% scrolled, 7% re
 |---|---|---|---|
 | Large title → bar | system, interactive over 0–52 pt of scroll | scroll back under 52 pt | system |
 | Tab bar | system `.onScrollDown` | scroll up, or tap a circle | system |
-| Reading mode (wiki page, doc page) | header folded and 120 pt more scrolled down, last move ≥ 40 pt downwards | scroll up ≥ 24 pt · tap on text that is not a link · offset < 52 pt | hide `.easeOut(duration: 0.25)` · show `.spring(response: 0.3, dampingFraction: 1)` |
 | Permission card (the only card that folds on scroll) | live end > 120 pt below the visible bottom; never while the composer has focus | live end within 24 pt · tap the row (scrolls to the end) | `.spring(response: 0.35, dampingFraction: 0.9)`; contents cross-fade 0.15 s |
 | Question card full → peek | transcript scrolled up (any amount) | grabber drag up | same spring |
 | Question card → bar | only a tap on the header chevron, a grabber drag down or ⌥Q; never by scrolling; kept per question set | tap the bar, grabber drag up, ⌥Q → peek | same spring |
@@ -81,9 +79,7 @@ Resulting space: wiki page chrome 28% today → 21% at rest, 13% scrolled, 7% re
 | Answered card | on answer | — | collapses into its transcript line (spring 0.35 / 0.9); Next row fades in 0.2 s |
 | iPad columns | ⌃⌘S / sidebar toggle | next press | system split-view animation |
 | iPad reading view | ⌃⌘F | ⌃⌘F · Esc · edge swipe; restores the column state exactly | `.easeInOut(duration: 0.3)`, bars and columns together |
-| Reduce Motion | all slides and springs → cross-fade 0.2 s; reading mode never auto-enters | | |
-
-Reading mode is not used with VoiceOver or Switch Control.
+| Reduce Motion | all slides and springs → cross-fade 0.2 s | | |
 
 ## Session screen
 
@@ -126,7 +122,7 @@ New keys go into `docs/shortcuts.md` § Companion on iPad in the commit that bin
 | Session → task #4 | push on the Agents stack; section line "Backlog · shop"; ••• › Show in Backlog opens it in the Backlog tab instead | chip = session title | the session, scroll and card state kept |
 | Task → its session (Last owner, Start agent) | push on the Backlog stack; line "Agents · shop" | chip "#4" | #4 |
 | Any page → wiki page (`openDoc` path inside the wiki) | push on the current stack; line "Wiki · shop"; ••• › Show in Wiki | chip = origin title | origin |
-| Any page → file outside any section | push a doc page; line "File · path" | chip = origin title | origin |
+| Any page → file outside any section | push a doc page; line "File · file name" | chip = origin title | origin |
 | Tray → Inbox | push on the current tab | chevron | tab root |
 | Inbox → session | push | chip "Inbox" | Inbox, scroll kept |
 | Needs you (iPad sidebar) | list column shows Needs you; a row opens in the detail | none (a selection) | — |
@@ -155,7 +151,7 @@ Taps: session → #4 → back 1 + 3 (scroll lost) → 1 + 1 (scroll kept); Inbox
 |---|---|---|
 | Launch (iPhone) | Macs list → workspace → segmented sections | Agents tab of the last workspace; capsule to switch |
 | Section lists | large title + Mac line + segmented control + chips; bottom "Search sessions" field + floating mic | large title folds into the bar; tab bar (minimizes); Inbox · Voice · create in the bar; chips scroll with the list |
-| Wiki | More › Wiki, title twice, header outside the scroll (248 pt) | Wiki tab = tree; page header is a large title + one subtitle line in the scroll, actions in the bar; reading mode |
+| Wiki | More › Wiki, title twice, header outside the scroll (248 pt) | Wiki tab = tree; page header is the whole title + one subtitle line in the scroll, actions in the bar |
 | Doc / wiki link | full-screen cover | push in place (iPhone) / detail column (iPad) |
 | Session | request banner on top; card always open; tab-less | amber count in the bar; permission folds to 56 pt; question card peek/full/bar; Next row |
 | Backlog task | detail with mic floating | pushed with a chip when reached from another section |
@@ -176,7 +172,7 @@ Deployment target is already iOS 27.0 (`client/companion.yml:13`, `client/Compan
 | Search | `.searchable` on each tab's list | what each tab asks the Mac |
 | Back | `NavigationStack` back button, long-press stack menu | the back chip (glass capsule with the origin title) where Back crosses a section |
 | Workspace capsule | `Menu` with `.buttonStyle(.glass)` | its content (Macs, states, counts, This Mac, Pair) |
-| Reading mode / reading view | — | ours: hiding bars + tab bar on the thresholds above, progress line |
+| Reading view (iPad) | — | ours: no bars and no list, by the user only |
 | Folded request row, question card heights, amber count, Next row | — | ours (glass/amber per C3 tokens) |
 | `.tabViewBottomAccessory` | not used: the mic is a bar button, the waiting count sits in the session bar, and the tab bar is hidden in sessions | — |
 
@@ -186,7 +182,7 @@ Deployment target is already iOS 27.0 (`client/companion.yml:13`, `client/Compan
 
 | Cause (brief) | Where | Change |
 |---|---|---|
-| (a) wiki header beside the page | `plugins/wiki/view.go:399-400` `VStack(Header, Document)`; `client/Companion/SDUI/Content.swift:234` `DocumentNode` (own WKWebView scroll), `:306` `HeaderNode`, `:374`, `:398` | header renders inside the document's scroll as a large title + subtitle that folds into the navigation bar; actions → bar buttons by role; a title equal to the navigation title is drawn once; 680-pt measure; reading mode |
+| (a) wiki header beside the page | `plugins/wiki/view.go:399-400` `VStack(Header, Document)`; `client/Companion/SDUI/Content.swift:234` `DocumentNode` (own WKWebView scroll), `:306` `HeaderNode`, `:374`, `:398` | header renders inside the document's scroll as a large title + subtitle that folds into the navigation bar; actions → bar buttons by role; a title equal to the navigation title is drawn once; 680-pt measure |
 | (a) extra "Wiki" bar | `client/Companion/SDUI/SectionScreen.swift:36-41` | the Wiki tab's root is the tree; no extra inline bar |
 | (b) links open a popup | `Content.swift:241-244` `follow` → `openDoc`; `client/Companion/SDUI/SDUINodeView.swift:19` intercepts; `SectionScreen.swift:68-70`, `91` pass the closure; `client/Companion/App/Navigation.swift:112` `openDoc`; `client/Companion/App/RootView.swift:69` `.fullScreenCover` `DocumentSheet` | stop intercepting `openDoc` in a section: let it reach the plugin (`plugins/wiki/ui.go:480`, `openLink` `:610-631`), push the result; only a path outside any section pushes a doc page; drop the full-screen cover |
 | (c) no way back | `Navigation.swift:78-85` `open` replaces `sidebar` + `detail`; callers `client/Companion/Plugins/Agents/SessionDetailView.swift:764-776`, `:262`, `client/Companion/Plugins/Inbox/InboxPlugin.swift:129`, `client/Companion/App/LocalNotifier.swift:27`, `client/Companion/App/RequestBannerView.swift:15`, `client/Companion/App/SidebarView.swift:110`, `client/Companion/Plugins/Backlog/BacklogPlugin.swift:612-617`, `:716-717`, `SectionScreen.swift:86`; segments clear `detail` in `client/Companion/App/PluginUI.swift:117-121` | `AppNavigation` holds one path per (workspace, tab); a jump pushes a typed destination on the current path with its origin (for the chip); "Show in <section>" switches tab; per the navigation table |
@@ -197,7 +193,7 @@ Deployment target is already iOS 27.0 (`client/companion.yml:13`, `client/Compan
 ## Handoff tags (from the rules board)
 
 - (a) companion SwiftUI: tab bar, workspace capsule, back chip, section line, folded request row, question card heights, Other composer, amber count, Answered + Next, composer order, header with up to two actions, iPad sidebarAdaptable / step-down / reading view, This Mac, offline row on tab roots, Search tab.
-- (b) SDUI rendering: `header` node folds into the bar, actions as bar buttons, title dedupe; `document` node 680-pt measure and reading mode; `tree` node in the iPad list column with selection following the detail; `openDoc` reaches the plugin.
+- (b) SDUI rendering: `header` node folds into the bar, actions as bar buttons, title dedupe; `document` node 680-pt measure; `tree` node in the iPad list column with selection following the detail; `openDoc` reaches the plugin.
 - (c) plugin payload: header actions carry a role (primary → bar button, secondary → •••); a section marks its tree as its navigation (for the iPad list column); questions as structured options with an optional suggested one. Link routing needs no plugin change.
 
 ## Language changes (not applied yet)
@@ -213,7 +209,7 @@ New or changed companion components and patterns, to add to the language boards 
 - Answered row + Next.
 - Composer: Voice · Attach · field · Send; footnote removed; Other chip under a question.
 - Header = back · title · up to two actions · ••• (amends C2 "back · title · one ••• menu").
-- Reading mode (phone) and reading view (iPad); column step-down.
+- Reading view (iPad); column step-down.
 - More › This Mac; offline row on tab roots.
 
 ## Not done here
@@ -230,7 +226,7 @@ Claude Design, 20 Nov, same canvas, page r3, same chat. Input: the V1 shots (`cl
 |---|---|---|---|---|
 | 1 | Tab root title ("shop" twice, "shop ⌄ shop" scrolled) | The section name ("Agents", "Backlog", "Wiki", "More") is the large title, with no subtitle, on iPhone tab roots and in the iPad list column. Workspace and Mac show only in the capsule; the Mac state shows only when the Mac is not online (C3 offline row). Scrolled bar: "● shop ⌄ · Agents". | `.navigationTitle(section)`, no `.navigationSubtitle` on roots | fix after V1; iPad list column in T13 |
 | 2 | Wiki subtitle 11 pt, text 31 pt below it | Keep the system subtitle at its own size. The text starts 14 pt below it (the document node's top padding, not the bar) → 188 pt (21.5%) at rest. "15/20 pt" in § iPhone measurements becomes "system". | `.navigationSubtitle` | fix after V1 |
-| 3 | Reading mode: text under the status bar | Text must not show under the status bar. While reading mode hides the bars, the top scroll edge uses the hard style; the 2-pt progress line sits on its lower edge. Board W6 stays. | `.scrollEdgeEffectStyle(.hard, for: .top)` (on the WKWebView's scroll view: UIKit `topEdgeEffect.style = .hard`) | fix after V1 |
+| 3 | Text under the status bar | Was about the reading mode, which card #78 removed. | – | gone |
 | 4 | Back chip fills 200 pt; no room for the title | Label ≤ 12 characters including "…", system 17 pt (≈ 150 pt with the glass). Voice stays on every page (L6 is right; r2 navigation frame 2 was missing it). The title "#7" and the section line "Backlog · shop" then fit. | toolbar `Button` with a label; cut the string, not the font | fix after V1 |
 | 5 | Capsule menu: no trailing counts in the system Menu | Accept the build: "n waiting" as the row subtitle, a Mac Details row per Mac, Pair a Mac last. r2 W2 is superseded. | `Menu` with a `Section` per Mac | accepted, no change |
 | 6 | More order | Accept the build's order: plugin rows first, This Mac last. Add the usage line as This Mac's subtitle ("Online · usage 42% of the limit"). | list row with a subtitle | fix after V1 (usage line) |
@@ -261,7 +257,7 @@ Claude Design, 20 Nov, same canvas, page r4, same chat. Input: the user's notes 
 | N1 | "что сверху?" — empty strip above the capsule and Inbox | No band: the list column's bar is the first thing under the status bar (y 24). Hiding the tab bar (N2) removes it. | — | — |
 | N2 | "табы хочу там как на телефоне"; the top tab bar "надо чтобы можно было свернуть"; a Mac shows as a tab | The sections are icon tabs at the bottom of the list column, as on the iPhone. The top tab bar is hidden, not folded. Workspaces leave the tab set; they are only in the capsule menu. | `TabView(selection:)` kept for the per-tab state; on iPad regular `.tabViewStyle(.tabBarOnly)` + `.toolbarVisibility(.hidden, for: .tabBar)`; the tabs are a `ToolbarItemGroup(placement: .bottomBar)` in each list root, icon + label buttons bound to the selection, `ToolbarSpacer(.fixed)` before Search; the workspace `TabSection` goes | iPadOS has no bottom tab bar, so these are toolbar buttons. Costs: no tab customization; ⌘1–⌘4 added by hand (`.keyboardShortcut`); VoiceOver needs `.isSelected` and a "tab" hint; the tabs leave with the list when it collapses (⌘1–⌘4 still switch) |
 | N3 | Wiki: "Откуда и зачем такие отступы?" | Title, meta line and body share one 680-pt measure, centred in the detail; no large-title band; tree rows are one line, cut at the end. | detail `.navigationBarTitleDisplayMode(.inline)`; tree rows `.lineLimit(1)`; list `.searchable` | the title and meta move into the document (handoff (b)): the system large title cannot follow a centred measure |
-| N4 | "слишком много места этот хедер занимает"; code line cut | A scrolled page has one 50-pt bar (inline title + actions): 74 pt (9%) above the text, was ≈ 150. Scrolling on enters reading mode. Code blocks scroll sideways inside their box with a right fade. iPad only. | inline title shows once the document's H1 passes under the bar; `.toolbarVisibility(.hidden, for: .navigationBar)` in reading mode | the H1-under-bar trigger is ours (web view scroll offset); code scroll is document CSS (b) |
+| N4 | "слишком много места этот хедер занимает"; code line cut | A scrolled page has one 50-pt bar (inline title + actions): 74 pt (9%) above the text, was ≈ 150. Code blocks scroll sideways inside their box with a right fade. iPad only. | inline title shows once the document's H1 passes under the bar | the H1-under-bar trigger is ours (web view scroll offset); code scroll is document CSS (b) |
 | N5 | Backlog: "Цвета? Почему отличается от всего остального?" | One list style for every list column = the iPhone Agents list: white grouped cards on the system grouped background, system selection tinted Mate green, 360 pt wide on every tab. | `.listStyle(.insetGrouped)`, `List(selection:)`, `.tint`, `.navigationSplitViewColumnWidth(360)` | — |
 | N6 | "Надо чтобы эта сайд панелька сворачивалась" — "По кнопке" | A visible button collapses the list column: two states, list + detail ↔ detail only. The button is at the leading edge of the bar in both states; ⌃⌘S does the same. The reading view sits on top and restores the state it came from. | `NavigationSplitView(columnVisibility:)` and its own sidebar toggle: keep it, do not remove it | — |
 | N7 | Title cut to "A…"; rows show through under the top area | No title in the iPad list column: the selected tab names the section. The list is the stack's root scroll view, so the bar gets the system scroll edge and rows never show through. | `.toolbar(removing: .title)`; List as the root scroll view | — |

@@ -14,12 +14,15 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
 	sourceTimeout = 2 * time.Second
+	routeSession  = "agents.session"
+	paramSession  = "session"
 
 	labelCard    = "Send to board"
 	labelTask    = "Add to backlog"
@@ -59,7 +62,38 @@ type place struct {
 	Blocked    string `json:"blocked"`
 }
 
-func look(ctx context.Context, h *pluginsdk.Host, workspaceID string, args lookArgs) (lookReply, error) {
+// openWorktree is the worktree of the session that the asking device shows; empty when it shows none or more than one.
+func openWorktree(ctx context.Context, h *pluginsdk.Host, workspaceID, device string) (string, error) {
+	if device == "" {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	defer cancel()
+	screens, err := h.ClientScreens(ctx, device)
+	if err != nil {
+		return "", err
+	}
+	open := ""
+	for _, at := range screens {
+		if at.Workspace != workspaceID || at.Route != routeSession || at.Params[paramSession] == open {
+			continue
+		}
+		if open != "" {
+			return "", nil
+		}
+		open = at.Params[paramSession]
+	}
+	if open == "" {
+		return "", nil
+	}
+	var found []agentsapi.Session
+	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspaceID, map[string]string{paramSession: open}, &found); err != nil || len(found) == 0 {
+		return "", err
+	}
+	return found[0].Worktree, nil
+}
+
+func look(ctx context.Context, h *pluginsdk.Host, workspaceID, device string, args lookArgs) (lookReply, error) {
 	var listed []struct {
 		ID string `json:"id"`
 	}
@@ -94,7 +128,13 @@ func look(ctx context.Context, h *pluginsdk.Host, workspaceID string, args lookA
 	}
 	if sessions {
 		wg.Go(func() {
-			placeKnown = ask(cmdid.AgentsPlace, map[string]any{"worktree": args.Worktree, "selected": args.Selected}, &at)
+			worktree := args.Worktree
+			if worktree == "" && args.Selected {
+				var err error
+				worktree, err = openWorktree(ctx, h, workspaceID, device)
+				pluginsdk.LogError("capture", "find the open session", err)
+			}
+			placeKnown = ask(cmdid.AgentsPlace, map[string]any{"worktree": worktree}, &at)
 		})
 	}
 	wg.Wait()

@@ -4,24 +4,31 @@ import Observation
 import SwiftUI
 import WebKit
 
+import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
 
 @MainActor
 @Observable
 final class AppModel {
-    private static let linkTimeout: Duration = .seconds(30)
 
     let supervisor: ConnectionSupervisor
+    let hosts = HostRegistry(paths: ClubmatePaths.resolve())
+    /// The core of this Mac. Settings, the browser, the voice and the devices use only this one.
+    var client: ClientHost { hosts.local }
     let updates: Updates
     let settings = AppSettings(defaults: TestMode.defaults)
     let editors = EditorsModel()
     let reports = ReportModel()
+    let linkPanel = LinkPanelModel()
+    let settingsBanner = EventBanner()
+    @ObservationIgnored private var endingCore = false
     let launchCache = LaunchCache(url: ClubmatePaths.resolve().state.appending(path: "launch-cache.json"), version: Bundle.main.clubmateVersion)
     private(set) var workspaceStore: WorkspacesStore?
     private(set) var commands: [Command] = []
     let settingsNavigator = SettingsNavigator(.initial)
     private(set) var settingsOpens = 0
+    @ObservationIgnored private var settingsOpened = 0
 
     @ObservationIgnored private var openRequests: Task<Void, Never>?
     @ObservationIgnored private var gitChanges: Task<Void, Never>?
@@ -32,6 +39,7 @@ final class AppModel {
     @ObservationIgnored private var awakeChanges: Task<Void, Never>?
     @ObservationIgnored private var setupChanges: Task<Void, Never>?
     @ObservationIgnored private var remoteChanges: Task<Void, Never>?
+    @ObservationIgnored private var computerChanges: Task<Void, Never>?
     @ObservationIgnored private var voiceChanges: Task<Void, Never>?
     @ObservationIgnored private var voiceConversationChanges: Task<Void, Never>?
     @ObservationIgnored private var voiceSettingsChanges: Task<Void, Never>?
@@ -39,7 +47,7 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, openMoved: { [weak self] workspace, place, restored in self?.focus.open(place, in: workspace, restored: restored) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, openMoved: { [weak self] workspace, place, restored in self?.focus.open(place, in: workspace, restored: restored) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }, screens: { [hosts] in hosts.screens($0) }, remote: { [hosts] in hosts.host($0)?.core }) { [weak self] id in
         self?.workspace(id)
     }
 
@@ -50,6 +58,12 @@ final class AppModel {
     private func showSettings(_ request: SettingsRequest) {
         settingsNavigator.show(request)
         settingsOpens += 1
+    }
+
+    /// A link that started the app asks before the first window is there.
+    func takesSettings() -> Bool {
+        defer { settingsOpened = settingsOpens }
+        return settingsOpened != settingsOpens
     }
 
     func showSettings(ofWorkspace id: String) {
@@ -86,7 +100,7 @@ final class AppModel {
             return conversationVoice
         },
         toggle: { [weak self] in
-            guard let self, voiceSettings.isOn else { return false }
+            guard let self, voiceSettings.talks else { return false }
             toggleVoiceMode()
             return true
         }
@@ -97,12 +111,9 @@ final class AppModel {
     }
 
     @ObservationIgnored private(set) lazy var remoteDevices = makeRemoteDevices()
+    @ObservationIgnored private(set) lazy var connecting = makeConnecting()
 
     @ObservationIgnored private(set) lazy var voiceSettings = VoiceSettingsModel { [weak self] invocation in
-        await self?.run(invocation, in: "") ?? .failure(.notRunning)
-    }
-
-    @ObservationIgnored private(set) lazy var usage = SubscriptionUsageModel { [weak self] invocation in
         await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
 
@@ -123,8 +134,8 @@ final class AppModel {
         },
         focus: { [weak self] in self?.focus.current ?? HubFocus(appActive: false, workspace: nil) },
         workspaces: { [weak self] in self?.windows.openWorkspaces ?? [] },
-        known: { [weak self] in Set(self?.workspaceStore?.workspaces.map(\.id) ?? []) },
-        workspaceName: { [weak self] workspace in self?.workspace(workspace)?.name },
+        known: { [weak self] computer in Set((computer.map { id in self?.hosts.remotes.first { $0.remote == id }?.workspaces ?? [] } ?? self?.workspaceStore?.workspaces ?? []).map(\.id)) },
+        workspaceName: { [weak self] workspace in self?.placeName(workspace) },
         reveal: { [weak self] workspace, session, owner, open, address in self?.focus.reveal(workspace, session: session, owner: owner, open: open, address: address, beside: true) }
     )
 
@@ -160,9 +171,13 @@ final class AppModel {
 
     init() {
         let link = ModelLink()
-        supervisor = ConnectionSupervisor(connect: { try await link.connect() }, stores: { link.model?.sessions.stores ?? [] }, browser: true)
+        supervisor = ConnectionSupervisor(connect: { try await link.connect() }, stores: { link.model?.sessions.localStores ?? [] }, browser: true)
         updates = Updates(supervisor: supervisor)
         link.model = self
+        hosts.wire = { [weak self] in self?.wire($0) }
+        hosts.gone = { [weak self] in self?.lost($0) }
+        wire(client)
+        hosts.sync()
         trackClient()
         trackTheme()
         trackWorkspaces()
@@ -173,7 +188,7 @@ final class AppModel {
         voiceHotkeys.install()
         Task { try? await AgentBrowser.removeSharedStore(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor)) }
         AppDelegate.willQuit = { [weak self] in self?.terminating() }
-        AppDelegate.openLink = { [weak self] in self?.openLink($0) }
+        AppDelegate.openInvitation = { [weak self] in self?.openInvitation($0) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.terminating() }
         }
@@ -189,10 +204,58 @@ final class AppModel {
         }
     }
 
+    /// Gives a computer its way to the windows. Each closure gets the key of a workspace.
+    private func wire(_ host: ClientHost) {
+        host.run = { [weak self, key = host.key("")] in await self?.run($0, in: key) ?? .failure(.notRunning) }
+        host.banner = { [weak self] in NSApp.keyWindow?.isSettings == true ? self?.settingsBanner : self?.sessions.existing($0)?.banner }
+        host.store = { [weak self] workspace in
+            guard let store = self?.sessions.existing(workspace)?.store else { return nil }
+            if store.waitingRows == nil {
+                store.waitingRows = { [weak self] in self?.notifications.hub.rows.filter { $0.workspace == workspace } ?? [] }
+            }
+            return store
+        }
+        host.inbox = { [weak self, remote = host.remote] in self?.notifications.subscribe($0, queue: $1, of: remote) }
+        host.showInbox = { [weak self] workspace in
+            guard let windows = self?.windows, let id = windows.keyWindowID,
+                  windows.window(id)?.active == workspace, windows.inboxWindow != id else { return }
+            windows.toggleInbox(in: id)
+        }
+        host.isFront = { [weak self] in self?.windows.isActive($0) ?? false }
+        host.onNav = { [weak self, weak host] ref, node in
+            if let self, let host { follow(ref, node: node, on: host) }
+        }
+        guard let computer = host.remote, let core = host.core else { return }
+        host.onCatalog = { [weak self] in self?.sessions.adopt(core, of: computer) }
+        host.onList = { [weak self, weak host] in
+            if let self, let host { listed(host) }
+        }
+        host.onNotice = { [weak self] in self?.notifications.heard($0, on: computer) }
+        host.connection.setConfirmationHandler { [weak self, weak host] params in
+            let name = await host?.name ?? computer
+            return try await ConfirmRequest.answer(params, from: name) { await self?.approve($0, $1) ?? false }
+        }
+    }
+
+    /// The live list of another computer: only it says that a workspace of that computer is gone.
+    private func listed(_ host: ClientHost) {
+        guard let computer = host.remote else { return }
+        let present = Set(host.workspaces.map(\.id))
+        notifications.keep(present, on: computer)
+        observe(present, on: computer)
+        cacheNames(host.workspaces)
+    }
+
+    private func lost(_ computers: Set<String>) {
+        computers.forEach(notifications.forget)
+        windows.forget(windows.openWorkspaces.filter { WorkspaceKey($0).computer.map(computers.contains) == true })
+    }
+
     func terminating() {
         windows.terminating()
         notifications.flush()
         launchCache.flush()
+        hosts.shelf.flush()
         SpeedRun.end()
     }
 
@@ -204,6 +267,7 @@ final class AppModel {
     func launch(_ openWindow: OpenWindowAction) {
         windows.launch(openWindow)
         supervisor.start()
+        hosts.start()
         adoptTerminalSettings()
     }
 
@@ -241,7 +305,55 @@ final class AppModel {
     }
 
     func retry() {
+        guard client.connection.failure == .coreSilent, let launcher = Self.launcher else { return reopen() }
+        guard !endingCore else { return }
+        endingCore = true
+        Task {
+            do {
+                try await launcher.stopSilent(paths: ClubmatePaths.resolve())
+            } catch {
+                clientLog.error("cannot end a core that does not answer: \(error)")
+            }
+            endingCore = false
+            reopen()
+        }
+    }
+
+    /// Dials again only the computer of this workspace.
+    func retry(_ workspace: String) {
+        guard let host = hosts.host(workspace), host.remote != nil else { return retry() }
+        host.retry()
+    }
+
+    private func reopen() {
         supervisor.retry()
+        client.retry()
+    }
+
+    var canShowLinkPanel: Bool { windows.hasWindow }
+
+    /// `entry` is the id of a queued action: the panel opens on that one.
+    func showLinkPanel(_ kind: LinkPanelModel.Kind, entry: String? = nil, in window: String?) {
+        guard let window = window ?? windows.keyWindowID ?? windows.firstWindow else { return }
+        windows.host(window)?.makeKeyAndOrderFront(nil)
+        linkPanel.show(kind, entry: entry, in: window)
+    }
+
+    func reportProblem(_ text: String, in window: String) -> String? {
+        guard let core = supervisor.client, client.connection.status.state == .online else { return client.connection.status.blocked("report") }
+        let active = windows.window(window)?.active ?? ""
+        let banner = sessions.existing(active)?.banner
+        // The report goes out from this Mac, which knows only its own workspaces.
+        let workspace = Self.here(active)
+        linkPanel.close()
+        Task {
+            do {
+                _ = try await core.call(method: "report.send", params: .object(["workspaceId": .string(workspace), "text": .string(text)]), timeout: .seconds(11 * 60))
+            } catch {
+                banner?.show((error as? ClubmateError)?.message ?? "\(error)")
+            }
+        }
+        return nil
     }
 
     func showLog() {
@@ -255,6 +367,7 @@ final class AppModel {
 
     var startFailure: String? {
         if case .failed(let message) = phase { return message }
+        if workspaceStore == nil, client.connection.failure == .coreSilent { return client.connection.words?.detail }
         return nil
     }
 
@@ -263,13 +376,14 @@ final class AppModel {
     }
 
     func voicePress() -> VoiceHotkeys.Press {
+        if windows.activeWorkspace.map({ WorkspaceKey($0).isLocal }) == false, conversationVoice == nil { return .pass }
         let session = windows.activeWorkspace.flatMap(sessions.existing)
         if let running = sessions.all.lazy.map(\.voice).first(where: { $0.active && $0.dictating }) { return .talk(running) }
         if let voice = session?.voice, voice.active, !voice.inConversation { return .talk(voice) }
         let field = FocusedField(in: NSApp.keyWindow)
         let target = field.target(in: session)
         let voice = target.isField || session?.voice.active == true ? session?.voice : conversationVoice ?? session?.voice
-        switch target.press(voiceOn: voiceSettings.isOn, workspace: voice != nil) {
+        switch target.press(voiceOn: target.isField ? voiceSettings.isOn : voiceSettings.talks, workspace: voice != nil) {
         case .pass: return .pass
         case .talk: return voice.map(VoiceHotkeys.Press.talk) ?? .pass
         case .swallow(let note):
@@ -278,8 +392,18 @@ final class AppModel {
         }
     }
 
+    func voiceClick(_ voice: VoiceController, mic: RowMenuAnchor) {
+        switch voicePress() {
+        case .swallow: return
+        case .pass where voiceSettings.dictationOnly:
+            DictationBubble.shared.show(.note(DictationTarget.fieldNote), over: mic.view?.window) { mic.view.flatMap { FocusedField.screen($0.bounds, of: $0) } }
+        case .pass, .talk: voice.press(at: ProcessInfo.processInfo.systemUptime)
+        }
+    }
+
     func toggleVoiceMode() {
         guard let workspace = windows.activeWorkspace, let session = sessions.existing(workspace) else { return }
+        guard WorkspaceKey(workspace).isLocal else { return session.banner.show("Voice works only in a workspace of this Mac") }
         let viewed = session.agentSessionInView
         Task {
             if let error = await session.voice.toggleConversation(session: viewed) { session.banner.show(error) }
@@ -290,30 +414,56 @@ final class AppModel {
         focus.reveal(workspace, session: session, owner: nil)
     }
 
-    private func openLink(_ link: CommandInvocation) {
-        Task {
-            guard let workspace = await Observed.first(within: Self.linkTimeout, { [weak self] in self?.workspace(for: link) }) else { return }
-            guard await focus.open(workspace) else { return }
-            sessions.existing(workspace)?.store?.markUser()
-            if case .failure(let error) = await run(link, in: workspace) { sessions.existing(workspace)?.banner.show(error.message) }
-        }
-    }
-
-    private func workspace(for link: CommandInvocation) -> String? {
-        guard supervisor.client != nil, phase == .ready, commands.contains(where: { $0.id == link.id }) else { return nil }
-        return windows.activeWorkspace ?? Workspace.home(in: workspaceStore?.workspaces ?? [])?.id
-    }
-
     func openPage(_ target: PageTarget) {
         focus.reveal(target.workspace, session: nil, owner: nil, open: target.open)
     }
 
+    private func follow(_ ref: ScreenRef, node: String?, on host: ClientHost) {
+        let workspace = host.key(ref.workspace.workspace)
+        // The core has checked the caller and delivered this navigation to this device.
+        // App settings have no workspace store to mark as active.
+        if host.remote == nil, workspace.isEmpty, ["secrets.settings", "secrets.edit"].contains(ref.route),
+           let screens = client.screens(""), screens.ref == ref.workspace {
+            screens.openSettings(ref, plugin: "secrets")
+            showSettings(of: "secrets")
+            return
+        }
+        if host.remote == nil, ref.route == ScreenRoute.review, let owner = windows.activeWorkspace {
+            client.screens("")?.openReview(ref, in: owner)
+            return
+        }
+        if let screens = host.screens(ref.workspace.workspace), screens.behaviour(ref).copies { return screens.openDoc(ref) }
+        guard SectionRoute.panes.contains(ref.route) || sessions.existing(workspace)?.store?.userActed == true else {
+            clientLog.notice("\(ref.route) came with no act of the user: the page stays")
+            return
+        }
+        if ref.route == ScreenRoute.trigger {
+            return focus.open(.trigger(ref.params[ScreenRoute.id] ?? ""), in: workspace, restored: false)
+        }
+        if ref.route == TerminalsSection.listSlot, let root = ref.params["root"], !root.isEmpty {
+            sessions.existing(workspace)?.store?.terminalList = root
+            return
+        }
+        if SectionRoute.of(ScreenRoute.section(ref.route)) != nil {
+            host.screens(ref.workspace.workspace)?.push(ref)
+            if let node, let store = sessions.existing(workspace)?.store { store.focus(slot: store.mainFocus, node: node) }
+            return
+        }
+        guard let page = WorkspacePage(section: ScreenRoute.section(ref.route)) else {
+            clientLog.notice("no Mac page draws \(ref.route)")
+            return
+        }
+        host.screens(ref.workspace.workspace)?.push(ref)
+        focus.open(.settings(page, row: page == .cron ? ref.params[ScreenRoute.id] : nil), in: workspace, restored: false)
+    }
+
     private func touch(_ workspaceID: String) {
         notifications.focusChanged()
-        guard let client = supervisor.client else { return }
+        let key = WorkspaceKey(workspaceID)
+        guard let client = key.isLocal ? supervisor.client : hosts.host(workspaceID)?.core else { return }
         Task {
-            try? await client.touchWorkspace(workspaceID)
-            try? await workspaceStore?.load()
+            try? await client.touchWorkspace(key.workspace)
+            if key.isLocal { try? await workspaceStore?.load() }
         }
     }
 
@@ -321,7 +471,7 @@ final class AppModel {
         GhosttyApp.shared.configFontSize
     }
 
-    func stepFont(_ delta: Double, panes: PaneFocus?, store: WorkspaceUIStore?) {
+    func stepFont(_ delta: Double, panes: PaneFocus?, store: WindowShell?) {
         guard let pane = fontPane(panes, store) else {
             GhosttyApp.shared.setConfig("font-size", Self.points(AppSettings.fontSteps(current: terminalFontSize, delta: delta, range: AppSettings.terminalFontRange)))
             return
@@ -329,7 +479,7 @@ final class AppModel {
         settings.stepPaneFont(pane, by: delta)
     }
 
-    func resetFont(panes: PaneFocus?, store: WorkspaceUIStore?) {
+    func resetFont(panes: PaneFocus?, store: WindowShell?) {
         guard let pane = fontPane(panes, store) else {
             GhosttyApp.shared.setConfig("font-size", nil)
             return
@@ -337,15 +487,16 @@ final class AppModel {
         settings.resetPaneFont(pane)
     }
 
-    private func fontPane(_ panes: PaneFocus?, _ store: WorkspaceUIStore?) -> String? {
+    private func fontPane(_ panes: PaneFocus?, _ store: WindowShell?) -> String? {
         guard let slot = panes?.fontSlot, let store else { return nil }
         return PaneFont.key(slot: slot, composer: store.hasComposer(slot))
     }
 
     func run(_ invocation: CommandInvocation, in workspace: String) async -> Result<JSONValue, ClubmateError> {
-        guard let client = supervisor.client else { return .failure(.notRunning) }
+        let key = WorkspaceKey(workspace)
+        guard let client = key.isLocal ? supervisor.client : hosts.host(workspace)?.core else { return .failure(.notRunning) }
         do {
-            return .success(try await client.commandRun(id: invocation.id, workspaceID: workspace, args: invocation.args))
+            return .success(try await client.commandRun(id: invocation.id, workspaceID: key.workspace, args: invocation.args))
         } catch let error as ClubmateError {
             return .failure(error)
         } catch {
@@ -354,19 +505,44 @@ final class AppModel {
     }
 
     private var defaultWorkspace: String? {
-        windows.activeWorkspace ?? workspaceStore?.workspaces.first?.id
+        windows.activeWorkspace.flatMap { WorkspaceKey($0).isLocal ? $0 : nil } ?? workspaceStore?.workspaces.first?.id
+    }
+
+    /// The id for a call to the core of this Mac: it knows no workspace of another computer.
+    static func here(_ workspace: String) -> String {
+        WorkspaceKey(workspace).isLocal ? workspace : ""
+    }
+
+    /// The workspaces of all computers. Those of a computer that is offline are from its last list.
+    var workspaces: [Workspace] {
+        (workspaceStore?.workspaces ?? []) + hosts.remotes.flatMap(\.workspaces)
     }
 
     func workspace(_ id: String) -> Workspace? {
-        workspaceStore?.workspaces.first { $0.id == id }
+        (WorkspaceKey(id).isLocal ? workspaceStore?.workspaces : hosts.host(id)?.workspaces)?.first { $0.id == id }
+    }
+
+    func commands(in workspace: String?) -> [Command] {
+        guard let workspace, let host = hosts.host(workspace), host.remote != nil else { return commands }
+        return host.commands(in: workspace)
+    }
+
+    /// The name of the computer of a workspace. Nil on this Mac.
+    func computer(of workspace: String) -> String? {
+        WorkspaceKey(workspace).isLocal ? nil : hosts.host(workspace)?.name
+    }
+
+    /// Two computers can have workspaces with the same name, so the name of the other one stands beside it.
+    func placeName(_ id: String) -> String? {
+        workspace(id).map { workspace in [workspace.name, computer(of: id)].compactMap(\.self).joined(separator: " · ") }
     }
 
     func newFolders(_ id: String) -> [Workspace.Folder] {
-        workspace(id)?.folders.filter { !$0.seen } ?? []
+        WorkspaceKey(id).isLocal ? workspace(id)?.folders.filter { !$0.seen } ?? [] : []
     }
 
     func markFoldersSeen(_ id: String) {
-        guard let client = supervisor.client else { return }
+        guard let client = supervisor.client, WorkspaceKey(id).isLocal else { return }
         let folders = newFolders(id)
         Task {
             for folder in folders {
@@ -375,14 +551,18 @@ final class AppModel {
         }
     }
 
+    private static var launcher: CoreLauncher? {
+        Bundle.main.resourceURL.map { CoreLauncher(cliPath: $0.appending(path: "bin/clubmate"), bundledVersion: Bundle.main.clubmateVersion, bundle: Bundle.main.bundleURL) }
+    }
+
     fileprivate func connect() async throws -> CoreClient {
-        guard let cli = Bundle.main.resourceURL?.appending(path: "bin/clubmate") else {
+        guard let launcher = Self.launcher else {
             throw ClubmateError.coreStartFailed("bundled clubmate CLI not found")
         }
         let paths = ClubmatePaths.resolve()
         let client = try await SpeedRun.connecting {
-            let started = try await CoreLauncher(cliPath: cli, bundledVersion: Bundle.main.clubmateVersion).ensureRunning(paths: paths)
-            return (try await CoreClient.connect(paths: paths), started)
+            let started = try await launcher.ensureRunning(paths: paths)
+            return (try await CoreClient.signedIn(paths: paths, build: Bundle.main.clubmateVersion), started)
         }
         client.confirmHandler = { [weak self] request, expiry in await self?.approve(request, expiry) ?? false }
         client.reportHandler = { [weak self] request, expiry in await self?.report(request, expiry) ?? .unanswered(request, reason: ReportReply.noWindow) }
@@ -417,7 +597,7 @@ final class AppModel {
             workspaceStore = store
             self.commands = commands
             listen(client)
-            windows.restore(store.workspaces)
+            windows.restore(store.workspaces) { hosts.knows($0) }
             if let id = launchWorkspace {
                 launchWorkspace = nil
                 windows.open(id)
@@ -444,16 +624,21 @@ final class AppModel {
         }) else { return }
         let present = Set(listed.map(\.id))
         notifications.keep(present)
+        launchCache.recentCount = min(Workspace.recents(listed).count, WelcomeView.recentPlaceholders)
         cacheNames(listed)
+        observe(present, on: nil)
+    }
+
+    /// Closes the open workspaces that the list of their own computer has lost.
+    private func observe(_ present: Set<String>, on computer: String?) {
         let workspaces = windows.openWorkspaces
         presence = presence.filter { workspaces.contains($0.key) }
-        let gone = workspaces.filter { presence[$0, default: WorkspacePresence()].observe(present.contains($0)) }
+        let gone = workspaces.filter { WorkspaceKey($0).computer == computer && presence[$0, default: WorkspacePresence()].observe(present.contains($0)) }
         guard !gone.isEmpty else { return }
         windows.forget(gone)
     }
 
     private func cacheNames(_ listed: [Workspace]) {
-        launchCache.recentCount = min(Workspace.recents(listed).count, WelcomeView.recentPlaceholders)
         for workspace in listed where windows.openWorkspaces.contains(workspace.id) {
             launchCache.update(workspace.id) { $0.name = workspace.name }
         }
@@ -463,6 +648,7 @@ final class AppModel {
         guard let client = withObservationTracking({ supervisor.client }, onChange: { [weak self] in
             Task { @MainActor in self?.trackClient() }
         }) else { return }
+        self.client.hurry()
         sessions.adopt(client)
         notifications.adopt(client)
         publishTheme()
@@ -508,7 +694,7 @@ final class AppModel {
         }
         usageChanges?.cancel()
         usageChanges = Task { [weak self] in
-            guard let usage = self?.usage else { return }
+            guard let usage = self?.client.usage else { return }
             await usage.follow(client)
         }
         awakeChanges?.cancel()
@@ -525,6 +711,13 @@ final class AppModel {
         remoteChanges = Task { [weak self] in
             guard let remote = self?.remoteDevices else { return }
             await remote.follow(client)
+        }
+        computerChanges?.cancel()
+        computerChanges = Task { [weak self] in
+            guard let remote = self?.remoteDevices else { return }
+            for await id in Observations({ remote.pairReady ? remote.status?.computer?.id : nil }) {
+                if let id { self?.hosts.local.proved(id) }
+            }
         }
         voiceSettingsChanges?.cancel()
         voiceSettingsChanges = Task { [weak self] in
@@ -556,7 +749,7 @@ final class AppModel {
             await self?.reloadCommands(client)
             for await _ in events {
                 await self?.reloadCommands(client)
-                await self?.usage.load()
+                await self?.client.usage.load()
                 await self?.awake.load()
                 await self?.remoteDevices.load()
                 await self?.voiceSettings.load()
@@ -578,11 +771,28 @@ final class AppModel {
     }
 
     private func sessionTitle(_ owner: String) async -> String? {
-        for workspace in windows.openWorkspaces {
+        for workspace in windows.openWorkspaces where WorkspaceKey(workspace).isLocal {
             guard case .success(let sessions) = await run(CommandInvocation(id: "agents.sessions"), in: workspace) else { continue }
             if let title = sessions.arrayValue?.first(where: { $0["id"]?.stringValue == owner })?["title"]?.stringValue { return title }
         }
         return nil
+    }
+
+    private func makeConnecting() -> Connecting {
+        #if DEBUG
+        if let state = TestHarness.remoteFixture { return DevicesPreview.connecting(state) }
+        #endif
+        return Connecting(source: hosts.connections)
+    }
+
+    func showConnections() {
+        showSettings(SettingsRequest(.phone))
+    }
+
+    /// A link that was clicked shows its review. Only the button connects.
+    private func openInvitation(_ link: String) {
+        showConnections()
+        connecting.open(link)
     }
 
     private func makeRemoteDevices() -> RemoteDevicesModel {
@@ -593,7 +803,7 @@ final class AppModel {
             run: { [weak self] invocation in
                 await self?.run(invocation, in: self?.defaultWorkspace ?? "") ?? .failure(.notRunning)
             },
-            confirm: { ask in await Confirmation.ask(ask.message, action: ask.action, destructive: ask.destructive) }
+            confirm: { ask in await Confirmation.ask(ask.message, detail: ask.detail, action: ask.action, destructive: ask.destructive) }
         )
     }
 

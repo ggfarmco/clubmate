@@ -25,7 +25,7 @@ func TestStopSurvivesRestart(t *testing.T) {
 	read := func(lines []string, off int64, last *Row) *Store {
 		store, err := OpenStore(dir, start.Add(12*time.Hour))
 		require.NoError(t, err)
-		m, book := NewMeter("claude", last), NewStopBook(store.OpenStop("agt_1"))
+		m, book := NewMeter("claude", Traits{ClaudeSession: true, LosesCalls: true}, last), NewStopBook(store.OpenStop("agt_1"))
 		var rows []Row
 		for _, l := range lines {
 			off += int64(len(l))

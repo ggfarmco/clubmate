@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"clubmate/pkg/files"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -170,7 +171,7 @@ func (r *Store) Scan(scopes []Scope) {
 	if len(scopes) > 0 {
 		r.prune(slices.MinFunc(scopes, func(x, y Scope) int { return x.Since.Compare(y.Since) }).Since)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("look for repairs"), timeout)
 	defer cancel()
 	for _, sc := range scopes {
 		r.report("scan repairs", r.scanScope(ctx, sc))

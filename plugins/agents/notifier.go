@@ -84,6 +84,7 @@ type notifier struct {
 	hurry     chan struct{}
 	hurryOnce sync.Once
 	above     func(*session) []*session
+	saved     func(*session)
 	news      *newsWire
 }
 
@@ -109,6 +110,8 @@ type ending struct {
 	open      int
 	quiet     bool
 	due       time.Time
+	of        *session
+	turn      int
 }
 
 type endQueue struct {
@@ -130,8 +133,11 @@ type notifyPost struct {
 	Source      string `json:"source,omitempty"`
 	MacMessage  string `json:"macMessage,omitempty"`
 	Listed      bool   `json:"listed,omitempty"`
+	To          string `json:"to,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
+
+	ends []ending
 }
 
 type change struct {
@@ -228,8 +234,8 @@ func (n *notifier) withdrawn(c agentsapi.Changed) {
 }
 
 func (n *notifier) turn(s *session, p agentsapi.Turn) {
-	s.owe(p)
 	s.mu.Lock()
+	s.turnsOwed = withOwed(s.turnsOwed, p)
 	s.rec.LastEnd = turnMarkOf(p, time.Now())
 	s.mu.Unlock()
 	n.mu.Lock()
@@ -315,7 +321,7 @@ func (n *notifier) batch() {
 			t.Stop()
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(n.host.Own("save and publish the changes"), callTimeout)
 	for s := range saves {
 		n.persist(ctx, s)
 	}
@@ -339,7 +345,7 @@ func (n *notifier) batch() {
 			n.endq.add(e, now)
 			continue
 		}
-		n.endq.drop(e.session)
+		n.endq.drop(e.session).noticeOut(0)
 		if ws, ok := n.postedEnds(ctx)[e.session]; ok {
 			delete(n.posted, e.session)
 			save = true
@@ -359,7 +365,7 @@ func (n *notifier) batch() {
 	n.postCards(ctx, cards, pubs, lists)
 	posts, wait := n.endq.take(now)
 	for _, p := range posts {
-		n.post(ctx, p)
+		n.postEnds(ctx, p)
 		if p.Session != "" {
 			n.postedEnds(ctx)[p.Session] = p.WorkspaceID
 			save = true
@@ -389,7 +395,7 @@ func (n *notifier) sendTurns(outs []turnOut) {
 			held = append(held, o)
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(n.host.Own("publish ended turns"), callTimeout)
 		_, err := n.host.Publish(ctx, agentsapi.TopicTurn, o.t)
 		cancel()
 		if err != nil {
@@ -462,8 +468,9 @@ func (n *notifier) postCards(ctx context.Context, cards []cardPost, pubs []agent
 	shown := n.shownCards(ctx)
 	save := false
 	for _, c := range pubs {
-		if _, ok := shown[c.Session]; ok {
-			delete(shown, c.Session)
+		key := needKey(c.Session, c.To)
+		if _, ok := shown[key]; ok {
+			delete(shown, key)
 			save = true
 		}
 	}
@@ -488,11 +495,12 @@ func (n *notifier) postCards(ctx context.Context, cards []cardPost, pubs []agent
 		}
 	}
 	for _, c := range cards {
-		if c.still != nil && !c.still() || c.card != nil && c.card.shownIn(shown, c.post.Session) {
+		key := needKey(c.post.Session, c.post.To)
+		if c.still != nil && !c.still() || c.card != nil && c.card.shownIn(shown, key) {
 			continue
 		}
 		if n.post(ctx, c.post) && c.card != nil {
-			shown[c.post.Session] = *c.card
+			shown[key] = *c.card
 			save = true
 		}
 	}
@@ -517,11 +525,12 @@ func (n *notifier) shownCards(ctx context.Context) map[string]postedCard {
 	return shown
 }
 
-func (a *app) postEnd(s *session, t agentsapi.Turn) {
+// postEnd says if a notification about the end waits to go out.
+func (a *app) postEnd(s *session, t agentsapi.Turn) (waits bool) {
 	kind := notifyDone
 	switch {
 	case t.Status != statusError && t.Status != statusDone:
-		return
+		return false
 	case s.snapshot().connectWaits() || s.snapshot().askDocWaits() || s.snapshot().taskWaits():
 		kind = notifyAsks
 	case t.Status == statusError:
@@ -530,22 +539,58 @@ func (a *app) postEnd(s *session, t agentsapi.Turn) {
 		kind = notifyAsks
 	}
 	rec := s.snapshot()
-	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queues.waits(rec.ID) || a.childWaits(rec.ID)) {
-		return
+	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queues.waits(rec.ID) || a.childWaits(rec.ID) || a.questions.Owed(rec.ID) > 0) {
+		return false
 	}
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {
-		return
+		return false
 	}
 	if rec.aboutCard() != nil || rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
-		return
+		return false
 	}
 	s.mu.RLock()
 	woken := !s.asked && ownWake(s.entries, t.Turn, rec.ID)
 	s.mu.RUnlock()
 	if kind == notifyDone && rec.OpenCount == 0 && woken && a.reminders.repeating(rec.Workspace, rec.ID) {
+		return false
+	}
+	s.mu.Lock()
+	s.rec.noticeWaits()
+	s.mu.Unlock()
+	a.notes.ended(ending{of: s, turn: t.Turn, workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})
+	return true
+}
+
+// postEnds posts the notification about some ends and stores for which turns it is out.
+func (n *notifier) postEnds(ctx context.Context, p notifyPost) {
+	posted := p.Message != "" && n.post(ctx, p)
+	for _, e := range p.ends {
+		if posted {
+			e.of.noticeOut(e.turn)
+		} else {
+			e.of.noticeOut(0)
+		}
+	}
+}
+
+// noticeOut says that no notification about the end of a turn waits any more: it is out, or nobody needs it.
+func (s *session) noticeOut(turn int) {
+	if s == nil {
 		return
 	}
-	a.notes.ended(ending{workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})
+	s.mu.Lock()
+	if turn > 0 {
+		s.rec.NotifiedTurn = turn
+	}
+	gone := s.rec.noticeOver()
+	s.mu.Unlock()
+	if turn > 0 || gone {
+		s.changed(changeUpdate, true)
+	}
+}
+
+func (q *askingSection) notNotified() {
+	q.NotifiedTurn = 0
 }
 
 func (r record) silentDone(kind string) bool {
@@ -580,8 +625,11 @@ func (q *endQueue) add(e ending, now time.Time) {
 	q.held[e.workspace] = append(held, e)
 }
 
-func (q *endQueue) drop(session string) {
+func (q *endQueue) drop(session string) (gone *session) {
 	for ws, held := range q.held {
+		if i := slices.IndexFunc(held, func(h ending) bool { return h.session == session }); i >= 0 {
+			gone = held[i].of
+		}
 		held = slices.DeleteFunc(held, func(h ending) bool { return h.session == session })
 		if len(held) == 0 {
 			delete(q.held, ws)
@@ -589,6 +637,7 @@ func (q *endQueue) drop(session string) {
 			q.held[ws] = held
 		}
 	}
+	return gone
 }
 
 func (q *endQueue) take(now time.Time) ([]notifyPost, time.Duration) {
@@ -623,10 +672,12 @@ func (q *endQueue) take(now time.Time) ([]notifyPost, time.Duration) {
 		} else {
 			q.held[ws] = waiting
 		}
-		if post, ok := endPost(ripe); ok {
-			posts = append(posts, post)
+		post, ok := endPost(slices.Clone(ripe))
+		if ok {
 			q.sent[ws] = append(sent, now)
 		}
+		post.ends = ripe
+		posts = append(posts, post)
 	}
 	return posts, wait
 }
@@ -672,6 +723,7 @@ func (n *notifier) save(ctx context.Context, s *session) error {
 	s.mu.Lock()
 	rec, deleted := s.rec, s.deleted
 	rec.Queue = s.storedQueueLocked()
+	rec.markStopping(s.stoppingLocked())
 	rec.TurnsOwed = slices.Clone(s.turnsOwed)
 	s.mu.Unlock()
 	if deleted {
@@ -691,6 +743,12 @@ func (n *notifier) save(ctx context.Context, s *session) error {
 	}
 	if err := n.kv.StorageSet(ctx, sessionStorageKey(rec), rec); err != nil {
 		return err
+	}
+	s.mu.Lock()
+	released := s.rec.release()
+	s.mu.Unlock()
+	if released && n.saved != nil {
+		go n.saved(s)
 	}
 	n.storedNews(rec)
 	if !spilled {

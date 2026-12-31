@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/secretsapi"
@@ -29,7 +30,6 @@ type fakeHost struct {
 	mu       sync.Mutex
 	storage  map[string]json.RawMessage
 	events   []published
-	trees    map[string]json.RawMessage
 	commands map[string]func(workspace string, args json.RawMessage) (any, error)
 	setErr   func(key string) error
 	spaces   []pluginsdk.Workspace
@@ -43,7 +43,6 @@ func newFakeHost() *fakeHost {
 	none := func(string, json.RawMessage) (any, error) { return []any{}, nil }
 	return &fakeHost{
 		storage:  map[string]json.RawMessage{},
-		trees:    map[string]json.RawMessage{},
 		commands: map[string]func(string, json.RawMessage) (any, error){"agents.sessions": none, "terminals.instances": none, "hooks.run-secret": func(string, json.RawMessage) (any, error) { return secretsapi.HookRan{}, nil }},
 		spaces:   []pluginsdk.Workspace{{ID: testWorkspace, Name: "clubmate"}, {ID: "ws_2", Name: "other"}},
 	}
@@ -128,19 +127,9 @@ func (f *fakeHost) Call(_ context.Context, method string, params, _ any) error {
 
 func (f *fakeHost) Subscribe(context.Context, string, int64) (string, error) { return "sub", nil }
 
-func (f *fakeHost) Render(ctx context.Context, workspace, slot string, n sdui.Node) (int64, error) {
-	raw, err := json.Marshal(n)
-	if err != nil {
-		return 0, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return 0, err
-	}
-	f.trees[workspace+"/"+slot] = raw
-	return 1, nil
-}
+func (f *fakeHost) Invalidate(context.Context, string, string, sdui.Params) error { return nil }
+
+func (f *fakeHost) ShowPlace(context.Context, string, string, sdui.Params) error { return nil }
 
 func (f *fakeHost) RunCommand(ctx context.Context, id, workspace string, args any, out any) error {
 	if err := ctx.Err(); err != nil {
@@ -277,6 +266,7 @@ func newEnvWith(t *testing.T, values valueStore) *testEnv {
 func (e *testEnv) start() {
 	e.t.Helper()
 	p := newPlugin(e.values, e.dir)
+	p.startOwn(context.WithoutCancel(e.t.Context()))
 	if e.setup != nil {
 		e.setup(p)
 	}
@@ -311,7 +301,7 @@ func (e *testEnv) run(cmd pluginsdk.CommandRun, args, out any) error {
 
 func (e *testEnv) user(id string, args, out any) error {
 	e.t.Helper()
-	return e.run(pluginsdk.CommandRun{ID: id}, args, out)
+	return e.run(pluginsdk.CommandRun{By: testutil.Owner, ID: id}, args, out)
 }
 
 func (e *testEnv) set(name, value string, more ...map[string]any) {

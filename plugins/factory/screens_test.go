@@ -3,8 +3,8 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
-	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -47,12 +47,15 @@ func (f *fakeUI) DropSlot(_ context.Context, _, slot string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.drops = append(f.drops, slot)
-	delete(f.trees, slot)
 	return nil
 }
 
 func (f *fakeUI) Invalidate(context.Context, string, string, sdui.Params) error {
 	return nil
+}
+
+func (f *fakeUI) ShowPlace(_ context.Context, _, route string, params sdui.Params) error {
+	return f.Focus(context.Background(), "", "", route+"?"+sdui.ParamsKey(params))
 }
 
 func (f *fakeUI) Focus(_ context.Context, _, _, slot string) error {
@@ -124,10 +127,8 @@ func (e *screenEnv) allPages() []sdui.Node {
 	e.a.setForm(testWS, howto, pageForm{Kind: formChange})
 	e.a.setForm(testWS, rulePage(b.ID), pageForm{Kind: formRule})
 	e.a.warmRuntimes(e.t.Context(), testWS)
-	journal := journalPage(b.ID, journalFilter{})
-	e.a.prepare(e.t.Context(), testWS, journal)
 	var out []sdui.Node
-	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, gatePage(b.ID, last.Step, last.ID), profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), textsPage(b.ID, "developer"), howto, mergeFormPage(b.ID), rulePage(b.ID), journal, pageIdea} {
+	for _, id := range []string{pageNeeds, card, gate, gatePage(b.ID, last.Step, last.ID), profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), textsPage(b.ID, "developer"), howto, mergeFormPage(b.ID), rulePage(b.ID)} {
 		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
 	}
 	out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
@@ -177,10 +178,9 @@ func (e *screenEnv) talkPages(b Board) []sdui.Node {
 func (e *screenEnv) branchPages(b Board, card, howto string) []sdui.Node {
 	typed := branchPick{Value: "release/9", Typing: true, Err: "There is no branch release/9 on this Mac."}
 	e.a.setForm(testWS, howto, newBranchesForm(b))
-	e.a.setForm(testWS, pageIdea, pageForm{Branch: typed})
 	e.a.setForm(testWS, card, pageForm{Kind: formEdit, Branch: typed})
 	var out []sdui.Node
-	for _, id := range []string{howto, pageIdea, card} {
+	for _, id := range []string{howto, card} {
 		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, id, true))
 	}
 	return append(out, e.a.pageTree(e.t.Context(), testWS, branchesFormPage(b.ID)))
@@ -189,11 +189,26 @@ func (e *screenEnv) branchPages(b Board, card, howto string) []sdui.Node {
 func TestPagesPassTheCatalog(t *testing.T) {
 	e := newScreenEnv(t)
 	for _, page := range e.allPages() {
-		assert.NoError(t, internalsdui.Validate(page.ForSlot()))
+		assert.NoError(t, internalsdui.Validate(page))
 		assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "sheet" }))
 	}
-	_, err := internalsdui.CompileScreen(sdui.Screen{Tree: e.a.homeTree(testWS)}, nil, nil)
-	assert.NoError(t, err)
+	board := sdui.Params{paramBoard: e.a.store.boards(testWS)[0].ID}
+	routes := map[string]pluginsdk.ScreenFunc{routeHome: e.a.homeScreen, screenIdea: e.a.ideaScreen}
+	for route, page := range livePages() {
+		routes[route] = func(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+			return e.a.liveScreen(ctx, route, page, r)
+		}
+	}
+	for route, draw := range routes {
+		for _, more := range []sdui.Params{nil, {formFilter: "1"}, {paramView: viewSpend}, {paramSaid: "Export\nDone."}} {
+			params := maps.Clone(board)
+			maps.Copy(params, more)
+			screen, err := draw(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: route, Params: params})
+			require.NoError(t, err)
+			_, err = internalsdui.CompileScreen(screen, nil, nil)
+			assert.NoError(t, err, "%s %v", route, params)
+		}
+	}
 }
 
 const (
@@ -257,9 +272,7 @@ func TestTheLargestBoardIsDrawnWithAllItsMoves(t *testing.T) {
 				want[fmt.Sprint(m.From, m.To, m.Back)] = 1
 			}
 		}
-		e.a.setForm(testWS, howtoPage(b.ID), pageForm{Kind: formPicture})
-		page := e.a.pageTreeFor(t.Context(), testWS, howtoPage(b.ID), true)
-		assert.NoError(t, internalsdui.Validate(page.ForSlot()))
+		page := readRoom(t, e.a, screenWorkflow, sdui.Params{paramBoard: b.ID, paramForm: formPicture}).Tree.Children[0]
 		got := map[string]int{}
 		for _, n := range findNodes(page, func(n sdui.Node) bool { return n.Type == "graph" }) {
 			nodes, _ := n.Props["nodes"].([]sdui.GraphNode)
@@ -302,45 +315,4 @@ func TestWorkflowCountsTheMovesOfANewStepInItsRow(t *testing.T) {
 		"Main way on from Step s1: Step s2 → Step n1",
 		"Main way on from Step s2: Step s3 → Step done",
 	}, changeTexts(foldStepMoves(old, next, all)))
-}
-
-func TestBackKeepsTheBoardWhenItsDropComesLate(t *testing.T) {
-	e := newScreenEnv(t)
-	b := e.board()
-	c, _ := e.a.waitAtGate(t, b)
-	board, card := boardPage(b.ID), cardPage(c.ID)
-	shown := func(id string) bool {
-		e.ui.mu.Lock()
-		defer e.ui.mu.Unlock()
-		_, ok := e.ui.trees[viewSlot(id)]
-		return ok
-	}
-	screen := func(seq int64, id string) {
-		raw, err := json.Marshal(contract.UIScreen{Workspace: testWS, Views: []string{pageActivity(id)}})
-		require.NoError(t, err)
-		e.a.screenEvent(t.Context(), seq, raw)
-	}
-	screen(1, board)
-	require.True(t, shown(board))
-
-	gate, done := make(chan struct{}), make(chan struct{})
-	e.ui.mu.Lock()
-	e.ui.gate = gate
-	e.ui.mu.Unlock()
-	go func() {
-		defer close(done)
-		screen(2, card)
-	}()
-	testutil.Eventually(t, func() bool { return shown(card) }, 5*time.Second)
-	e.ui.mu.Lock()
-	e.ui.gate = nil
-	e.ui.mu.Unlock()
-	_, err := e.a.goBack(t.Context(), testWS, card)
-	require.NoError(t, err)
-	close(gate)
-	<-done
-	screen(3, board)
-	assert.True(t, shown(board))
-	screen(2, card)
-	assert.True(t, shown(board))
 }

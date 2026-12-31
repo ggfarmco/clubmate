@@ -57,23 +57,23 @@ struct AppCommands: Commands {
                 Button("Answer What Needs You") { navigation.openDecide() }
                     .keyboardShortcut("j", modifiers: [.option, .command])
             }
-            Button("Next Session") { jump { SessionJumps.step(SessionJumps.shown($0.shownSections).map(\.id), from: navigation.selected(.agents), by: 1) } }
+            Button("Next Session") { jump { SessionJumps.step($0, from: navigation.selected(.agents), by: 1) } }
                 .keyboardShortcut(.downArrow, modifiers: [.control, .command])
                 .disabled(!state.hasComputer)
-            Button("Previous Session") { jump { SessionJumps.step(SessionJumps.shown($0.shownSections).map(\.id), from: navigation.selected(.agents), by: -1) } }
+            Button("Previous Session") { jump { SessionJumps.step($0, from: navigation.selected(.agents), by: -1) } }
                 .keyboardShortcut(.upArrow, modifiers: [.control, .command])
                 .disabled(!state.hasComputer)
-            Button("Next Session That Needs You") { jump { SessionJumps.step(SessionJumps.needs($0.sessions), from: navigation.selected(.agents), by: 1) } }
+            Button("Next Session That Needs You") { navigation.jumpSession(.needs(1)) }
                 .keyboardShortcut("j", modifiers: [.control, .command])
                 .disabled(!state.hasComputer)
-            Button("Previous Session That Needs You") { jump { SessionJumps.step(SessionJumps.needs($0.sessions), from: navigation.selected(.agents), by: -1) } }
+            Button("Previous Session That Needs You") { navigation.jumpSession(.needs(-1)) }
                 .keyboardShortcut("j", modifiers: [.control, .shift, .command])
                 .disabled(!state.hasComputer)
-            Button("Last Session") { jump { store in navigation.lastSession.flatMap { store.session($0) }.flatMap { $0.isClosed ? nil : $0.id } } }
+            Button("Last Session") { navigation.jumpSession(.last) }
                 .keyboardShortcut(.tab, modifiers: .control)
                 .disabled(!state.hasComputer)
             ForEach(1...SessionJumps.limit, id: \.self) { index in
-                Button("Session \(index)") { jump { SessionJumps.numbered($0.shownSections).dropFirst(index - 1).first } }
+                Button("Session \(index)") { navigation.jumpSession(.jump(index)) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index))), modifiers: [.control, .command])
                     .disabled(!state.hasComputer)
             }
@@ -84,8 +84,8 @@ struct AppCommands: Commands {
         navigation.menu.state
     }
 
-    private func jump(_ pick: (AgentsStore) -> String?) {
-        guard let store = navigation.agentsStore(model), let id = pick(store) else { return }
+    private func jump(_ pick: ([String]) -> String?) {
+        guard let key = navigation.workspaceKey, let id = pick(navigation.screens?.screens(key)?.sessionIDs ?? []) else { return }
         navigation.openSession(id)
     }
 }
@@ -123,20 +123,15 @@ extension AppNavigation {
         }
     }
 
-    func agentsStore(_ model: CompanionModel) -> AgentsStore? {
-        guard let computer, let connection = model.connection(computer), let workspace = workspace(for: connection) else { return nil }
-        return model.agents(computer: computer, workspace: workspace.id, settled: false)
-    }
-
     func canDecide(_ model: CompanionModel, in place: WorkspaceKey? = nil) -> Bool {
         guard let key = place ?? workspaceKey, let connection = model.connection(key.computer), connection.supportsUI else { return false }
-        return connection.workspaceUI(key.workspace).offersDecide
+        return connection.workspaceUI(key.workspace).sections.contains { $0.id == AgentsPluginInfo.id } == true
     }
 
     func stepOut() {
         let panes = menu.live.keys?.panes
         guard canEscape else {
-            if menu.panes.listFocused, let panes { return panes.escape() }
+            if let panes { return panes.escape() }
             if escapesDeck { closeDeck(listTab) }
             return
         }
@@ -153,3 +148,170 @@ extension AppNavigation {
     var escapesDeck: Bool { deck(listTab) != nil && isTop(.inbox) }
 }
 
+struct KeyedAction {
+    let label: String
+    let run: () -> Void
+}
+
+struct PaneKeys {
+    let facts: PaneFacts
+    let escape: () -> Void
+    let go: (PaneArrow) -> Void
+}
+
+@MainActor
+@Observable
+final class PaneFocus {
+    var listFocused = false
+}
+
+struct SessionKeyActions: Equatable {
+    let scope: String
+    let enabled: Bool
+    let answers: [Int: KeyedAction]
+    let send: KeyedAction?
+    var stop: KeyedAction?
+    var panes: PaneKeys?
+    var help: KeyedAction?
+    var result: KeyedAction?
+
+    static func == (lhs: SessionKeyActions, rhs: SessionKeyActions) -> Bool {
+        lhs.scope == rhs.scope && lhs.enabled == rhs.enabled && lhs.send?.label == rhs.send?.label && lhs.answers.mapValues(\.label) == rhs.answers.mapValues(\.label)
+            && lhs.stop?.label == rhs.stop?.label && lhs.panes?.facts == rhs.panes?.facts && (lhs.help == nil) == (rhs.help == nil) && lhs.result?.label == rhs.result?.label
+    }
+
+    func pane(_ arrow: PaneArrow) -> AgentsPane? {
+        panes.flatMap { PaneLadder.arrow(arrow, $0.facts) }
+    }
+}
+
+@MainActor
+@Observable
+final class SessionKeyBoard {
+    private struct Entry {
+        let id: UUID
+        var keys: SessionKeyActions
+        var page: StackEntry?
+    }
+
+    private var entries: [CompanionTab: [Entry]] = [:]
+
+    func keys(for tab: CompanionTab, top: StackEntry?) -> SessionKeyActions? {
+        entries[tab]?.last { $0.page == nil || $0.page == top }?.keys
+    }
+
+    func set(_ keys: SessionKeyActions, id: UUID, tab: CompanionTab, page: StackEntry?) {
+        if let index = entries[tab]?.firstIndex(where: { $0.id == id }) {
+            if entries[tab]?[index].keys != keys { entries[tab]?[index].keys = keys }
+            if entries[tab]?[index].page != page { entries[tab]?[index].page = page }
+            return
+        }
+        for other in entries.keys where other != tab { entries[other]?.removeAll { $0.id == id } }
+        entries[tab, default: []].append(Entry(id: id, keys: keys, page: page))
+    }
+
+    func remove(_ id: UUID) {
+        for tab in entries.keys where entries[tab]?.contains(where: { $0.id == id }) == true {
+            entries[tab]?.removeAll { $0.id == id }
+        }
+    }
+}
+
+final class SessionKeyToken {
+    let id = UUID()
+    weak var board: SessionKeyBoard?
+
+    deinit {
+        let id = id
+        let board = board
+        Task { @MainActor in board?.remove(id) }
+    }
+}
+
+struct SessionKeysRegistration: ViewModifier {
+    private struct Registration: Equatable {
+        let keys: SessionKeyActions
+        let page: StackEntry?
+    }
+
+    let keys: SessionKeyActions
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
+    @Environment(\.ownerTab) private var ownerTab
+    @Environment(\.stackEntry) private var page
+    @State private var token = SessionKeyToken()
+
+    func body(content: Content) -> some View {
+        content.onChange(of: Registration(keys: keys, page: page), initial: true) { _, registration in
+            guard let navigation else { return }
+            token.board = navigation.menu.keys
+            navigation.menu.keys.set(registration.keys, id: token.id, tab: ownerTab ?? navigation.tab, page: registration.page)
+        }
+    }
+}
+
+struct SessionCommands: Commands {
+    let menu: MenuBoard
+
+    var body: some Commands {
+        CommandMenu("Session") {
+            Button(keys?.send?.label ?? "Send") {
+                guard let live = menu.live.keys, live.enabled else { return }
+                live.send?.run()
+            }
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(keys?.enabled != true || keys?.send == nil)
+            if let keys {
+                ForEach(keys.answers.keys.sorted(), id: \.self) { digit in
+                    if let action = keys.answers[digit] {
+                        Button(action.label) {
+                            guard let live = menu.live.keys, live.enabled else { return }
+                            live.answers[digit]?.run()
+                        }
+                        .keyboardShortcut(KeyEquivalent(Character(String(digit))), modifiers: .option)
+                        .disabled(!keys.enabled)
+                    }
+                }
+            }
+            Divider()
+            Button("Stop") {
+                guard let live = menu.live.keys, live.enabled else { return }
+                live.stop?.run()
+            }
+            .keyboardShortcut(".", modifiers: .command)
+            .disabled(keys?.enabled != true || keys?.stop == nil)
+            Divider()
+            paneButton("Go to List", .left, .leftArrow)
+            paneButton("Go to Session", .right, .rightArrow)
+            paneButton("Go to Transcript", .up, .upArrow)
+            paneButton("Go to Composer", .down, .downArrow)
+            ForEach(PaneLadder.controlKeys.sorted { $0.key > $1.key }, id: \.key) { key, arrow in
+                paneButton(Self.alternate[arrow] ?? "", arrow, KeyEquivalent(Character(key)), modifiers: .control)
+            }
+            Divider()
+            Button(keys?.result?.label ?? ResultPage.show) {
+                menu.live.keys?.result?.run()
+            }
+            .keyboardShortcut("r", modifiers: [.option, .command])
+            .disabled(keys?.result == nil)
+            Button("Transcript Keys") {
+                menu.live.keys?.help?.run()
+            }
+            .keyboardShortcut("/", modifiers: .command)
+            .disabled(keys?.help == nil)
+        }
+    }
+
+    private static let alternate: [PaneArrow: String] = [.left: "Go to List (Alternate)", .right: "Go to Session (Alternate)", .up: "Go to Transcript (Alternate)", .down: "Go to Composer (Alternate)"]
+
+    private func paneButton(_ title: String, _ arrow: PaneArrow, _ key: KeyEquivalent, modifiers: EventModifiers = [.option, .command]) -> some View {
+        Button(title) {
+            menu.live.keys?.panes?.go(arrow)
+        }
+        .keyboardShortcut(key, modifiers: modifiers)
+        .disabled(keys?.pane(arrow) == nil)
+    }
+
+    private var keys: SessionKeyActions? {
+        menu.state.keys
+    }
+}

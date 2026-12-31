@@ -93,7 +93,10 @@ func gateActions(f gateKeyFacts) []pageAction {
 	case f.Form != "" && f.Form != formReview:
 		return joinActions(gateFormActions(f.Form, f.Picks), leave)
 	}
-	out := []pageAction{press(lowerFirst(f.Yes), "a").on("/approve/" + f.Request)}
+	var out []pageAction
+	if f.Yes != "" {
+		out = append(out, press(lowerFirst(f.Yes), "a").on("/approve/"+f.Request))
+	}
 	out = append(out, talkActions(f.Talk)...)
 	out = append(out, press("ask in thread", "q").on("/askOpen"))
 	if f.GoesBack {

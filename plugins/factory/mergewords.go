@@ -74,6 +74,9 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	if had {
 		past = a.shortName(ws, r.Past.By)
 	}
+	if r.Kind == requestGate && isHuman(r.To) {
+		a = a.asFor(ws, a.gateHuman(ws, b, r))
+	}
 	if !isHuman(r.To) {
 		name := a.shortName(ws, r.To)
 		words := name + " is deciding"
@@ -209,13 +212,13 @@ func (a *app) labelWhy(marks []RiskMark, past string, r Request) string {
 	var parts []string
 	switch {
 	case len(paths) > 0 && r.stopped():
-		parts = append(parts, fmt.Sprintf("%s approved the card, then a fix changed %s. %s", past, paths[0].Path, upperFirst(a.leavesTo(paths[0].Label))))
+		parts = append(parts, fmt.Sprintf("%s approved the card, then a fix changed %s. %s", past, a.fileWord(paths[0].Path), upperFirst(a.leavesTo(paths[0].Label))))
 	case len(paths) == 1:
-		parts = append(parts, fmt.Sprintf("It changes %s, and %s", paths[0].Path, a.leavesTo(paths[0].Label)))
+		parts = append(parts, fmt.Sprintf("It changes %s, and %s", a.fileWord(paths[0].Path), a.leavesTo(paths[0].Label)))
 	case len(paths) > 1:
 		each := make([]string, 0, len(paths))
 		for _, m := range paths {
-			each = append(each, fmt.Sprintf("%s (rule “%s”)", m.Path, m.Label))
+			each = append(each, fmt.Sprintf("%s (rule “%s”)", a.fileWord(m.Path), m.Label))
 		}
 		parts = append(parts, "It changes "+strings.Join(each, " and ")+". "+upperFirst(a.whose())+" Merge rules leave such cards to "+a.whom()+".")
 	}
@@ -223,6 +226,21 @@ func (a *app) labelWhy(marks []RiskMark, past string, r Request) string {
 		parts = append(parts, "An agent marked it "+strings.Join(agents, ", ")+".")
 	}
 	return strings.Join(parts, " ")
+}
+
+// fileWord keeps the name of a changed file from a person who may not read the code.
+func (a *app) fileWord(path string) string {
+	if !a.seesWork() {
+		return "a file"
+	}
+	return path
+}
+
+func (a *app) fileCode(path string) string {
+	if !a.seesWork() {
+		return a.fileWord(path)
+	}
+	return "`" + path + "`"
 }
 
 func (r Request) stopped() bool {
@@ -250,6 +268,7 @@ func unreadWhy(code string) string {
 }
 
 func (a *app) gateWords(ws string, b Board, s Step) string {
+	a = a.forGate(ws, b, s)
 	if opensPR(b, s) {
 		return "only " + a.whom() + a.boardWords(ws, b).in(", then a pull request")
 	}
@@ -336,7 +355,13 @@ func oneOrMany(n int, one, many string) string {
 }
 
 func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) (sdui.Node, bool) {
-	open := func() sdui.Node {
+	open := func(r Request) sdui.Node {
+		if a.mayAnswerHere(ws, b, r) != nil {
+			if talk, ok := a.talkButton(ws, id, c); ok {
+				return sdui.HStack(talk)
+			}
+			return sdui.VStack()
+		}
 		gate := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
 		if row := a.approveAndTalk(ws, id, c, gate, nil); len(row) > 1 {
 			return sideBySide(mac, row...)
@@ -376,7 +401,7 @@ func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) 
 	case r.stopped():
 		nodes = append(nodes, sdui.Markdown("**The merge stopped.** "+a.stoppedText(ws, b, c, r)))
 	}
-	return sdui.WithGap(sdui.VStack(append(nodes, open())...), answerGap), true
+	return sdui.WithGap(sdui.VStack(append(nodes, open(r))...), answerGap), true
 }
 
 func (a *app) landsWords(b Board, c Card, verb, alone string) string {
@@ -393,7 +418,7 @@ func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {
 		return a.waitWords(ws, b, c, r).Line
 	}
 	m := h.Marks[i]
-	return fmt.Sprintf("After %s approved, a fix changed `%s`, and %s", a.shortName(ws, r.Past.By), m.Path, a.leavesTo(m.Label))
+	return fmt.Sprintf("After %s approved, a fix changed %s, and %s", a.shortName(ws, r.Past.By), a.fileCode(m.Path), a.leavesTo(m.Label))
 }
 
 func takeBackButton(id string) sdui.Node {

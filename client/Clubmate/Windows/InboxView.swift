@@ -62,6 +62,10 @@ struct InboxView: View {
             .frame(idealHeight: contentHeight)
             .clipped()
             .testNode("inbox.list", role: "list")
+            ForEach(app.hosts.remotes.filter { !$0.online }, id: \.remote) { host in
+                Divider()
+                offline(host)
+            }
             if notifications.systemOff {
                 Divider()
                 footer(notifications)
@@ -296,7 +300,7 @@ struct InboxView: View {
 
     @ViewBuilder
     private func place(_ workspace: String?, _ branch: String?) -> some View {
-        let away = workspace.flatMap { $0 == windows.inboxWindow.flatMap { windows.window($0)?.active } ? nil : app.workspace($0)?.name }
+        let away = workspace.flatMap { $0 == windows.inboxWindow.flatMap { windows.window($0)?.active } ? nil : app.placeName($0) }
         let text = [away, branch].compactMap { $0 }.joined(separator: " · ")
         if !text.isEmpty {
             Text(text)
@@ -318,7 +322,23 @@ struct InboxView: View {
     }
 
     private func help(_ workspace: String?, _ branch: String?, _ date: Date) -> String {
-        [workspace.flatMap { app.workspace($0)?.name }, branch, MessageTime.label(date, now: Date())].compactMap { $0 }.joined(separator: " · ")
+        [workspace.flatMap { app.placeName($0) }, branch, MessageTime.label(date, now: Date())].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The rows of a computer with no line stay, and new ones cannot come.
+    private func offline(_ host: ClientHost) -> some View {
+        HStack(spacing: theme.gutter) {
+            Image(systemName: "wifi.slash")
+            Text(host.connection.status.line)
+                .font(theme.uiSmall)
+                .lineLimit(1)
+            Spacer()
+            Button("Retry now") { host.retry() }
+                .testNode("inbox.offline.retry", role: "button", label: "Retry now")
+        }
+        .foregroundStyle(theme.muted)
+        .padding(theme.gutter)
+        .testNode("inbox.offline#\(host.remote ?? "")", role: "row", label: host.connection.status.line)
     }
 
     private func footer(_ notifications: Notifications) -> some View {

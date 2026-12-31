@@ -72,13 +72,7 @@ type HandOver struct {
 }
 
 type Origin struct {
-	Path    string `json:"path,omitempty"`
-	Place   string `json:"place,omitempty"`
-	Ignored bool   `json:"ignored,omitempty"`
-	Dotted  bool   `json:"dotted,omitempty"`
-	Known   bool   `json:"known,omitempty"`
-
-	Images []Origin `json:"images,omitempty"`
+	Path string `json:"path,omitempty"`
 }
 
 type Decision struct {
@@ -136,16 +130,16 @@ type Recorded struct {
 }
 
 type Module struct {
-	ports Ports
-	root  string
-	locks sync.Map
+	storage storage
+	root    string
+	locks   sync.Map
 
 	mu    sync.RWMutex
 	cards map[string]map[string]Dossier
 }
 
-func New(p Ports, root string) *Module {
-	return &Module{ports: p, root: root, cards: map[string]map[string]Dossier{}}
+func New(h storage, root string) *Module {
+	return &Module{storage: h, root: root, cards: map[string]map[string]Dossier{}}
 }
 
 func (m *Module) Load(ctx context.Context, ws string) error {
@@ -153,14 +147,14 @@ func (m *Module) Load(ctx context.Context, ws string) error {
 		return nil
 	}
 	prefix := recordKey(ws, "")
-	keys, err := m.ports.Storage.StorageList(ctx, prefix)
+	keys, err := m.storage.StorageList(ctx, prefix)
 	if err != nil {
 		return fmt.Errorf("list documents and decisions: %w", err)
 	}
 	cards := make(map[string]Dossier, len(keys))
 	for _, key := range keys {
 		var d Dossier
-		ok, err := m.ports.Storage.StorageGet(ctx, key, &d)
+		ok, err := m.storage.StorageGet(ctx, key, &d)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", key, err)
 		}
@@ -206,7 +200,7 @@ func (m *Module) Record(ctx context.Context, ws, card string, ch Change) (Record
 	if len(raw) > maxRecord {
 		return Recorded{}, ErrFull
 	}
-	if err := m.ports.Storage.StorageSet(ctx, recordKey(ws, card), next); err != nil {
+	if err := m.storage.StorageSet(ctx, recordKey(ws, card), next); err != nil {
 		return Recorded{}, fmt.Errorf("store the documents and decisions: %w", err)
 	}
 	m.mu.Lock()
@@ -220,7 +214,7 @@ func (m *Module) Drop(ctx context.Context, ws, card string) error {
 		return errNoCard
 	}
 	defer m.lock(ws, card)()
-	if err := m.ports.Storage.StorageDelete(ctx, recordKey(ws, card)); err != nil {
+	if err := m.storage.StorageDelete(ctx, recordKey(ws, card)); err != nil {
 		return err
 	}
 	m.mu.Lock()
@@ -252,10 +246,6 @@ func (d Dossier) clone() Dossier {
 	d.Documents = slices.Clone(d.Documents)
 	for i := range d.Documents {
 		d.Documents[i].Versions = slices.Clone(d.Documents[i].Versions)
-		for j := range d.Documents[i].Versions {
-			from := &d.Documents[i].Versions[j].Origin
-			from.Images = slices.Clone(from.Images)
-		}
 	}
 	d.Decisions = slices.Clone(d.Decisions)
 	for i := range d.Decisions {

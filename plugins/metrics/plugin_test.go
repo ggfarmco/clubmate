@@ -13,7 +13,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/metrics"
@@ -26,7 +25,6 @@ type fakeCore struct {
 	noDrop   error
 	macs     map[string][]metrics.MacDocument
 	noMacs   error
-	drawn    sdui.Node
 	stored   map[string]json.RawMessage
 	pages    []map[string]string
 	ended    []string
@@ -110,12 +108,7 @@ func (c *fakeCore) Call(_ context.Context, _ string, params, _ any) error {
 	return nil
 }
 
-func (c *fakeCore) Render(_ context.Context, _, _ string, n sdui.Node) (int64, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.drawn = n
-	return 1, internalsdui.Validate(n)
-}
+func (c *fakeCore) Invalidate(context.Context, string, string, sdui.Params) error { return nil }
 
 type fixture struct {
 	t     *testing.T
@@ -140,6 +133,7 @@ func newFixture(t *testing.T, s sample) *fixture {
 func (f *fixture) restart() {
 	f.t.Helper()
 	f.app = newApp(f.dir, func() time.Time { return f.clock })
+	f.startOwn(context.WithoutCancel(f.t.Context()))
 	f.build = build{version: "0.0.200", flavor: "release"}
 	f.machine = machine{os: "27", chip: "m5"}
 	require.NoError(f.t, f.load(f.t.Context(), f.core))

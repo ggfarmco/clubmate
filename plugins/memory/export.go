@@ -41,7 +41,7 @@ func (a *app) exportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 			return nil, err
 		}
 		if !c.mayRead(scope) || strings.HasPrefix(scope, agentPrefix) {
-			return nil, errReadScope
+			return nil, c.refusal(errReadScope)
 		}
 	}
 	repo, err := a.exportRepo(ctx, c, cmd.WorkspaceID, scope)

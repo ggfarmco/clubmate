@@ -12,14 +12,11 @@ import (
 )
 
 const (
-	actOpenDraft   = "openDraft"
 	actOpenSend    = "openSend"
 	actOpenSendAll = "openSendAll"
 	actOpenLater   = "openLater"
 	actOpenBacklog = "openBacklog"
 	actOpenNoAll   = "openNoAll"
-	actOpenMove    = "openMove"
-	actOpenShow    = "openShow"
 	actOpenKey     = "openKey"
 	actOpenConvert = "openConvert"
 	actOpenSession = "openSession"
@@ -36,7 +33,6 @@ const (
 	openBacklogKey = "b"
 	openAsideKey   = "a"
 	openAsideHints = "1–4 pick · A ask aside · L later · ⌘↩ send"
-	openArmedHints = "1–4 ask aside about · ⎋ cancel"
 	nextHeader     = "Next"
 	nextQuestion   = "Next — tick what you want me to do"
 	nextNote       = "any, or none"
@@ -61,6 +57,7 @@ var (
 )
 
 type openCardData struct {
+	Returned []sdui.Returned
 	Items    []openItem
 	Resolved []openItem
 	Numbers  map[string]int
@@ -78,8 +75,6 @@ type openQueueCard struct {
 	Rec    record
 	Branch string
 	Data   openCardData
-	Draft  openDraft
-	Cursor string
 }
 
 type openQueueScreen struct {
@@ -91,7 +86,7 @@ func (s *session) openCard() openCardData {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	data := openCardData{Numbers: map[string]int{}, Night: s.rec.Night != "", Agent: agentLabel(s.rec.Agent)}
+	data := openCardData{Returned: returnedFields(s.rec, openFormNode(s.rec.ID)), Numbers: map[string]int{}, Night: s.rec.Night != "", Agent: agentLabel(s.rec.Agent)}
 	numbers := openNumbers(s.opens)
 	for _, en := range s.opens {
 		held := numbers[en]
@@ -121,10 +116,11 @@ func openEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	case en.ID == sc.Open.Entry && rec.Status == statusWaiting:
 		line := resolvedLine(sc.Open.Resolved, sc.Open.Agent)
 		return sdui.MutedText(line), line != ""
-	case en.ID == sc.Open.Entry && sc.Open.Later && !sc.Expanded[en.ID]:
-		return openFolded(rec, sc.Open), true
+	case en.ID == sc.Open.Entry && sc.Open.Later:
+		state := openStateName(rec.ID)
+		return sdui.VStack(showIf(openFolded(rec, sc.Open), "!"+state), showIf(openCard(rec.ID, rec.OpenCount, sc.Open), state)), true
 	case en.ID == sc.Open.Entry:
-		return openCard(rec.ID, rec.OpenCount, sc.Open, sc.OpenDraft), true
+		return openCard(rec.ID, rec.OpenCount, sc.Open), true
 	case hasOpen(en):
 		return sdui.Node{}, false
 	}
@@ -159,8 +155,10 @@ func openGlyph() sdui.Node {
 	return sdui.WithTone(sdui.Icon(openIcon), "success")
 }
 
+func openStateName(sid string) string { return "open" + flowHash(sid) }
+
 func openFolded(rec record, data openCardData) sdui.Node {
-	show := sdui.WithVariant(sdui.WithAction(sdui.Button(rec.ID+"/"+openNode+"/show", "Show", ""), actOpenShow), "ghost")
+	show := sdui.WithVariant(onTap(sdui.Button(rec.ID+"/"+openNode+"/show", "Show", ""), setState(openStateName(rec.ID), true)), "ghost")
 	return sdui.HStack(openGlyph(), sdui.MutedText("Later"), openCountNode(rec.OpenCount), sdui.MutedText(openSplit(data.Items)), sdui.Spacer(), show)
 }
 
@@ -180,95 +178,92 @@ func counted(n int, word string) string {
 	return strconv.Itoa(n) + " " + plural(n, word, word+"s")
 }
 
-func openCard(sid string, count int, data openCardData, d openDraft) sdui.Node {
-	cursor := d.current(data.Items)
+func openCard(sid string, count int, data openCardData) sdui.Node {
 	head := sdui.WithGap(sdui.HStack(openGlyph(), sdui.StrongText(openTitle), openCountNode(count), sdui.Spacer(), sdui.MutedText(openSplit(data.Items))), openGap)
-	rows := openRows(sid, data, d, cursor)
+	rows := openRows(sid, data)
 	if line := resolvedLine(data.Resolved, data.Agent); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
 	if line := overflowLine(data.Overflow); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
-	rows = append(rows, openFooter(sid, d.args(sid, data.Items).picked() > 0, data.Night))
-	form := sdui.WithAction(sdui.WithAutosave(sdui.Form(openFormNode(sid), sdui.MutedText(openNote), sdui.WithRows(askingCard("", "", head, rows...)))), actOpenDraft)
+	rows = append(rows, openFooter(sid, data))
+	form := sdui.Form(openFormNode(sid), sdui.MutedText(openNote), sdui.WithRows(askingCard("", "", head, rows...)))
 	keys := openSessionKeys
 	if data.Night {
 		keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == openBacklogKey })
 	}
-	if d.armed {
-		keys = append(slices.Clone(keys), "esc")
-	}
+	form = sdui.GiveBack(form, data.Returned)
 	n := sdui.WithAction(sdui.Keys(openKeysID(sid), keys, form), actOpenKey)
-	switch {
-	case d.armed:
-		n = sdui.WithHints(n, openArmedHints)
-	case data.Asides.ask:
+	if data.Asides.ask {
 		n = sdui.WithHints(n, openAsideHints)
 	}
 	return n
 }
 
-func openRows(sid string, data openCardData, d openDraft, cursor string) []sdui.Node {
+func openRows(sid string, data openCardData) []sdui.Node {
 	var rows []sdui.Node
 	for _, it := range data.Items {
 		if it.Kind != itemOffer {
-			rows = append(rows, decisionChoice(sid, it, data.Numbers[it.ID], d, cursor, data.Asides))
+			rows = append(rows, decisionChoice(sid, it, data.Numbers[it.ID], data.Asides))
 		}
 	}
 	if offers := offerItems(data.Items); len(offers) > 0 {
-		rows = append(rows, offersChoice(sid, offers, data.Numbers[offers[0].ID], d, cursor))
+		rows = append(rows, offersChoice(sid, offers, data.Numbers[offers[0].ID], len(rows) == 0))
 	}
 	return rows
 }
 
-func decisionChoice(sid string, it openItem, number int, d openDraft, cursor string, asides optionAsides) sdui.Node {
-	ans := d.answers[it.ID]
+func decisionChoice(sid string, it openItem, number int, asides optionAsides) sdui.Node {
 	style := "radio"
 	if it.MultiSelect {
 		style = "check"
 	}
 	options := make([]sdui.ChoiceOption, 0, len(it.Options))
 	for i, o := range it.Options {
-		options = append(options, sdui.ChoiceOption{Value: o.Label, Label: o.Label, Description: o.Description, Hint: strconv.Itoa(i + 1), On: ans.Option == o.Label || slices.Contains(ans.Options, o.Label)})
+		options = append(options, sdui.ChoiceOption{Value: o.Label, Label: o.Label, Description: o.Description, Hint: strconv.Itoa(i + 1)})
 	}
-	other := &sdui.ChoiceOther{ID: openOtherID(sid, it.ID), Label: formLabels.Other, Placeholder: formLabels.Answer, Hint: "o", On: d.others[it.ID], Value: ans.Other}
-	if it.ID == cursor {
-		other.Focus = d.focus
-	}
+	other := &sdui.ChoiceOther{ID: openOtherID(sid, it.ID), Label: formLabels.Other, Placeholder: formLabels.Answer, Hint: "o"}
 	p := sdui.ChoiceProps{
-		Style: style, Title: it.Header, Text: it.Question, Quote: it.Quote, Number: number, Open: it.ID == cursor,
-		OpenAction: actOpenMove, Options: options, Other: other,
+		Style: style, Title: it.Header, Text: it.Question, Quote: it.Quote, Number: number,
+		Options: options, Other: other,
 	}
 	asides.apply(&p, func(value string) string { return openAsideMark(it.ID, value) })
 	return sdui.Choice(openItemNode(sid, it.ID), p)
 }
 
-func offersChoice(sid string, offers []openItem, number int, d openDraft, cursor string) sdui.Node {
+func offersChoice(sid string, offers []openItem, number int, first bool) sdui.Node {
 	options := make([]sdui.ChoiceOption, 0, len(offers))
-	shown := ""
+
 	for i, it := range offers {
-		options = append(options, sdui.ChoiceOption{Value: it.ID, Label: it.Label, Description: it.Description, Hint: strconv.Itoa(i + 1), On: d.offers[it.ID]})
-		if it.ID == cursor {
-			shown = it.ID
-		}
+		options = append(options, sdui.ChoiceOption{Value: it.ID, Label: it.Label, Description: it.Description, Hint: strconv.Itoa(i + 1)})
+
 	}
 	return sdui.Choice(openItemNode(sid, openNextNode), sdui.ChoiceProps{
 		Style: "check", Title: nextHeader, Text: nextQuestion, Note: nextNote, Summary: counted(len(offers), "offer"), Number: number,
-		Open: shown != "", Cursor: shown, OpenAction: actOpenMove, Options: options,
+		Open: first, Options: options,
 	})
 }
 
-func openFooter(sid string, canSend, night bool) sdui.Node {
+func openButtons(sid string, data openCardData, backlogLabel, noLabel string) (send, later, backlog, no sdui.Node) {
 	id := openFormNode(sid)
-	send := sdui.WithHelp(sdui.WithHint(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(id+"/send", "Send answers", ""), actOpenSend)), "primary"), "cmd+return"), openSendNote)
-	if !canSend {
-		send = sdui.WithDisabled(send)
+	ids := make([]string, 0, len(data.Items))
+	for _, it := range data.Items {
+		ids = append(ids, it.ID)
 	}
-	later := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/later", "Later", ""), actOpenLater), "ghost"), "l")
-	backlog := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/backlog", "To backlog", ""), actOpenBacklog), "ghost"), openBacklogKey)
-	no := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/no", "No to all", ""), actOpenNoAll), "ghost"), "shift+delete")
-	if night {
+	button := func(part, label, action, key string) sdui.Node {
+		event := sdui.Event(action)
+		event.Value = map[string]any{"items": ids}
+		return sdui.WithHint(sdui.WithVariant(onTap(sdui.Button(id+part, label, ""), event), sdui.VariantGhost), key)
+	}
+	send = sdui.WithHint(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(id+"/send", "Send answers", ""), actOpenSend)), sdui.VariantPrimary), flowSendKey)
+	return send, button("/later", "Later", actOpenLater, "l"), button("/backlog", backlogLabel, actOpenBacklog, openBacklogKey), button("/no", noLabel, actOpenNoAll, "shift+delete")
+}
+
+func openFooter(sid string, data openCardData) sdui.Node {
+	send, later, backlog, no := openButtons(sid, data, "To backlog", "No to all")
+	send = sdui.WithHelp(send, openSendNote)
+	if data.Night {
 		return sdui.WithGap(sdui.HStack(send, later, no, sdui.Spacer(), sdui.MutedText(openNightNote)), openGap)
 	}
 	return sdui.WithGap(sdui.HStack(send, later, backlog, no), openGap)
@@ -316,44 +311,27 @@ func resolvedLine(items []openItem, agent string) string {
 }
 
 func openQueueView(q openQueueScreen) sdui.Node {
-	items, answered, sessions, answeredIn := 0, 0, 0, 0
+	items, sessions := 0, 0
 	for _, c := range q.Cards {
 		if c.Rec.OpenCount > 0 {
 			items += c.Rec.OpenCount
 			sessions++
-		}
-		if n := c.Draft.args(c.Rec.ID, c.Data.Items).picked(); n > 0 {
-			answered += n
-			answeredIn++
 		}
 	}
 	if len(q.Cards) == 0 {
 		return sdui.EmptyState(noneOpen, sdui.EmptyProps{})
 	}
 	send := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(openQueueNode+"/send", "Send answers", ""), actOpenSendAll), "primary"), "cmd+return")
-	meta := ""
-	if answered > 0 {
-		send.Props["label"] = "Send " + counted(answered, "answer")
-		meta = strconv.Itoa(answered) + " answered · to " + counted(answeredIn, "session")
-	} else {
-		send = sdui.WithDisabled(send)
-	}
+
 	title := "Open · " + counted(items, "item") + " in " + counted(sessions, "session")
 	cards := make([]sdui.Node, 0, len(q.Cards)+1)
 	for _, c := range q.Cards {
 		cards = append(cards, queueCard(c, q.Now))
 	}
 	cards = append(cards, sdui.MutedText(queueHints))
-	body := sdui.VStack(sdui.WithInline(sdui.Header(title, sdui.HeaderProps{Meta: meta}, send)), sdui.Scroll(sdui.WithGap(sdui.VStack(cards...), queueGap)))
+	body := sdui.VStack(sdui.WithInline(sdui.Header(title, sdui.HeaderProps{}, send)), sdui.Scroll(sdui.WithGap(sdui.VStack(cards...), queueGap)))
 	keys := openQueueKeys
-	armed := slices.ContainsFunc(q.Cards, func(c openQueueCard) bool { return c.Draft.armed })
-	if armed {
-		keys = append(slices.Clone(keys), "esc")
-	}
 	n := sdui.WithAction(sdui.Keys(openQueueNode, keys, body), actOpenKey)
-	if armed {
-		n = sdui.WithHints(n, openArmedHints)
-	}
 	return sdui.WithPaneFocus(n)
 }
 
@@ -366,7 +344,7 @@ func queueCard(c openQueueCard, now time.Time) sdui.Node {
 		head = append(head, openCountNode(c.Rec.OpenCount))
 	}
 	head = append(head, sdui.WithShort(sdui.MutedText(where), ago(c.Rec.UpdatedAt, now)), sdui.Spacer(), link)
-	rows := openRows(sid, c.Data, c.Draft, c.Cursor)
+	rows := openRows(sid, c.Data)
 	if line := overflowLine(c.Data.Overflow); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
@@ -374,5 +352,5 @@ func queueCard(c openQueueCard, now time.Time) sdui.Node {
 		convert := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openNode+"/convert", convertLabel, ""), actOpenConvert), "ghost")
 		rows = append(rows, sdui.WithGap(sdui.HStack(sdui.Icon(mayAskIcon), sdui.MutedText(mayAskNote), sdui.Spacer(), convert), openGap))
 	}
-	return sdui.WithAccordion(sdui.WithAction(sdui.WithAutosave(sdui.Form(openFormNode(sid), sdui.WithRows(askingCard("", "", sdui.WithGap(sdui.HStack(head...), openGap), rows...)))), actOpenDraft))
+	return sdui.GiveBack(sdui.WithAccordion(sdui.Form(openFormNode(sid), sdui.WithRows(askingCard("", "", sdui.WithGap(sdui.HStack(head...), openGap), rows...)))), c.Data.Returned)
 }

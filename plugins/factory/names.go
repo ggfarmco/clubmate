@@ -25,7 +25,7 @@ func namesCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, err
 			Ended:    closed(c.State),
 			Parked:   c.State == stateWontDo,
 		}
-		if open := pageActivity(a.cardTarget(ws, c.ID)); open != n.Activity {
+		if open := a.pageActivity(ws, a.cardTarget(ws, c.ID)); open != n.Activity {
 			n.Open = open
 		}
 		out.Items = append(out.Items, n)

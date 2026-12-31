@@ -9,10 +9,10 @@ enum PlacesFixture {
     static func places(agent: String?, query: String?) -> JSONValue {
         let refused = agent == "codex"
         let ledgerRepo: [String: JSONValue] = [
-            "repo": .string(ledger), "name": .string("ledger"), "label": .string("Worktrees · ledger · Tool call gates"), "phoneLabel": .string("In · ledger · Tool call gates"), "gated": .bool(true),
+            "repo": .string(ledger), "name": .string("ledger"), "label": .string("Worktrees · ledger · Tool call gates"), "gated": .bool(true),
         ].merging(refused ? ["reason": .string("Codex can't run here: ledger has Tool call gates"), "use": .string("claude"), "useLabel": .string("Claude")] : [:]) { $1 }
         let repos: [JSONValue] = [
-            .object(["repo": .string(shop), "name": .string("shop"), "label": .string("Worktrees · shop"), "phoneLabel": .string("In · shop")]),
+            .object(["repo": .string(shop), "name": .string("shop"), "label": .string("Worktrees · shop")]),
             .object(ledgerRepo),
         ]
         let worktrees: [JSONValue] = [

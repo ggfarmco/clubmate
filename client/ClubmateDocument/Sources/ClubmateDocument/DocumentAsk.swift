@@ -47,6 +47,18 @@ public final class DocumentAsk {
         if !moves { posted = task }
     }
 
+    private var leaving = false
+
+    public func prepareBack() async -> Bool {
+        guard !leaving else { return false }
+        guard let controller else { return true }
+        leaving = true
+        defer { leaving = false }
+        guard await controller.commitAsk() else { return false }
+        await posted?.value
+        return controller === self.controller
+    }
+
     private func refused(_ event: String) {
         run { await $0.askRefused(event) }
     }

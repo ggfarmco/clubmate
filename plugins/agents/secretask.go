@@ -12,8 +12,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -40,6 +40,7 @@ const (
 
 var (
 	errSecretsOnly = errors.New("only the secrets plugin may run this command")
+	errSecretOwner = errAskOwner
 	errSecretArgs  = errors.New("session, request, title and text are required")
 
 	secretAnswers = map[string]string{secretOnce: secretsapi.AnswerOnce, secretSession: secretsapi.AnswerSession, secretDeny: secretsapi.AnswerDeny}
@@ -102,7 +103,7 @@ func (sk *secretAsks) secretWithdrawCommand(_ context.Context, cmd pluginsdk.Com
 	if err := secretsCaller(cmd); err != nil {
 		return nil, err
 	}
-	if s := sk.core.session(args.Session); s != nil {
+	if s := sk.core.session(args.Session); s != nil && s.snapshot().Workspace == cmd.WorkspaceID {
 		s.cancelRequest(args.Request)
 	}
 	return nil, nil
@@ -227,14 +228,14 @@ func (sk *secretAsks) finishSecret(s *session, id string, perm *pendingPermissio
 	if sk.host == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(sk.host.Own("publish the answer to a secret question"), callTimeout)
 	defer cancel()
 	_, err := sk.host.Publish(ctx, secretsapi.TopicAnswer, answer)
 	logError("publish "+secretsapi.TopicAnswer, err)
 }
 
 func userAskPermission(ask *secretAsk, at time.Time) *pendingPermission {
-	return &pendingPermission{at: at, reply: make(chan acp.PermissionOutcome, 1), userOnly: true, secret: ask}
+	return &pendingPermission{at: at, reply: make(chan harness.PermissionOutcome, 1), userOnly: true, secret: ask}
 }
 
 func (s *session) secretAskLocked(request string) *secretAsk {
@@ -254,7 +255,7 @@ func (s *session) secretAnswerLocked(request string) string {
 		switch {
 		case en.Outcome == nil:
 			return ""
-		case en.Outcome.Outcome == acp.OutcomeSelected:
+		case en.Outcome.Outcome == harness.OutcomeSelected:
 			return secretAnswers[en.Outcome.OptionID]
 		}
 		return secretsapi.AnswerGone
@@ -303,20 +304,20 @@ func secretParams(args secretsapi.AskArgs) json.RawMessage {
 }
 
 func userAskParams(call secretCall, always string) json.RawMessage {
-	options := []acp.PermissionOption{{OptionID: secretOnce, Name: secretOnceLabel, Kind: secretOnce}}
+	options := []harness.PermissionOption{{OptionID: secretOnce, Name: secretOnceLabel, Kind: secretOnce}}
 	if always != "" {
-		options = append(options, acp.PermissionOption{OptionID: secretSession, Name: always, Kind: secretSession})
+		options = append(options, harness.PermissionOption{OptionID: secretSession, Name: always, Kind: secretSession})
 	}
 	return optionParams(call, options)
 }
 
-func optionParams(call secretCall, options []acp.PermissionOption) json.RawMessage {
+func optionParams(call secretCall, options []harness.PermissionOption) json.RawMessage {
 	raw, err := json.Marshal(call)
 	if err != nil {
 		return nil
 	}
-	options = append(options, acp.PermissionOption{OptionID: secretDeny, Name: secretDenyLabel, Kind: secretDeny})
-	params, err := json.Marshal(acp.RequestPermissionRequest{ToolCall: raw, Options: options})
+	options = append(options, harness.PermissionOption{OptionID: secretDeny, Name: secretDenyLabel, Kind: secretDeny})
+	params, err := json.Marshal(harness.PermissionRequest{ToolCall: raw, Options: options})
 	if err != nil {
 		return nil
 	}

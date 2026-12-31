@@ -2,39 +2,6 @@ import SwiftUI
 
 import CompanionKit
 
-struct DockCard<Content: View>: View {
-    var neutral = false
-    var top: CGFloat = 16
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        content
-            .padding(.horizontal, neutral ? 0 : 16)
-            .padding(.bottom, neutral ? 0 : 16)
-            .padding(.top, neutral ? 0 : top)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(Color.surface1)
-                    .overlay(RoundedRectangle(cornerRadius: 20).fill(Color.warning.opacity(neutral ? 0 : 0.10)))
-            }
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(neutral ? .clear : Color.warning.opacity(0.55), lineWidth: 1))
-    }
-}
-
-struct DockBadge: View {
-    let symbol: String
-    var square = false
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.footnote.weight(.bold))
-            .foregroundStyle(Color.onAccent)
-            .frame(width: 28, height: 28)
-            .background(Color.warning, in: square ? AnyShape(.rect(cornerRadius: 7)) : AnyShape(.circle))
-    }
-}
-
 struct PermissionCard: View {
     let request: PermissionRequest
     let more: Int
@@ -263,71 +230,6 @@ struct PermissionCard: View {
                 chosen = nil
             }
         }
-    }
-}
-
-struct PlainCapsule: View {
-    let title: String
-    let tint: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(tint)
-                .background(Color.surface2, in: .capsule)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-struct ChoiceRow: View {
-    let title: String
-    var detail: String?
-    let symbol: String?
-    let selected: Bool
-    var muted = false
-    var aside: AsideState?
-
-    static func symbol(multi: Bool, selected: Bool) -> String {
-        guard selected else { return "circle" }
-        return multi ? "checkmark.circle.fill" : "circle.inset.filled"
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if let symbol {
-                Image(systemName: symbol)
-                    .foregroundStyle(symbol == "circle" ? Color.captionInk : Color.accentColor)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(muted ? Color.captionInk : Color.primary)
-                    if let aside {
-                        AsideGlyph(state: aside)
-                    }
-                }
-                if let detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.vertical, 4)
-        .background(selected ? Color.selectedRow : .clear, in: .rect(cornerRadius: 14))
-        .background(Color.surface2, in: .rect(cornerRadius: 14))
-        .contentShape(.rect)
     }
 }
 

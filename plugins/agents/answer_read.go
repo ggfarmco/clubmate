@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -86,4 +88,56 @@ func turnFactsOf(turns []turnInfo, queue []queuedPrompt, turn int) *turnFacts {
 		f.Queued = append(f.Queued, saidPrompt{At: q.At, Text: q.Text, Answers: q.Answers})
 	}
 	return f
+}
+
+type answerStatusArgs struct {
+	Targets []string `json:"targets"`
+}
+
+// A removed control can also mean cancellation or withdrawal. Only the
+// session record can confirm an answer when a competing press was refused.
+func (a *app) answerStatus(_ context.Context, cmd pluginsdk.CommandRun, args answerStatusArgs) (any, error) {
+	if !namedPerson(cmd.By, cmd.IsPerson()) {
+		return nil, errFlowUser
+	}
+	confirmed := len(args.Targets) > 0
+	for _, target := range args.Targets {
+		sid, tail, _ := strings.Cut(target, "/")
+		kind, id, _ := strings.Cut(tail, "/")
+		if sid == "" || id == "" {
+			return nil, errAskedArgs
+		}
+		s, err := a.lookup(cmd.WorkspaceID, sid)
+		if err != nil {
+			return nil, err
+		}
+		if !s.confirmedAnswer(kind, id) {
+			confirmed = false
+			break
+		}
+	}
+	return map[string]bool{"answered": confirmed}, nil
+}
+
+func (s *session) confirmedAnswer(kind, id string) bool {
+	defer s.lockLoaded()()
+	if !s.loaded {
+		return false
+	}
+	if kind == "open" {
+		it, ok := s.itemLocked(id)
+		return ok && it.State == itemAnswered
+	}
+	i, ok := s.index[key(kind, id)]
+	if !ok {
+		return false
+	}
+	en := s.entries[i]
+	switch kind {
+	case entryElicitation:
+		return en.Response != nil && (en.Response.Action == harness.AnswerAccept || en.Response.Action == harness.AnswerDecline)
+	case entryPermission:
+		return en.Outcome != nil && en.Outcome.Outcome == harness.OutcomeSelected
+	}
+	return false
 }

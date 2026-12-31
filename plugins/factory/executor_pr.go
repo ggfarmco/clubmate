@@ -92,7 +92,7 @@ func (e *localExecutor) dirOf(ctx context.Context, at PRPlace) (string, error) {
 		return at.Repo, nil
 	}
 	var rows []worktreeRow
-	if err := e.call(ctx, cmdid.GitWorktrees, at.Workspace, struct{}{}, &rows); err != nil {
+	if err := e.call(byRole(ctx, findsRepo), cmdid.GitWorktrees, at.Workspace, struct{}{}, &rows); err != nil {
 		return "", fmt.Errorf("list worktrees: %w", err)
 	}
 	if len(rows) == 0 {

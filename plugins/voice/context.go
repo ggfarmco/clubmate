@@ -17,10 +17,8 @@ import (
 )
 
 const (
-	sectionAgents  = "agents"
-	sectionBacklog = "backlog"
-	statusRunning  = "running"
-	statusWaiting  = "waiting"
+	statusRunning = "running"
+	statusWaiting = "waiting"
 
 	maxViewBytes     = 8 << 10
 	maxHintBytes     = 800
@@ -29,7 +27,7 @@ const (
 	recentSession    = 2 * time.Hour
 	maxOtherBranches = 10
 	resolveTimeout   = 3 * time.Second
-	truncatedView    = `{"truncated":true}`
+	truncatedTask    = `{"truncated":true}`
 	entryPermission  = "permission"
 	entryQuestion    = "elicitation"
 )
@@ -44,7 +42,7 @@ type Context struct {
 	Task      json.RawMessage `json:"task,omitempty"`
 	File      string          `json:"file,omitempty"`
 	Line      int             `json:"line,omitempty"`
-	View      json.RawMessage `json:"view,omitempty"`
+	View      string          `json:"view,omitempty"`
 	NeedsYou  []SessionBrief  `json:"needsYou,omitempty"`
 }
 
@@ -124,17 +122,6 @@ type transcriptEntry struct {
 	AnsweredAt *time.Time      `json:"answeredAt"`
 }
 
-type slotView struct {
-	Slot string          `json:"slot"`
-	Tree json.RawMessage `json:"tree"`
-}
-
-type sduiNode struct {
-	Type     string          `json:"type"`
-	Props    json.RawMessage `json:"props"`
-	Children []sduiNode      `json:"children"`
-}
-
 type worktree struct {
 	Branch    string    `json:"branch"`
 	Committed time.Time `json:"committed"`
@@ -166,15 +153,14 @@ func resolve(ctx context.Context, h host, workspace string, p Pointer) (Context,
 			c.NeedsYou = append(c.NeedsYou, brief(s))
 		}
 	}
-	var slots []slotView
-	if err := h.Call(ctx, "ui.get", map[string]string{"workspaceId": workspace}, &slots); err != nil {
-		errs = append(errs, fmt.Errorf("ui: %w", err))
+	if p.Page.Route != "" {
+		view, err := readPage(ctx, h, workspace, p.Device, p.Page)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("page %s: %w", p.Page.Route, err))
+		}
+		c.View = view
 	}
-	c.View = mainView(slots, p.Section)
-	sel := p.Selection
-	if sel == (Selection{}) {
-		sel = fallbackSelection(slots, p.Section, sessions)
-	}
+	sel := p.selected()
 	c.Workspace.Sessions = briefSessions(sessions, sel.Session, time.Now())
 	if sel.Session != "" {
 		info, err := sessionInfo(ctx, h, workspace, sessions, sel.Session)
@@ -191,6 +177,21 @@ func resolve(ctx context.Context, h host, workspace string, p Pointer) (Context,
 		c.Task = cutTask(task)
 	}
 	return c, errors.Join(errs...)
+}
+
+// selected is the session or the task that the device names, or the one its open page shows.
+func (p Pointer) selected() Selection {
+	sel := p.Selection
+	if sel != (Selection{}) {
+		return sel
+	}
+	switch p.Page.Route {
+	case routeSession:
+		sel.Session = p.Page.Params["session"]
+	case routeTask:
+		sel.Task, _ = strconv.Atoi(p.Page.Params["id"])
+	}
+	return sel
 }
 
 func hintWords(c Context) string {
@@ -249,73 +250,6 @@ func sessionInfo(ctx context.Context, h host, workspace string, sessions []agent
 	return info, nil
 }
 
-func fallbackSelection(slots []slotView, section string, sessions []agentsapi.Session) Selection {
-	if section != sectionAgents && section != sectionBacklog {
-		return Selection{}
-	}
-	selected := sidebarSelection(slots, section)
-	if section == sectionBacklog {
-		task, _ := strconv.Atoi(selected)
-		return Selection{Task: task}
-	}
-	if agentsapi.Valid(selected) {
-		return Selection{Session: selected}
-	}
-	var oldest *agentsapi.Session
-	for i, s := range sessions {
-		if !s.NeedsYou || s.NeedsYouSince == nil {
-			continue
-		}
-		if oldest == nil || s.NeedsYouSince.Before(*oldest.NeedsYouSince) {
-			oldest = &sessions[i]
-		}
-	}
-	if oldest == nil {
-		return Selection{}
-	}
-	return Selection{Session: oldest.ID}
-}
-
-func sidebarSelection(slots []slotView, section string) string {
-	i := slices.IndexFunc(slots, func(s slotView) bool { return s.Slot == section+".sidebar" })
-	if i < 0 {
-		return ""
-	}
-	var root sduiNode
-	if json.Unmarshal(slots[i].Tree, &root) != nil {
-		return ""
-	}
-	return treeSelection(root)
-}
-
-func treeSelection(n sduiNode) string {
-	if n.Type == "tree" {
-		var props struct {
-			Selected string `json:"selected"`
-		}
-		if json.Unmarshal(n.Props, &props) == nil && props.Selected != "" {
-			return props.Selected
-		}
-	}
-	for _, child := range n.Children {
-		if sel := treeSelection(child); sel != "" {
-			return sel
-		}
-	}
-	return ""
-}
-
-func mainView(slots []slotView, section string) json.RawMessage {
-	i := slices.IndexFunc(slots, func(s slotView) bool { return s.Slot == section+".main" })
-	if i < 0 || len(slots[i].Tree) == 0 {
-		return nil
-	}
-	if len(slots[i].Tree) > maxViewBytes {
-		return json.RawMessage(truncatedView)
-	}
-	return slots[i].Tree
-}
-
 func cutTask(raw json.RawMessage) json.RawMessage {
 	if len(raw) <= maxViewBytes {
 		return raw
@@ -327,12 +261,12 @@ func cutTask(raw json.RawMessage) json.RawMessage {
 		Truncated bool   `json:"truncated"`
 	}
 	if err := json.Unmarshal(raw, &t); err != nil {
-		return json.RawMessage(truncatedView)
+		return json.RawMessage(truncatedTask)
 	}
 	t.Truncated = true
 	out, err := json.Marshal(t)
 	if err != nil {
-		return json.RawMessage(truncatedView)
+		return json.RawMessage(truncatedTask)
 	}
 	return out
 }

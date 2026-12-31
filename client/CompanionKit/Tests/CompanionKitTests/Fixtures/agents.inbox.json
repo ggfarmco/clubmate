@@ -1,0 +1,32 @@
+{
+  "id": "notices",
+  "on": {
+    "select": {
+      "action": "opened",
+      "do": "event",
+      "offline": "read"
+    }
+  },
+  "props": {
+    "items": [
+      {
+        "id": "ntf_001",
+        "label": "Done",
+        "detail": "Ready",
+        "caption": "demo"
+      }
+    ],
+    "notices": [
+      {
+        "workspaceId": "",
+        "title": "Done",
+        "message": "Ready",
+        "kind": "done",
+        "id": "ntf_001",
+        "workspace": "prj_d0ba6aa74ea19dd8",
+        "ts": "2026-12-27T00:19:58.92017Z"
+      }
+    ]
+  },
+  "type": "list"
+}

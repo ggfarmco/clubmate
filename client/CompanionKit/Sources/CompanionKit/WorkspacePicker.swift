@@ -71,7 +71,7 @@ public struct WorkspaceSummary: Sendable, Equatable {
 
     public func subtitle(now: Date, asOf: Date? = nil, offline: Bool = false) -> String? {
         guard offline, let asOf else { return text(now: now) }
-        let prefix = "as of " + ComputerConnection.clock(asOf)
+        let prefix = "as of " + LinkStatus.clock(asOf)
         return (counts.first ?? text(now: now)).map { prefix + " · " + $0 } ?? prefix
     }
 
@@ -83,7 +83,7 @@ public struct WorkspaceSummary: Sendable, Equatable {
 
     public static func macSubtitle(_ summary: Self, offline: Bool, lastSeen: Date?, now: Date) -> String? {
         guard offline else { return summary.text(now: now) }
-        return "offline" + (lastSeen.map { " · as of " + ComputerConnection.clock($0) } ?? "")
+        return "offline" + (lastSeen.map { " · as of " + LinkStatus.clock($0) } ?? "")
     }
 
     public static func age(_ date: Date, now: Date) -> String {

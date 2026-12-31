@@ -1,374 +1,419 @@
 import SwiftUI
 
+import ClubmateClient
 import CompanionKit
 
-struct NewSessionView: View {
-    let context: PluginContext
-    let store: AgentsStore
-    let worktree: String?
-    @State private var draft = ""
+struct SessionStartForm: View {
+    let node: SDUINode
+    let model: ScreenModel
+    let online: Bool
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.objectQueue) private var queue
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(ClientHost.self) private var host
+    @Environment(CompanionModel.self) private var companion
     @State private var attachments: [ComposerAttachment] = []
-    @State private var sending = false
-    @State private var failure: String?
-    @State private var composerFocused = false
-    @State private var agent: String?
-    @State private var picked: NewSessionPlace?
+    @State private var focused = false
     @State private var choosing = false
-    @State private var captured: String?
+    @State private var uploading = false
+    @State private var upload: Task<Void, Never>?
+    @State private var failure: String?
+    @State private var changed = false
+    @State private var visibleHeight: CGFloat = 0
+    @State private var titleHeight: CGFloat = 0
+    /// Where the title stands while its settings are open: they close when it moves.
+    @State private var titleHeld: Bool?
+    @State private var last: (draft: Draft, session: String)?
 
-    private var sender: CaptureSender? {
-        context.model.capture(computer: context.connection.computer.id, workspace: store.workspace)
+    private struct Draft: Equatable {
+        var text: String
+        var files: [ComposerAttachment]
+        var choice: SessionStartChoice
     }
 
-    private var place: NewSessionPlace? {
-        picked ?? store.places?.start(group: worktree.flatMap { path in store.sessions.first { $0.worktree == path }?.listGroupKey }, path: worktree)
+    private var live: SDUINode { model.tree?.node(node.id ?? "start") ?? node }
+    private var selection: SessionStartChoice { SessionStartChoice(live) }
+    private var draft: Draft { Draft(text: live.string("text") ?? "", files: attachments, choice: selection) }
+
+    private var folders: [String] { node.props["folders"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
+    private var places: SessionPlaces? { try? node.props["places"]?.decode(SessionPlaces.self) }
+    private func agents(_ place: SessionStartPlace) -> [JSONValue] { node.props["agents"]?[place.repo]?.arrayValue ?? [] }
+
+    private func blocked(_ place: SessionStartPlace) -> String? {
+        if let reason = node.string("blocked") { return reason }
+        if !online && !attachments.isEmpty { return "Connect to upload attachments." }
+        return place.reason ?? selection.restriction(in: agents(place))
     }
 
-    private var chosen: AgentChoice? {
-        let choices = store.agentChoices
-        return choices.first { $0.agent == agent } ?? choices.first(where: \.isDefault) ?? choices.first
+    /// The queue sends each start, so the form itself has no action in progress: a start that is on its way holds Send.
+    private var sending: Bool {
+        if uploading || model.acting != nil { return true }
+        return host.outbox?.entries(in: model.ref.workspace).contains {
+            $0.act.route == model.ref.route && ($0.act.params ?? [:]) == model.ref.params && OutboxWords.onTheWay([$0], online: online)
+        } == true
     }
 
-    private var refusal: NewSessionRefusal? {
-        if let place, let repo = store.places?.repo(place.repo), let reason = repo.reason {
-            return NewSessionRefusal(reason: reason, use: repo.use, useLabel: repo.useLabel)
-        }
-        return chosen?.blocked.map { NewSessionRefusal(reason: $0, use: nil, useLabel: nil) }
-    }
+    /// A title in the bar cannot wrap, so large text puts it above the field. In landscape the keyboard leaves no space for it there.
+    private var titleInText: Bool { titleHeld ?? titleFitsText }
+    private var titleFitsText: Bool { typeSize.isAccessibilitySize && height != .compact && !navigation.windowIsLandscape }
 
-    private var instead: ComposerInstead? {
-        guard let refusal, let use = refusal.use, let label = refusal.useLabel else { return nil }
-        return ComposerInstead(label: "Use \(label)") { agent = use }
+    /// The height left for the field: up to the title, or up to the bar that holds it.
+    private var fieldHeight: CGFloat? {
+        guard typeSize.isAccessibilitySize else { return nil }
+        return visibleHeight - (titleInText ? titleHeight + 16 : 8)
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            ContentUnavailableView("New Session", systemImage: "sparkles", description: Text("Describe the task and attach photos, videos or files. The session starts when you send."))
-                .fixedSize(horizontal: false, vertical: true)
-            Color.clear
+        let places = places
+        let place = selection.place(in: places, folders: folders)
+        let agents = agents(place)
+        let blocked = blocked(place)
+        let title = SessionStartTitle(
+            agent: selection.selected(in: agents)?["label"]?.stringValue, place: place.label,
+            computer: companion.connection(model.ref.workspace.computer)?.computer.name ?? "",
+            wraps: titleInText
+        ) {
+            titleHeld = titleInText
+            choosing = true
         }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(.rect)
-            .onTapGesture { if composerFocused { composerFocused = false } }
-            .safeAreaInset(edge: .bottom) {
-                ComposerView(
-                    draft: $draft,
-                    dictation: AgentsPluginInfo.newSession,
-                    attachments: $attachments,
-                    focused: $composerFocused,
-                    session: nil,
-                    enabled: context.connection.canWrite,
-                    blocked: refusal?.reason,
-                    note: chosen?.note,
-                    instead: instead,
-                    canSend: refusal == nil,
-                    sending: sending,
-                    send: send
-                )
-                .voiceDock()
-            }
-            .holdsScreen(when: !draft.isEmpty || !attachments.isEmpty)
-            .navigationTitle("New Session")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if chosen != nil || place != nil {
-                    ToolbarItem(placement: .principal) { title }
+        .disabled(sending)
+        .popover(isPresented: $choosing, arrowEdge: .top) {
+            SessionStartOptions(
+                choice: Binding(get: { selection }, set: { model.set(ScreenModel.composerStart(node.id ?? "start"), $0.draft) }),
+                places: places, folders: folders, place: place, agents: agents
+            )
+        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if titleInText { title.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 } }
+                QueueRows(entries: queue)
+                if let report = node.string("report") { Label(report, systemImage: "doc.text") }
+                if let note = selection.selected(in: agents)?["note"]?.stringValue {
+                    Text(note).font(.footnote).foregroundStyle(Color.captionInk)
                 }
+                if let failure { Text(failure).font(.footnote).foregroundStyle(Color.dangerInk).accessibilityIdentifier("newSession.failure") }
             }
-            .onChange(of: sender?.handed, initial: true) {
-                guard worktree == nil, let text = sender?.takeHanded() else { return }
-                captured = text
-                if !draft.contains(text) { draft = CaptureText.joined(draft, text) }
-            }
-            .task(id: agent) {
-                guard context.connection.supports(AgentsStore.placesCommand) else { return }
-                await store.loadPlaces(agent: agent)
-            }
-            .task(id: place?.worktree) { await store.loadAgentChoices(root: place?.worktree) }
-            .alert("Couldn't Start the Session", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                Button("OK") { failure = nil }
-            } message: {
-                Text(failure ?? "")
-            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .defaultScrollAnchor(titleInText ? .top : .bottom)
+        .toolbar {
+            if !titleInText { ToolbarItem(placement: .principal) { title } }
+        }
+        .onChange(of: choosing) { _, open in if !open { (focused, titleHeld) = (true, nil) } }
+        .onDisappear { upload?.cancel() }
+        .onChange(of: node.props["draftFiles"], initial: true) { _, value in
+            attachments = (try? value?.decode([ComposerAttachment].self)) ?? []
+        }
+        .onChange(of: attachments) { _, files in
+            guard let id = node.id, let value = try? JSONValue.encoding(files), value != node.props["draftFiles"] else { return }
+            if files.isEmpty && node.props["draftFiles"] == nil { return }
+            model.set(ScreenModel.composerFiles(id), value)
+        }
+        .onChange(of: draft) { _, now in if let last, last.draft != now { self.last = nil } }
+        .safeAreaInset(edge: .bottom, spacing: height == .compact ? 0 : nil) {
+            // The field stays enabled during an upload: a value that changes there hangs the app while the keyboard is open.
+            ComposerView(draft: Binding(get: { live.string("text") ?? "" }, set: { model.set(node.id ?? "start", .string($0)) }),
+                         dictation: AgentsPluginInfo.newSession, attachments: $attachments, focused: $focused,
+                         session: nil, enabled: true, blocked: blocked,
+                         note: changed ? "Message not sent. Send the updated draft." : node.string("note"), canSend: blocked == nil,
+                         sending: sending, maxHeight: fieldHeight, send: submit)
+                .voiceDock()
+        }
+        // Without the frame a tall field makes this area taller, and the field would never get its limit.
+        .frame(minHeight: height == .compact ? nil : 0, maxHeight: .infinity, alignment: .bottom)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
     }
 
-    private var title: some View {
-        let line = chosen.map { "New session with \($0.label)" } ?? "New Session"
-        let mac = context.connection.computer.name
-        return Button {
-            choosing = true
-        } label: {
-            VStack(spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(line)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
-                }
-                if let place {
-                    Text("in \(Image(systemName: "arrow.triangle.branch")) \(place.label) · \(mac)")
-                        .font(.caption)
-                        .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+    private func submit() {
+        // A field that gives up the keyboard can commit a correction, and the text would differ from the one that was sent.
+        focused = true
+        guard blocked(selection.place(in: places, folders: folders)) == nil, !sending else { return }
+        let start = draft
+        (failure, changed) = (nil, false)
+        guard !start.files.isEmpty else { return send(start, parts: []) }
+        uploading = true
+        upload = Task {
+            defer { uploading = false; upload = nil }
+            do {
+                let parts = try await parts(start.files)
+                guard !Task.isCancelled else { return }
+                if draft == start { send(start, parts: parts) } else { changed = true }
+            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+
+    private func parts(_ files: [ComposerAttachment]) async throws -> [JSONValue] {
+        var parts: [JSONValue] = []
+        for file in files {
+            guard let line = host.computers[model.ref.workspace.computer]?.line else { throw ChannelError.lost }
+            if case .file(let name, let data) = file {
+                let ref = try await Upload.send(data, on: line)
+                parts.append(.object(["kind": .string("file"), "name": .string(name), "ref": .string(ref)]))
+            } else {
+                for image in file.images {
+                    let ref = try await Upload.send(image, on: line)
+                    parts.append(.object(["kind": .string("image"), "mimeType": .string("image/jpeg"), "ref": .string(ref)]))
                 }
             }
-            .foregroundStyle(.primary)
+        }
+        return parts
+    }
+
+    private func send(_ start: Draft, parts: [JSONValue]) {
+        guard let id = node.id else { return }
+        var start = start
+        let video = ComposerAttachment.promptText("", start.files)
+        if !start.text.hasSuffix(video) { start.text = ComposerAttachment.promptText(start.text, start.files) }
+        if start.text != live.string("text") ?? "" { model.set(id, .string(start.text)) }
+        // The queue empties the field after it wrote the start. A second press before that starts the same session.
+        let known = last.flatMap { $0.draft == start ? $0.session : nil }
+        let session = known ?? "agt_" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16)
+        last = (start, session)
+        model.send(node: id, action: "submit", value: start.choice.submit(session: session, text: start.text, attachments: parts))
+    }
+}
+
+/// Says where the session starts and with which agent. A press changes both.
+private struct SessionStartTitle: View {
+    let agent: String?
+    let place: String
+    let computer: String
+    let wraps: Bool
+    let press: () -> Void
+
+    private var line: String { agent.map { "New session with \($0)" } ?? "New Session" }
+    private var spot: String { computer.isEmpty ? place : "\(place) · \(computer)" }
+
+    var body: some View {
+        Button(action: press) {
+            VStack(alignment: wraps ? .leading : .center, spacing: 1) {
+                HStack(spacing: 4) {
+                    Text(line).font(.headline)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.captionInk)
+                }
+                Text("in \(Image(systemName: "arrow.triangle.branch")) \(spot)")
+                    .font(.caption)
+                    .foregroundStyle(Color.captionInk)
+                    .truncationMode(.middle)
+            }
+            .lineLimit(wraps ? nil : 1)
+            .multilineTextAlignment(wraps ? .leading : .center)
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(place.map { "\(line), in \($0.label) on \(mac)" } ?? line)
-        .accessibilityHint("Picks the worktree and the agent of the new session")
+        .accessibilityLabel("\(line), in \(spot)")
+        .accessibilityHint("Changes the worktree, the agent and its settings")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("newSession.title")
-        .popover(isPresented: $choosing) {
-            NewSessionSheet(store: store, agent: $agent, picked: $picked, place: place, chosen: chosen, refusal: refusal)
-        }
-    }
-
-    private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attached = attachments
-        let agent = chosen?.agent
-        let place = place
-        guard !text.isEmpty || !attached.isEmpty, refusal == nil else { return }
-        sending = true
-        Task {
-            do {
-                let created = try await store.create(text, attachments: attached, agent: agent, place: place)
-                if let captured { sender?.clear(captured) }
-                if let id = created {
-                    context.navigation.replaceTop(.session(id))
-                } else {
-                    draft = ""
-                    attachments = []
-                    context.navigation.pop()
-                }
-            } catch {
-                failure = (error as? RemoteError)?.message ?? error.localizedDescription
-            }
-            sending = false
-        }
     }
 }
 
-struct NewSessionRefusal: Equatable {
-    let reason: String
-    let use: String?
-    let useLabel: String?
-}
+private struct SessionStartOptions: View {
+    enum Page: Hashable { case place, agent }
 
-private struct NewSessionSheet: View {
-    let store: AgentsStore
-    @Binding var agent: String?
-    @Binding var picked: NewSessionPlace?
-    let place: NewSessionPlace?
-    let chosen: AgentChoice?
-    let refusal: NewSessionRefusal?
+    @Binding var choice: SessionStartChoice
+    let places: SessionPlaces?
+    let folders: [String]
+    let place: SessionStartPlace
+    let agents: [JSONValue]
+    @State private var pages: [Page] = []
+    @State private var detent = PresentationDetent.medium
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $pages) {
             Form {
-                if let places = store.places {
-                    ForEach(places.repos) { repo in
-                        Section(repo.phoneLabel) {
-                            ForEach(places.worktrees(in: repo.repo)) { tree in
-                                Button { picked = NewSessionPlace(tree) } label: {
-                                    NewSessionRow(title: tree.label, word: tree.missing ? tree.reason ?? tree.phoneWord : tree.phoneWord, checked: place?.picks(tree) == true, dim: tree.missing)
-                                }
-                                .disabled(tree.missing)
-                                .accessibilityIdentifier("place." + tree.path)
-                            }
-                            ForEach(places.branches(in: repo.repo)) { branch in
-                                Button { picked = places.place(branch) } label: {
-                                    NewSessionRow(title: branch.name, word: branch.word, checked: place?.picks(branch) == true)
-                                }
-                                .accessibilityIdentifier("place." + branch.name)
-                            }
-                            if repo == places.repos.last {
-                                NavigationLink {
-                                    NewSessionBranchSearch(store: store, agent: agent, picked: $picked)
-                                } label: {
-                                    Text("Other branch or new branch")
-                                }
-                                .accessibilityIdentifier("place.other")
-                            }
-                        }
-                    }
+                Section {
+                    link(.place, "Worktree", place.label).accessibilityIdentifier("newSession.place")
                 }
-                if let chosen {
-                    Section {
-                        NavigationLink {
-                            NewSessionAgentList(choices: store.agentChoices, title: place.map { "For \($0.label)" }, picked: chosen.agent, agent: $agent)
-                        } label: {
-                            NewSessionRow(title: chosen.label, word: chosen.word, checked: false, dim: refusal != nil)
-                        }
-                        .accessibilityIdentifier("newSession.agent")
-                    } header: {
-                        Text("Agent")
-                    } footer: {
-                        if let refusal {
-                            Label(refusal.reason, systemImage: "info.circle")
-                                .accessibilityIdentifier("newSession.refusal")
-                        }
-                    }
-                    if let refusal, let use = refusal.use, let label = refusal.useLabel {
-                        Section {
-                            Button("Use \(label)") { agent = use }
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Color.primary)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
+                Section {
+                    link(.agent, "Agent", choice.selected(in: agents)?["label"]?.stringValue ?? "").accessibilityIdentifier("newSession.agent")
+                    setting("Model", "model")
+                    setting("Mode", "mode")
+                    setting("Effort", "effort")
                 }
             }
+            .listSectionSpacing(.compact)
             .navigationTitle("New session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .place: SessionStartPlaces(choice: $choice, places: places, folders: folders) { dismiss() }
+                case .agent: SessionStartAgents(choice: $choice, place: caption, agents: agents)
                 }
             }
         }
-        .frame(minWidth: 340, idealWidth: 400, minHeight: 460, idealHeight: 640)
+        .frame(minWidth: 340, idealWidth: 400, idealHeight: 440)
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationCompactAdaptation(.sheet)
+        .onChange(of: pages.isEmpty) { _, root in detent = root ? .medium : .large }
+    }
+
+    private var caption: String {
+        let repo = places?.repo(place.repo)?.name ?? (place.repo as NSString).lastPathComponent
+        return repo == place.label ? "For \(repo)" : "For \(place.label) · \(repo)"
+    }
+
+    private func link(_ page: Page, _ label: String, _ value: String) -> some View {
+        NavigationLink(value: page) {
+            LabeledContent(label) { Text(value).lineLimit(1).truncationMode(.middle) }
+        }
+    }
+
+    @ViewBuilder private func setting(_ label: String, _ key: String) -> some View {
+        if let options = choice.selected(in: agents)?[key + "s"]?.arrayValue, !options.isEmpty {
+            Picker(label, selection: Binding(get: { choice[key] }, set: { choice[key] = $0 })) {
+                Text("Default").tag("")
+                ForEach(options.indices, id: \.self) { index in
+                    if let id = options[index]["value"]?.stringValue, !id.isEmpty {
+                        Text(options[index]["label"]?.stringValue ?? id).tag(id)
+                    }
+                }
+            }
+        }
     }
 }
 
-private struct NewSessionRow: View {
+private struct SessionStartRow: View {
     let title: String
-    let word: String?
+    var word: String?
     let checked: Bool
-    var dim = false
+    let pick: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .foregroundStyle(dim ? Color.faint : Color.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let word {
-                    Text(word)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
+        Button(action: pick) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lineLimit(2).truncationMode(.middle)
+                    if let word, !word.isEmpty { Text(word).font(.footnote).foregroundStyle(Color.captionInk) }
+                }
+                Spacer(minLength: 0)
+                if checked {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accent).accessibilityLabel("Selected")
                 }
             }
-            Spacer(minLength: 0)
-            if checked {
-                Image(systemName: "checkmark")
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.tint)
-                    .accessibilityLabel("Selected")
-            }
+            .contentShape(.rect)
         }
-        .contentShape(.rect)
+        .foregroundStyle(.primary)
     }
 }
 
-private struct NewSessionAgentList: View {
-    let choices: [AgentChoice]
-    let title: String?
-    let picked: String
-    @Binding var agent: String?
-    @State private var filter = ""
+private struct SessionStartAgents: View {
+    @Binding var choice: SessionStartChoice
+    let place: String
+    let agents: [JSONValue]
+    @State private var query = ""
     @Environment(\.dismiss) private var dismiss
 
-    static let filterPast = 8
-
     var body: some View {
-        let shown = filter.isEmpty ? choices : choices.filter { $0.label.localizedCaseInsensitiveContains(filter) }
         let list = List {
-            Section {
-                ForEach(shown) { choice in
-                    Button {
-                        agent = choice.agent
-                        dismiss()
-                    } label: {
-                        NewSessionRow(title: choice.label, word: choice.word, checked: choice.agent == picked, dim: choice.blocked != nil)
+            Section(place) {
+                ForEach(agents.indices, id: \.self) { index in
+                    let row = agents[index]
+                    if let id = row["agent"]?.stringValue {
+                        let label = row["label"]?.stringValue ?? id
+                        if query.isEmpty || label.localizedCaseInsensitiveContains(query) {
+                            SessionStartRow(title: label, word: row["word"]?.stringValue, checked: choice["agent"] == id) {
+                                choice["agent"] = id
+                                dismiss()
+                            }
+                            .disabled(row["blocked"]?.stringValue?.isEmpty == false)
+                            .accessibilityIdentifier("agent." + id)
+                        }
                     }
-                    .disabled(choice.blocked != nil)
-                    .accessibilityHint(choice.blocked ?? "")
-                    .accessibilityIdentifier("agent." + choice.agent)
                 }
-            } header: {
-                if let title { Text(title) }
             }
+            .textCase(nil)
         }
         .navigationTitle("Agent")
         .navigationBarTitleDisplayMode(.inline)
-        if choices.count > Self.filterPast {
-            list.searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter agents")
+        if agents.count > 8 {
+            list.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Agent")
         } else {
             list
         }
     }
 }
 
-private struct NewSessionBranchSearch: View {
-    let store: AgentsStore
-    let agent: String?
-    @Binding var picked: NewSessionPlace?
+/// Worktrees and branches in one list with a search. The text of the search can name a new branch.
+private struct SessionStartPlaces: View {
+    @Binding var choice: SessionStartChoice
+    let places: SessionPlaces?
+    let folders: [String]
+    let done: () -> Void
     @State private var query = ""
-    @State private var found: SessionPlaces?
-    @State private var foundFor: String?
-    @State private var failedFor: String?
-    @State private var attempt = 0
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let places = found ?? store.places
-        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let answered = foundFor == typed
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let repos = places?.repos ?? []
+        let plain = folders.filter { path in !repos.contains { $0.repo == path } && matches((path as NSString).lastPathComponent, name) }
         List {
-            if let places {
-                ForEach(places.repos) { repo in
-                    let branches = places.branches(in: repo.repo)
-                    let new = typed.isEmpty || !answered ? nil : places.newBranch(typed, in: repo.repo)
-                    if !branches.isEmpty || new != nil {
-                        Section(repo.phoneLabel) {
-                            ForEach(branches) { branch in
-                                Button { pick(places.place(branch)) } label: {
-                                    NewSessionRow(title: branch.name, word: branch.word, checked: picked?.picks(branch) == true)
-                                }
+            ForEach(repos) { repo in
+                let trees = places?.worktrees(in: repo.repo).filter { matches($0.label, name) } ?? []
+                if !trees.isEmpty {
+                    Section(repo.label) {
+                        ForEach(trees) { tree in
+                            SessionStartRow(title: tree.label, word: tree.phoneWord, checked: choice["branch"].isEmpty && choice["root"] == tree.path) {
+                                pick(NewSessionPlace(tree))
                             }
-                            if let new {
-                                Button { pick(new) } label: {
-                                    NewSessionRow(title: "New branch \"\(typed)\"", word: nil, checked: false)
-                                }
-                                .accessibilityIdentifier("place.new." + repo.name)
-                            }
+                            .disabled(tree.missing)
+                            .accessibilityIdentifier("place." + tree.label)
                         }
                     }
                 }
             }
-            if failedFor == typed {
-                Section {
-                    Button("Try Again") { attempt += 1 }
-                } footer: {
-                    Text("Couldn't search the branches on the Mac.")
+            if !plain.isEmpty {
+                Section("Folders") {
+                    ForEach(plain, id: \.self) { path in
+                        let label = (path as NSString).lastPathComponent
+                        SessionStartRow(title: label, checked: choice["root"] == path) { pick(NewSessionPlace(worktree: path, label: label, repo: path)) }
+                    }
+                }
+            }
+            ForEach(repos) { repo in
+                let branches = places?.branches(in: repo.repo).filter { matches($0.name, name) } ?? []
+                let new = places?.newBranch(name, in: repo.repo)
+                if !branches.isEmpty || new != nil {
+                    Section(repos.count > 1 ? "Branches · \(repo.name)" : "Branches") {
+                        if let new {
+                            SessionStartRow(title: "New branch “\(name)”", checked: false) { pick(new) }
+                                .accessibilityIdentifier("place.new." + repo.name)
+                        }
+                        ForEach(branches) { branch in
+                            let place = places?.place(branch)
+                            SessionStartRow(title: branch.name, word: branch.word, checked: choice["branch"] == branch.name && choice["root"] == place?.worktree) { pick(place) }
+                                .disabled(place == nil)
+                                .accessibilityIdentifier("place." + branch.name)
+                        }
+                    }
                 }
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Branch")
-        .task(id: "\(attempt)\n\(typed)") {
-            let result = await store.findPlaces(typed, agent: agent)
-            guard !Task.isCancelled, typed == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            failedFor = result == nil ? typed : nil
-            guard let result else { return }
-            found = result
-            foundFor = typed
-        }
-        .navigationTitle("Other Branch")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Worktree, branch or new branch")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .navigationTitle("Worktree")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func matches(_ text: String, _ query: String) -> Bool {
+        query.isEmpty || text.localizedCaseInsensitiveContains(query)
     }
 
     private func pick(_ place: NewSessionPlace?) {
         guard let place else { return }
-        picked = place
-        dismiss()
+        var next = choice
+        next["root"] = place.worktree
+        next["branch"] = place.branch ?? ""
+        choice = next
+        done()
     }
 }

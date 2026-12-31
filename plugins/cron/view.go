@@ -12,29 +12,22 @@ import (
 )
 
 const (
-	sidebarSlot   = "cron.sidebar"
-	listRoute     = "cron.list"
-	jobRoute      = "cron.job"
-	jobParam      = "id"
-	jobsList      = "jobs"
-	historyID     = "history"
-	actDuplicate  = "duplicate"
-	actSelect     = "select"
-	actRunMissed  = "runMissed"
-	actMissed     = "missed"
-	clockLayout   = "15:04"
-	dayLayout     = "Jan 2 15:04"
-	nextLayout    = "Mon, Jan 2 · 15:04"
-	pausedLayout  = "Jan 2"
-	doesFormID    = "runs"
-	runJSONFormID = "runJson"
-	actShowLog    = "showLog"
-	helpTitle     = "How cron works"
+	jobsList     = "jobs"
+	actDuplicate = "duplicate"
+	actRunMissed = "runMissed"
+	actMissed    = "missed"
+	clockLayout  = "15:04"
+	dayLayout    = "Jan 2 15:04"
+	nextLayout   = "Mon, Jan 2 · 15:04"
+	pausedLayout = "Jan 2"
+	doesFormID   = "runs"
+	actShowLog   = "showLog"
+	helpTitle    = "How cron works"
 )
 
 var missedOptions = []sdui.Option{
-	{Value: missedOnce, Label: "Run once when Clubmate is back"},
-	{Value: missedSkip, Label: "Skip it and wait for the next run"},
+	{Value: missedOnce, Label: "Run once on return"},
+	{Value: missedSkip, Label: "Skip this run"},
 }
 
 func listScreen(jobs []*Job, now time.Time) sdui.Screen {
@@ -45,12 +38,8 @@ func listScreen(jobs []*Job, now time.Time) sdui.Screen {
 	return sdui.Screen{Tree: sidebarView(jobs, now), Meta: sdui.ScreenMeta{Title: "Cron", DefaultParam: first}}
 }
 
-func jobScreen(j *Job, jobs []*Job, titles, statuses map[string]string, open automation.Open, runs automation.RunsView, d draft, cat agentpick.Catalog, now time.Time) sdui.Screen {
-	title := helpTitle
-	if j != nil {
-		title = j.Name
-	}
-	return sdui.Screen{Tree: mainView(j, jobs, titles, statuses, open, runs, d, cat, now), Meta: sdui.ScreenMeta{Title: title}}
+func jobScreen(j *Job, titles, statuses map[string]string, cat agentpick.Catalog, now time.Time) sdui.Screen {
+	return sdui.Screen{Tree: mainView(j, titles, statuses, cat, now), State: automation.DetailState(), Meta: sdui.ScreenMeta{Title: j.Name}}
 }
 
 func sidebarView(jobs []*Job, now time.Time) sdui.Node {
@@ -68,24 +57,18 @@ func sidebarView(jobs []*Job, now time.Time) sdui.Node {
 		})
 	}
 	tree := sdui.Tree(jobsList, items, "")
-	open := sdui.Push(jobRoute, map[string]any{jobParam: sdui.X("item.id")}, nil)
-	tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Seq(open, sdui.Event(actSelect))}
+	tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routeJob, map[string]any{automation.ParamID: sdui.X("item.id")}, nil)}
 	return tree
 }
 
-func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open automation.Open, runs automation.RunsView, d draft, cat agentpick.Catalog, now time.Time) sdui.Node {
-	if j == nil {
-		return helpView(jobs)
-	}
-	if open.Edit {
-		return editView(j, d, cat)
-	}
+func mainView(j *Job, titles, statuses map[string]string, cat agentpick.Catalog, now time.Time) sdui.Node {
 	var actions []sdui.Node
 	for _, act := range automation.StateActions(j.Enabled, true) {
 		actions = append(actions, automation.ActionNode(j.ID, act))
 	}
-	actions = append(actions,
-		automation.ActionNode(j.ID, automation.DetailAction{Action: automation.ActEdit, Label: "Edit", Icon: "pencil", Variant: sdui.VariantGhost, Shortcut: "e"}),
+	edit := sdui.WithShortcut(sdui.WithVariant(sdui.Button(j.ID+"/"+automation.ActEdit, "Edit", "pencil"), sdui.VariantGhost), "e")
+	edit.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeEdit, Params: map[string]any{automation.ParamID: j.ID}}}
+	actions = append(actions, edit,
 		automation.ActionNode(j.ID, automation.DetailAction{Action: actDuplicate, Label: "Duplicate", Icon: "plus.square.on.square", Variant: sdui.VariantGhost}),
 	)
 	if _, ok := titles[j.Owner]; ok {
@@ -112,13 +95,13 @@ func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open auto
 	if j.Command == agentNewCommand {
 		pick := agentpick.FromArgs(j.Args)
 		words = cat.Words(pick)
-		rows = append(rows, sdui.HStack(sdui.MutedText("Agent"), agentpick.Control(cat, pick, agentpick.Panel{Owner: j.ID, Action: agentpick.Action})))
+		rows = append(rows, sdui.HStack(sdui.MutedText("Agent"), agentpick.WithSeen(agentpick.Control(cat, pick, agentpick.Panel{Owner: j.ID, Action: agentpick.Action}), automation.SeenOf(j, pickFields))))
 	}
 	if branch, ok := worktree(j); ok {
 		rows = append(rows, automation.Property("Worktree", branch, ""))
 	}
 	rows = append(rows, automation.Property("Owner", automation.OwnerLabel(j.Owner, titles), ""), automation.Property("Does", "", ""))
-	does := automation.Does(j.ID, j.Command, j.Args, titles, open, words)[1:]
+	does := automation.Does(j.ID, j.Command, j.Args, titles, words)[1:]
 	if len(j.History) == 0 {
 		does = append(does, automation.Property("Runs", noRuns(j, now), ""))
 		return sdui.VStack(header, sdui.Scroll(sdui.VStack(automation.Properties(rows...), doesFlow(j, titles, statuses, words), sdui.Form(doesFormID, does...))))
@@ -127,16 +110,15 @@ func mainView(j *Job, jobs []*Job, titles, statuses map[string]string, open auto
 	if missed > 0 {
 		body = append(body, missedBanner(j, last.In(loc)))
 	}
-	cells := func(r Run) ([]string, string) { return nil, automation.Words(j.Command, j.Args, r, titles) }
-	table, run, picked := automation.RunsTable(j.History, loc, nil, cells, showLog, runs)
-	marked := run
-	if !picked {
-		marked = Run{}
-	}
-	strip := runStrip(j, j.History, marked, titles, now)
-	strip.Children = []sdui.Node{table, sdui.Form(runJSONFormID, automation.RunJSONRows(j.ID, run, picked, open.RunJSON)...)}
+	strip := runStrip(j, titles, now)
+	strip.On = automation.ShowRunOn()
+	strip.Children = []sdui.Node{automation.RunsTable(j.History, loc, nil, runCells(j, titles), showLog), automation.LatestRun(j.ID, routeRun, j.History)}
 	body = append(body, strip)
 	return sdui.VStack(header, sdui.Scroll(sdui.VStack(body...)))
+}
+
+func runCells(j *Job, titles map[string]string) automation.RunCells {
+	return func(r Run) ([]string, string) { return nil, automation.Words(j.Command, j.Args, r, titles) }
 }
 
 func missedBanner(j *Job, at time.Time) sdui.Node {

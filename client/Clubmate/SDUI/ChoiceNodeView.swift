@@ -19,6 +19,7 @@ struct ChoiceNodeView: View {
         text.replacing(#/\R+/#, with: " ")
     }
 
+    @Environment(\.openCursor) private var cursor
     @State private var picked: [String] = []
     @State private var otherOn = false
     @State private var otherText = ""
@@ -90,6 +91,7 @@ struct ChoiceNodeView: View {
                 foldedAnswer(other)
             } else if node.bool("pinned") == true {
                 PinnedStrip(node: node, options: options, picked: picked) { pick($0) }
+                    .disabled(node.bool("disabled") == true)
             } else if folded, let change { changeRow(change) } else if folded { foldedRow } else if paged { page } else { unfolded }
         }
         .id(node.id)
@@ -100,6 +102,18 @@ struct ChoiceNodeView: View {
         }
         .onChange(of: current, initial: true) { _, now in
             if now, paged { form?.openChoice = node.id }
+        }
+        .onChange(of: cursor?.field) { _, field in
+            guard let field, field == node.id else { return }
+            form?.openChoice = field
+            scroll?.scrollTo(field)
+            transcriptReveal?.show(field)
+        }
+        .onChange(of: cursor?.stroke) {
+            guard let cursor, cursor.field == node.id else { return }
+            if cursor.key == "o", other != nil { toggleOther(); return }
+            let index = Int(cursor.key).map { $0 - 1 } ?? cursor.option
+            if options.indices.contains(index) { pick(options[index].value) }
         }
         .onChange(of: options, initial: true) { restore() }
         .onChange(of: otherText) { _, text in
@@ -271,7 +285,8 @@ struct ChoiceNodeView: View {
 
     @ViewBuilder private var rows: some View {
         ForEach(options) { option in
-            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil, copyText: option.more ? nil : [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")) { pick(option.value) }
+            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? ShortcutOverrides.shared.label("a", slot: dispatch.slot) : nil, copyText: option.more ? nil : [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")) { pick(option.value) }
+                .disabled(node.bool("disabled") == true)
         }
         if let other, ownField {
             otherField(other)
@@ -385,6 +400,7 @@ struct ChoiceNodeView: View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: theme.control, alignment: .leading)
             .fieldChrome(focused: otherFocused)
             .padding(.top, theme.spacing.xs)
+            .testNode(other.id, role: otherFocused ? "editing" : "field", label: otherText)
             .id(other.id)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
                 guard otherFocused, new > old else { return }
@@ -479,11 +495,19 @@ struct ChoiceNodeView: View {
         guard let form, let id = node.id else { return }
         form.touch(id)
         if let other { form.touch(other.id) }
-        if !serverOpens { form.openChoice = id }
+        if !serverOpens {
+            if cursor?.field != id { cursor?.move(id) }
+            form.openChoice = id
+        }
         form.edited()
     }
 
     private func pick(_ option: String) {
+        guard node.bool("disabled") != true else { return }
+        if let cursor {
+            cursor.move(node.id)
+            cursor.option = options.firstIndex { $0.value == option } ?? 0
+        }
         keysRefocus?.take()
         if let id = node.id, options.contains(where: { $0.more && $0.value == option }) {
             dispatch(node, .submit(.object((form?.values ?? [:]).merging([id: .string(option)]) { $1 })))
@@ -499,7 +523,10 @@ struct ChoiceNodeView: View {
         }
         commit()
         if let form {
-            if radio, accordion, !picksAtOnce, !serverOpens, let id = node.id, let next = form.question(after: id) { form.openChoice = next }
+            if radio, accordion, !picksAtOnce, !serverOpens, let id = node.id, let next = form.question(after: id) {
+                cursor?.move(next)
+                form.openChoice = next
+            }
             if picksAtOnce { dispatch(node, .submit(.object(form.values))) }
         } else {
             dispatch(node, .submit(value ?? .null))
@@ -532,6 +559,7 @@ struct ChoiceNodeView: View {
     }
 
     private func open() {
+        cursor?.move(node.id)
         keysRefocus?.take()
         if serverOpens, let id = node.id, let action = node.string("openAction") {
             dispatch(node, .named(action, .string(id)))
@@ -828,12 +856,6 @@ private struct AsideAskButton: View {
             HStack(spacing: theme.spacing.xs) {
                 Image(systemName: "bubble.left.and.bubble.right")
                 Text("Ask aside")
-                if let key {
-                    Text(key)
-                        .foregroundStyle(theme.faint)
-                        .padding(.horizontal, theme.spacing.xs)
-                        .overlay(RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.border, lineWidth: 1))
-                }
             }
             .font(theme.uiSmall)
             .foregroundStyle(theme.text2)
@@ -842,7 +864,7 @@ private struct AsideAskButton: View {
             .overlay(Capsule().stroke(theme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .help("Ask aside: a read-only side conversation about this option")
+        .help(KeyEntryLabel.tooltip("Ask aside: a read-only side conversation about this option", key: key))
     }
 }
 

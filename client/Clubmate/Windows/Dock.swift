@@ -50,7 +50,7 @@ struct Dock: View {
     }
 
     private var name: CGFloat {
-        min(DockText.width(workspace.name, theme: theme), DockText.longest(theme))
+        min(DockText.width(workspace.name, theme: theme), DockText.longest(theme, remote: workspace.remote))
     }
 
     private func slots(_ order: [String]) -> Slots {
@@ -140,6 +140,8 @@ struct DockWorkspace: Equatable {
     }
 
     var name: String
+    /// The name says the computer too, so it needs more room.
+    var remote = false
     var unread = 0
     var dot: String?
     var open: [Open] = []
@@ -226,8 +228,8 @@ enum DockText {
         TextLines.width(s, font: theme.nsFont(size: theme.uiSize - 1, bold: false))
     }
 
-    static func longest(_ theme: Theme) -> CGFloat {
-        width(String(repeating: "n", count: cells), theme: theme)
+    static func longest(_ theme: Theme, remote: Bool = false) -> CGFloat {
+        width(String(repeating: "n", count: remote ? 2 * cells : cells), theme: theme)
     }
 
     static func fixed(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {

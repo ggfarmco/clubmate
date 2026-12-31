@@ -130,7 +130,7 @@ func (a *app) triggers(ctx context.Context, workspace string) ([]trigger, error)
 	return out.Triggers, nil
 }
 
-func (a *app) ownTrigger(ctx context.Context, workspace, id string) (trigger, error) {
+func (a *app) ownTrigger(ctx context.Context, workspace, id, seen string) (trigger, error) {
 	all, err := a.triggers(ctx, workspace)
 	if err != nil {
 		return trigger{}, fmt.Errorf("triggers: %w", err)
@@ -140,10 +140,10 @@ func (a *app) ownTrigger(ctx context.Context, workspace, id string) (trigger, er
 			if !t.ours() {
 				return trigger{}, fmt.Errorf("trigger %s was not made on the Hooks screen; ask an agent to change it", id)
 			}
-			return t, nil
+			return t, checkSeen(t.row(), seen)
 		}
 	}
-	return trigger{}, fmt.Errorf("trigger %s: not found", id)
+	return trigger{}, errHookGone
 }
 
 type triggerArgs struct {
@@ -155,7 +155,7 @@ type triggerArgs struct {
 	Owner   string `json:"owner,omitempty"`
 }
 
-func (a *app) saveAction(ctx context.Context, workspace string, row saveRow, replace string) (string, error) {
+func (a *app) saveAction(ctx context.Context, workspace string, row saveRow, replace, seen string) (string, error) {
 	ev, ok := clubEventByID(row.Event)
 	if !ok {
 		return "", fmt.Errorf("event %q is not a Clubmate hook event", row.Event)
@@ -165,8 +165,12 @@ func (a *app) saveAction(ctx context.Context, workspace string, row saveRow, rep
 		return "", err
 	}
 	if replace != "" {
-		if _, err := a.ownTrigger(ctx, workspace, replace); err != nil {
+		t, err := a.ownTrigger(ctx, workspace, replace, seen)
+		if err != nil {
 			return "", err
+		}
+		if !t.row().Editable {
+			return "", errNotEditable
 		}
 	}
 	ctx, cancel := within(ctx, callWait)
@@ -185,8 +189,8 @@ func (a *app) saveAction(ctx context.Context, workspace string, row saveRow, rep
 	return out.ID, nil
 }
 
-func (a *app) toggleAction(ctx context.Context, workspace, id string) (bool, error) {
-	t, err := a.ownTrigger(ctx, workspace, id)
+func (a *app) toggleAction(ctx context.Context, workspace string, args idArgs) (bool, error) {
+	t, err := a.ownTrigger(ctx, workspace, args.ID, args.Seen)
 	if err != nil {
 		return false, err
 	}
@@ -196,19 +200,19 @@ func (a *app) toggleAction(ctx context.Context, workspace, id string) (bool, err
 	}
 	ctx, cancel := within(ctx, callWait)
 	defer cancel()
-	if err := a.h.RunCommand(ctx, command, workspace, triggerArgs{ID: id}, nil); err != nil {
+	if err := a.h.RunCommand(ctx, command, workspace, triggerArgs{ID: args.ID}, nil); err != nil {
 		return false, fmt.Errorf("triggers: %w", err)
 	}
 	return !t.Enabled, nil
 }
 
-func (a *app) deleteAction(ctx context.Context, workspace, id string) error {
-	if _, err := a.ownTrigger(ctx, workspace, id); err != nil {
+func (a *app) deleteAction(ctx context.Context, workspace string, args idArgs) error {
+	if _, err := a.ownTrigger(ctx, workspace, args.ID, args.Seen); err != nil {
 		return err
 	}
 	ctx, cancel := within(ctx, callWait)
 	defer cancel()
-	if err := a.h.RunCommand(ctx, cmdid.TriggersDelete, workspace, triggerArgs{ID: id}, nil); err != nil {
+	if err := a.h.RunCommand(ctx, cmdid.TriggersDelete, workspace, triggerArgs{ID: args.ID}, nil); err != nil {
 		return fmt.Errorf("triggers: %w", err)
 	}
 	return nil

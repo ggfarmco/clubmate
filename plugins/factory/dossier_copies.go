@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -34,22 +33,6 @@ type gateReading struct {
 	read   map[string]dossier.File
 	copies []dossier.Copy
 	done   bool
-}
-
-func originsOf(ctx context.Context, root string, paths []string) []dossier.Origin {
-	why := ignoredBy(ctx, paths, nil)
-	out := make([]dossier.Origin, 0, len(paths))
-	for _, path := range paths {
-		place, err := filepath.Rel(root, path)
-		out = append(out, dossier.Origin{
-			Path:    path,
-			Place:   place,
-			Ignored: why[path] == notIgnored || why[path] == notInRepo,
-			Dotted:  hiddenBelow(path, []string{root}),
-			Known:   err == nil && why[path] != notUnknown,
-		})
-	}
-	return out
 }
 
 func (a *app) checkNamed(ctx context.Context, ws string, c Card, docs []dossier.Source) ([]dossier.Copy, error) {
@@ -107,6 +90,16 @@ func (a *app) shownFiles(ctx context.Context, ws string, c Card, step string) (s
 		}
 	}
 	return out, nil
+}
+
+func rootOf(path string, roots []string) string {
+	root := ""
+	for _, r := range roots {
+		if gitrepo.Within(path, r) && len(r) > len(root) {
+			root = r
+		}
+	}
+	return root
 }
 
 func arrivedAt(entries []Entry, step string) time.Time {
@@ -210,7 +203,6 @@ func (a *app) recordShown(ctx context.Context, ws, card string, shown shownFiles
 		return nil, err
 	}
 	a.touch(ws, card, "")
-	a.touchFeeds(ws, card, "")
 	docs := &GateDocs{Versions: append([]string{}, shown.Kept...)}
 	docs.add(done.Versions...)
 	return docs, nil
@@ -222,9 +214,6 @@ func (a *app) gateCopies(ctx context.Context, ws string) (more bool, err error) 
 	for _, r := range a.store.requestsWhere(ws, open) {
 		if ctx.Err() != nil {
 			break
-		}
-		if a.store.mayWriteCard(ctx, ws, r.Card) != nil {
-			continue
 		}
 		if err := a.copyAtOpen(ctx, ws, r); err != nil && !errors.Is(err, errNoFolders) {
 			errs = append(errs, fmt.Errorf("card %s: %w", r.Card, err))
@@ -271,9 +260,6 @@ func (a *app) lateCopies(ctx context.Context, ws string) (more bool, err error) 
 	for _, r := range a.store.requestsWhere(ws, late) {
 		if ctx.Err() != nil {
 			break
-		}
-		if a.store.mayWriteCard(ctx, ws, r.Card) != nil {
-			continue
 		}
 		if err := a.copyLate(ctx, ws, r); err != nil && !errors.Is(err, errNoFolders) {
 			errs = append(errs, fmt.Errorf("card %s: %w", r.Card, err))

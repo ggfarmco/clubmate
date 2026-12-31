@@ -26,6 +26,11 @@ type locationsArgs struct {
 	From  string            `json:"from"`
 }
 
+type openArgs struct {
+	editorapi.OpenArgs
+	Root string `json:"root"`
+}
+
 type strictLocations struct {
 	locationsArgs
 }
@@ -41,9 +46,9 @@ type rootArgs struct {
 func (a *app) openCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, bool, error) {
 	switch cmd.ID {
 	case cmdOpen:
-		return handled(cmd, func(args editorapi.OpenArgs) (any, error) {
+		return handled(cmd, func(args openArgs) (any, error) {
 			return answer(a.launch.Open(ctx, launch.Open{
-				Workspace: cmd.WorkspaceID, Path: args.Path, Line: args.Line, Col: args.Col,
+				Workspace: cmd.WorkspaceID, Root: args.Root, Path: args.Path, Line: args.Line, Col: args.Col,
 				Focus: args.Focus, From: args.From, Who: whoOf(cmd),
 			}))
 		})
@@ -54,7 +59,7 @@ func (a *app) openCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, b
 			}))
 		})
 	case cmdSelection:
-		return handled(cmd, func(struct{}) (any, error) { return a.links.Selection(ctx, cmd.WorkspaceID) })
+		return handled(cmd, func(args rootArgs) (any, error) { return a.links.Selection(ctx, cmd.WorkspaceID, args.Root) })
 	case cmdReload:
 		return handled(cmd, func(args rootArgs) (any, error) { return nil, a.links.Reload(ctx, cmd.WorkspaceID, args.Root) })
 	case cmdid.EditorsGuardSwitch:
@@ -64,7 +69,7 @@ func (a *app) openCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, b
 }
 
 func whoOf(cmd pluginsdk.CommandRun) launch.Who {
-	return launch.Who{Via: cmd.Via, Caller: cmd.Caller, Agent: cmd.Agent, User: cmd.ByUser()}
+	return launch.Who{Via: cmd.Via, Caller: cmd.Caller, Agent: cmd.Agent, User: cmd.IsOwnerHere()}
 }
 
 func answer(r launch.Reply, err error) (any, error) {

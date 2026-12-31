@@ -40,6 +40,15 @@ public struct HubNotification: Sendable, Equatable, Codable {
         self.listed = listed
     }
 
+    /// The same notice under the names that this Mac gives to the things of that computer.
+    public func on(_ computer: String?) -> HubNotification {
+        guard let computer else { return self }
+        return HubNotification(
+            id: WorkspaceKey.mark(id, of: computer), workspace: WorkspaceKey.mark(workspace, of: computer), session: session, owner: owner, title: title, message: message, kind: kind,
+            viaAgent: viaAgent, source: source, date: date, request: request, origin: origin, open: open, listed: listed
+        )
+    }
+
     public init(_ alert: AgentAlert) {
         self.init(id: alert.id, workspace: alert.workspace, session: alert.session, owner: AgentNotifier.section, title: alert.title, message: alert.body, kind: alert.kind, source: .agentsSection, request: alert.request, listed: true)
     }
@@ -58,7 +67,7 @@ public struct HubNotification: Sendable, Equatable, Codable {
             date: posted.date,
             request: posted.request,
             origin: posted.origin,
-            open: posted.open,
+            open: posted.open ?? payload["question"]?.stringValue.flatMap(HubReveal.question),
             listed: posted.listed
         )
     }
@@ -110,11 +119,19 @@ public struct HubRow: WaitingItem, Identifiable {
         return [row.session.title, row.session.run?.number.map { "#\($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    public static func list(_ activity: JSONValue, known: Set<String>) -> [HubRow] {
+    /// `known` has the keys of this Mac, the activity has the ids of its computer.
+    public static func list(_ activity: JSONValue, known: Set<String>, on computer: String? = nil) -> [HubRow] {
         (activity.objectValue ?? [:])
-            .filter { known.contains($0.key) }
+            .map { (WorkspaceKey.mark($0.key, of: computer), $0.value) }
+            .filter { known.contains($0.0) }
             .flatMap { workspace, fields in (WaitingRow.rows(fields["waiting"]) ?? []).map { HubRow(workspace: workspace, row: $0) } }
             .sorted(by: older)
+    }
+
+    /// `agents.activity` of this Mac leaves out the questions between people. The Inbox screen has them.
+    public static func list(_ activity: JSONValue, questions inbox: JSONValue?, known: Set<String>) -> [HubRow] {
+        let questions = inbox.map { list($0, known: known) } ?? []
+        return (list(activity, known: known) + questions.filter { QuestionEntry.matches($0.row.session.id) }).sorted(by: older)
     }
 }
 
@@ -176,20 +193,85 @@ public struct HubFocus: Sendable, Equatable {
     }
 }
 
-public struct HubReveal: Sendable, Equatable {
-    public let section: String
-    public let event: UIEvent?
-    public let focusMain: Bool
+public enum HubReveal: Sendable, Equatable {
+    case session(String)
+    case page(NotifyOpen)
+    case secrets
+    case terminal(String)
+    case section(String)
+
+    /// The page of a question to a person.
+    static func question(_ id: String) -> NotifyOpen? {
+        QuestionEntry.matches(id) ? NotifyOpen(section: AgentsSection.id, page: "question:" + id) : nil
+    }
+
+    public init?(session: String, owner: String?) {
+        guard !session.isEmpty else { return nil }
+        if GraphRunID.matches(session) {
+            self = .page(NotifyOpen(section: AgentsSection.id, page: "run:" + session))
+        } else if GateEntry.matches(session) {
+            self = .page(NotifyOpen(section: AgentsSection.id, page: GateEntry.dockRow + session))
+        } else if CardEntry.matches(session) {
+            self = .page(NotifyOpen(section: FactorySection.id, page: CardEntry.page(of: session)))
+        } else if let question = Self.question(session) {
+            self = .page(question)
+        } else if SettingsEntry.matches(session) {
+            self = .secrets
+        } else {
+            switch owner ?? (AgentSessionID.matches(session) ? AgentsSection.id : nil) {
+            case AgentsSection.id: self = .session(session)
+            case TerminalsSection.id: self = .terminal(session)
+            case let name?: self = .section(name)
+            case nil: return nil
+            }
+        }
+    }
 }
 
 public struct NotificationHub: Sendable {
+    public static let route = "agents.inbox"
+    public static let notices = "notices"
+
+    // A snapshot can arrive before notify.posted. History must not consume
+    // the one live banner, nor should reading history produce banners.
+    private var historyOnly: [String?: Set<String>] = [:]
+    /// The ids as the computer knows them.
+    private var shared: [String?: Set<String>] = [:]
+    private var read: [String?: Set<String>] = [:]
+
+    public func readsToSend(to computer: String? = nil) -> Set<String> {
+        let handled = Set(inbox.entries.compactMap { $0.handled ? $0.id : nil })
+        return (shared[computer] ?? []).subtracting(read[computer] ?? []).filter { handled.contains(WorkspaceKey.mark($0, of: computer)) }
+    }
+
+    public mutating func mergeNotices(_ notices: [JSONValue], from computer: String? = nil, focus: HubFocus, now: Date = Date()) {
+        var ids = Set<String>()
+        var marks = Set<String>()
+        for value in notices {
+            guard let note = HubNotification.posted(value), !note.id.isEmpty, let at = note.date else { continue }
+            ids.insert(note.id)
+            let handled = value["read"] == .bool(true)
+            if handled { marks.insert(note.id) }
+            guard !note.coveredByAgentsSection else { continue }
+            let own = note.on(computer)
+            if inbox.add(own, at: at, handled: handled, now: now) { historyOnly[computer, default: []].insert(own.id) }
+        }
+        shared[computer] = ids
+        historyOnly[computer]?.formIntersection(ids.map { WorkspaceKey.mark($0, of: computer) })
+        read[computer] = marks
+        let handled = Set(marks.map { WorkspaceKey.mark($0, of: computer) })
+        inbox.handle { handled.contains($0.id) }
+        inbox.handleShown(focus)
+        inbox.learn(rows)
+    }
+
     public static let liveWindow: TimeInterval = 30
     static let answered = "Answered"
 
     public var inbox: NotificationInbox
     public private(set) var rows: [HubRow] = []
     public private(set) var trail = WaitingTrail<HubRow>()
-    public private(set) var listedAt: Date?
+    public private(set) var listedAt: [String?: Date] = [:]
 
     public init(inbox: NotificationInbox = NotificationInbox()) {
         self.inbox = inbox
@@ -207,20 +289,21 @@ public struct NotificationHub: Sendable {
             answered: trail.gone,
             notes: inbox.entries.filter { workspace == nil || $0.note.workspace == workspace }.map(\.line),
             eachError: true
-        ) { _ in listedAt }
+        ) { note in listedAt[note.workspace.flatMap { WorkspaceKey($0).computer }] }
     }
 
-    public mutating func list(_ listed: [HubRow], known: Set<String>, from start: Date, now: Date = Date()) {
-        rows = listed
-        listedAt = start
-        for row in trail.update(listed, listed: { known.contains($0.workspace) }, word: { _ in Self.answered }) where !inbox.asked(row) {
+    /// The rows of one computer. Those of the others stay as they are.
+    public mutating func list(_ listed: [HubRow], known: Set<String>, on computer: String? = nil, from start: Date, now: Date = Date()) {
+        rows = (rows.filter { WorkspaceKey($0.workspace).computer != computer } + listed).sorted(by: HubRow.older)
+        listedAt[computer] = start
+        for row in trail.update(rows, listed: { known.contains($0.workspace) }, word: { _ in Self.answered }) where !inbox.asked(row) {
             inbox.add(HubNotification(closed: row), at: start, handled: true, now: now)
         }
         inbox.learn(listed)
     }
 
-    public mutating func unlist() {
-        rows = []
+    public mutating func unlist(_ computer: String? = nil) {
+        rows.removeAll { WorkspaceKey($0.workspace).computer == computer }
     }
 
     public mutating func settle() {
@@ -231,6 +314,12 @@ public struct NotificationHub: Sendable {
         defer { inbox.learn(rows) }
         if notification.coveredByAgentsSection { return false }
         let date = notification.date ?? now
+        if historyOnly[WorkspaceKey(notification.workspace).computer]?.remove(notification.id) != nil {
+            if !policy.allows(notification.kind) { inbox.handle(notification.id) }
+            return now.timeIntervalSince(date) <= Self.liveWindow
+                && !focus.shows(workspace: notification.workspace, session: notification.session)
+                && inbox.entries.contains { $0.id == notification.id && !$0.handled }
+        }
         guard policy.allows(notification.kind) else {
             if notification.source == .bus { inbox.add(notification, at: date, handled: true, now: now) }
             return false
@@ -248,7 +337,8 @@ public struct NotificationHub: Sendable {
 
     @discardableResult
     public mutating func handleResolved(workspace: String, session: String?, sessions: [AgentSession]) -> [String] {
-        let live = Set(AgentNotifier.requests(sessions).map(\.id))
+        let computer = WorkspaceKey(workspace).computer
+        let live = Set(AgentNotifier.requests(sessions).map { WorkspaceKey.mark($0.id, of: computer) })
         return inbox.handle {
             $0.note.source == .agentsSection && $0.note.workspace == workspace && (session == nil || $0.note.session == session) && !live.contains($0.id)
         }
@@ -264,35 +354,12 @@ public struct NotificationHub: Sendable {
         inbox.handle { $0.note.source == .bus && $0.note.request == nil && !$0.note.viaAgent && [.done, .stuck, .needsInput].contains($0.note.kind) && $0.note.workspace == workspace && $0.note.session == session }
     }
 
-    public mutating func keep(_ workspaces: Set<String>) {
-        inbox.keep(workspaces)
-        rows.removeAll { !workspaces.contains($0.workspace) }
-        trail.keep { workspaces.contains($0.workspace) }
-    }
-
-    public static func reveal(workspace: String, session: String, owner: String?) -> HubReveal? {
-        if GraphRunID.matches(session) {
-            return HubReveal(section: GraphRun.section, event: GraphRun.selectEvent(workspace: workspace, run: session), focusMain: true)
-        }
-        if GateEntry.matches(session) {
-            let event = UIEvent(workspaceId: workspace, slot: AgentNotifier.sidebarSlot, nodeId: AgentNotifier.sessionsNode, action: "select", value: .string(GateEntry.dockRow + session))
-            return HubReveal(section: AgentNotifier.section, event: event, focusMain: true)
-        }
-        if CardEntry.matches(session) || SettingsEntry.matches(session) {
-            let event = UIEvent(workspaceId: workspace, slot: AgentNotifier.sidebarSlot, nodeId: AgentNotifier.sessionsNode, action: "select", value: .string(CardEntry.page(of: session)))
-            return HubReveal(section: AgentNotifier.section, event: event, focusMain: false)
-        }
-        let section = owner ?? (AgentSessionID.matches(session) ? AgentNotifier.section : nil)
-        switch section {
-        case nil:
-            return nil
-        case AgentNotifier.section:
-            return HubReveal(section: AgentNotifier.section, event: AgentNotifier.selectEvent(workspace: workspace, session: session), focusMain: false)
-        case TerminalsSection.id:
-            return HubReveal(section: TerminalsSection.id, event: TerminalsSection.selectEvent(workspace: workspace, session: session), focusMain: true)
-        case let section?:
-            return HubReveal(section: section, event: nil, focusMain: true)
-        }
+    /// The workspaces of one computer that are still there. It says nothing about those of another one.
+    public mutating func keep(_ workspaces: Set<String>, on computer: String? = nil) {
+        func stays(_ workspace: String) -> Bool { WorkspaceKey(workspace).computer != computer || workspaces.contains(workspace) }
+        inbox.keep(where: stays)
+        rows.removeAll { !stays($0.workspace) }
+        trail.keep { stays($0.workspace) }
     }
 }
 

@@ -85,6 +85,10 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
     message: Text? "the error or the notice; after unsaved buffers, a question whose yes removes with `force`"
   }
 
+  port Editor "offer editor-nvim.pane with the mapped root to the requesting client" [within 10 seconds, once] {
+    show(workspace: WorkspaceId, repo: FolderPath, path: FolderPath): done | invalid | not_found
+  }
+
   port Git "git in the folders of the workspace" [unbounded, once] {
     worktrees(workspace: WorkspaceId): list(all: WorktreeList)
     [inherited("with no repo it is the first git folder, with no path the folder's own checkout")]
@@ -130,8 +134,9 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
       not_a_worktree { reject not_a_worktree }
     }
     if caller.session = none {
-      ask Workspaces.set_worktree(workspace, tree.repo, path) [within 10 seconds, once] {
-        no answer { reject unavailable }
+      ask Editor.show(workspace, tree.repo, path) [within 10 seconds, once] {
+        done { change nothing }
+        invalid, not_found, no answer { reject unavailable }
       }
     }
     return offered = caller.session != none
@@ -322,10 +327,10 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
   }
 
   block show_new(op: Operation, path: FolderPath) "if it cannot, the worktree stays; the status has no path" {
-    ask Workspaces.set_worktree(op.workspace, op.tree.repo, path) [within 10 seconds, once] {
+    ask Editor.show(op.workspace, op.tree.repo, path) [within 10 seconds, once] {
       done { change nothing }
       invalid, not_found, no answer {
-        set op.error = "the workspace did not switch to it"
+        set op.error = "the client did not open the editor"
         set op.path = none
       }
     }

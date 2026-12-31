@@ -3,6 +3,7 @@ package tunnel
 import (
 	"bytes"
 	"crypto/ecdh"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,13 +15,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var update = flag.Bool("update", false, "write testdata/vectors.json and the CompanionKit copies")
+var update = flag.Bool("update", false, "write testdata/vectors.json and the ClubmateClient copies")
 
 const (
 	vectorsPath = "testdata/vectors.json"
 	dictPath    = "dict-v1.bin"
-	kitFixtures = "../../client/CompanionKit/Tests/CompanionKitTests/Fixtures"
-	kitDict     = "../../client/CompanionKit/Sources/CompanionKit/Resources/dict-v1.bin"
+	kitFixtures = "../../client/ClubmateClient/Tests/ClubmateClientTests/Fixtures"
+	kitDict     = "../../client/ClubmateClient/Sources/ClubmateClient/Resources/dict-v1.bin"
 )
 
 var vectorTicketHash = hex.EncodeToString(hash("cmk_vector", nil))
@@ -39,6 +40,9 @@ var layout = []string{
 	"message plaintext = realLen (u32 BE) | content | zero padding. content = head JSON | 0x0A | body for types 1 and 2, body for types 3 and 4, deflated when flag bit 1 is set. realLen = length of content as sent (after deflate).",
 	"deflate: raw deflate (RFC 1951), level 6, fresh per message, preset dictionary dict-v1.bin when bits 2-3 = 1. Skipped when head | 0x0A | body is under 128 bytes, when the request head has \"z\":0, or when the deflated bytes are not shorter.",
 	"padding: the whole message plaintext (realLen included) rounds up to a multiple of 64, at least 64, up to 1024; above 1024 to the first b >= size of b = 1024, b = b + floor(b / 20).",
+	"stream (/v2/stream): streamKey = Ed25519 public key of the device; streamSign = Ed25519(streamSeed, UTF-8 'clubmate stream v1' | h2 | UTF-8 streamDevice). Over a WebSocket the channel id is socketChannel = 'ws_' | hex(SHA256(msg1)[0:12]), and each counter must be the last one plus 1.",
+	"host key: hostKeyProof = HMAC-SHA256(key SHA256(UTF-8 hostKeyToken), hostKeyNonce | macStaticPub).",
+	"device code (/pair of a person): deviceCode = the first 12 characters of Crockford base32 (0123456789ABCDEFGHJKMNPQRSTVWXYZ) of SHA256(UTF-8 'clubmate device code v1' | macStaticPub | streamKey), in groups of 4 joined by '-'.",
 	"push batch = repeated kind (1 data, 2 end) | id (16 bytes) | len (u32 BE) | bytes. SSE frame = 'data: ' | base64(bytes) | '\\n\\n'.",
 }
 
@@ -68,6 +72,12 @@ type vectors struct {
 	Msg1          string         `json:"msg1"`
 	Msg2          string         `json:"msg2"`
 	DictV1SHA256  string         `json:"dictV1SHA256"`
+	StreamSeed    string         `json:"streamSeed"`
+	StreamKey     string         `json:"streamKey"`
+	StreamDevice  string         `json:"streamDevice"`
+	StreamSign    string         `json:"streamSign"`
+	DeviceCode    string         `json:"deviceCode"`
+	SocketChannel string         `json:"socketChannel"`
 	Buckets       []vectorBucket `json:"buckets"`
 	Packs         []vectorPack   `json:"packs"`
 	Records       []vectorRecord `json:"records"`
@@ -126,7 +136,21 @@ func makeVectors(t *testing.T) []byte {
 	dev, err := ini.Finish(ch, msg2)
 	require.NoError(t, err)
 
+	const device = "device-1"
+	seed := sha256.Sum256([]byte("device sign"))
+	signer := ed25519.NewKeyFromSeed(seed[:])
+	public := signer.Public().(ed25519.PublicKey)
+	sign := dev.Sign(signer, device)
+	require.True(t, mac.Signed(public, device, sign))
+	require.False(t, mac.Signed(public, "device-2", sign))
+
 	v := vectors{
+		StreamSeed:    hex.EncodeToString(seed[:]),
+		StreamKey:     hex.EncodeToString(public),
+		StreamDevice:  device,
+		StreamSign:    hex.EncodeToString(sign),
+		SocketChannel: SocketChannel(msg1),
+		DeviceCode:    DeviceCode(s.Public(), public),
 		Layout:        layout,
 		MacStaticPriv: hex.EncodeToString(s.Bytes()),
 		MacStaticPub:  hex.EncodeToString(s.Public()),
@@ -246,7 +270,7 @@ func TestVectorsStable(t *testing.T) {
 	require.Equal(t, string(want), string(got), "run go test ./pkg/tunnel -run TestVectorsStable -update")
 }
 
-func TestCompanionKitCopiesMatch(t *testing.T) {
+func TestClientCopiesMatch(t *testing.T) {
 	for _, c := range []struct{ src, dst string }{
 		{vectorsPath, filepath.Join(kitFixtures, "tunnel-vectors.json")},
 		{dictPath, filepath.Join(kitFixtures, "dict-v1.bin")},

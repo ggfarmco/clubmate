@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/runtime"
 )
 
@@ -22,6 +24,7 @@ const (
 	signedOutStart       = "Failed to authenticate. API Error: 401"
 	browserSignInNote    = "Finish signing in to %s in your browser; the session retries when you are done."
 	browserSignInTimeout = 10 * time.Minute
+	signInAskLimit       = 15 * time.Second
 )
 
 var (
@@ -49,12 +52,12 @@ func (a *app) authRequired(sid string, p *agentProc, err error) error {
 }
 
 func isAuthRequired(err error) bool {
-	rpcErr, ok := errors.AsType[*acp.Error](err)
-	return ok && rpcErr.Code == acp.CodeAuthRequired
+	rpcErr, ok := errors.AsType[*harness.Error](err)
+	return ok && rpcErr.Code == harness.CodeAuthRequired
 }
 
 func agentMessage(err error) string {
-	if rpcErr, ok := errors.AsType[*acp.Error](err); ok && rpcErr.Message != "" {
+	if rpcErr, ok := errors.AsType[*harness.Error](err); ok && rpcErr.Message != "" {
 		return rpcErr.Message
 	}
 	return err.Error()
@@ -66,8 +69,8 @@ func needsSignIn(err error) bool {
 }
 
 func signedOutText(kind string, payload json.RawMessage) string {
-	var chunk acp.ContentChunk
-	if kind != acp.UpdateAgentMessageChunk || json.Unmarshal(payload, &chunk) != nil || chunk.Content.Type != "text" {
+	var chunk harness.ContentChunk
+	if kind != harness.UpdateAgentMessageChunk || json.Unmarshal(payload, &chunk) != nil || chunk.Content.Type != "text" {
 		return ""
 	}
 	text := strings.TrimSpace(chunk.Content.Text)
@@ -157,6 +160,7 @@ func (a *app) clearSignIn(agentID string) (changed, resume []*session) {
 			resume = append(resume, s)
 		}
 	}
+	a.usage.SignedIn(agentID)
 	a.setupChecks.signedIn(agentID)
 	if len(changed) > 0 {
 		a.agentsChanged()
@@ -206,7 +210,7 @@ func (a *app) needsAuth(sid string, p *agentProc) error {
 
 func (p *agentProc) browserAuth() (authCommand, bool) {
 	want := agentByID(p.agent).Auth()
-	if want.Terminal || want.MethodID == "" || !slices.ContainsFunc(p.auth, func(m acp.AuthMethod) bool { return m.ID == want.MethodID }) {
+	if want.Terminal || want.MethodID == "" || !slices.ContainsFunc(p.auth, func(m harness.AuthMethod) bool { return m.ID == want.MethodID }) {
 		return authCommand{}, false
 	}
 	return authCommand{method: want.MethodID, label: want.Label}, true
@@ -239,18 +243,68 @@ func (a *app) runBrowserSignIn(ctx context.Context, cancel context.CancelFunc, r
 	}
 	a.setupChecks.work.SignInEnded(agentOf(rec).ID(), end.Failure())
 	if err == nil {
+		a.mu.Lock()
+		for p := range a.live {
+			if p.route == routeDirect {
+				p.mu.Lock()
+				p.oldAccount = true
+				p.mu.Unlock()
+			}
+		}
+		a.mu.Unlock()
 		a.loginWorks(agentOf(rec).ID())
 	}
 	a.setupChecks.changed()
 }
 
 func (a *app) authenticate(ctx context.Context, rec record, method string) error {
+	if a.routeOf(ctx, rec) == routeDirect {
+		// The process of the session can be gone, so the sign-in belongs to none.
+		show := signInShow(a.session(rec.ID), openInBrowser)
+		err := a.codexService.Use(ctx, func(ctx context.Context, c harness.Conn) error {
+			return signInOn(ctx, c, rec.Agent, signInMethod(goruntime.GOOS, agentOf(rec).Auth(), method), show)
+		})
+		if err == nil {
+			go codexModelsPart(a).fill(a.host.Own("list the models of Codex"))
+		}
+		return err
+	}
 	p, err := a.ensureProc(ctx, rec)
 	if err != nil {
 		return err
 	}
 	defer a.attachEnded(p)
-	return p.conn.Call(acp.WithCancelRequest(ctx), acp.MethodAuthenticate, acp.AuthenticateRequest{MethodID: method}, nil)
+	return signInOn(ctx, p.conn, rec.Agent, method, func(step harness.SignInStep) error { return openInBrowser(step.URL) })
+}
+
+func signInOn(ctx context.Context, c harness.Conn, agentID, method string, show func(harness.SignInStep) error) error {
+	in, ok := c.(harness.SignIner)
+	if !ok {
+		return fmt.Errorf("%s has no sign-in in the browser", agentLabel(agentID))
+	}
+	return in.SignIn(ctx, method, show)
+}
+
+// signInMethod picks the way that works on a computer with no screen.
+func signInMethod(system string, auth agent.Auth, method string) string {
+	if system == "linux" && auth.NoBrowser != "" {
+		return auth.NoBrowser
+	}
+	return method
+}
+
+// signInShow gives the user the page of a sign-in: in the browser, or in the session with the code to type there.
+func signInShow(s *session, open func(link string) error) func(harness.SignInStep) error {
+	return func(step harness.SignInStep) error {
+		if step.Code == "" {
+			return open(step.URL)
+		}
+		if s == nil {
+			return errNoSignIn
+		}
+		s.notice("Sign in with the code "+step.Code, "Open "+step.URL+" on any device and type the code there. The session goes on when you are done.")
+		return nil
+	}
 }
 
 func (a *app) kickAll() {

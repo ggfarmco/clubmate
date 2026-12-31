@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,18 +52,21 @@ func (s *session) askDocsToMove(requests []string) []askdoc.Payload {
 	return out
 }
 
+// takeAskDocs opens the docs in the next session. A repeat after an error opens none a second time.
 func (s *session) takeAskDocs(docs []askdoc.Payload) {
 	if len(docs) == 0 {
 		return
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.loadLocked()
 	for _, p := range docs {
+		if slices.ContainsFunc(s.askDocs, func(d *askDocState) bool { return d.Path == p.Path && d.Title == p.Title }) {
+			continue
+		}
 		p.Request = s.askDocs.NextRequest()
 		s.recordLocked(s.actor(), kindAskDoc, p)
 	}
-	s.mu.Unlock()
-	s.changed(changeStatus, true)
 }
 
 func askMovedText(docs []askdoc.Payload) string {

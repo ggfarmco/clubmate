@@ -205,10 +205,12 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 	if !ok {
 		return nil, errCardNotFound
 	}
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return nil, err
+	b, _ := a.store.board(ws, c.Board)
+	runtime := ownRuntime(a.exec.Runtimes(ctx, ws, b.Repo), "")
+	if ag == nil && runtime == "" {
+		return nil, errRuntimesUnknown
 	}
-	rec := a.newRetro(c, ag)
+	rec := a.newRetro(c, ag, runtime)
 	if err := a.store.addRetro(ctx, ws, rec); err != nil {
 		return nil, err
 	}
@@ -216,10 +218,10 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 	return retroReply{Run: rec.Run, Card: c.ID, Agent: rec.Agent}, nil
 }
 
-func (a *app) newRetro(c Card, ag *Agent) Retro {
+func (a *app) newRetro(c Card, ag *Agent, runtime string) Retro {
 	rec := Retro{Run: id.New("fs"), Card: c.ID, Number: c.Number, At: a.now()}
 	if ag == nil {
-		rec.Team, rec.By = true, Address(addrModel+":"+defaultRuntime)
+		rec.Team, rec.By = true, runtimeAddress(runtime)
 		return rec
 	}
 	rec.Agent, rec.By = ag.ID, agentAddress(ag.ID)
@@ -243,6 +245,7 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 			return err
 		}
 	}
+	runtime, _ := modelOf(rec.By)
 	start := StepStart{
 		Workspace: ws,
 		Card:      c.ID,
@@ -253,14 +256,14 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 		Base:      startBase(c, b),
 		Repo:      b.Repo,
 		Run:       rec.Run,
-		Runtime:   defaultRuntime,
+		Runtime:   cmp.Or(runtime, legacyRuntime),
 	}
 	var owners []Agent
 	if rec.Team {
 		owners = a.store.agents(ws)
 	} else if ag, ok := a.store.agent(ws, rec.Agent); ok {
 		owners = []Agent{ag}
-		start.Runtime, start.Model, start.Effort = cmp.Or(ag.Runtime, defaultRuntime), ag.Model, ag.Effort
+		start.Runtime, start.Model, start.Effort = cmp.Or(ag.Runtime, legacyRuntime), ag.Model, ag.Effort
 	}
 	shownAt := a.now()
 	notes, err := a.fetchNotes(ctx, ws, agentIDs(owners), "")
@@ -278,9 +281,6 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 			fmt.Fprintf(os.Stderr, "factory: the retro of card #%d runs in the main checkout: %v\n", c.Number, err)
 		}
 		start.Worktree = place.Path
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
 	}
 	if _, err := a.store.updateRetro(ctx, ws, rec.Run, func(r *Retro) {
 		if r.ShownAt.IsZero() {
@@ -697,9 +697,6 @@ func (r applied) why() string {
 func (a *app) postRetros(ctx context.Context, ws string) {
 	for _, r := range a.store.retroList(ws) {
 		if !r.unposted() {
-			continue
-		}
-		if _, ok := a.cardAction(ctx, ws, r.Card); !ok {
 			continue
 		}
 		a.launchAsync(ws, "retro-post/"+r.Run, func(ctx context.Context) error {

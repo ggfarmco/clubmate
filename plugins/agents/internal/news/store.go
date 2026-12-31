@@ -98,14 +98,18 @@ type Store struct {
 
 	write sync.Mutex
 
-	mu     sync.RWMutex
-	state  State
-	spans  []Span
-	spaces map[string]*space
+	mu      sync.RWMutex
+	notices []SavedNotice
+	state   State
+	spans   []Span
+	spaces  map[string]*space
 }
 
 func Load(ctx context.Context, kv KV, now func() time.Time) (*Store, error) {
 	s := &Store{kv: kv, now: now, spaces: map[string]*space{}}
+	if _, err := kv.StorageGet(ctx, noticesKey, &s.notices); err != nil {
+		return nil, err
+	}
 	if _, err := kv.StorageGet(ctx, stateKey, &s.state); err != nil {
 		return nil, fmt.Errorf("read %s: %w", stateKey, err)
 	}

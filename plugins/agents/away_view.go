@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	awayPageID   = "away"
-	awaySection  = "agents.away"
-	awayMainSlot = awaySection + ".main"
+	awayPageID  = "away"
+	awaySection = "agents.away"
+
 	awayTitle    = "While you were away"
 	awayIcon     = "sun.horizon"
 	awayTree     = "away/rows"
@@ -156,13 +156,6 @@ func awayParent(items []sdui.TreeItem, id string) string {
 		}
 	}
 	return ""
-}
-
-func (p awayPage) view() sdui.Node {
-	if p.Phone {
-		return p.phoneView()
-	}
-	return p.macView()
 }
 
 func (p awayPage) header(actions ...sdui.Node) sdui.Node {
@@ -317,9 +310,7 @@ func (p awayPage) folds() []sdui.TreeItem {
 	var out []sdui.TreeItem
 	fold := func(id, label, detail, tone string, rows func() []sdui.TreeItem) {
 		it := sdui.TreeItem{ID: id, Label: label, Detail: detail, DetailTone: tone, HasChildren: true, Action: true, Expanded: !p.folded(id, false)}
-		if it.Expanded {
-			it.Children = rows()
-		}
+		it.Children = rows()
 		out = append(out, it)
 	}
 	if n := p.View.Away.Done(); n > 0 {
@@ -365,9 +356,7 @@ func (p awayPage) group(id, label string, count int, open bool, rows func() []sd
 	if p.Phone {
 		it.Label, it.Detail = label+" · "+it.Detail, ""
 	}
-	if it.Expanded {
-		it.Children = rows()
-	}
+	it.Children = rows()
 	return it
 }
 
@@ -437,9 +426,10 @@ func (p awayPage) row(it news.Item, at string) sdui.TreeItem {
 	out.Caption = strings.Join(nonEmpty(when, out.Caption), " · ")
 	if len(it.Acts) > 0 {
 		out.HasChildren, out.Expanded = true, !p.folded(foldRow+it.ID, false)
-		if out.Expanded {
-			out.Children = phoneActs(it, p.Editors)
-		}
+		out.Children = phoneActs(it, p.Editors)
+	} else if it.Open.Kind == news.OpenDiff {
+		// The diff opens only on the Mac: a fixed row with no rows below takes no tap and has no chevron.
+		out.HasChildren, out.Fixed = true, true
 	}
 	return out
 }
@@ -450,7 +440,7 @@ func phoneActs(it news.Item, st editorapi.State) []sdui.TreeItem {
 		why = "Why it stopped, and the diff"
 	}
 	var out []sdui.TreeItem
-	if label := awayOpens(it, st); label != "" {
+	if label := awayOpens(it, st); label != "" && it.Open.Kind != news.OpenDiff {
 		out = append(out, sdui.TreeItem{ID: awayOpenID + it.ID, Label: label, Icon: "arrow.right", Caption: why, Action: true})
 	}
 	for _, act := range it.Acts {

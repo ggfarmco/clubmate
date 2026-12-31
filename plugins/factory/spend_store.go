@@ -99,7 +99,7 @@ func (a *app) readSpend(ctx context.Context, ws string) error {
 func (a *app) whoRan(ctx context.Context, ws, card string) map[string]Address {
 	out := map[string]Address{}
 	keep := func(run string, by Address) {
-		if run != "" && fillerKind(by) && !isUserAddress(by) {
+		if run != "" && fillerKind(by) && !isHuman(by) {
 			out[sessionOf(run)] = by
 		}
 	}

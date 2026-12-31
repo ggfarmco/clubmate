@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"sync"
 
 	"clubmate/pkg/contract"
@@ -15,14 +13,10 @@ import (
 )
 
 const (
-	mainSlot        = "editor-nvim.main"
-	statusSlot      = "editor-nvim.status"
 	closedTopic     = "editor-nvim.closed"
 	sessionTitle    = "nvim"
 	gitChangedTopic = "git.changed"
 )
-
-var errUnknownAction = errors.New("unknown action")
 
 type app struct {
 	host     *tuihost.Host[*client, nvimState]
@@ -34,6 +28,7 @@ type app struct {
 	activities coalescer
 	needsMu    sync.Mutex
 	needs      map[string]map[string]bool
+	rows       map[string]listRows
 
 	fronts frontReviews
 }
@@ -42,10 +37,11 @@ func main() {
 	a := &app{}
 	a.host = tuihost.New(a.spec())
 	a.heads = editorroot.NewHeads(a.host.IsDeleted)
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, FSChanged: a.fsChanged})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, FSChanged: a.fsChanged})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	a.addRoutes(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -91,12 +87,6 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 	if ev.Topic == gitChangedTopic {
 		return
 	}
-	if ev.Topic == contract.TopicUIScreen {
-		var screen contract.UIScreen
-		if err := json.Unmarshal(ev.Payload, &screen); err == nil {
-			go a.screenShown(h, screen)
-		}
-	}
 	if a.host.BusEvent(ctx, h, ev) {
 		if ev.Topic == contract.TopicWorkspaceDeleted {
 			var p contract.WorkspaceDeleted
@@ -118,19 +108,6 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			logError(themeTopic, err)
 		}
 	}
-}
-
-func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Slot == sidebarSlot {
-		return nil, a.sidebarEvent(ctx, h, ev)
-	}
-	if ev.Slot == statusSlot && ev.Action == sendAction {
-		return nil, a.sendReview(ctx, h, ev.WorkspaceID)
-	}
-	if ok, err := a.host.UIEvent(ctx, h, ev); ok {
-		return nil, err
-	}
-	return nil, fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
 func logError(what string, err error) {

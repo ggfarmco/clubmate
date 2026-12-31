@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,7 +12,6 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -38,7 +36,6 @@ var (
 	errAgreedBoth   = errors.New("pass agreed or description, not both")
 	errUseAgreed    = errors.New("in a discussion pass agreed: Clubmate puts your text above the user's and keeps theirs")
 	errDiscussMode  = errors.New("invalid_params: a discussion has no mode: the agent asks before each change and Clubmate refuses edits")
-	errDiscussAgent = errors.New("invalid_params: only claude and codex can discuss a task")
 )
 
 type Discussion struct {
@@ -51,79 +48,21 @@ type Discussion struct {
 	AgreedSum   string    `json:"agreedSum,omitempty"`
 }
 
-type editorGuard struct {
-	task   int
-	prev   string
-	head   string
-	before string
-	after  string
-	merged bool
-}
-
 func (b *backlog) discussCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
 	if err := b.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
-	opts := args.startOptions
-	switch {
-	case opts.Mode != "":
+	if args.Mode != "" {
 		return nil, errDiscussMode
-	case opts.Agent != "" && !agentpick.Talks(opts.Agent):
-		return nil, errDiscussAgent
 	}
-	if err := opts.check(); err != nil {
-		return nil, err
-	}
-	ws := cmd.WorkspaceID
-	t, release, err := b.store.reserve(ctx, ws, args.ID, args.Seen, discussable)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	linked, err := b.linked(ctx, ws, t)
-	if err != nil {
-		return nil, err
-	}
-	if cmd.Caller == "" {
-		if named := b.withAgent(ctx, ws, opts); agentpick.Talks(named.Agent) {
-			opts = named
-		}
-	}
-	run := opts.agentsNewArgs(&t)
-	run["prompt"] = discussPrompt(t, linked, opts.Prompt)
-	run["discuss"] = map[string]any{"task": t.ID, "title": t.Title}
-	if cmd.Via == remotePlugin {
-		run["background"] = true
-	}
-	var res startResult
-	if err := b.h.RunCommandFor(ctx, cmd.Caller, cmdid.AgentsNew, ws, run, &res); err != nil {
-		return nil, err
-	}
-	if res.Session == "" {
-		return nil, errNoSession
-	}
-	b.live.invalidate(ws)
-	agent := b.catalog(ctx, ws).Agent(cmp.Or(opts.Agent, agentClaude)).Label
-	t, cursor, err := b.change(ctx, ws, t.ID, "", kindUpdated, "", func(t *Task) error {
-		if err := discussable(t); err != nil {
-			return err
-		}
-		t.Discussion = &Discussion{Session: res.Session, Agent: agent, At: time.Now().UTC()}
-		return nil
-	})
-	if err != nil {
-		b.endTalk(ctx, ws, res.Session)
-		return nil, err
-	}
-	b.followTask(ctx, ws, t)
-	return startResult{Session: res.Session, Cursor: cursor}, nil
+	return b.discuss(ctx, cmd.WorkspaceID, cmd.Caller, args)
 }
 
 func (b *backlog) workHereCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
 	if err := b.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
-	t, cursor, _, err := b.workHere(ctx, cmd.WorkspaceID, args.ID, args.Seen, "")
+	t, cursor, _, err := b.workHere(ctx, cmd.WorkspaceID, args, "")
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +70,7 @@ func (b *backlog) workHereCmd(ctx context.Context, cmd pluginsdk.CommandRun, arg
 }
 
 func (b *backlog) claimDiscussed(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs, session string) (any, error) {
-	t, cursor, rules, err := b.workHere(ctx, cmd.WorkspaceID, args.ID, args.Seen, session)
+	t, cursor, rules, err := b.workHere(ctx, cmd.WorkspaceID, args, session)
 	if t.ID == 0 {
 		return nil, err
 	}
@@ -144,8 +83,9 @@ func (b *backlog) claimDiscussed(ctx context.Context, cmd pluginsdk.CommandRun, 
 	return reply, nil
 }
 
-func (b *backlog) workHere(ctx context.Context, ws string, id int, seen, self string) (Task, string, string, error) {
-	t, release, err := b.store.reserve(ctx, ws, id, seen, func(t *Task) error {
+func (b *backlog) workHere(ctx context.Context, ws string, args commandArgs, self string) (Task, string, string, error) {
+	e := args.edit(stateFields...)
+	t, release, err := b.store.reserve(ctx, ws, args.ID, e, func(t *Task) error {
 		if t.Discussion == nil {
 			return fmt.Errorf("task #%d: %w", t.ID, errNotDiscussed)
 		}
@@ -154,12 +94,15 @@ func (b *backlog) workHere(ctx context.Context, ws string, id int, seen, self st
 		}
 		return nil
 	})
+	if errors.Is(err, errRepeated) {
+		return t, "", "", nil
+	}
 	if err != nil {
 		return Task{}, "", "", err
 	}
 	defer release()
 	session := t.Discussion.Session
-	t, cursor, err := b.claim(ctx, ws, id, "", b.ownerMove(ctx, ws, session, whyStarted), func(t *Task) error {
+	t, cursor, err := b.claim(ctx, ws, args.ID, edit{request: e.request}, b.ownerMove(ctx, ws, session, whyStarted), func(t *Task) error {
 		if t.Discussion == nil || t.Discussion.Session != session {
 			return fmt.Errorf("task #%d: %w", t.ID, errNotDiscussed)
 		}
@@ -170,7 +113,7 @@ func (b *backlog) workHere(ctx context.Context, ws string, id int, seen, self st
 	}
 	prompt := ""
 	if self == "" {
-		prompt = workPrompt(id)
+		prompt = workPrompt(args.ID)
 	}
 	rules, err := b.startTalk(ctx, ws, session, prompt)
 	return t, cursor, rules, err
@@ -180,22 +123,22 @@ func (b *backlog) keepCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	if err := b.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
-	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.Seen, kindUpdated, "", func(t *Task) error {
+	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.edit(stateFields...), kindUpdated, "", func(t *Task) error {
 		if t.Discussion == nil {
 			return fmt.Errorf("task #%d: %w", t.ID, errNotDiscussed)
 		}
 		t.Discussion = nil
 		return nil
 	})
-	if err != nil {
+	if failed(err) {
 		return nil, err
 	}
-	return taskReply{Task: t, Cursor: cursor}, nil
+	return b.taskReply(ctx, cmd.WorkspaceID, t, cursor), nil
 }
 
 func (b *backlog) leaveTalk(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs, session string) (any, bool, error) {
 	ws := cmd.WorkspaceID
-	t, cursor, err := b.store.mutate(ctx, ws, args.ID, args.Seen, func(t *Task) error {
+	t, cursor, err := b.store.mutate(ctx, ws, args.ID, args.edit(stateFields...), func(t *Task) error {
 		if t.Discussion == nil || t.Discussion.Session != session {
 			return errUnchanged
 		}
@@ -208,6 +151,9 @@ func (b *backlog) leaveTalk(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if errors.Is(err, errUnchanged) {
 		return nil, false, nil
 	}
+	if errors.Is(err, errRepeated) {
+		return b.reply(ctx, cmd, t, cursor), true, nil
+	}
 	if err != nil {
 		return nil, true, err
 	}
@@ -217,7 +163,7 @@ func (b *backlog) leaveTalk(ctx context.Context, cmd pluginsdk.CommandRun, args 
 }
 
 func (b *backlog) dropTalk(ctx context.Context, ws string, id int, session string) {
-	_, _, err := b.store.mutate(ctx, ws, id, "", func(t *Task) error {
+	_, _, err := b.store.mutate(ctx, ws, id, edit{}, func(t *Task) error {
 		if t.Discussion == nil || t.Discussion.Session != session {
 			return errUnchanged
 		}
@@ -265,11 +211,11 @@ func discussHeld(t *Task) error {
 	return fmt.Errorf("task #%d is in a discussion with %s: open it, or end it first", t.ID, t.Discussion.Agent)
 }
 
-func (t *Task) heldFrom(who actor) error {
+func (t *Task) heldFrom(ctx context.Context, who actor) error {
 	if !who.Agent {
 		return nil
 	}
-	if err := boardHeld(t); err != nil {
+	if err := boardHeld(ctx, t); err != nil {
 		return err
 	}
 	if t.Discussion != nil && who.Session == t.Discussion.Session {
@@ -278,8 +224,8 @@ func (t *Task) heldFrom(who actor) error {
 	return discussHeld(t)
 }
 
-func discussable(t *Task) error {
-	if err := boardHeld(t); err != nil {
+func discussable(ctx context.Context, t *Task) error {
+	if err := boardHeld(ctx, t); err != nil {
 		return err
 	}
 	if err := discussHeld(t); err != nil {
@@ -291,7 +237,7 @@ func discussable(t *Task) error {
 	return fmt.Errorf("task #%d is %s: only an idea or a todo task can be discussed", t.ID, t.Status)
 }
 
-func (t *Task) checkTalkEdit(self string, isAgent bool, args commandArgs) error {
+func (t *Task) checkTalkEdit(ctx context.Context, self string, isAgent bool, args commandArgs) error {
 	own := t.Discussion != nil && t.Discussion.Session == self
 	switch {
 	case args.Agreed != nil && !own:
@@ -303,12 +249,12 @@ func (t *Task) checkTalkEdit(self string, isAgent bool, args commandArgs) error 
 	case own && args.Description != nil:
 		return errUseAgreed
 	case isAgent && t.Discussion != nil && args.Status != nil && *args.Status != t.Status:
-		return t.heldFrom(actor{Owner: self, Agent: true, Session: self})
+		return t.heldFrom(ctx, actor{Owner: self, Agent: true, Session: self})
 	}
 	return nil
 }
 
-func (b *backlog) writeAgreed(ws string, t *Task, agreed string) error {
+func writeAgreed(t *Task, agreed string) error {
 	d := *t.Discussion
 	now := time.Now()
 	head := "**Agreed on " + now.Format(agreedDate) + "**\n\n" + strings.TrimSpace(agreed)
@@ -317,7 +263,6 @@ func (b *backlog) writeAgreed(ws string, t *Task, agreed string) error {
 	if over := len(next) - maxDescBytes; over > 0 {
 		return fmt.Errorf("the description holds at most %d KiB and nothing is cut: make agreed at least %d bytes shorter", maxDescBytes>>10, over)
 	}
-	b.guardEditor(ws, editorGuard{task: t.ID, prev: prev, head: head, before: t.Description, after: next})
 	d.Updated, d.AgreedBytes, d.AgreedSum = now.UTC(), len(head), sumOf(head)
 	t.Description, t.Discussion = next, &d
 	return nil
@@ -343,46 +288,6 @@ func withAgreed(description, prev, head string) string {
 func sumOf(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:8])
-}
-
-func (b *backlog) guardEditor(ws string, g editorGuard) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if w, ok := b.ui[ws]; ok && (w.editing == g.task || g.before == "") {
-		w.guard = &g
-	}
-}
-
-func (b *backlog) mergeEditor(w *workspaceUI, id int, drawn bool, text string) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	g := w.guard
-	if g == nil || g.task != id {
-		return text
-	}
-	seen := shared(text, g.before) <= shared(text, g.after)
-	if text == g.before {
-		seen = !g.merged
-	}
-	if drawn && seen {
-		w.guard = nil
-		return text
-	}
-	g.before, g.after, g.merged = text, withAgreed(text, g.prev, g.head), true
-	return g.after
-}
-
-func shared(a, b string) int {
-	n := min(len(a), len(b))
-	head := 0
-	for head < n && a[head] == b[head] {
-		head++
-	}
-	tail := 0
-	for tail < n-head && a[len(a)-1-tail] == b[len(b)-1-tail] {
-		tail++
-	}
-	return head + tail
 }
 
 func (b *backlog) startTalk(ctx context.Context, ws, session, prompt string) (string, error) {
@@ -490,7 +395,7 @@ func (b *backlog) followTask(ctx context.Context, ws string, t Task) {
 	if !ok || s.NeedsYou == t.Discussion.NeedsYou {
 		return
 	}
-	_, _, err := b.store.mutate(ctx, ws, t.ID, "", func(t *Task) error {
+	_, _, err := b.store.mutate(ctx, ws, t.ID, edit{}, func(t *Task) error {
 		if t.Discussion == nil || t.Discussion.Session != session {
 			return errUnchanged
 		}
@@ -506,12 +411,10 @@ func (b *backlog) followTask(ctx context.Context, ws string, t Task) {
 
 func (b *backlog) settleTalk(ctx context.Context, ws string, s agentsapi.Session) {
 	id := s.Discussion.Task
-	if b.store.busy(ws, id) {
-		b.owe(ws, s.ID, true)
-		return
-	}
 	t, err := b.store.get(ctx, ws, id)
 	switch {
+	case err == nil && b.store.busy(ws, &t) || err == nil && t.starting != nil && t.starting.Session == s.ID:
+		b.owe(ws, s.ID, true)
 	case err != nil && !errors.Is(err, errTaskNotFound):
 		logError("settle the discussion "+s.ID, err)
 	case err == nil && t.Discussion != nil && t.Discussion.Session == s.ID:

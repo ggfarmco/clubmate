@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/editorapi"
 )
@@ -117,11 +117,11 @@ type toolFields struct {
 }
 
 type toolContent struct {
-	Type    string           `json:"type"`
-	Content acp.ContentBlock `json:"content"`
-	Path    string           `json:"path"`
-	OldText *string          `json:"oldText"`
-	NewText string           `json:"newText"`
+	Type    string               `json:"type"`
+	Content harness.ContentBlock `json:"content"`
+	Path    string               `json:"path"`
+	OldText *string              `json:"oldText"`
+	NewText string               `json:"newText"`
 }
 
 type toolLocation struct {
@@ -137,69 +137,26 @@ type planUpdate struct {
 }
 
 func transcriptNode(sc screen) sdui.Node {
-	v := sc.View
+	l := logOf(sc)
+	v, rows := sc.View, l.rows
 	sid := v.Session.ID
-	notes := sc.Notes
-	if notes == nil {
-		notes = turnNotes(v)
-	}
-	shas := map[int]string{}
-	for _, t := range v.Turns {
-		shas[t.Turn] = t.CheckpointSha
-	}
-	shown := gateUnderCalls(openItemsLast(v.Entries))
-	rows := windowRows(sc, shown, notes)
-	results := resultParts(sc)
 	from := 0
-	if start := windowStart(rows, sc.WindowFirst); start < len(rows) {
+	if start := windowStart(rows); start < len(rows) {
 		from = rows[start].at
 	}
-	var nodes []sdui.Node
+	var parts [][]sdui.Node
 	budget := nodeBudget
-	for i := len(shown) - 1; i >= from; i-- {
-		en := shown[i]
-		var tail []sdui.Node
-		result := results[en.Turn]
-		if lastOfTurn(shown, i) {
-			if sc.OfferTurn > 0 && en.Turn == sc.OfferTurn {
-				tail = append(tail, offerRow(sid))
-			}
-			if note := notes[en.Turn]; note != "" {
-				tail = append(tail, sdui.MutedText(note))
-			}
-			tail = append(tail, result.last...)
-		}
-		if aboveOpenItems(shown, i) {
-			tail = append(tail, result.body...)
-		}
-		b := entryNode(sc, en, shas[en.Turn])
-		b.shown = b.shown && !pending(sc, en) && !foldsIntoPlan(shown, i)
-		held := heldNodes(sc, en)
-		cost := 0
-		for _, n := range tail {
-			cost += nodeCost(n)
-		}
-		if b.shown {
-			cost += b.cost
-			for _, h := range held {
-				cost += nodeCost(h)
-			}
-		}
+	for i := len(l.shown) - 1; i >= from; i-- {
+		part, cost := l.at(i)
 		if cost > budget {
 			from = i + 1
 			break
 		}
 		budget -= cost
-		nodes = append(nodes, tail...)
-		if b.shown {
-			for _, h := range slices.Backward(held) {
-				nodes = append(nodes, h)
-			}
-			nodes = append(nodes, thoughtDuration(b.node, shown, i))
-		}
+		parts = append(parts, part)
 	}
-	slices.Reverse(nodes)
-	nodes = groupToolCards(nodes)
+	slices.Reverse(parts)
+	nodes := groupToolCards(slices.Concat(parts...))
 	hidden := 0
 	for _, r := range rows {
 		if r.at < from {
@@ -222,12 +179,6 @@ func transcriptNode(sc screen) sdui.Node {
 		nodes = slices.Insert(nodes, 0, forkedBlock(v.Session))
 	}
 	n := sdui.Transcript(sid+"/transcript", nodes...)
-	if sc.Anchor != "" {
-		n = sdui.WithAnchorRev(sdui.WithAnchor(n, sc.Anchor), sc.AnchorRev)
-		if sc.AnchorPinned {
-			n = sdui.WithAnchorPinned(n)
-		}
-	}
 	if sc.Fold && sc.Code == nil && sc.Result.Foldable {
 		n = sdui.WithFold(n, actResultFold, foldShortcut)
 	}
@@ -243,69 +194,15 @@ type windowRow struct {
 }
 
 type transcriptWindow struct {
-	first  string
 	more   int
 	reveal string
-	end    int
 }
 
 func (w *transcriptWindow) showEarlier() {
 	w.more += transcriptPage
 }
 
-func (w *transcriptWindow) resolve(rows []windowRow, anchored bool) (string, int) {
-	if len(rows) == 0 {
-		w.first, w.end = "", 0
-		return "", -1
-	}
-	at := func(key string) int { return slices.IndexFunc(rows, func(r windowRow) bool { return r.key == key }) }
-	start := at(w.first)
-	if start < 0 || !anchored && len(rows)-w.end >= transcriptPage {
-		start, w.end = max(0, len(rows)-transcriptRows), len(rows)
-	}
-	landed := -1
-	if w.more > 0 {
-		start, w.more, w.end = max(0, start-w.more), 0, len(rows)
-		landed = start
-	}
-	if w.reveal != "" {
-		if r := at(w.reveal); r >= 0 && r < start {
-			start, w.end = r, len(rows)
-		}
-		w.reveal = ""
-	}
-	w.first = rows[start].key
-	return w.first, landed
-}
-
-func shownRow(rows []windowRow, shown []*entry, key string) string {
-	at := slices.IndexFunc(shown, func(en *entry) bool { return key != "" && entryKey(en) == key })
-	for i := len(rows) - 1; at >= 0 && i >= 0; i-- {
-		if rows[i].at <= at {
-			return rows[i].key
-		}
-	}
-	return key
-}
-
-func rowNodeID(sc screen, shown []*entry, rows []windowRow, from int) string {
-	shas := map[int]string{}
-	for _, t := range sc.View.Turns {
-		shas[t.Turn] = t.CheckpointSha
-	}
-	for _, r := range rows[from:] {
-		en := shown[r.at]
-		if b := entryNode(sc, en, shas[en.Turn]); b.node.ID != "" {
-			return b.node.ID
-		}
-	}
-	return ""
-}
-
-func windowStart(rows []windowRow, first string) int {
-	if i := slices.IndexFunc(rows, func(r windowRow) bool { return r.key == first }); first != "" && i >= 0 {
-		return i
-	}
+func windowStart(rows []windowRow) int {
 	return max(0, len(rows)-transcriptRows)
 }
 
@@ -347,14 +244,14 @@ func aboveOpenItems(shown []*entry, i int) bool {
 }
 
 func windowRows(sc screen, shown []*entry, notes map[int]string) []windowRow {
-	var rows []windowRow
+	rows := make([]windowRow, 0, len(shown)/2)
 	run := false
 	for i, en := range shown {
 		if show, tool := entryShape(sc, shown, i); show {
 			if !tool || !run {
 				rows = append(rows, windowRow{at: i, key: entryKey(en)})
 			}
-			run = tool
+			run = tool && len(en.HeldCalls) == 0
 		}
 		if lastOfTurn(shown, i) && (notes[en.Turn] != "" || sc.Result.has(en.Turn)) {
 			run = false
@@ -369,12 +266,12 @@ func entryShape(sc screen, shown []*entry, i int) (show, tool bool) {
 		return false, false
 	}
 	switch en.Kind {
-	case entryUser, entryPermission, entryCompaction:
+	case entryUser, entryPermission, entryCompaction, entryReport:
 		return true, false
 	case entryAgent, entryThought:
 		return strings.TrimSpace(en.Text) != "", false
 	case entryTool:
-		return !en.Hidden, !en.Hidden && !blockShown(en) && len(en.HeldCalls) == 0
+		return !en.Hidden, !en.Hidden && !blockShown(en)
 	case entryElicitation:
 		return en.Elicitation != nil, false
 	case entryAskDoc:
@@ -399,7 +296,7 @@ func heldNodes(sc screen, en *entry) []sdui.Node {
 	var out []sdui.Node
 	sid := sc.View.Session.ID
 	if b := callBlockOf(en, nil, nil, "", sc.Now); b != nil && b.Title == "" && b.Caption != "" {
-		out = append(out, sdui.MutedText(b.Caption))
+		out = append(out, sdui.WithID(sdui.MutedText(b.Caption), sid+heldNodePart+en.ID))
 	}
 	for _, h := range en.HeldCalls {
 		if b := callBlockOf(h, sc.Calls[h.ID], nil, agentLabel(sc.View.Session.Agent), sc.Now); b != nil && b.Title != "" {
@@ -538,9 +435,9 @@ func turnNote(t turnInfo, files int) string {
 
 func stopNote(reason string, by *stopper) string {
 	switch reason {
-	case "", acp.StopEndTurn:
+	case "", harness.StopEndTurn:
 		return ""
-	case acp.StopCancelled:
+	case harness.StopCancelled:
 		return by.note()
 	}
 	return "Stopped: " + strings.ReplaceAll(reason, "_", " ")
@@ -592,7 +489,7 @@ func entryNode(sc screen, en *entry, sha string) builtNode {
 		}
 		return builtNode{node: n, shown: true, cost: nodeCost(n)}
 	}
-	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
+	if en.node == nil || en.Kind == entryTool && gateDecorated(en) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
 		return build()
 	}
 	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: editorWords(sc.Editors), pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now), onCard: sc.OnCard == en.ID, noDoc: en.AskedDoc != nil && sc.NoDocOnCard}
@@ -615,36 +512,44 @@ func (c *nodeCache) get(key nodeKey, build func() builtNode) builtNode {
 	return c.built
 }
 
+func userEntryNode(sc screen, en *entry) sdui.Node {
+	if en.Review != nil {
+		return reviewCard(sc, en)
+	}
+	n := sdui.Message("user", shownPrompt(en.Text), promptAttachments(en.Content, sc.View.Session.Worktree))
+	if len(en.Images) > 0 {
+		n.Props["images"] = en.Images
+	}
+	if en.Voice != nil {
+		n = sdui.Message("user", en.Text, nil)
+		n.Props["heard"] = en.Voice.Heard
+	}
+	if en.Spoken {
+		n.Props["spoken"] = true
+	}
+	if en.From != "" {
+		n.Props["from"] = cmp.Or(sc.FromTitles[en.From], fromAnother)
+	}
+	if en.Gate != nil {
+		n.Props["gate"] = gateMessageProp(*en.Gate)
+	}
+	if en.cursor != "" {
+		n.Props["rewind"] = en.Turn
+	}
+	sentAt(n, en)
+	n.ID = entryNodeID(sc.View.Session.ID, en)
+	return n
+}
+
 func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 	sid := sc.View.Session.ID
 	root := sc.View.Session.Worktree
 	switch en.Kind {
 	case entryUser:
-		if en.Review != nil {
-			return reviewCard(sc, en), true
-		}
-		n := sdui.Message("user", shownPrompt(en.Text), promptAttachments(en.Content, root))
-		if len(en.Images) > 0 {
-			n.Props["images"] = en.Images
-		}
-		if en.Voice != nil {
-			n = sdui.Message("user", en.Text, nil)
-			n.Props["heard"] = en.Voice.Heard
-		}
-		if en.Spoken {
-			n.Props["spoken"] = true
-		}
-		if en.From != "" {
-			n.Props["from"] = cmp.Or(sc.FromTitles[en.From], fromAnother)
-		}
-		if en.Gate != nil {
-			n.Props["gate"] = gateMessageProp(*en.Gate)
-		}
-		if en.cursor != "" {
-			n.Props["rewind"] = en.Turn
-		}
-		sentAt(n, en)
-		n.ID = entryNodeID(sid, en)
+		return userEntryNode(sc, en), true
+	case entryReport:
+		n := sdui.Message(entryAgent, "", nil)
+		n.Props["docCards"] = en.DocCards
 		return n, true
 	case entryAgent, entryThought:
 		if strings.TrimSpace(en.Text) == "" {
@@ -709,7 +614,7 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if b != nil {
 			word = b.Word
 		}
-		return slotCard(toolCard(id, root, en, sc.Expanded[en.ID], sha != "", sc.Editors, word), en, sc.Slot, sc.View.Session.Workspace, sc.Now), !en.Hidden
+		return slotCard(toolCard(id, root, en, false, sha != "", sc.Editors, word), en, sc.Slot, sc.View.Session.Workspace, sc.Now), !en.Hidden
 	case entryPermission:
 		return permissionCard(sc, en), true
 	case entryElicitation:
@@ -793,9 +698,13 @@ func toolCard(id, root string, en *entry, expanded, reviewable bool, st editorap
 		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenOutput, Label: output, Icon: "doc.text"})
 	}
 	if p.Truncated && !expanded {
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actShowAll, Label: "Show all", Icon: "arrow.down.right.and.arrow.up.left"})
+		p.Actions = append(p.Actions, showAllOutput(en.ID))
 	}
 	return sdui.ToolCard(id, p)
+}
+
+func showAllOutput(id string) sdui.CardAction {
+	return sdui.CardAction{Action: actShowAll, Label: "Show all", Icon: "arrow.down.right.and.arrow.up.left", Value: blobRef + id}
 }
 
 func toolBody(kind, command, root string, content []toolContent) *sdui.ToolBody {
@@ -935,10 +844,10 @@ func permissionCard(sc screen, en *entry) sdui.Node {
 	c := permissionContentOf(rec, en, sc.Workspace)
 	p := sdui.PermissionCardProps{Text: c.Text, Title: c.Title, Command: c.Command, Caption: c.Caption, Options: c.Options, Note: permissionNote(sc.NeedsYou, rec.ID, en)}
 	switch {
-	case en.Outcome != nil && en.Outcome.Outcome == acp.OutcomeSelected:
+	case en.Outcome != nil && en.Outcome.Outcome == harness.OutcomeSelected:
 		p.Outcome = en.Outcome.OptionID
 	case en.Outcome != nil || !sc.Pending[en.ID]:
-		p.Outcome = acp.OutcomeCancelled
+		p.Outcome = harness.OutcomeCancelled
 	}
 	return sdui.PermissionCard(rec.ID+"/permission/"+en.ID, en.ID, p)
 }
@@ -1004,7 +913,7 @@ func permissionOptions(workspace string, en *entry, f toolFields) []sdui.Permiss
 			kind = ""
 		}
 		kinds[kind]++
-		options = append(options, sdui.PermissionOption{ID: o.OptionID, Label: cmp.Or(o.Name, o.OptionID), Kind: kind})
+		options = append(options, sdui.PermissionOption{ID: o.OptionID, Label: cmp.Or(o.Name, o.OptionID), Kind: kind, Right: lastingRight(kind)})
 	}
 	slices.SortStableFunc(options, func(a, b sdui.PermissionOption) int { return cmp.Compare(optionRank(a.Kind), optionRank(b.Kind)) })
 	standard := kinds[""] == 0 && !slices.ContainsFunc(permissionKinds, func(k string) bool { return kinds[k] > 1 })
@@ -1069,7 +978,7 @@ func promptAttachments(content []json.RawMessage, root string) []sdui.Attachment
 	var out []sdui.Attachment
 	textSeen := false
 	for _, raw := range content {
-		var b acp.ContentBlock
+		var b harness.ContentBlock
 		if json.Unmarshal(raw, &b) != nil {
 			continue
 		}

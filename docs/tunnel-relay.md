@@ -64,7 +64,7 @@ Each frame is `event: <name>` + `data: <JSON>`:
 - `limits` `{"bytesPerDay", "bytesToday", "channels", "calls", "streams", "body", "rate", "burst", "openRate", "openBurst", "idleSeconds"}`: once, first on each new stream. The quotas of this Mac and the bytes it used today (UTC); `bytesPerDay` is 512 MiB for a self-signed Mac.
 - `replaced` `{}`: a newer stream of this Mac took over; this one ends.
 
-The Mac does not trust the relay to keep these limits (`plugins/remote/tunnel_session.go`): it serves at most 80 requests at a time (the relay's 64 calls and 16 streams) and cuts the rest; it inflates a request to at most 16 MiB + 64 KiB (the handlers' body limit plus a head), so a deflate bomb ends before the device token is checked; it ends a call's handler at `CallWait` (2 min 10 s) and when `close` names it; it cuts an inner `GET /v1/events` sent as kind `call` (an event stream comes only as kind `stream`). A cut call gets an empty `POST /v1/mac/reply/{id}`, a cut stream a push end item. A call's reply whose sealed records are over `MaxBody` (17 MiB), or that is over 64 MiB before deflate (the most the Mac holds), is not cut: the Mac sends a sealed reply bound to the request (`re`, seq 0) with inner status `413` and `{"error": {"code": "too_large", "message": "This reply is too large for the relay path."}}`, so the phone shows a clear error and does not take it for "may have run". A stream chunk over 16 MiB ends the stream.
+The Mac does not trust the relay to keep these limits (`plugins/remote/tunnel_session.go`): it serves at most 80 requests at a time (the relay's 64 calls and 16 streams) and cuts the rest; it inflates a request to at most 16 MiB + 64 KiB (the handlers' body limit plus a head), so a deflate bomb ends before the device token is checked; it ends a call's handler at `CallWait` (2 min 10 s) and when `close` names it; it cuts an inner `GET /v1/events` or `GET /v2/stream` sent as kind `call` (both come only as kind `stream`). A cut call gets an empty `POST /v1/mac/reply/{id}`, a cut stream a push end item. A call's reply whose sealed records are over `MaxBody` (17 MiB), or that is over 64 MiB before deflate (the most the Mac holds), is not cut: the Mac sends a sealed reply bound to the request (`re`, seq 0) with inner status `413` and `{"error": {"code": "too_large", "message": "This reply is too large for the relay path."}}`, so the phone shows a clear error and does not take it for "may have run". A stream chunk over 16 MiB ends the stream.
 
 The relay queues at most 4096 frames for a Mac; a Mac that does not read them loses its stream. Queued frames count toward the relay's buffered bytes (see [Quotas](#quotas)). When the Mac stream ends, every request that was sent on it and is not answered yet is cut (see 502 below); channels stay, so a Mac that reconnects keeps them.
 
@@ -76,7 +76,7 @@ All with `X-Clubmate-Ticket`. `call` and `stream` also take `X-Clubmate-Channel:
 |---|---|
 | `POST /v1/d/open` | Body = msg1 (at most 4 KiB). Waits up to 10 s for msg2. `200` body msg2, header `X-Clubmate-Channel`. `504` when the Mac does not answer in time. |
 | `POST /v1/d/call` | Body = the records of one inner request. `200` with the first reply byte or after 3 s, then the Mac's reply records (binary, streamed). |
-| `POST /v1/d/stream` | Body = the records of an inner `GET /v1/events`. `200 text/event-stream` with the first Mac frame or after 3 s, then each Mac stream frame as `data: <base64>` and `: ping` every 25 s. Ends on the Mac's end frame or when the channel closes. |
+| `POST /v1/d/stream` | Body = the records of an inner `GET /v1/events` or `GET /v2/stream`. `200 text/event-stream` with the first Mac frame or after 3 s, then each Mac stream frame as `data: <base64>` and `: ping` every 25 s. Ends on the Mac's end frame or when the channel closes. |
 
 ### Errors
 
@@ -146,6 +146,22 @@ The frames are opaque to the relay; this is what the Mac and the phone put in th
 **Message plaintext:** `real length (u32) | deflate?(head JSON | 0x0A | body) | zero padding`, deflate per message (optionally with the public `dict-v1` agreed in the handshake), padded to 64 B steps up to 1 KiB, then 5 % steps.
 
 **Answers are bound to their request:** the records of a reply, a stream chunk or a stream end carry `re (u32 BE) | seq (u32 BE)` before the message plaintext, inside the seal. `re` is the `msg` of the request it answers; `seq` is 0 for a call's reply and counts a stream's messages from 0 (the reply head, then each chunk, then the end) with no gap. The phone keeps the `msg` of each request it sent and refuses an answer with another `re`, a gap or a repeat as a bad response (not "may have run"): so the relay cannot swap the replies of two calls, give a write an old `ok` reply of another call, or drop or move single stream chunks without the phone seeing it. A request has no `re | seq`.
+
+### Line records
+
+The [v2 line](remote.md#line-to-the-core-v2) uses these records on both paths (`pkg/tunnel/stream.go`); only the carrier and the rule for the counter differ.
+
+| | Relay | Direct (WebSocket) |
+|---|---|---|
+| Carrier | device `stream` down, `call` up | one binary frame per message, at most 1 MiB + 128 KiB |
+| Channel id | from the relay (`ch_…`) | `ws_` + hex of the first 12 bytes of SHA256(msg1) |
+| Counter | the window of 65536 | strict: each record is the last counter + 1; all else ends the line |
+| Down | the reply (`seq` 0), then chunks of at most 256 KiB | the same |
+| Up | inner `POST /v2/up`, numbered by `X-Clubmate-Seq` from 1 | chunks with the `re` of the first request, `seq` from 1 |
+
+- **Signature of the device:** Ed25519 over `"clubmate stream v1" | h2 | device id`. `h2` is the hash of this handshake, so a signature is good for one channel and one device.
+- **Several messages in one SSE line:** the Mac's push queue joins messages of one stream, so a `data:` line can hold more than one. Read messages until the line is empty.
+- **Vectors:** the `stream…`, `socketChannel` and `hostKey…` fields of the vectors file.
 
 ## Logs
 

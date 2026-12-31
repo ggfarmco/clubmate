@@ -13,7 +13,6 @@ final class DictationBubble {
     static let shared = DictationBubble()
     static let width: CGFloat = 320
     private static let gap: CGFloat = 12
-    private static let edge: CGFloat = 8
     private static let follow = Duration.milliseconds(100)
     private static let noteFor = Duration.seconds(3)
 
@@ -43,7 +42,7 @@ final class DictationBubble {
                 last = await anchor() ?? last
                 guard !Task.isCancelled else { return }
                 if last != nil || !early {
-                    panel.place(Self.frame(host.fittingSize, by: last ?? over.frame, in: over.root.frame), over: over)
+                    panel.place(BubblePanel.frame(host.fittingSize, by: last ?? over.frame, in: over.root.frame, gap: Self.gap), over: over)
                 }
                 early = false
                 try? await Task.sleep(for: Self.follow)
@@ -59,21 +58,25 @@ final class DictationBubble {
         panel?.close()
         panel = nil
     }
-
-    private static func frame(_ size: NSSize, by field: NSRect, in bounds: NSRect) -> NSRect {
-        let above = field.maxY + gap, below = field.minY - gap - size.height
-        let top = bounds.maxY - edge - size.height
-        let y = above <= top ? above : below >= bounds.minY + edge ? below : top
-        let x = max(min(field.minX, bounds.maxX - edge - size.width), bounds.minX + edge)
-        return NSRect(origin: NSPoint(x: x, y: max(y, bounds.minY + edge)), size: size)
-    }
 }
 
 private extension NSWindow {
     var root: NSWindow { (sheetParent ?? parent)?.root ?? self }
 }
 
-private final class BubblePanel: NSPanel {
+/// A panel beside a text field that never takes the keyboard from it.
+final class BubblePanel: NSPanel {
+    private static let edge: CGFloat = 8
+
+    /// Over the field, else under it, inside `bounds`.
+    static func frame(_ size: NSSize, by field: NSRect, in bounds: NSRect, gap: CGFloat) -> NSRect {
+        let above = field.maxY + gap, below = field.minY - gap - size.height
+        let top = bounds.maxY - edge - size.height
+        let y = above <= top ? above : below >= bounds.minY + edge ? below : top
+        let x = max(min(field.minX, bounds.maxX - edge - size.width), bounds.minX + edge)
+        return NSRect(origin: NSPoint(x: x, y: max(y, bounds.minY + edge)), size: size)
+    }
+
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false

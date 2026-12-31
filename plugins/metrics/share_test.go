@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/metrics"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/relayaddr"
@@ -63,7 +64,7 @@ func newShareFixture(t *testing.T) (*fixture, *fakeRelay) {
 func (f *fixture) share(on bool) error {
 	args, err := json.Marshal(consentArgs{Kind: metrics.KindSpeed, On: on})
 	require.NoError(f.t, err)
-	_, err = f.command(f.t.Context(), pluginsdk.CommandRun{ID: "metrics.consent", Args: args})
+	_, err = f.command(f.t.Context(), pluginsdk.CommandRun{By: testutil.Owner, ID: "metrics.consent", Args: args})
 	return err
 }
 
@@ -73,7 +74,7 @@ func (f *fixture) round(day, hour int) error {
 }
 
 func (f *fixture) previewOf(day string) string {
-	out, err := f.command(f.t.Context(), pluginsdk.CommandRun{ID: "metrics.preview", Args: json.RawMessage(`{"day":"` + day + `"}`)})
+	out, err := f.command(f.t.Context(), pluginsdk.CommandRun{By: testutil.Owner, ID: "metrics.preview", Args: json.RawMessage(`{"day":"` + day + `"}`)})
 	require.NoError(f.t, err)
 	return out.(previewState).Document
 }

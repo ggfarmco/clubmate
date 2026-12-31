@@ -1,0 +1,21 @@
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":16676}
+THREAD {"capabilities":{},"sessionId":"THREAD:subagent:id-3","sessionUpdate":"subagent_update","title":"Echo sub"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":16740}
+THREAD {"sessionId":"THREAD:subagent:id-3","sessionUpdate":"subagent_update","state":{"state":"running"}}
+THREAD {"capabilities":{"cancel":{}},"sessionId":"THREAD:subagent:id-3","sessionUpdate":"subagent_update"}
+THREAD:subagent:id-3 {"_meta":{"terminal_info":{"cwd":"/work/project","terminal_id":"id-6"}},"content":[{"terminalId":"id-6","type":"terminal"}],"kind":"execute","name":"exec_command","rawInput":{"command":"/bin/zsh -lc 'echo sub'","cwd":"/work/project"},"sessionUpdate":"tool_call","status":"in_progress","title":"echo sub","toolCallId":"id-6"}
+THREAD:subagent:id-3 {"_meta":{"terminal_exit":{"exit_code":0,"signal":null,"terminal_id":"id-6"},"terminal_output_delta":{"data":"sub\n","terminal_id":"id-6"}},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-6"}
+THREAD:subagent:id-3 {"sessionUpdate":"usage_update","size":258400,"used":17534}
+THREAD:subagent:id-3 {"content":{"type":"text","text":"sub"},"messageId":"id-7","sessionUpdate":"agent_message_chunk"}
+THREAD:subagent:id-3 {"sessionUpdate":"usage_update","size":258400,"used":17564}
+THREAD {"sessionId":"THREAD:subagent:id-3","sessionUpdate":"subagent_update","state":{"state":"idle","stopReason":"end_turn"}}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":16783}
+THREAD {"content":{"type":"text","text":"The"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" sub"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"agent"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" reported"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":":"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"sub"},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`."},"messageId":"id-8","sessionUpdate":"agent_message_chunk"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":16857}

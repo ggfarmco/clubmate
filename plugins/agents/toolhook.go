@@ -21,7 +21,6 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
@@ -197,16 +196,16 @@ func (a *app) syncToolHooks(ctx context.Context) error {
 	a.hookMu.Lock()
 	defer a.hookMu.Unlock()
 	gates, known := a.knownGates(ctx)
-	return a.writeToolHooksLocked(gates, known, talks)
+	return errors.Join(a.writeToolHooksLocked(gates, known, talks), policyPart(a).sync(ctx, gates, known))
 }
 
-func (a *app) writeToolHooks(gates []gateConfig) error {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+func (a *app) writeToolHooks(ctx context.Context, gates []gateConfig) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
 	defer cancel()
 	talks := a.discussHookRepos(ctx)
 	a.hookMu.Lock()
 	defer a.hookMu.Unlock()
-	return a.writeToolHooksLocked(gates, true, talks)
+	return errors.Join(a.writeToolHooksLocked(gates, true, talks), policyPart(a).sync(ctx, gates, true))
 }
 
 func (a *app) writeToolHooksLocked(gates []gateConfig, known bool, talks map[string]hookRepo) error {
@@ -398,7 +397,7 @@ func gitMarker(worktree string) os.FileInfo {
 }
 
 func hookable(rec record) bool {
-	return rec.GateFor == nil && rec.Night == "" && agent.Can(agentOf(rec)).CallGates
+	return rec.GateFor == nil && rec.Night == "" && agent.Can(agentOf(rec)).CallGates && !checksCalls(rec)
 }
 
 func (a *app) toolHookDir(ctx context.Context, rec record) string {
@@ -471,20 +470,6 @@ func toolHookDirOf(root string, gates []gateConfig, rec record, primary string) 
 	return toolHookPath(root, primary)
 }
 
-func withHookPlugin(meta *acp.SessionMeta, dir, id string) {
-	opts := &meta.ClaudeCode.Options
-	opts.Plugins = append(opts.Plugins, acp.ClaudeCodePlugin{Type: selfPluginType, Path: dir})
-	if opts.Settings == nil {
-		opts.Settings = &acp.ClaudeCodeSettings{}
-	}
-	off := false
-	opts.Settings.DisableAllHooks = &off
-	if opts.Settings.EnabledPlugins == nil {
-		opts.Settings.EnabledPlugins = map[string]bool{}
-	}
-	opts.Settings.EnabledPlugins[id] = true
-}
-
 func newlyToolGated(old *[]gateConfig, gates []gateConfig) []string {
 	var before []string
 	if old != nil {
@@ -544,24 +529,12 @@ func (a *app) rehook(ctx context.Context, primary string) {
 	}
 }
 
-func (a *app) unhooked(primary string) int {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
-	defer cancel()
-	n := 0
-	for _, s := range a.allSessions() {
-		if p, err := a.hookPrimary(ctx, s.snapshot().Worktree); err == nil && p == primary && a.needsHook(ctx, s) && a.hooksLater(s) {
-			n++
-		}
-	}
-	return n
-}
-
 func (a *app) hooksLater(s *session) bool {
 	return a.resumes(s.snapshot().ID) && s.canResume()
 }
 
 func (a *app) rehookSession(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		a.setHookWhy(s, "")
@@ -613,7 +586,7 @@ func (a *app) cycleStarted(s *session) {
 }
 
 func (a *app) hookCycle(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		return
@@ -623,7 +596,7 @@ func (a *app) hookCycle(s *session) {
 	ready := s.hookCycleReadyLocked
 	s.mu.Lock()
 	p, ok := s.proc, ready()
-	if p != nil && s.prompted && p.caps.SessionCapabilities.Resume == nil {
+	if p != nil && s.prompted && !p.caps.Resume {
 		ok = false
 	}
 	s.mu.Unlock()
@@ -655,7 +628,7 @@ func (a *app) hookCycle(s *session) {
 }
 
 func (a *app) hookTurn(s *session) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		a.setHookWhy(s, "")
@@ -685,7 +658,7 @@ func (a *app) setHookWhy(s *session, why string) {
 func (s *session) canResume() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.proc == nil || !s.prompted || s.proc.caps.SessionCapabilities.Resume != nil
+	return s.proc == nil || !s.prompted || s.proc.caps.Resume
 }
 
 func (s *session) hookCycleReadyLocked() bool {
@@ -770,6 +743,7 @@ func (a *app) hookLoop(poll time.Duration) {
 			if now.Sub(swept) >= toolHookSweep {
 				swept = now
 				a.sweepToolHooks(now)
+				policyPart(a).sweep(now)
 			}
 		}
 	}
@@ -777,7 +751,7 @@ func (a *app) hookLoop(poll time.Duration) {
 
 func (a *app) sweepToolHooks(now time.Time) {
 	a.sweepToolMarks(now)
-	gates, known := a.knownGates(context.Background())
+	gates, known := a.knownGates(a.host.Own("clear old hooks"))
 	if !known {
 		return
 	}
@@ -806,12 +780,14 @@ func (a *app) sweepToolHooks(now time.Time) {
 }
 
 func (a *app) sweepToolMarks(now time.Time) {
-	var marks []string
 	for _, sub := range []string{toolHookMarks, toolHookFindings, toolHookTold, toolHookMessages} {
-		found, err := filepath.Glob(filepath.Join(a.toolHooksRoot(), "*", sub, "*"))
-		logError("list tool hook marks", err)
-		marks = append(marks, found...)
+		sweepMarks(filepath.Join(a.toolHooksRoot(), "*", sub, "*"), now)
 	}
+}
+
+func sweepMarks(pattern string, now time.Time) {
+	marks, err := filepath.Glob(pattern)
+	logError("list tool hook marks", err)
 	for _, m := range marks {
 		if info, err := os.Stat(m); err == nil && now.Sub(info.ModTime()) > toolHookMarkAge {
 			logError("remove a tool hook mark", os.Remove(m))
@@ -828,7 +804,7 @@ func (a *app) ungated(rec record) *ungatedView {
 	if why == "" {
 		return nil
 	}
-	if want := a.toolHookDir(context.Background(), rec); want == "" || want == have && !s.slotHooked() {
+	if want := a.toolHookDir(a.host.Own("show a session with no gate"), rec); want == "" || want == have && !s.slotHooked() {
 		return &ungatedView{Chip: unlimitedChip, Badge: fmt.Sprintf(unlimitedBadge, why), Line: fmt.Sprintf(unlimitedLine, why)}
 	}
 	return &ungatedView{Chip: ungatedChip, Badge: fmt.Sprintf(ungatedBadge, why), Line: fmt.Sprintf(ungatedLine, why)}

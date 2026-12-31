@@ -6,60 +6,53 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
 const (
 	sectionID       = "processes"
-	sidebarSlot     = "processes.sidebar"
-	mainSlot        = "processes.main"
 	killedTopic     = "processes.killed"
 	refreshInterval = time.Second
-	deletedTTL      = time.Minute
 	autoKillEvery   = 10 * time.Second
 	hiddenSteps     = 10
-	autoKillPrefix  = "autokill/"
 	bytesPerKiB     = 1024
 )
 
 type app struct {
-	renderMu    sync.Mutex
-	hist        *history
-	memKiB      int64
-	mu          sync.Mutex
-	core        []pluginsdk.ProcessNode
-	coreScanned bool
-	workspaces  map[string]*workspaceState
-	present     map[string]bool
-	sections    map[string]string
-	watched     map[string]bool
-	pages       map[string]bool
-	deleted     map[string]time.Time
-	skipped     int
+	histMu sync.Mutex
+	hist   *history
+	memKiB int64
+
+	autoMu   sync.Mutex
+	mu       sync.Mutex
+	last     *sample
+	sampling *sampling
+	screens  map[screenKey]int
+	present  map[string]bool
+	auto     map[string]bool
+	skipped  int
 }
 
 func main() {
 	a := newApp(memoryKiB())
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent})
 }
 
 func newApp(memKiB int64) *app {
-	return &app{
-		hist:       newHistory(),
-		memKiB:     memKiB,
-		workspaces: map[string]*workspaceState{},
-		present:    map[string]bool{},
-		sections:   map[string]string{},
-		watched:    map[string]bool{},
-		pages:      map[string]bool{},
-		deleted:    map[string]time.Time{},
-	}
+	return &app{hist: newHistory(), memKiB: memKiB, screens: map[screenKey]int{}, present: map[string]bool{}, auto: map[string]bool{}}
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	a.addRoutes(h)
+	for _, prefix := range oldPrefixes {
+		if err := h.StorageDeletePrefix(ctx, prefix); err != nil {
+			return err
+		}
+	}
+	if err := a.loadAutoKill(ctx, h); err != nil {
+		return err
+	}
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -68,70 +61,37 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	watched, err := h.WatchedSections(ctx, ready.Seq)
-	if err != nil {
-		return err
+	for _, id := range present {
+		a.setPresent(id, true)
 	}
-	for id, sections := range watched {
-		a.setWatched(id, sections)
-	}
-	for _, pattern := range []string{"ui.*", "workspace.*", contract.TopicRemoteWatching} {
+	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicUIIdle, "workspace.*"} {
 		if _, err := h.Subscribe(ctx, pattern, ready.Seq); err != nil {
 			return err
 		}
 	}
-	a.mu.Lock()
 	for _, id := range present {
-		a.present[id] = true
+		a.announce(ctx, h, id)
 	}
-	a.mu.Unlock()
-	for _, id := range present {
-		a.loadSection(ctx, h, id)
-		a.renderLogged(ctx, h, id)
-	}
-	a.loadAutoKill(ctx, h)
 	go pluginsdk.Every(ctx, refreshInterval, func() { a.tick(ctx, h) })
-	go pluginsdk.Every(ctx, autoKillEvery, func() { a.autoKill(ctx, h) })
+	go pluginsdk.Every(ctx, autoKillEvery, func() { a.sweepAll(ctx, h) })
 	return nil
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	switch ev.Topic {
-	case contract.TopicUIOpened:
+	case contract.TopicUIOpened, contract.TopicUIIdle:
 		var p contract.UIPresence
-		if decode(ev, &p) {
-			a.setPresent(p.Workspace, true)
-			a.loadSection(ctx, h, p.Workspace)
-			a.renderLogged(ctx, h, p.Workspace)
-		}
-	case contract.TopicUIIdle:
-		var p contract.UIPresence
-		if decode(ev, &p) {
-			a.setPresent(p.Workspace, false)
-		}
-	case contract.TopicUISection:
-		var p contract.UISection
 		if !decode(ev, &p) {
 			return
 		}
-		a.setSection(p.Workspace, p.Section)
-		if p.Section == sectionID {
-			a.renderLogged(ctx, h, p.Workspace)
-		}
-	case contract.TopicUIScreen:
-		var p contract.UIScreen
-		if decode(ev, &p) && a.setScreen(p) {
-			a.renderLogged(ctx, h, p.Workspace)
-		}
-	case contract.TopicRemoteWatching:
-		var p contract.RemoteWatching
-		if decode(ev, &p) && a.setWatched(p.Workspace, p.Sections) {
-			a.renderLogged(ctx, h, p.Workspace)
+		a.setPresent(p.Workspace, ev.Topic == contract.TopicUIOpened)
+		if ev.Topic == contract.TopicUIOpened {
+			a.announce(ctx, h, p.Workspace)
 		}
 	case contract.TopicWorkspaceCreated:
 		var p contract.WorkspaceChanged
 		if decode(ev, &p) {
-			a.renderLogged(ctx, h, p.Workspace)
+			a.announce(ctx, h, p.Workspace)
 		}
 	case contract.TopicWorkspaceDeleted:
 		var p contract.WorkspaceDeleted
@@ -151,13 +111,4 @@ func decode(ev pluginsdk.Event, into any) bool {
 
 func logError(what string, err error) {
 	pluginsdk.LogError("processes", what, err)
-}
-
-func memoryKiB() int64 {
-	total, err := unix.SysctlUint64("hw.memsize")
-	if err != nil {
-		logError("hw.memsize", err)
-		return 0
-	}
-	return int64(total / bytesPerKiB)
 }

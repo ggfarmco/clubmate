@@ -17,7 +17,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/id"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
@@ -154,7 +154,7 @@ type heldCall struct {
 	agent   string
 	tool    string
 	text    string
-	input   json.RawMessage
+	uses    []toolgate.Use
 	hits    []toolgate.Hit
 	marks   []callMark
 	repo    string
@@ -165,7 +165,7 @@ type heldCall struct {
 	waiting []string
 	decided map[string]*callHold
 	taken   bool
-	options []acp.PermissionOption
+	options []harness.PermissionOption
 	reply   chan callAnswer
 }
 
@@ -249,14 +249,15 @@ type clearedCall struct {
 	call  string
 }
 
-func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
+func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request string, req harness.PermissionRequest) (harness.PermissionOutcome, bool) {
 	entered := time.Now()
 	rec := s.snapshot()
-	dir := a.toolHookDir(ctx, rec)
+	dir := a.holdDir(ctx, rec, p)
 	if dir == "" {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	call, tool, input := s.callOf(req)
+	uses := usesOf(rec, tool, input)
 	primary, err := a.hookPrimary(ctx, rec.Worktree)
 	gates := a.gatesOrLast(ctx)
 	place := markedPlace(dir, call)
@@ -265,7 +266,7 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 	}
 	var hits []toolgate.Hit
 	if (err == nil || place.Repo != "") && tool != "" && len(input) > 0 {
-		hits = toolgate.Hits(callRules(gates, primary, place.Repo), tool, input)
+		hits = toolgate.HitsOf(callRules(gates, primary, place.Repo), uses)
 	}
 	unread := err != nil || tool == "" || len(input) == 0 || call == "" || marked(dir, call)
 	if rec.quiet() {
@@ -275,13 +276,13 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 		if unread {
 			s.markUserOnly(request)
 		}
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
-	c := &heldCall{id: call, request: request, agent: req.SessionID, repo: filepath.Base(cmp.Or(primary, place.Repo)), primary: primary, other: place.Repo, tree: cmp.Or(place.Tree, rec.Worktree), at: time.Now().UTC(), tool: tool, text: toolgate.Input(tool, input), input: input, hits: hits, options: req.Options, reply: make(chan callAnswer, 1)}
+	c := &heldCall{id: call, request: request, agent: req.SessionID, repo: filepath.Base(cmp.Or(primary, place.Repo)), primary: primary, other: place.Repo, tree: cmp.Or(place.Tree, rec.Worktree), at: time.Now().UTC(), tool: tool, text: toolgate.Input(tool, input), uses: uses, hits: hits, options: req.Options, reply: make(chan callAnswer, 1)}
 	s.mu.Lock()
 	if s.rec.closed() || ctx.Err() != nil || p != nil && s.proc != p {
 		s.mu.Unlock()
-		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}, true
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}, true
 	}
 	s.loadLocked()
 	if e := s.toolEntryLocked(c.agent, c.id); e != nil && !e.At.IsZero() {
@@ -318,7 +319,7 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 	}
 	s.noteWait(c.id, turntimes.WaitGate, entered, time.Now())
 	if answer == callHandOn {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	return callOutcome(c.options, answer), true
 }
@@ -370,7 +371,7 @@ func (a *app) takeCall(ctx context.Context, s *session, c *heldCall) {
 		tree, head = "", ""
 	}
 	gates := a.gatesOrLast(ctx)
-	live := toolgate.Hits(callRules(gates, c.primary, c.other), c.tool, c.input)
+	live := toolgate.HitsOf(callRules(gates, c.primary, c.other), c.uses)
 	hits := s.hitsOf(c)
 	keys := make(map[string]string, len(hits))
 	for _, hit := range hits {
@@ -507,8 +508,8 @@ func (a *app) regateCalls(ctx context.Context, s *session, g *gateConfig, gateID
 		switch {
 		case by == byGatePaused:
 			return c.taken
-		case by == byGateChanged && g != nil:
-			return len(toolgate.Hits([]toolgate.Rule{{ID: g.ID, Tool: g.Tool, How: g.How, Text: g.Text}}, c.tool, c.input)) > 0
+		case by == byGateChanged:
+			return sameHits(c.uses, g)
 		}
 		return false
 	}
@@ -620,7 +621,7 @@ func (s *session) spareLocked(gate, key string) *callSpare {
 }
 
 func (a *app) dropVerdict(gate, key string) error {
-	err := a.host.StorageDelete(context.Background(), holdRef{gate: gate}.verdictPath(gate, key))
+	err := a.host.StorageDelete(a.host.Own("drop the approval of a held call"), holdRef{gate: gate}.verdictPath(gate, key))
 	logError("drop the gate's approval", err)
 	return err
 }
@@ -677,7 +678,7 @@ func (a *app) decideCall(r holdRef, key string, keep bool) {
 		a.settleCall(s, ready)
 	}
 	if join != nil {
-		a.askCall(s, join, a.gatesOrLast(context.Background()))
+		a.askCall(s, join, a.gatesOrLast(a.host.Own("settle a held call")))
 	}
 }
 
@@ -700,7 +701,7 @@ func decidedHold(c *callHold, keep bool) *callHold {
 }
 
 func (a *app) settleCall(s *session, c *heldCall) {
-	gates := a.gatesOrLast(context.Background())
+	gates := a.gatesOrLast(a.host.Own("settle a held call"))
 	s.mu.Lock()
 	var refused, asked bool
 	for _, d := range c.decided {
@@ -723,7 +724,7 @@ func (a *app) settleCall(s *session, c *heldCall) {
 }
 
 func (a *app) askCall(s *session, c *heldCall, gates []gateConfig) {
-	ctx := context.Background()
+	ctx := a.host.Own("ask about a held call")
 	s.mu.Lock()
 	var asking []string
 	for gate, d := range c.decided {
@@ -818,7 +819,7 @@ func (a *app) runAnyway(ctx context.Context, s *session, request string) error {
 		}
 		v := landgate.Verdict{Tree: c.Hold.Key, Outcome: gateApproved, By: landgate.ByUser, At: time.Now().UTC()}
 		if err := a.host.StorageSet(ctx, prior.path, v); err != nil {
-			a.restoreVerdicts(stored)
+			a.restoreVerdicts(ctx, stored)
 			a.gateMu.Unlock()
 			return err
 		}
@@ -827,7 +828,7 @@ func (a *app) runAnyway(ctx context.Context, s *session, request string) error {
 	s.mu.Lock()
 	if s.rec.closed() || slices.ContainsFunc(asked, func(c *callHold) bool { return s.rec.call(c.Hold.Gate) != c }) || slices.ContainsFunc(runs, func(c *heldCall) bool { return !slices.Contains(s.calls, c) }) {
 		s.mu.Unlock()
-		a.restoreVerdicts(stored)
+		a.restoreVerdicts(ctx, stored)
 		a.gateMu.Unlock()
 		return errLandStale
 	}
@@ -983,7 +984,7 @@ func (a *app) joinCard(r holdRef) {
 	}
 	s.mu.Unlock()
 	if held != nil {
-		a.askCall(s, held, a.gatesOrLast(context.Background()))
+		a.askCall(s, held, a.gatesOrLast(a.host.Own("ask about a held call")))
 	}
 }
 
@@ -992,8 +993,8 @@ type priorVerdict struct {
 	was  *landgate.Verdict
 }
 
-func (a *app) restoreVerdicts(stored []priorVerdict) {
-	ctx := context.Background()
+func (a *app) restoreVerdicts(ctx context.Context, stored []priorVerdict) {
+	ctx = context.WithoutCancel(ctx)
 	for _, p := range stored {
 		if p.was != nil {
 			logError("restore a verdict", a.host.StorageSet(ctx, p.path, *p.was))
@@ -1070,7 +1071,7 @@ func (a *app) roundResetLoop(after time.Duration) {
 }
 
 func (a *app) refuseCall(s *session, c *heldCall) {
-	gates := a.gatesOrLast(context.Background())
+	gates := a.gatesOrLast(a.host.Own("settle a held call"))
 	s.mu.Lock()
 	if !slices.Contains(s.calls, c) || s.rec.closed() {
 		s.mu.Unlock()
@@ -1371,7 +1372,7 @@ func (a *app) sentMessage(rec record, c *callHold) gateMessage {
 		return *c.Message
 	}
 	holds := slices.DeleteFunc(slices.Clone(rec.Calls), func(x *callHold) bool { return x.Sent != c.Sent })
-	return callMessage(a.gatesOrLast(context.Background()), c.Sent, holds)
+	return callMessage(a.gatesOrLast(a.host.Own("tell the findings of a gate")), c.Sent, holds)
 }
 
 func (s *session) tellOnce(call string) bool {
@@ -1441,7 +1442,7 @@ func (s *session) hideGateEntry(call string) {
 }
 
 func (a *app) releaseCall(s *session, c *heldCall) {
-	ctx := context.Background()
+	ctx := a.host.Own("settle a held call")
 	rec := s.snapshot()
 	tree, head, err := gitrepo.Snapshot(ctx, cmp.Or(c.tree, rec.Worktree))
 	if err != nil {
@@ -1823,7 +1824,7 @@ func (a *app) answered(s *session, finish bool) {
 	if finish && s.idled != nil {
 		go s.idled()
 	}
-	go a.takeCalls(context.Background(), s)
+	go a.takeCalls(a.host.Own("take the next held calls"), s)
 }
 
 func (s *session) refuseCallsLocked() {
@@ -1874,7 +1875,7 @@ func (a *app) logRefusals(s *session) {
 	rec := s.rec
 	s.mu.Unlock()
 	for _, r := range out {
-		a.logGateVerdict(context.Background(), gateVerdict{Gate: r.gate, Workspace: rec.Workspace, Outcome: gateRefused, By: byNoTurn, Lander: rec.ID, Title: rec.Title, Call: r.call, Round: r.round, Summary: r.reason, At: time.Now().UTC()})
+		a.logGateVerdict(a.host.Own("log the refused calls"), gateVerdict{Gate: r.gate, Workspace: rec.Workspace, Outcome: gateRefused, By: byNoTurn, Lander: rec.ID, Title: rec.Title, Call: r.call, Round: r.round, Summary: r.reason, At: time.Now().UTC()})
 	}
 }
 
@@ -1923,7 +1924,7 @@ func heldOf(dropped []droppedHold) []heldTurn {
 }
 
 func (a *app) dropVerdicts(holds []heldTurn) {
-	ctx := context.Background()
+	ctx := a.host.Own("drop the approvals of ended calls")
 	for _, h := range holds {
 		logError(callResetLog, a.host.StorageDelete(ctx, holdRef{gate: h.Gate}.verdictPath(h.Gate, h.Key)))
 	}
@@ -1955,7 +1956,7 @@ func (s *session) endCallsLocked(drop bool) ([]droppedHold, []callSpare) {
 	return dropped, spares
 }
 
-func callOutcome(options []acp.PermissionOption, answer callAnswer) acp.PermissionOutcome {
+func callOutcome(options []harness.PermissionOption, answer callAnswer) harness.PermissionOutcome {
 	kind := ""
 	switch answer {
 	case callAllow:
@@ -1964,16 +1965,16 @@ func callOutcome(options []acp.PermissionOption, answer callAnswer) acp.Permissi
 		kind = rejectOnce
 	}
 	if kind == "" {
-		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 	}
-	if i := slices.IndexFunc(options, func(o acp.PermissionOption) bool { return o.Kind == kind }); i >= 0 {
-		return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: options[i].OptionID}
+	if i := slices.IndexFunc(options, func(o harness.PermissionOption) bool { return o.Kind == kind }); i >= 0 {
+		return harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: options[i].OptionID}
 	}
 	fmt.Fprintf(os.Stderr, "agents: "+callNoOptLog+"\n", kind)
-	return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+	return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 }
 
-func (s *session) callOf(req acp.RequestPermissionRequest) (string, string, json.RawMessage) {
+func (s *session) callOf(req harness.PermissionRequest) (string, string, json.RawMessage) {
 	var rc requestCall
 	_ = json.Unmarshal(req.ToolCall, &rc)
 	tool, input := cmp.Or(rc.Name, rc.Meta.ClaudeCode.ToolName), rc.RawInput
@@ -2021,7 +2022,7 @@ func (s *session) markUserOnly(request string) {
 }
 
 func (s *session) markCallLocked(agentSession, call string, mark *gateMark) {
-	payload, err := json.Marshal(map[string]any{"sessionUpdate": acp.UpdateToolCallUpdate, "toolCallId": call, "gate": mark})
+	payload, err := json.Marshal(map[string]any{"sessionUpdate": harness.UpdateToolCallUpdate, "toolCallId": call, "gate": mark})
 	if err != nil {
 		return
 	}
@@ -2064,7 +2065,7 @@ func (a *app) callViews(rec record) []callView {
 	if len(rec.Calls) == 0 {
 		return nil
 	}
-	gates, _ := a.knownGates(context.Background())
+	gates, _ := a.knownGates(a.host.Own("show the held calls"))
 	out := make([]callView, 0, len(rec.Calls))
 	for _, c := range rec.Calls {
 		h := c.Hold
@@ -2093,7 +2094,7 @@ func (a *app) callLanding(rec record) (landingView, bool) {
 	facts := a.heldFactsOf(first.Gate)
 	match := strings.TrimPrefix(facts.name, gateNameTool)
 	of := first.Round
-	if gates, _ := a.knownGates(context.Background()); gates != nil {
+	if gates, _ := a.knownGates(a.host.Own("show the held calls")); gates != nil {
 		if i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == first.Gate }); i >= 0 {
 			of = gates[i].Rounds + first.Extra
 		}
@@ -2244,7 +2245,7 @@ func (s *session) callStatusLocked(agentSession, kind string, payload json.RawMe
 	var u struct {
 		ID string `json:"toolCallId"`
 	}
-	if kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate || json.Unmarshal(payload, &u) != nil {
+	if kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate || json.Unmarshal(payload, &u) != nil {
 		return ""
 	}
 	var status string
@@ -2255,7 +2256,7 @@ func (s *session) callStatusLocked(agentSession, kind string, payload json.RawMe
 }
 
 func (s *session) endedCallLocked(agentSession, kind, was string, payload json.RawMessage) *endedCall {
-	if kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate || was == toolCompleted || was == toolFailed {
+	if kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate || was == toolCompleted || was == toolFailed {
 		return nil
 	}
 	var u struct {
@@ -2293,7 +2294,7 @@ func (a *app) judgeCall(s *session, c endedCall) {
 	if c.tool == "" || !filled(c.input) || c.at.IsZero() {
 		return
 	}
-	ctx := context.Background()
+	ctx := a.host.Own("judge an ended call")
 	rec := s.snapshot()
 	if !hookable(rec) {
 		return

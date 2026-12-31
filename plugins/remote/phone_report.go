@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -42,28 +41,23 @@ func finalReportError(message string) bool {
 	return m != nil && m[1] != strconv.Itoa(http.StatusRequestTimeout) && m[1] != strconv.Itoa(http.StatusTooManyRequests)
 }
 
-func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (json.RawMessage, error) {
-	if !validRequestID(p.RequestID) {
-		return nil, &apiError{Code: codeInvalidParams, Message: "requestId is required: at most 64 letters, digits, '-' or '_'"}
+func (s *server) submitReport(ctx context.Context, d device, p phoneReportRequest) (string, error) {
+	size := 0
+	for _, f := range p.Files {
+		size += len(f.Data)
 	}
-	return s.requests.do(ctx, p.RequestID, func(ctx context.Context) (json.RawMessage, error) {
-		size := 0
-		for _, f := range p.Files {
-			size += len(f.Data)
+	id, err := s.backend.SubmitReport(ctx, d, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
+	if err != nil {
+		api := toAPIError(err)
+		logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)
+		if outcomeUnknown(err) || api.Code == codeInvalidParams {
+			return "", err
 		}
-		id, err := s.backend.SubmitReport(ctx, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
-		if err != nil {
-			api := toAPIError(err)
-			logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)
-			if outcomeUnknown(err) || api.Code == codeInvalidParams {
-				return nil, err
-			}
-			if finalReportError(api.Message) {
-				return nil, &apiError{Code: codeRefused, Message: api.Message}
-			}
-			return nil, &apiError{Code: codeFailed, Message: api.Message}
+		if finalReportError(api.Message) {
+			return "", &apiError{Code: codeRefused, Message: api.Message}
 		}
-		logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "id", id)
-		return json.Marshal(phoneReportResult{ID: id})
-	})
+		return "", &apiError{Code: codeFailed, Message: api.Message}
+	}
+	logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "id", id)
+	return id, nil
 }

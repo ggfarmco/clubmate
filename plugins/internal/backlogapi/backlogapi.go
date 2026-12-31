@@ -1,6 +1,10 @@
 package backlogapi
 
-import "time"
+import (
+	"time"
+
+	"clubmate/pkg/pluginsdk"
+)
 
 const (
 	PluginID     = "backlog"
@@ -53,4 +57,12 @@ type End struct {
 	Why    string    `json:"why"`
 	Reason string    `json:"reason,omitempty"`
 	At     time.Time `json:"at"`
+}
+
+// UserOwner is the owner of a task that the owner of the computer holds. Another person is pluginsdk.AuthorOf.
+const UserOwner = "user"
+
+// HeldByPerson reports whether a person holds the task, and not an agent or a board.
+func HeldByPerson(claimedBy string) bool {
+	return claimedBy == UserOwner || pluginsdk.IsAuthor(claimedBy)
 }

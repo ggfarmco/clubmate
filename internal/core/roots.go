@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"clubmate/internal/proc"
+	"clubmate/internal/session"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 )
@@ -42,6 +45,7 @@ type rootRecord struct {
 	start      time.Time
 	registered time.Time
 	agent      bool
+	scope      string
 	sessions   []string
 	dead       bool
 	orphaned   bool
@@ -72,6 +76,14 @@ func (s *Service) RegisterProcess(ctx context.Context, owner RootOwner, r contra
 	if !ok {
 		return ProcessRoot{}, fmt.Errorf("pid %d: %w", r.PID, ErrNotOwned)
 	}
+	var scope string
+	if runtime.GOOS == "linux" && r.Agent {
+		var start time.Time
+		scope, start, err = proc.AgentScope(r.PID)
+		if err != nil || scope == "" || !start.Equal(p.StartTime) {
+			return ProcessRoot{}, ErrNotOwned
+		}
+	}
 	s.rootsMu.Lock()
 	defer s.rootsMu.Unlock()
 	if s.dropped[owner] {
@@ -81,17 +93,124 @@ func (s *Service) RegisterProcess(ctx context.Context, owner RootOwner, r contra
 	if i >= 0 && s.roots[i].ownerPID != owner.PID {
 		return ProcessRoot{}, fmt.Errorf("pid %d: %w", r.PID, ErrNotOwned)
 	}
+	if scope != "" && slices.ContainsFunc(s.roots, func(x *rootRecord) bool {
+		return x.scope == scope && (x.PID != r.PID || !x.start.Equal(p.StartTime))
+	}) {
+		return ProcessRoot{}, ErrNotOwned
+	}
 	if i < 0 {
 		s.roots = append(s.roots, &rootRecord{ProcessRoot: ProcessRoot{ID: id.New(RootIDPrefix), Owner: owner.Plugin, PID: r.PID}, ownerPID: owner.PID, start: p.StartTime})
 		i = len(s.roots) - 1
 	}
 	rec := s.roots[i]
+	if r.Agent {
+		if rec.agent && rec.scope != scope {
+			return ProcessRoot{}, ErrNotOwned
+		}
+		rec.scope = scope
+	}
 	rec.WorkspaceID, rec.Label, rec.Ended, rec.registered = r.WorkspaceID, label, false, time.Now()
 	rec.agent = rec.agent || r.Agent
 	return rec.view(), nil
 }
 
+// PeerUnknown is deliberately the zero value. An unregistered process in
+// agents/<launch-id> must never inherit the rights of an outside CLI.
+type PeerKind uint8
+
+const (
+	PeerUnknown PeerKind = iota
+	PeerOutside
+	PeerAgent
+)
+
+type Peer struct {
+	Kind  PeerKind
+	Roots []string
+}
+
+func (s *Service) ClassifyPeer(pid int) Peer {
+	if runtime.GOOS == "linux" {
+		if pid <= 1 {
+			return Peer{}
+		}
+		scope, start, err := proc.AgentScope(pid)
+		if err != nil {
+			return Peer{}
+		}
+		s.rootsMu.Lock()
+		defer s.rootsMu.Unlock()
+		var roots []string
+		for _, r := range s.roots {
+			if !r.agent {
+				continue
+			}
+			if r.PID == pid && (!start.Equal(r.start) || scope != r.scope) {
+				return Peer{}
+			}
+			if scope != "" && scope == r.scope && !r.dead && !r.Ended && r.liveScope() {
+				roots = append(roots, r.ID)
+			}
+		}
+		current, again, err := proc.AgentScope(pid)
+		if err != nil || current != scope || !again.Equal(start) {
+			return Peer{}
+		}
+		if scope == "" {
+			return Peer{Kind: PeerOutside}
+		}
+		if len(roots) > 0 {
+			return Peer{Kind: PeerAgent, Roots: roots}
+		}
+		return Peer{}
+	}
+	if pid > 0 {
+		if roots, ok := s.FromAgentProcess(pid); ok {
+			return Peer{Kind: PeerAgent, Roots: roots}
+		}
+	}
+	return Peer{Kind: PeerOutside}
+}
+
+// InTerminal reports whether a process that is no agent, no plugin and not the app was started from a terminal of the owner.
+func (s *Service) InTerminal(pid int) bool {
+	if pid <= 1 {
+		return false
+	}
+	home, _ := os.UserHomeDir()
+	sessions, err := s.sessions.List(context.Background(), session.ListFilter{})
+	if err != nil {
+		s.logger.Warn("read the terminal sessions", "err", err)
+	}
+	return inTerminal(proc.Ancestry(pid), home, func(a proc.Ancestor) bool {
+		return slices.ContainsFunc(sessions, func(t session.Session) bool {
+			return t.State == session.StateRunning && t.ChildPID == a.PID && !a.Start.After(t.StartedAt.Add(startTimeSlack))
+		})
+	}, isMainProgram)
+}
+
+func isMainProgram(program string) bool {
+	bundle := proc.BundleOf(program)
+	if bundle == "" {
+		return false
+	}
+	own, ok := proc.BundleProgram(bundle)
+	return ok && own == program
+}
+
+func (r *rootRecord) liveScope() bool {
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	scope, start, err := proc.AgentScope(r.PID)
+	return err == nil && scope != "" && scope == r.scope && start.Equal(r.start)
+}
+
 func (s *Service) FromAgentProcess(pid int) ([]string, bool) {
+	if runtime.GOOS == "linux" {
+		peer := s.ClassifyPeer(pid)
+		return peer.Roots, peer.Kind != PeerOutside
+	}
 	type agentRoot struct {
 		id    string
 		start time.Time
@@ -147,7 +266,7 @@ func (s *Service) RootsHost(roots []string, session string) bool {
 	s.rootsMu.Lock()
 	defer s.rootsMu.Unlock()
 	return slices.ContainsFunc(s.roots, func(r *rootRecord) bool {
-		return !r.Ended && !r.dead && slices.Contains(roots, r.ID) && slices.Contains(r.sessions, session)
+		return !r.Ended && !r.dead && slices.Contains(roots, r.ID) && slices.Contains(r.sessions, session) && r.liveScope()
 	})
 }
 
@@ -197,8 +316,8 @@ func (s *Service) registeredRoots(byPID map[int]proc.Process, snapStart time.Tim
 			r.Ended, r.dead = true, true
 		}
 		workspaceOf[r.ID] = r.WorkspaceID
-		root := proc.SessionRoot{SessionID: r.ID}
-		if !r.Ended {
+		root := proc.SessionRoot{SessionID: r.ID, AgentScope: r.scope}
+		if !r.Ended || (r.scope != "" && !r.dead && s.alive(r)) {
 			root.RootPID, root.Owned = r.PID, true
 		}
 		out = append(out, root)
@@ -218,7 +337,10 @@ func (s *Service) sweepRoots(ctx context.Context, nodes []proc.Node) {
 			r.reaped, reap[r.ID] = true, true
 		}
 	}
-	s.roots = slices.DeleteFunc(s.roots, func(r *rootRecord) bool { return r.Ended && !carried[r.ID] })
+	s.roots = slices.DeleteFunc(s.roots, func(r *rootRecord) bool {
+		// A cached snapshot can predate the last fork of an exited agent.
+		return r.Ended && !carried[r.ID] && (r.scope == "" || proc.ScopeEmpty(r.scope))
+	})
 	s.rootsMu.Unlock()
 	if len(reap) == 0 {
 		return

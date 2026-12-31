@@ -6,14 +6,14 @@
   "protocol": 1,
   "command": ["metrics"],
   "contributes": {
-    "views": [
-      {
-        "slot": "metrics.settings"
-      }
+    "screens": [
+      {"id": "metrics.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
+       "actions": {"share": {"right": "owner", "repeat": "safe"}}}
     ],
     "commands": [
       {
         "id": "metrics.report.set",
+        "right": "owner", "needs": ["local"],
         "title": "Turn the speed report on",
         "hidden": true,
         "scope": "app",
@@ -35,6 +35,7 @@
       },
       {
         "id": "metrics.report.off",
+        "right": "owner", "needs": ["local"],
         "title": "Turn the speed report off",
         "hidden": true,
         "scope": "app",
@@ -42,6 +43,7 @@
       },
       {
         "id": "metrics.consent",
+        "right": "owner", "needs": ["local"],
         "title": "Send speed data",
         "hidden": true,
         "scope": "app",
@@ -56,6 +58,7 @@
       },
       {
         "id": "metrics.preview",
+        "right": "owner", "needs": ["local"],
         "title": "Preview speed data",
         "hidden": true,
         "scope": "app",

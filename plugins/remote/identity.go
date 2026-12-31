@@ -3,13 +3,14 @@ package main
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -27,8 +28,11 @@ var (
 	errBadName   = errors.New("name must be at most 40 characters and 128 bytes, on one line, without control or format characters (zero-width joiners are allowed)")
 )
 
+type renameFunc func(ctx context.Context, name string) (contract.Computer, error)
+
 type identity struct {
 	kv      kvStore
+	rename  renameFunc
 	publish func(topic string, payload any)
 	system  string
 
@@ -84,6 +88,9 @@ func (i *identity) setName(ctx context.Context, name string) (computer, error) {
 	if err := i.kv.StorageSet(ctx, nameKey, name); err != nil {
 		return computer{}, err
 	}
+	if _, err := i.rename(ctx, cmp.Or(name, i.system)); err != nil {
+		return computer{}, err
+	}
 	return i.save(ctx, func(c computer) computer { c.Name = cmp.Or(name, i.system); return c })
 }
 
@@ -105,7 +112,7 @@ func (i *identity) save(ctx context.Context, next func(computer) computer) (comp
 	return c, nil
 }
 
-func loadComputer(ctx context.Context, kv kvStore, system, model string) (computer, error) {
+func loadComputer(ctx context.Context, kv kvStore, rename renameFunc, system, model string) (computer, error) {
 	var c computer
 	if _, err := kv.StorageGet(ctx, computerKey, &c); err != nil {
 		return computer{}, err
@@ -114,10 +121,12 @@ func loadComputer(ctx context.Context, kv kvStore, system, model string) (comput
 	if _, err := kv.StorageGet(ctx, nameKey, &name); err != nil {
 		return computer{}, err
 	}
-	if c.ID == "" {
-		c.ID = rand.Text()
-	}
 	c.Name = cmp.Or(name, system)
+	known, err := rename(ctx, c.Name)
+	if err != nil {
+		return computer{}, err
+	}
+	c.ID = known.ID
 	c.Model = model
 	return c, kv.StorageSet(ctx, computerKey, c)
 }

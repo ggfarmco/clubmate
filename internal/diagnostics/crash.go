@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -30,6 +31,9 @@ var (
 )
 
 func CrashDirs(home string) []string {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
 	var dirs []string
 	for _, root := range []string{filepath.Join(home, "Library/Logs/DiagnosticReports"), "/Library/Logs/DiagnosticReports"} {
 		dirs = append(dirs, root, filepath.Join(root, "Retired"))

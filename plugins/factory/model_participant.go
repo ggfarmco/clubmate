@@ -108,9 +108,6 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 			return err
 		}
 	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
-	}
 	_, err = a.exec.StartStep(ctx, StepStart{
 		Workspace: ws,
 		Card:      c.ID,
@@ -160,9 +157,6 @@ func (a *app) startPending(ctx context.Context, ws string) {
 		if !a.startsDecider(ws, r) {
 			continue
 		}
-		if _, ok := a.cardAction(ctx, ws, r.Card); !ok {
-			continue
-		}
 		a.launchAsync(ws, deciderKey(r.ID), func(ctx context.Context) error {
 			now, ok := a.store.request(ws, r.ID)
 			if !ok || !a.startsDecider(ws, now) {
@@ -177,9 +171,6 @@ func (a *app) startPending(ctx context.Context, ws string) {
 	}
 	for _, rt := range a.store.retroList(ws) {
 		if rt.Started || rt.Done {
-			continue
-		}
-		if _, ok := a.cardAction(ctx, ws, rt.Card); !ok {
 			continue
 		}
 		a.launchAsync(ws, "retro/"+rt.Run, func(ctx context.Context) error {
@@ -247,7 +238,7 @@ func (a *app) startsDecider(ws string, r Request) bool {
 }
 
 func (a *app) needsDecider(ws string, r Request) bool {
-	if r.Verdict != nil || r.Started || r.GivenBack && isUserAddress(r.To) || !a.cardOpen(ws, r.Card) {
+	if r.Verdict != nil || r.Started || r.GivenBack && isHuman(r.To) || !a.cardOpen(ws, r.Card) {
 		return false
 	}
 	kind, _, err := ParseAddress(string(r.To))
@@ -261,7 +252,7 @@ func (a *app) assignRun(ctx context.Context, ws string, r Request) (Request, err
 	var out Request
 	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
 		cur, ok := a.store.request(ws, r.ID)
-		if !ok || cur.Verdict != nil || cur.Started || isUserAddress(cur.To) {
+		if !ok || cur.Verdict != nil || cur.Started || isHuman(cur.To) {
 			return errNoChange
 		}
 		if deciderRunOf(cur) == "" {
@@ -291,7 +282,7 @@ func (a *app) markStarted(ctx context.Context, ws string, r Request) error {
 }
 
 func (a *app) deciderStartFailed(ws string, r Request) int {
-	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), writeTimeout)
 	defer cancel()
 	var fails int
 	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
@@ -320,7 +311,7 @@ func (a *app) deciderFailed(ctx context.Context, ev ExecEvent) {
 
 func (a *app) deciderStopped(ctx context.Context, ev ExecEvent, why string) {
 	for _, r := range a.store.requestsOf(ev.Workspace, ev.Card) {
-		if r.Verdict == nil && deciderRunOf(r) == ev.Run && !isUserAddress(r.To) {
+		if r.Verdict == nil && deciderRunOf(r) == ev.Run && !isHuman(r.To) {
 			a.toUser(ctx, ev.Workspace, ev.Card, r.ID, markNoAnswer+why)
 		}
 	}
@@ -333,12 +324,17 @@ func (a *app) toUser(ctx context.Context, ws, card, request, why string) {
 	var back Request
 	c, _, err := a.store.mutateGate(ctx, ws, card, func(c *Card, put func(Request) Request) error {
 		r, ok := a.store.request(ws, request)
-		if !ok || r.Verdict != nil || isUserAddress(r.To) {
+		if !ok || r.Verdict != nil || isHuman(r.To) {
 			return errNoChange
 		}
 		by = r.To
 		r.To, r.Fallback, r.Deadline, r.Paused, r.DeciderRun, r.Ran = userLocal, nil, nil, false, "", ""
 		if r.Kind == requestGate {
+			b, _ := a.store.board(ws, c.Board)
+			r.To = humanDecider(b, *c, r.Step)
+			if isPerson(r.Decider) {
+				r.To = r.Decider
+			}
 			r.Run, r.NoFallback, r.Past = "", noFallbackFailed, &PastDecision{By: by, At: a.now()}
 		}
 		back = put(r)
@@ -366,15 +362,12 @@ func (a *app) answerQuestion(ctx context.Context, ws string, first Request, pick
 	if err != nil {
 		return gateReply{}, err
 	}
-	if err := a.stillCard(ctx, ws, first.Card); err != nil {
-		return gateReply{}, err
-	}
 	a.setAnswering(r.ID, true)
 	defer a.setAnswering(r.ID, false)
 	if err := a.exec.Answer(ctx, first.Run, r.ExecRequest, Reply{Text: notes}); err != nil {
 		return gateReply{}, fmt.Errorf("deliver the answer: %w", err)
 	}
-	reply, err := a.settle(ctx, ws, first.Card, pick, verdict)
+	reply, err := a.settle(ctx, ws, first.Card, "", pick, verdict)
 	if err != nil {
 		return gateReply{}, err
 	}
@@ -426,7 +419,7 @@ func (a *app) participantOf(ws string, to Address) (participant, error) {
 		}
 		return participant{
 			Name:         ag.Name,
-			Runtime:      cmp.Or(ag.Runtime, defaultRuntime),
+			Runtime:      cmp.Or(ag.Runtime, legacyRuntime),
 			Model:        ag.Model,
 			Effort:       ag.Effort,
 			Instructions: ag.Instructions,
@@ -441,8 +434,8 @@ func (a *app) runtimeOf(ws string, to Address) (string, bool) {
 }
 
 func (a *app) limited(ws string, to Address) bool {
-	runtime, ok := a.runtimeOf(ws, to)
-	return ok && !a.exec.Capacity(runtime).Free
+	who, err := a.participantOf(ws, to)
+	return err == nil && !a.exec.Capacity(who.Runtime, who.Model).Free
 }
 
 func (a *app) limitedTargets(ws string) func(Address) bool {
@@ -541,46 +534,6 @@ type deciderInput struct {
 	Patch   string
 	ForUser bool
 	Place   Place
-}
-
-type promptLine func(format string, args ...any)
-
-func writeCard(line promptLine, c Card, lands string) {
-	line("## Card #%s: %s", cardNo(c), c.Title)
-	if c.Text != "" {
-		line("%s", c.Text)
-	}
-	if c.AcceptWhen != "" {
-		line("Accept when: %s", c.AcceptWhen)
-	}
-	if len(c.Conditions) > 0 {
-		line("Conditions: %s", strings.Join(c.Conditions, ", "))
-	}
-	if lands != "" {
-		line(promptLands, lands)
-	}
-}
-
-func writeChanges(line promptLine, stat DiffStat, patch string) {
-	line("## Changes")
-	if patch == noDiffYet || patch == noBranchYet {
-		line("%s", patch)
-		return
-	}
-	line("%d files, +%d -%d", stat.Files, stat.Added, stat.Removed)
-	line("%s", patch)
-}
-
-func writeThread(line promptLine, entries []Entry) {
-	tail := threadTail(entries)
-	if len(tail) == 0 {
-		return
-	}
-	line("")
-	line("## Thread (oldest first)")
-	for _, e := range tail {
-		line("- %s", entryLine(e))
-	}
 }
 
 func deciderPrompt(in deciderInput) string {

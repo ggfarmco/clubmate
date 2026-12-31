@@ -64,7 +64,7 @@ func (k *runKit) fill(ctx context.Context, run contract.SecretRun) error {
 		return fmt.Errorf("the private folder of the run was not made: %w", err)
 	}
 	k.dir = run.Dir
-	lock, err := os.OpenFile(filepath.Join(k.dir, contract.SecretRunLock), os.O_CREATE|os.O_EXCL|os.O_RDWR|syscall.O_EXLOCK|syscall.O_NONBLOCK, 0o600)
+	lock, err := lockSecretRun(filepath.Join(k.dir, contract.SecretRunLock))
 	if err != nil {
 		return fmt.Errorf("the private folder of the run was not locked: %w", err)
 	}

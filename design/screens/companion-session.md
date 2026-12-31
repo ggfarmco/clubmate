@@ -1,34 +1,86 @@
 # Session (chat), iPhone and iPad
 
-Source: `client/Companion/Plugins/Agents/SessionDetailView.swift`, `ComposerView.swift`, `SessionBars.swift`, `AsideViews.swift`.
+The phone opens `agents.session` for the session in the local navigation stack. The same renderer handles `agents.aside` and `agents.beside`. The workspace owns the voice call. Leaving a page closes its screen subscription and keeps the call.
 
-| Today | Place |
+Materials uses caption ink. A file from another device needs an upload reference.
+
+Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `MaterialsView.swift`, `AskDocViews.swift`, `ComposerView.swift` and `client/Companion/SDUI/AgentNodes.swift`.
+
+| Action or state | Place |
 |---|---|
-| Title and status line | header |
-| Stop: iPad header button, iPhone ••• | header / ••• |
+| Title in one line and under it the status glyph in its tone, the state, the place and the time of the turn ("Running · shop · 2 min") | System bar, between Back and Voice on, •••, Materials. In the centre on the iPhone, at the left on the iPad. It never hides on scroll. |
+| Session details, with the whole title first | A tap on the title. Also the arrow of the Context line. |
+| Badges: Needs you or what it asks, error, landing, review, "‹n› open", "Ungated", countdown of held answers | First row under the bar, only when there is one. |
+| Card and step, AFK, notifications, access and, after a jump from another section, that section. Two lines at most | Next row under the bar, only when there is one. An older Mac sends no such field: then the whole `meta` line stands here. |
+| Buttons of the header: Reviewed, Open review, the repos pill, and Stop only in a session with no ••• | Next row, only when there is one. |
+| Context and Hand off, then the reason why Hand off failed | Last row under the bar, only when the Mac sends it. |
+| Space between the rows and the chat: a line under the last row, then the text of the chat fades in over 14 pt. With no row the chat goes under the bar | Top of the transcript. |
+| The rows hide while the user types on a landscape iPhone, or on any device when a message waits in the outbox | Under the bar. |
+| Read an earlier message | Show earlier messages in the transcript. The client asks for another page with ui.rows. |
+| Rewind | Long press on a message with a rewind point, then confirm. The returned words appear below the draft. |
+| Queue of messages for the agent: words, order, buttons and states as on the Mac (`agents-session-mac.md` § Queue above the composer) | Above the composer, over the rows of messages that wait on this device ("Undo"). The whole row, 44 pt high, opens the message; the arrow stands at the right. Buttons of your own message stand at the right on an iPad, else under the text. On an iPhone "→ agent" is only in the open row; "After the tool call" stays in the closed one. Opening a message keeps the keyboard and the draft. |
+| Height of everything between the transcript and the composer (requests, the queue, the rows of this device) | At most 45% of the chat, then it scrolls as one area. With the keyboard open the chat is lower, so the area is too. iPad: 780 pt wide at most. An open message shows 7 lines, fewer with the keyboard, then its text scrolls. |
+| An agent may already have received the message | The server row above the composer offers Send again and Remove. It has no automatic retry. |
+| Cancel a message waiting on this device | Queue row above the composer. The shared outbox returns the draft. |
+| Needs you with a question document | The embedded document sends the answers. On success the queue shows the next decision. |
+| Recover an interrupted answer | Select and copy the draft under its cancelled question on this device. A repeated question opens blank. Answered questions show only the result. |
+| Answer a question without a connection | Draft fields and choices stay editable. Instant answer rows, Send and Skip are disabled. The notice explains why Send is unavailable. Reconnecting keeps the answer until you send it. |
+| Read and answer an Ask Document | Open on the question card. The document has a count, next question and Send answers. At large text sizes the count can occupy its own line. |
+| Resume a question | Reopen the chat to recover picks and Other text. Ask in a doc above the question sends the current answers with the request. |
+| Answer a document offline | Leaving the field keeps the answer on this device. After reconnect, tap Send for the draft, then Send answers when ready. |
+| Undo a queued document comment | The comment returns to its block. Tap Send or reopen the comment and tap Save, even without editing it. Saving the same queued or accepted comment creates no duplicate. |
+| Voice in an aside | Dictation, the call and its controls use the side session. |
+| Rotate an iPhone while typing | In landscape the session header hides while the keyboard is open. The editor scrolls the active line into view. The caret, Attach and Send stay above keyboard predictions. Check four lines at Large and two at accessibility XL and maximum, including a restored draft. Rotate back and check all line breaks. |
+| Type while a message waits offline | The scrollable queue uses the space above the editor. Undo sits at the top of each row. The row identifies the offline computer, so the duplicate copy status hides while typing. In iPhone landscape the navigation bar also hides when the queue is present or the offline status uses an accessibility size. Drag the queue to dismiss the keyboard and see more rows. At accessibility sizes the active field on a narrow phone shows the line with the caret, also in portrait. Check one and two queued messages, then reconnect and check the newer draft. |
+| Navigate an iPad session with a keyboard | Type green grape. Control-H opens the list. Return with Control-L. At the start of the line Control-K focuses the transcript. Control-J returns to the composer. Repeat with Option-Command and the corresponding arrows. Verify the complete draft after each move and relaunch. |
+| Resize an iPad chat across the single-column boundary | Place the caret inside a four-line message. Change between a 375 pt window and full width. Type after each change without tapping the editor. Text goes at the same insertion point. Select the last three letters of `melon` with Shift-Left three times. Resize and type X without tapping. Check for `meX` in both directions. Repeat offline after relaunch with a queued message. The queue stays separate from the new draft. |
+| Send from the iPad keyboard | Command-Return, Session → Send and the Send button use the current draft and attachments. A second press on an empty field sends nothing. Escape leaves the text intact. |
+| Read blocks with a keyboard | Control-K starts on the newest block. Check the marker with j/k, arrows, gg and G. Use h/l or Return to fold, Command-C to copy, Space or Shift-Space to page. On iPad a collapsed group shows up to three actions. |
+| Jump across history pages | In a 90-turn chat, one gg loads earlier pages until the first prompt and its marker are visible. A new reply leaves the marker there. G during loading cancels the jump and stays on the newest block. |
+| Use transcript shortcuts | ? or Command-/ opens Transcript Keys. After Done, i, a or gi returns to the draft. g shows the session shortcuts. 1–3, y and n apply only to the pending permission. |
+| Stop while a turn runs, also while the session waits for the user (permission, question). A tap asks "Stop ‹agent›?": "The current turn ends now. The session stays open for your next message." and Stop; a tap beside it changes nothing. The text and the attachments of the draft stay. Grey when the computer is not connected; not there with no turn. The question points at the control that asked | Wide iPad: button with a square in the header, before ••• and Materials. iPhone and narrow iPad: first in •••. Never in both, and never above the field |
+| Stop of an aside, with the same question, also while the aside waits | its header, before Full page or Beside |
+| Stop from the keyboard: ⌘. from the list, the transcript and the field; Session menu › Stop. It opens the same question | iPad |
+| Chat beside a wiki page | no Stop |
+| A review of this session is open on the Mac: the badge "Review ‹n›/‹m› · ‹k› comments", and the Review card with its comments. No "Open review", in the header or on the card | header, transcript |
 | Voice on (while a call runs, iPhone) | header |
 | Asides pill (two or more asides); opens the list of asides | header |
 | Banner for a request that waits in another place | under the header |
+| Ask a person (first, when the workspace lets you ask one): opens the form as a sheet, without a quote | ••• |
 | Back to the card (a card's session) | ••• |
+| Hand Off to New Session: opens the sheet Hand off to a new session, the same as on the Mac (`agents-session-mac.md`); grey with the reason under its name when the session can't be handed off now. An app from before the sheet hands off at once, to the same agent | ••• |
 | Handoff chain, or Earlier session | ••• |
-| To Backlog (open items docked) | ••• |
-| Archive Task (a finished task across repos) | ••• |
-| No Reply Needed, or Put Back in Needs You | ••• |
-| Turn into Items | ••• |
-| Docs | ••• |
+| All other entries of the Mac session menu (`agents-session-mac.md` § Session menu): the phone draws the `titleMenu` of the same header | ••• |
+| Materials | Button at the right of •••, amber dot while something waits. It opens `materials.md`. |
 | Time and Tokens of this session | ••• |
-| Session Settings, Session Info, Refresh, Close Session | ••• |
-| Ask aside, Copy, Share on a message; Ask aside or Open aside on an option | long press |
-| Attach (photos, videos, files), Queue, Send, dictation | composer |
-| Voice mode; what is missing to send (hint, caption); a suggested prompt that a tap puts in the field; the attached files | composer |
-| Cards that wait for the user: permission, question (with Ask in a doc), ask doc, connect a repo, land request (review, Not now) and land choice, open items (No to all with Undo, Later, Send); "answer on the Mac" for what the phone cannot answer | above the composer |
-| Already answered; Couldn't refresh with Retry; Opened ‹doc› with Open; a queued message with cancel; queue notes with dismiss | above the composer |
-| **Closed session**: the composer goes away. "This session is closed" or "Closed after it finished", dictation, and Reopen when the Mac offers it | footer |
-| **Closed session that a handoff continued**: its line, dictation, Open new session; the closed label when there is no session to open | footer |
+| Session Settings, last: Mode, then each picker of the composer: Model, Effort, options of the agent, and in a session with no parent Finish, Handoff (Off, After landing, Over ‹250k›, Either) and AFK. For the owner then Agent roles: a sheet "Agent roles" with "Change these roles in Settings › Agents on ‹computer›." and a row for new sessions and each role; it only reads. Disabled when the computer is not connected | ••• |
+| "Context ‹n›%" (warning ink near the handoff or the end of the window) or "Session details" before the first numbers: a tap opens the sheet Session details with the rows of the Mac's ring; "Hand off" opens the sheet of the handoff. Two lines when the text is large. In a window under 375 pt with large text the button of the sheet stands under the form, so "Hand off anyway" is not cut. iPhone and iPad | line under the header |
+| Ask aside, Ask a person, Copy, Share on a message; Ask aside or Open aside on an option | long press |
+| One row, in this order: mic (dictates into this field), wave button (starts voice mode), Attach (photos, videos, files), the field, Queue or Send | composer |
+| Wave button "Start voice mode": only for a session that exists, while no call runs and the Mac allows it (Voice input on, Dictation only off). New Session has none | composer |
+| What is missing to send (hint, caption); a suggested prompt that a tap puts in the field; the attached files | composer |
+| Cards that wait for the user: permission (Always allow and Always reject only with the right admin), question (with Ask in a doc), ask doc, connect a repo, land request (review, Not now) and land choice, open items (No to all with Undo, Later, Send); "answer on the Mac" for what the phone cannot answer | above the composer |
+| Already answered for four seconds when another client answers the docked question or permission request. A rejected answer keeps its inline error and keyboard focus so it can be corrected here. If another device answers after that error, this device shows the notice. A successful local retry shows no notice here. The next question stays usable. | above the composer |
+| Couldn't refresh with Retry; a queued message with cancel; queue notes with dismiss | above the composer |
+| Closed session | No message field. "The session is closed; its transcript stays readable." with "Hand off to a new session" or Reopen, and under it, at the right, a mic. This mic starts the assistant; it does not dictate. With Dictation only on the mic and its row are absent. |
+| Closed report | Opening the report online also saves the form for this run and folder. New Session can open it for the first time offline. Offline Send queues the first message. Undo restores it to this form. If it has an open continuation, Open new session opens that chat. The Report link in the chat returns to the original run. |
+| Closed session with a continuation | "Continued in a new session · ‹state›" with "Open new session", and under it, at the right, an assistant mic. With Dictation only on the mic and its row are absent. |
+| A session with no composer (no right to prompt, or not loaded) | An assistant mic alone under the chat, at the right; with Dictation only on no row at all. |
 | Started by (opens the parent); Reviewed (button) | start and end of transcript respectively |
+| Tool call: icon, title, change counts, status; a tap unfolds the text (diff, terminal, text), "Output truncated", then the buttons Stop, Open (document), Show all (the whole output in the sheet Output on the device). The buttons of the editor are on the Mac only. No text and no buttons: no chevron | transcript |
+| "Full diff" as plain text under a diff of more than 12 lines: opens the sheet Diff on the device | unfolded tool call |
+| Offer of an agent to open a file, places or a review, or to change the editor: one quiet line in every state, "Offered on the Mac" and what was offered ("Open total.go", "Another editor for files"), with no name of an editor | transcript |
+| Offer of an agent (place, worktree, terminal, secret, browser): a card with "offer", the text, the detail and "‹button› · On the Mac"; the button does nothing. After use: one line with the time; gone: the reason | transcript |
 | Show earlier rows; docs that wait for an answer; Repos card with its actions and Archive; Working; held round (opens its run) | transcript |
 | Result page of a finished session, folds to the transcript | instead of the transcript |
 | Loading; Couldn't Load the Transcript with Try Again; No Messages Yet | centre |
 | Aside: Forked from; Full Screen, Beside, Close Aside; Send back and Keep; full screen also the strip "The parent asks" with its options | sheet, column or full screen |
-| Failed session: reason and available actions such as Retry or Hand off to a new session | under the transcript |
-| Offline: answers off, with the reason | card and composer |
+| Failed session: the reason and one way out: Sign in, or Hand off to a new session (opens the sheet; only when the agent cannot resume the session), or Retry. "Handoff not finished" with Retry | under the header, part of the same node as on the Mac |
+| Stopped by a usage limit: "Stopped by the Claude 7d limit · resumes ‹time›", Continue now, Don't continue. Hand off stands in the context line above | the same place |
+| An agent asks for another agent: the card of the Mac, only for the owner | above the composer |
+| Offline answers and permissions | The control is disabled with the reason. Messages can wait in the outbox. Uploading new files requires a connection. |
+| Attachment uploading | The field keeps its text, the keyboard and the caret, and takes more text and more attachments. Only Send and the row of attachments wait. When the upload fails, the reason stands under the field and the attachment stays. |
+
+When a permission has a generic heading and no command, the chat shows its distinct description before and after the decision. An explicit command keeps the code block.
+
+A person without the right to prompt agents sees no message field. A person who only lacks the team key keeps it, and Send says "Sending a message needs the team key."

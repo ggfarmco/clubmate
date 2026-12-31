@@ -20,9 +20,9 @@ const (
 	sessionsID   = "sessions"
 	tableID      = "processes"
 	moreID       = "more"
-	selectPID    = "select-pid"
+	selectAction = "select"
 	killAction   = "kill"
-	orphanKill   = "kill-orphans"
+	orphanKill   = "orphanKill"
 	autoKill     = "autokill"
 	optionsID    = "options"
 	groupPrefix  = "g:"
@@ -39,7 +39,6 @@ const (
 	killKey      = "shift+k"
 	revealKey    = "cmd+shift+r"
 	filterID     = "filter"
-	filterAction = "filter"
 	copyID       = "copy"
 	revealAction = "reveal"
 
@@ -67,37 +66,29 @@ var (
 )
 
 type viewModel struct {
-	nodes     []pluginsdk.ProcessNode
-	groups    []group
-	selected  int
-	filter    string
-	coreOpen  bool
-	auto      bool
-	options   bool
-	sort      sdui.Sort
-	collapsed map[int]bool
-	folded    map[string]bool
-	scope     string
-	totalKey  seriesKey
-	hist      *history
-	memKiB    int64
-	pidDepth  int
-	now       time.Time
+	nodes    []pluginsdk.ProcessNode
+	groups   []group
+	session  string
+	filter   string
+	auto     bool
+	scope    string
+	totalKey seriesKey
+	hist     *history
+	memKiB   int64
+	now      time.Time
 }
 
 type treeEntry struct {
-	proc        *procRow
-	depth       int
-	hasChildren bool
-	expanded    bool
+	proc     *procRow
+	depth    int
+	closed   *procRow
+	expanded bool
 }
 
 type procRow struct {
 	node    pluginsdk.ProcessNode
-	id      string
 	command string
 	recent  []float64
-	avg     float64
 }
 
 type ownerGroup struct {
@@ -107,15 +98,15 @@ type ownerGroup struct {
 	titles map[string]string
 }
 
-func sidebarView(sessions []group, cpu map[string]string, total int, selected string) sdui.Node {
-	items := []sdui.Item{{ID: allID, Label: "All", Detail: strconv.Itoa(total), Activity: contract.ActivityID(sectionID, allID)}}
+func groupsView(sessions []group, nodes []pluginsdk.ProcessNode) sdui.Node {
+	cpu := sessionCPU(sessions, nodes)
+	items := []sdui.Item{{ID: allID, Label: "All", Detail: strconv.Itoa(len(nodes)), Activity: contract.ActivityID(sectionID, allID)}}
 	for _, s := range sessions {
-		items = append(items, sdui.Item{ID: s.ID, Label: s.Title, Icon: cmp.Or(ownerIcons[s.Owner], "gearshape"), Detail: cpu[s.ID], Truncate: "tail", Activity: contract.ActivityID(sectionID, groupLocal+s.ID)})
+		items = append(items, sdui.Item{ID: s.ID, Label: s.Title, Icon: cmp.Or(ownerIcons[s.Owner], defaultGlyph), Detail: cpu[s.ID], Truncate: "tail", Activity: contract.ActivityID(sectionID, groupLocal+s.ID)})
 	}
-	if selected == "" {
-		selected = allID
-	}
-	return sdui.List(sessionsID, items, selected)
+	list := sdui.List(sessionsID, items, "")
+	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routeList, map[string]any{paramSession: sdui.X("item.id")}, sdui.X("item.label"))}
+	return list
 }
 
 func sessionCPU(sessions []group, nodes []pluginsdk.ProcessNode) map[string]string {
@@ -130,33 +121,28 @@ func sessionCPU(sessions []group, nodes []pluginsdk.ProcessNode) map[string]stri
 	return out
 }
 
-func mainView(m viewModel) (sdui.Node, int) {
-	shown := m
-	shown.nodes = filterNodes(m.nodes, m.groups, m.filter)
-	rows, depth := processRows(shown)
-	depth = max(depth, m.pidDepth)
-	selectedID := ""
-	if m.selected != 0 {
-		selectedID = strconv.Itoa(m.selected)
-	}
-	children := []sdui.Node{headerView(m)}
-	if m.options {
-		children = append(children, optionsView(m))
-	}
-	children = append(children, totalsView(m))
+func (m viewModel) rows() ([]sdui.TableRow, int) {
+	m.nodes = filterNodes(m.nodes, m.groups, m.filter)
+	return processRows(m)
+}
+
+func (m viewModel) page(rows []sdui.TableRow, depth int) sdui.Node {
+	children := []sdui.Node{m.header(), m.options(), totalsView(m)}
 	if len(rows) == 0 && m.filter != "" {
 		children = append(children, sdui.WithID(sdui.Empty(fmt.Sprintf("No processes match “%s”.", m.filter)), "no-match"))
 	} else {
-		table := sdui.WithAction(sdui.Table(tableID, tableColumns(depth), rows, selectedID, m.sort), selectPID)
+		table := sdui.Table(tableID, tableColumns(depth), rows, "", defaultSort)
+		table.On = map[string]sdui.Action{sdui.OnSelect: sdui.Event(selectAction)}
 		children = append(children, sdui.WithID(sdui.Scroll(table), "table-scroll"))
 	}
-	if strip, ok := actionStrip(shown); ok {
-		children = append(children, sdui.Divider(), strip)
-	}
-	return sdui.WithID(sdui.VStack(children...), "main"), depth
+	return sdui.WithID(sdui.VStack(children...), "main")
 }
 
-func headerView(m viewModel) sdui.Node {
+func (m viewModel) screen(tree sdui.Node) sdui.Screen {
+	return sdui.Screen{Tree: tree, State: map[string]sdui.StateDef{optionsID: {Type: "bool", Default: false, Scope: sdui.ScopeKept}}, Meta: sdui.ScreenMeta{Title: m.scope}}
+}
+
+func (m viewModel) header() sdui.Node {
 	orphans := 0
 	for _, n := range m.nodes {
 		if n.Orphan {
@@ -167,29 +153,33 @@ func headerView(m viewModel) sdui.Node {
 	if m.auto {
 		meta += " · auto-kill on"
 	}
-	title := m.scope
-	if title == "All" {
-		title = "All processes"
+	ask, value := "Kill all orphan processes?", map[string]any{"all": true}
+	params := map[string]any{paramFilter: sdui.X("field('" + filterID + "')")}
+	if m.session != "" {
+		params[paramSession] = m.session
 	}
-	kill := sdui.WithVariant(sdui.WithConfirm(sdui.Button(orphanKill, "Kill orphans", "trash"), "Kill all orphan processes?"), sdui.VariantDanger)
+	if m.session != "" && m.session != allID {
+		ask, value = fmt.Sprintf("Kill orphan processes of “%s”?", m.scope), map[string]any{"session": m.session}
+	}
+	kill := sdui.WithVariant(sdui.WithConfirm(sdui.Button("kill-orphans", "Kill orphans", "trash"), ask), sdui.VariantDanger)
+	kill.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoEvent, Action: orphanKill, Value: value}}
 	if orphans == 0 {
 		kill = sdui.WithDisabled(kill)
 	}
-	optionsLabel := "Options"
-	if m.options {
-		optionsLabel = "Hide options"
-	}
-	options := sdui.WithIconOnly(sdui.WithVariant(sdui.Button(optionsID, optionsLabel, "slider.horizontal.3"), sdui.VariantGhost))
-	filter := sdui.WithAction(sdui.WithLive(sdui.TextField(filterID, m.filter, "Filter")), filterAction)
-	return sdui.WithID(sdui.Header(title, sdui.HeaderProps{Meta: meta}, filter, kill, options), "header")
+	options := sdui.WithIconOnly(sdui.WithVariant(sdui.Button("show-options", "Options", "slider.horizontal.3"), sdui.VariantGhost))
+	options.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoToggle, State: optionsID}}
+	options.Bind = map[string]sdui.Expr{"label": optionsID + " ? 'Hide options' : 'Options'"}
+	filter := sdui.WithLive(sdui.TextField(filterID, m.filter, "Filter"))
+	filter.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoReplace, Route: routeList, Params: params}}
+	return sdui.WithID(sdui.Header(m.scope, sdui.HeaderProps{Meta: meta}, filter, kill, options), "header")
 }
 
-func optionsView(m viewModel) sdui.Node {
-	return sdui.WithID(sdui.HStack(
-		sdui.WithAction(sdui.Toggle(autoKill, m.auto), autoKill),
-		sdui.Text("Auto-kill orphans"),
-		sdui.MutedText(fmt.Sprintf("every %d s", int(autoKillEvery/time.Second))),
-	), "options-row")
+func (m viewModel) options() sdui.Node {
+	toggle := sdui.Toggle(autoKill, m.auto)
+	toggle.On = map[string]sdui.Action{sdui.OnChange: sdui.Event(autoKill)}
+	row := sdui.WithID(sdui.HStack(toggle, sdui.Text("Auto-kill orphans"), sdui.MutedText(fmt.Sprintf("every %d s", int(autoKillEvery/time.Second)))), "options-row")
+	row.ShowIf = optionsID
+	return row
 }
 
 func totals(nodes []pluginsdk.ProcessNode) (float64, int64) {
@@ -227,26 +217,27 @@ func avgNote(live, avg string) string {
 	return "avg " + avg
 }
 
-func actionStrip(m viewModel) (sdui.Node, bool) {
-	n, ok := m.selectedNode()
-	if !ok {
-		return sdui.Node{}, false
-	}
+func processView(n pluginsdk.ProcessNode, nodes []pluginsdk.ProcessNode, now time.Time) sdui.Node {
 	p := n.Process
 	var facts []string
-	if slices.ContainsFunc(m.nodes, func(o pluginsdk.ProcessNode) bool { return o.Process.PID == p.PPID && p.PPID != p.PID }) {
+	if slices.ContainsFunc(nodes, func(o pluginsdk.ProcessNode) bool { return o.Process.PID == p.PPID && p.PPID != p.PID }) {
 		facts = append(facts, "child of "+strconv.Itoa(p.PPID))
 	}
 	if !p.StartTime.IsZero() {
-		facts = append(facts, "started "+startedAt(p.StartTime, m.now))
+		facts = append(facts, "started "+startedAt(p.StartTime, now))
+	}
+	names := func(action string) map[string]sdui.Action {
+		return map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoEvent, Action: action, Value: refOf(n).params()}}
 	}
 	copyCommand := sdui.WithCopy(sdui.WithVariant(sdui.Button(copyID, "Copy command", "doc.on.doc"), sdui.VariantGhost), shellCommand(n))
 	reveal := sdui.WithShortcut(sdui.WithVariant(sdui.Button(revealAction, "Reveal", "folder"), sdui.VariantGhost), revealKey)
+	reveal.On = names(revealAction)
 	if executable(n) == "" {
 		reveal = sdui.WithDisabled(reveal)
 	}
 	confirm := fmt.Sprintf("Kill %s (%d) and its children?", p.Comm, p.PID)
 	kill := sdui.WithShortcut(sdui.WithVariant(sdui.WithConfirm(sdui.Button(killAction, "Kill", "xmark.circle"), confirm), sdui.VariantDanger), killKey)
+	kill.On = names(killAction)
 	if n.SessionID == coreID {
 		kill = sdui.WithDisabled(kill)
 	}
@@ -256,7 +247,7 @@ func actionStrip(m viewModel) (sdui.Node, bool) {
 		reveal,
 		kill,
 	)
-	return sdui.WithID(sdui.WithInset(strip, sdui.InsetFoot), "action-strip"), true
+	return sdui.WithID(sdui.WithInset(strip, sdui.InsetFoot), "action-strip")
 }
 
 func tableColumns(depth int) []sdui.Column {
@@ -283,17 +274,11 @@ func processRows(m viewModel) ([]sdui.TableRow, int) {
 	} else {
 		for _, g := range groups {
 			id := groupPrefix + g.key
-			open := !m.folded[g.key]
-			cells := make([]sdui.Cell, len(columnIDs))
+			cells, closed := make([]sdui.Cell, len(columnIDs)), make([]sdui.Cell, len(columnIDs))
+			cpu, rss := totals(g.nodes)
 			cells[0].Text = g.label
-			if !open {
-				cpu, rss := totals(g.nodes)
-				cells[0].Text = fmt.Sprintf("%s · %s%% · %s", middle(g.label, groupRunes), strconv.FormatFloat(cpu, 'f', 1, 64), formatMB(float64(rss)/kibPerMiB))
-			}
-			all = append(all, sdui.TableRow{ID: id, Group: true, HasChildren: true, Expanded: open, Cells: cells})
-			if !open {
-				continue
-			}
+			closed[0].Text = fmt.Sprintf("%s · %s%% · %s", middle(g.label, groupRunes), strconv.FormatFloat(cpu, 'f', 1, 64), formatMB(float64(rss)/kibPerMiB))
+			all = append(all, sdui.TableRow{ID: id, Group: true, HasChildren: true, Expanded: true, Cells: cells, Closed: closed})
 			rows, d := m.treeRows(g.nodes, g.titles, 1)
 			all = append(all, rows...)
 			depth = max(depth, d)
@@ -319,13 +304,11 @@ func (m viewModel) treeRows(nodes []pluginsdk.ProcessNode, titles map[string]str
 	depth := 0
 	for _, e := range entries {
 		depth = max(depth, e.depth)
-		rows = append(rows, sdui.TableRow{
-			ID:          e.proc.id,
-			Depth:       e.depth,
-			HasChildren: e.hasChildren,
-			Expanded:    e.expanded,
-			Cells:       m.cells(e.proc),
-		})
+		row := sdui.TableRow{ID: refOf(e.proc.node).row(), Depth: e.depth, HasChildren: e.closed != nil, Expanded: e.expanded, Cells: m.cells(e.proc)}
+		if e.closed != nil {
+			row.Closed = m.cells(e.closed)
+		}
+		rows = append(rows, row)
 	}
 	return rows, depth
 }
@@ -430,42 +413,46 @@ func treeEntries(m viewModel, nodes []pluginsdk.ProcessNode, titles map[string]s
 		}
 		roots = append(roots, &procs[i])
 	}
+	closed := make(map[*procRow]*procRow)
 	var sum func(p *procRow) (float64, int64)
 	sum = func(p *procRow) (float64, int64) {
 		cpu, rss := p.node.Process.CPU, p.node.Process.RSSKiB
-		for _, k := range children[p.node.Process.PID] {
+		kids := children[p.node.Process.PID]
+		for _, k := range kids {
 			c, r := sum(k)
 			cpu, rss = cpu+c, rss+r
 		}
+		if len(kids) > 0 {
+			whole := *p
+			whole.node.Process.CPU, whole.node.Process.RSSKiB = cpu, rss
+			if recent := m.hist.cpu(subtreeKey(p.node), recentLen); len(recent) > 0 {
+				whole.recent = recent
+			}
+			closed[p] = &whole
+		}
 		return cpu, rss
 	}
-	open := func(p *procRow, depth int) bool {
-		if depth == base && p.node.SessionID == coreID {
-			return m.coreOpen
-		}
-		return !m.collapsed[p.node.Process.PID]
+	for _, p := range roots {
+		sum(p)
 	}
-	compare := m.comparator()
+	expanded := func(p *procRow, depth int) bool {
+		return closed[p] != nil && (depth > base || p.node.SessionID != coreID)
+	}
 	entries := make([]treeEntry, 0, len(nodes))
 	var walk func(siblings []*procRow, depth int)
 	walk = func(siblings []*procRow, depth int) {
-		for _, p := range siblings {
-			if len(children[p.node.Process.PID]) > 0 && !open(p, depth) {
-				p.node.Process.CPU, p.node.Process.RSSKiB = sum(p)
-				if recent := m.hist.cpu(subtreeKey(p.node), recentLen); len(recent) > 0 {
-					p.recent = recent
-					_, p.avg = peakAvg(recent)
-				}
+		load := func(p *procRow) float64 {
+			if closed[p] != nil && !expanded(p, depth) {
+				p = closed[p]
 			}
+			return p.node.Process.CPU
 		}
-		slices.SortFunc(siblings, compare)
+		slices.SortFunc(siblings, func(a, b *procRow) int {
+			return cmp.Or(cmp.Compare(load(b), load(a)), cmp.Compare(b.node.Process.PID, a.node.Process.PID))
+		})
 		for _, p := range siblings {
-			kids := children[p.node.Process.PID]
-			expanded := len(kids) > 0 && open(p, depth)
-			entries = append(entries, treeEntry{proc: p, depth: min(depth, maxDepth), hasChildren: len(kids) > 0, expanded: expanded})
-			if expanded {
-				walk(kids, depth+1)
-			}
+			entries = append(entries, treeEntry{proc: p, depth: min(depth, maxDepth), closed: closed[p], expanded: expanded(p, depth)})
+			walk(children[p.node.Process.PID], depth+1)
 		}
 	}
 	walk(roots, base)
@@ -473,42 +460,7 @@ func treeEntries(m viewModel, nodes []pluginsdk.ProcessNode, titles map[string]s
 }
 
 func (m viewModel) procRow(n pluginsdk.ProcessNode) procRow {
-	recent := m.hist.cpu(processKey(n), recentLen)
-	_, avg := peakAvg(recent)
-	return procRow{node: n, id: strconv.Itoa(n.Process.PID), command: displayCommand(n, cellRunes), recent: recent, avg: avg}
-}
-
-func (m viewModel) comparator() func(a, b *procRow) int {
-	var key func(a, b *procRow) int
-	switch m.sort.Column {
-	case colPID:
-		key = func(a, b *procRow) int { return 0 }
-	case colMem:
-		key = func(a, b *procRow) int { return cmp.Compare(a.node.Process.RSSKiB, b.node.Process.RSSKiB) }
-	case colTime:
-		key = func(a, b *procRow) int { return b.node.Process.StartTime.Compare(a.node.Process.StartTime) }
-	case colHistory:
-		key = func(a, b *procRow) int { return cmp.Compare(a.avg, b.avg) }
-	case colCommand:
-		key = func(a, b *procRow) int { return strings.Compare(a.command, b.command) }
-	default:
-		key = func(a, b *procRow) int { return cmp.Compare(a.node.Process.CPU, b.node.Process.CPU) }
-	}
-	return func(a, b *procRow) int {
-		c := cmp.Or(key(a, b), cmp.Compare(a.node.Process.PID, b.node.Process.PID))
-		if m.sort.Desc {
-			return -c
-		}
-		return c
-	}
-}
-
-func (m viewModel) selectedNode() (pluginsdk.ProcessNode, bool) {
-	i := slices.IndexFunc(m.nodes, func(n pluginsdk.ProcessNode) bool { return n.Process.PID == m.selected })
-	if i < 0 {
-		return pluginsdk.ProcessNode{}, false
-	}
-	return m.nodes[i], true
+	return procRow{node: n, command: displayCommand(n, cellRunes), recent: m.hist.cpu(processKey(n), recentLen)}
 }
 
 func (m viewModel) cells(row *procRow) []sdui.Cell {
@@ -528,7 +480,7 @@ func (m viewModel) cells(row *procRow) []sdui.Cell {
 		commandCell.Tone = "warn"
 	}
 	return []sdui.Cell{
-		{Text: row.id},
+		{Text: strconv.Itoa(p.PID)},
 		{Text: strconv.FormatFloat(p.CPU, 'f', 1, 64), Bar: &cpuBar, Tone: tone(p.CPU, 50, 90)},
 		mem,
 		{Since: since(p.StartTime)},
@@ -669,8 +621,4 @@ func formatMB(mb float64) string {
 		return strconv.FormatFloat(mb/mibPerGiB, 'f', 1, 64) + " GB"
 	}
 	return strconv.FormatFloat(mb, 'f', 0, 64) + " MB"
-}
-
-func validSort(s sdui.Sort) bool {
-	return slices.Contains(columnIDs, s.Column)
 }

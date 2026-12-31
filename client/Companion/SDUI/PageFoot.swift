@@ -87,6 +87,7 @@ struct ActionRow: View {
     private func each(_ buttons: [SDUINode]) -> some View {
         ForEach(Array(buttons.enumerated()), id: \.offset) { _, node in
             SDUINodeView(node: node, context: context)
+                .environment(\.compactActions, !spread && context.layout == .card)
                 .comboShortcut(takesKeys ? node.string("shortcut") : nil)
         }
     }
@@ -129,7 +130,7 @@ struct FloatingPost: View {
     private var ids: [String] { [form.id, button?.id].compactMap(\.self) }
     private var sending: Bool { sends?.node.map(ids.contains) == true }
     private var steppedAside: Bool { navigation?.typing == true && !focused }
-    private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending && field?.overLimit(text) == nil }
+    private var ready: Bool { button?.bool("disabled") != true && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending && field?.overLimit(text) == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -178,17 +179,21 @@ struct FloatingPost: View {
         .allowsHitTesting(!steppedAside)
         .accessibilityHidden(steppedAside)
         .onChange(of: form, initial: true) { state.update(form, context: context) }
+        .onChange(of: field?.string("value"), initial: true) { _, value in
+            if let id = field?.id { state.values[id] = .string(value ?? "") }
+        }
         .onChange(of: sends?.answered) { _, answered in
             guard answered?.first.map(ids.contains) == true else { return }
             state.clear()
             focused = false
         }
-        .holdsScreen(when: state.unsent)
+        .holdsScreen(when: UIForm.holds(.string(text)))
     }
 
     private func write(_ text: String) {
         guard let id = field?.id else { return }
         state.values[id] = .string(text)
+        context.draft?(id, .string(text))
         state.typed(id)
     }
 

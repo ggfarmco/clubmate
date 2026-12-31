@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"maps"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/askdoc"
 )
 
@@ -37,7 +40,6 @@ type askHoldTimers struct {
 }
 
 type askSessionUI struct {
-	Draft  *askDraftView
 	Notice *askNoticeView
 	At     time.Time
 	Seen   map[string]bool
@@ -54,8 +56,10 @@ func askRearmAt(until, now time.Time) time.Time {
 	return until
 }
 
-func (a *app) askArm(s *session, request string, until time.Time) {
-	rec := s.snapshot()
+// Install or remove the timer while holding the session lock. An old
+// timer must never release the next hold after Undo and a second Send.
+func (a *app) askArmLocked(s *session, request string, until time.Time) {
+	rec := s.rec
 	k := askHoldKey(rec.ID, request)
 	stop := make(chan struct{})
 	a.askHolds.mu.Lock()
@@ -97,10 +101,8 @@ func (a *app) askHoldLoop(s *session, workspace, request string, until time.Time
 		case <-tick.C:
 			a.kick(workspace)
 		case <-end.C:
-			if a.askDisarm(s.snapshot().ID, request, stop) {
-				_ = a.askRelease(s, request)
-				a.kick(workspace)
-			}
+			_ = a.askRelease(s, request, "", stop)
+			a.kick(workspace)
 			return
 		}
 	}
@@ -109,26 +111,35 @@ func (a *app) askHoldLoop(s *session, workspace, request string, until time.Time
 func (a *app) askRearm(s *session) {
 	s.mu.Lock()
 	s.loadLocked()
-	var held []*askDocState
+	// The event log and session record are separate files. If the
+	// process stopped between reopening a document and saving the queue,
+	// the held messages still belong to the composer.
+	recovered := false
+	now := time.Now()
 	for _, d := range s.askDocs {
 		if d.Held() {
-			held = append(held, d.Clone())
+			a.askArmLocked(s, d.Request, askRearmAt(d.HoldUntil, now))
+		} else if d.Waits() && s.returnHeldLocked(d.Request, "") {
+			recovered = true
 		}
 	}
 	s.mu.Unlock()
-	now := time.Now()
-	for _, d := range held {
-		a.askArm(s, d.Request, askRearmAt(d.HoldUntil, now))
+	if recovered {
+		s.changed(changeStatus, true)
 	}
 }
 
-func (a *app) askSend(s *session, request string) error {
+func (a *app) holdAnswers(ctx context.Context, s *session, request, key string) error {
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocs.Find(request)
 	if d == nil {
 		s.mu.Unlock()
 		return errAskNoDoc
+	}
+	if d.Applied[key] {
+		s.mu.Unlock()
+		return nil
 	}
 	if !d.Waits() {
 		s.mu.Unlock()
@@ -144,6 +155,10 @@ func (a *app) askSend(s *session, request string) error {
 	}
 	prompt := askAnswerPrompt(d)
 	if d.ChangeOf != "" {
+		if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingChange); err != nil {
+			s.mu.Unlock()
+			return err
+		}
 		_, base := s.askDocs.Find(d.Base)
 		if base == nil || askChangeCount(base, d) == 0 {
 			s.mu.Unlock()
@@ -152,31 +167,35 @@ func (a *app) askSend(s *session, request string) error {
 		prompt = askChangePrompt(base, d)
 	}
 	until := time.Now().Add(askHold).Truncate(time.Millisecond)
-	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Held, Prompt: prompt, HoldUntil: until})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{ID: key, Request: request, State: askdoc.Held, Prompt: prompt, HoldUntil: until, Person: pluginsdk.AskedBy(ctx)})
+	a.askArmLocked(s, request, until)
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
-	a.askArm(s, request, until)
 	return nil
 }
 
-func (a *app) askRelease(s *session, request string) error {
+func (a *app) askRelease(s *session, request, key string, timer chan struct{}) error {
 	a.masks.Wait()
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocs.Find(request)
-	if d == nil || !d.Held() {
+	if d != nil && d.Applied[key] {
+		s.mu.Unlock()
+		return nil
+	}
+	if d == nil || !d.Held() || !a.askDisarm(s.rec.ID, request, timer) && timer != nil {
 		s.mu.Unlock()
 		return errAskNotHeld
 	}
-	if s.rec.closed() {
+	if s.rec.closed() && !s.rec.handingOff() {
 		s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Cancelled})
 		s.mu.Unlock()
 		s.changed(changeStatus, true)
 		return errClosed
 	}
 	prompt := d.Prompt
-	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Answered, Prompt: prompt})
-	answers := s.queuedLocked(promptArgs{Text: prompt, User: true})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{ID: key, Request: request, State: askdoc.Answered, Prompt: prompt})
+	answers := s.queuedLocked(promptArgs{ID: d.AnswerID, Text: prompt, User: true, By: d.Person, Keyless: d.Person != "" && d.ChangeOf == ""})
 	at := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.AskHold == request })
 	for i := range s.queue {
 		if s.queue[i].AskHold == request {
@@ -201,48 +220,31 @@ func (a *app) askRelease(s *session, request string) error {
 	return nil
 }
 
-func (a *app) askSendNow(s *session, request string) error {
-	if !a.askDisarm(s.snapshot().ID, request, nil) {
-		if d, err := s.askSnapshot(request); err != nil || !d.Held() {
-			return errAskNotHeld
-		}
-	}
-	return a.askRelease(s, request)
-}
-
-func (a *app) askUndo(s *session, request string) error {
+func (a *app) askUndo(ctx context.Context, s *session, request, device, key string) error {
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocs.Find(request)
+	if d != nil && d.Applied[key] {
+		s.mu.Unlock()
+		return nil
+	}
 	if d == nil || !d.Held() {
 		s.mu.Unlock()
 		return errAskNotHeld
 	}
 	a.askDisarm(s.rec.ID, request, nil)
-	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Waiting})
-	var texts []string
-	s.queue = slices.DeleteFunc(slices.Clone(s.queue), func(q queuedPrompt) bool {
-		if q.AskHold != request {
-			return false
-		}
-		if strings.TrimSpace(q.Text) != "" {
-			texts = append(texts, q.Text)
-		}
-		return true
-	})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{ID: key, Request: request, State: askdoc.Waiting})
+	s.returnHeldLocked(request, device)
 	now := time.Now()
 	ui := s.askUILocked()
 	ui.Notice = &askNoticeView{ID: rand.Text(), Text: askUndoneText, Request: request}
 	ui.At = now
-	draft := strings.Join(texts, "\n\n")
-	if draft != "" {
-		ui.Draft = &askDraftView{Request: request, Text: draft, ID: rand.Text()}
-	}
 	s.mu.Unlock()
-	if draft != "" {
-		s.setDraft(draft)
-	}
+	err := a.notes.save(ctx, s)
 	s.changed(changeStatus, true)
+	if err != nil {
+		return err
+	}
 	time.AfterFunc(askNoticeShown, func() { a.kick(s.snapshot().Workspace) })
 	return nil
 }
@@ -335,7 +337,11 @@ func (s *session) askCanChangeLocked(d *askDocState) bool {
 	return !s.rec.closed() && s.rec.HandoffTo == "" && s.askDocs.Changeable(d)
 }
 
-func (a *app) askChange(s *session, request string) (string, error) {
+// askChange starts a turn that nobody asked for, so it needs the team key as a message does.
+func (a *app) askChange(ctx context.Context, s *session, request string) (string, error) {
+	if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingChange); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocs.Find(request)
@@ -382,4 +388,25 @@ func (s *session) askSentSeen(request string) {
 	s.askUILocked().Seen[request] = true
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
+}
+
+func (s *session) returnHeldLocked(request, device string) bool {
+	if !slices.ContainsFunc(s.queue, func(q queuedPrompt) bool { return q.AskHold == request }) {
+		return false
+	}
+	var texts []string
+	s.queue = slices.DeleteFunc(slices.Clone(s.queue), func(q queuedPrompt) bool {
+		if q.AskHold != request {
+			return false
+		}
+		if strings.TrimSpace(q.Text) != "" {
+			texts = append(texts, q.Text)
+		}
+		return true
+	})
+	draft := strings.Join(texts, "\n\n")
+	if draft != "" {
+		s.rec.giveBack(sdui.Returned{Text: draft, Device: device})
+	}
+	return true
 }

@@ -137,7 +137,7 @@ func (a *app) deliveryText(ws string, see deliverySight, d delivery) deliveryTex
 }
 
 func (a *app) whyWaits(ws string, w heldWake) string {
-	if state := a.exec.Capacity(a.wakeRuntime(ws, w)); !state.Free {
+	if state := a.exec.Capacity(a.wakeRoute(ws, w)); !state.Free {
 		if state.LimitUntil == nil {
 			return "usage limit"
 		}
@@ -164,7 +164,7 @@ func (a *app) whyWaits(ws string, w heldWake) string {
 func talkOf(entries []Entry, have map[string]delivery, r Request) []Entry {
 	asked := -1
 	for i, e := range entries {
-		if _, known := have[e.ID]; known && e.Kind == entryPost && isUserAddress(e.By) && !e.At.Before(r.Created) {
+		if _, known := have[e.ID]; known && e.Kind == entryPost && isHuman(e.By) && !e.At.Before(r.Created) {
 			asked = i
 		}
 	}
@@ -195,7 +195,7 @@ func returnTalk(entries []Entry, r Request) []Entry {
 		if e.Kind != entryVerdict || e.Step != r.Step || !e.At.Before(r.Created) {
 			continue
 		}
-		if !isUserAddress(e.By) || e.Text == verdictApprove || strings.TrimSpace(e.Why) == "" {
+		if !isHuman(e.By) || e.Text == verdictApprove || strings.TrimSpace(e.Why) == "" {
 			return nil
 		}
 		out := []Entry{e}
@@ -219,9 +219,11 @@ func (a *app) decisionTalk(ws string, b Board, c Card, r Request) []agentsapi.De
 	for _, e := range talkOf(entries, have, r) {
 		t := agentsapi.DecisionTalk{At: e.At, By: a.entryWho(ws, e), Text: strings.TrimSpace(e.Text)}
 		if e.Kind == entryVerdict {
-			t.By, t.Text, t.Back = returnWords(see.Step, e, r.Step), strings.TrimSpace(e.Why), true
+			t.By, t.Text, t.Back = returnWords(a.whoDid(ws, e.By), see.Step, e, r.Step), strings.TrimSpace(e.Why), true
 		}
-		if d, ok := have[e.ID]; ok && e.Kind == entryPost && isUserAddress(e.By) {
+		if e.NoWake != "" {
+			t.Line = e.NoWake
+		} else if d, ok := have[e.ID]; ok && e.Kind == entryPost && isHuman(e.By) {
 			line := a.deliveryText(ws, see, d)
 			if line.Tone != "" || !d.replied() || d.open(func(string) bool { return true }) {
 				t.Line = line.Text
@@ -233,11 +235,11 @@ func (a *app) decisionTalk(ws string, b Board, c Card, r Request) []agentsapi.De
 	return out
 }
 
-func returnWords(title func(string) string, e Entry, step string) string {
+func returnWords(who string, title func(string) string, e Entry, step string) string {
 	if e.To == "" || e.To == step {
-		return "You asked for another pass"
+		return who + " asked for another pass"
 	}
-	return "You sent it back to " + title(e.To)
+	return who + " sent it back to " + title(e.To)
 }
 
 func (a *app) askRuns(ws string, b Board, c Card) []agentsapi.DecisionRun {

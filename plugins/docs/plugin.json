@@ -5,37 +5,48 @@
   "protocol": 1,
   "command": ["docs"],
   "contributes": {
-    "sections": [{"id": "docs", "title": "Docs", "icon": "doc.richtext", "order": 90, "rail": false, "slots": ["popup"]}],
+    "sections": [{"id": "docs", "title": "Docs", "icon": "doc.richtext", "order": 90, "rail": false}],
+    "screens": [
+      {"id": "docs.recent", "presentation": "root", "right": "work.see"},
+      {"id": "docs.doc", "behaves": {"panel": true, "copies": true}, "params": ["path", "anchor"], "parent": "docs.recent", "detailOf": "docs.recent", "perPerson": true, "right": "work.see",
+       "actions": {"openFile": {"right": "work.see", "needs": ["local"],
+        "repeat": "safe"}, "openDoc": {"right": "work.see", "repeat": "safe"}}},
+      {"id": "docs.asked", "behaves": {"panel": true}, "params": ["question"], "perPerson": true, "right": "member"}
+    ],
     "commands": [
       {
         "id": "docs.open",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Open doc",
         "hidden": true,
         "agent": true,
-        "description": "Show a Markdown, mermaid or HTML file rendered in a popup over the user's workspace; it updates while the file changes and shows as a card under your reply. Call it after you write a spec, plan or report the user should read now, and before you ask the user to pick from a doc; a pick among design boards or mock-ups is an ask doc (agents_ask_doc) with each one as a <cm-board>, not a card with a path. For an interactive report or mock-up write one self-contained .html; its rules and limits: clubmate command describe docs.open. When the Mac shows another session or a Done gate holds your turn, the doc is queued (note) and opens later: don't call again.",
-        "details": "Show a Markdown (.md, .markdown) or mermaid (.mmd) file rendered, with diagrams drawn, or an HTML page (.html, .htm) running with JS, in a popup over the user's workspace; it takes focus and updates while the file changes. Call it after you write a spec, plan or report the user should read now; it also shows the doc as a card under your reply. Before you ask the user to pick from a doc (a design round, a spec), call it in that turn and name the doc's path in the question, also when you relay a child's question. Mention docs as a Markdown link or `path` in your reply freely, the user can click them; docs you only mention are folded under one small \"N docs mentioned\" row, so call docs_present (or docs_open) for the ones the user should look at. For interactive reports and UI mockups write ONE self-contained .html: inline CSS and JS, libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or esm.sh, no network calls (fetch, XHR and WebSockets are blocked), no iframes or forms; use the CSS variables --bg --text --muted --accent --border --code-bg --success --warning --danger --font --code-font to match the app; then call docs_open with it. Only files inside the workspace's folders, their git worktrees, agent uploads and the copies that the Factory keeps of the documents of this workspace's cards open; fails with not in workspace, not a document, too large (over 4 MiB) or not found. A file in a removed .worktrees/ worktree opens its copy in the main checkout. While a Done gate of your repo may hold your turn, the doc is queued (note) and opens once the turn is reviewed. When your session's pane on the Mac does not have the keys or the user is typing in its composer, the doc is queued (note \"queued: opens when the user selects your session\") and opens when the user selects your session; don't call again.",
+        "description": "Offer a Markdown, mermaid or HTML file as a card in the chat and mark it for attention in Materials. Call it after you write a spec, plan or report the user should read now, and before you ask the user to pick from a doc; a pick among design boards or mock-ups is an ask doc (agents_ask_doc) with each one as a <cm-board>, not a card with a path. For an interactive report or mock-up write one self-contained .html; its rules and limits: clubmate command describe docs.open. The user opens it on their device. A Done gate can delay the offer. Do not call again.",
+        "details": "Offer a Markdown (.md, .markdown), mermaid (.mmd) or HTML (.html, .htm) file for the user to open from the chat or Materials. The viewer draws diagrams, runs HTML with JS and updates when the file changes. Before you ask the user to pick from a doc (a design round, a spec), call it in that turn and name the doc's path in the question, also when you relay a child's question. Mention docs as a Markdown link or `path` in your reply freely, the user can click them; docs you only mention are folded under one small \"N docs mentioned\" row, so call docs_present (or docs_open) for the ones the user should look at. For interactive reports and UI mockups write ONE self-contained .html: inline CSS and JS, libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or esm.sh, no network calls (fetch, XHR and WebSockets are blocked), no iframes or forms; use the CSS variables --bg --text --muted --accent --border --code-bg --success --warning --danger --font --code-font to match the app; then call docs_open with it. Only files inside the workspace's folders, their git worktrees, agent uploads and the copies that the Factory keeps of the documents of this workspace's cards open; fails with not in workspace, not a document, too large (over 4 MiB) or not found. A file in a removed .worktrees/ worktree opens its copy in the main checkout. An offered note means the card is available. A queued note means the offer waits for release. In both cases the user chooses when and where to open it. Selecting the session leaves it closed. Do not repeat the call.",
         "args": {
           "properties": {
             "path": {"type": "string", "description": "File to show; absolute, or relative to the session's worktree (else the workspace's first folder)."},
             "session": {"type": "string", "description": "Agent session whose worktree a relative path is resolved against; default the calling session."},
-            "from": {"type": "string", "agentHidden": true, "description": "Set only by the Factory for a document of a board that another person shares: whose board it comes from (docs/docs-viewer.md § Scope). Nobody else may set it."},
-            "gated": {"type": "boolean", "description": "Set only by the agents plugin when it shows a doc a Done gate held: the doc shows at once and nobody else may set it."}
+            "gated": {"type": "boolean", "description": "Only the agents plugin can set this for an explicit replay."}
           },
           "required": ["path"]
         },
         "result": {
           "properties": {
-            "path": {"type": "string", "description": "Absolute path shown, symlinks resolved."},
-            "note": {"type": "string", "description": "\"queued: shown when this turn is reviewed\" when a Done gate of the session's repo may hold this turn: the doc opens when the turn ends or the gate lets it through."}
+            "path": {"type": "string", "description": "Absolute document path, symlinks resolved."},
+            "delivered": {"type": "boolean", "description": "For a direct open, whether a client showed the file. Absent for agent offers."},
+            "note": {"type": "string", "description": "Agent calls return offered when the card is ready or queued while a Done gate holds it. The user opens it from the chat or Materials. For direct opens with delivered false, explains why no client showed it."}
           }
         }
       },
       {
         "id": "docs.present",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "keyed",
         "title": "Present doc",
         "hidden": true,
         "agent": true,
-        "description": "Show a doc or artifact you wrote to the user as a card under your reply, without opening it. Use it for the few docs the user should look at (a spec, plan, report or artifact), at most a few per reply; docs you only mention in your reply stay folded under one small \"N docs mentioned\" row. Takes the same files as docs_open: Markdown, mermaid or HTML inside the workspace's folders, their git worktrees, agent uploads and the copies that the Factory keeps of the documents of this workspace's cards; fails with not in workspace, not a document, too large (over 4 MiB) or not found. A file in a removed .worktrees/ worktree opens its copy in the main checkout. While a Done gate of your repo may hold your turn, the card is queued (note) and shows once the turn is reviewed. The card never waits for the user to select your session. Non-destructive.",
+        "description": "Show a doc or artifact you wrote to the user as a card under your reply, without opening it. Use it for the few docs the user should look at (a spec, plan, report or artifact), at most a few per reply; docs you only mention in your reply stay folded under one small \"N docs mentioned\" row. Takes the same files as docs_open: Markdown, mermaid or HTML inside the workspace's folders, their git worktrees, agent uploads and the copies that the Factory keeps of the documents of this workspace's cards; fails with not in workspace, not a document, too large (over 4 MiB) or not found. A file in a removed .worktrees/ worktree opens its copy in the main checkout. While a Done gate of your repo may hold your turn, the card is queued (note) and shows once the turn is reviewed. Unlike docs_open, this adds no waiting mark. Non-destructive.",
         "args": {
           "properties": {
             "path": {"type": "string", "description": "File to present; absolute, or relative to the session's worktree (else the workspace's first folder)."},
@@ -54,10 +65,10 @@
       },
       {
         "id": "docs.read",
+        "right": "work.see", "repeat": "safe",
         "title": "Read doc",
         "hidden": true,
-        "remote": true,
-        "description": "Render a Markdown or mermaid file of the workspace to an HTML fragment, or return an HTML page as is; the path stays watched and docs.changed is published when it changes.",
+        "description": "Render a Markdown or mermaid file of the workspace to an HTML fragment, or return an HTML page as is; the path stays watched and docs.changed is published when it changes. A stored copy of a card's document opens only for a person who sees the card's board.",
         "args": {
           "properties": {
             "path": {"type": "string", "description": "File to read; absolute, or relative to the workspace's first folder."}
@@ -76,9 +87,9 @@
       },
       {
         "id": "docs.list",
+        "right": "work.see", "repeat": "safe",
         "title": "List docs",
         "hidden": true,
-        "remote": true,
         "description": "List the workspace's docs (.md, .markdown, .mmd, .html, .htm): the ones agent sessions wrote first, newest first, then every other one git does not ignore, by rel; at most 2000. With session, only that session's docs. Only files that exist and are in the workspace's scope.",
         "args": {
           "properties": {
@@ -114,13 +125,9 @@
         }
       },
       {
-        "id": "docs.close",
-        "title": "Close doc",
-        "hidden": true,
-        "description": "Close the docs popup."
-      },
-      {
         "id": "docs.names",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Name docs",
         "hidden": true,
         "readOnly": true,

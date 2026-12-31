@@ -57,18 +57,26 @@ type attachDraft struct {
 	Error string
 }
 
-func (a *app) mayAttach(c Card) bool { return !a.watches() && c.Part == nil }
+// mayAttach: factory.attach and factory.detach take only the owner.
+func (a *app) mayAttach(c Card) bool { return a.ownerReads() && c.Part == nil }
 
 func (a *app) attachButtons(id string, c Card) []sdui.Node {
-	if !a.mayAttach(c) {
+	if c.Part != nil {
 		return nil
 	}
-	attach := sdui.WithAction(sdui.Button(id+"/attachOpen", labelAttach, iconAttach), actionAttachOpen)
 	link := sdui.WithShortcut(sdui.WithCopy(sdui.Button(id+"/copyLink", labelCopyLink, "doc.on.doc"), "card #"+cardNo(c)), keyCopyLink)
-	return []sdui.Node{sdui.WithMenu(attach, sdui.MenuWords{Label: labelAttach, Group: menuLink}), sdui.WithMenu(link, sdui.MenuWords{Label: labelCopyLink, Group: menuLink})}
+	out := []sdui.Node{sdui.WithMenu(link, sdui.MenuWords{Label: labelCopyLink, Group: menuLink})}
+	if !a.mayAttach(c) {
+		return out
+	}
+	attach := sdui.WithAction(sdui.Button(id+"/attachOpen", labelAttach, iconAttach), actionAttachOpen)
+	return append([]sdui.Node{sdui.WithMenu(attach, sdui.MenuWords{Label: labelAttach, Group: menuLink})}, out...)
 }
 
 func (a *app) warmPlaces(ctx context.Context, ws string) {
+	if a.names == nil {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, namesTimeout)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -102,6 +110,9 @@ func (a *app) attachSource(ws string, c Card, query string) []attachGroup {
 		named.Rows = named.Rows[:min(len(named.Rows), attachMentioned)]
 		pages.Title, pages.Rows = "Recent wiki pages", slices.DeleteFunc(pages.Rows, there)
 		pages.Rows = pages.Rows[:min(len(pages.Rows), attachRows)]
+		if a.names == nil {
+			return []attachGroup{named}
+		}
 		return []attachGroup{named, pages}
 	}
 	pages.Rows = slices.DeleteFunc(pages.Rows, func(r attachRow) bool {
@@ -116,6 +127,9 @@ func (a *app) attachSource(ws string, c Card, query string) []attachGroup {
 		if one.ID != c.ID && attachMatches(query, one.Number, one.Title) {
 			cards.Rows = append(cards.Rows, a.cardChoice(ws, one, ""))
 		}
+	}
+	if a.names == nil {
+		return []attachGroup{cards}
 	}
 	list := attachGroup{Kind: placeTask, Title: "Tasks"}
 	if tasks == nil {
@@ -377,7 +391,7 @@ func (a *app) placeOf(ws, kind, ref string) (factoryapi.PinPlace, error) {
 }
 
 func (a *app) placeItems(ws string, c Card, whole, mac bool) []sdui.Item {
-	if !a.mayAttach(c) {
+	if a.watches() || c.Part != nil {
 		return nil
 	}
 	again := func() { a.touch(ws, c.ID, "") }
@@ -461,7 +475,10 @@ func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui
 		}
 		r.Label = "Task #" + p.Ref + " " + title
 	}
-	item := sdui.Item{ID: r.id(), Label: r.Label, Caption: r.State, Icon: r.Icon, Disabled: r.Why != "", Menu: []sdui.MenuEntry{{Action: actionPlaceDetach, Label: labelDetach}}}
+	item := sdui.Item{ID: r.id(), Label: r.Label, Caption: r.State, Icon: r.Icon, Disabled: r.Why != ""}
+	if a.mayAttach(c) {
+		item.Menu = []sdui.MenuEntry{{Action: actionPlaceDetach, Label: labelDetach}}
+	}
 	switch {
 	case mac:
 		item.Grid = &sdui.ItemGrid{Label: r.Label, Wide: true, Apart: true}
@@ -470,7 +487,7 @@ func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui
 		}
 	case r.Why != "":
 	case p.Kind == placeCard:
-		item.Activity = pageActivity(a.cardTarget(ws, r.Ref))
+		item.Activity = a.pageActivity(ws, a.cardTarget(ws, r.Ref))
 	case p.Kind == placeWiki:
 		item.Activity = wikiActivity + p.Ref
 	case p.Kind == placeTask:
@@ -498,7 +515,8 @@ func (a *app) detachRow(ctx context.Context, ev pluginsdk.UIEvent, c Card, row s
 
 func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	guest := !ev.Agent && ev.Caller == "" && guestPressed(ev.By)
+	if !guest && !ev.IsOwner() {
 		return nil, errUserOnlyDoc
 	}
 	if kind == placeCard {
@@ -507,8 +525,11 @@ func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref str
 		}
 		return a.show(ctx, ws, a.cardTarget(ws, ref), mac)
 	}
+	if guest {
+		return nil, errOwnerOpensHere
+	}
 	if a.watches() {
-		return nil, errWatchOnly
+		return nil, errReadOnly
 	}
 	var command string
 	var args any

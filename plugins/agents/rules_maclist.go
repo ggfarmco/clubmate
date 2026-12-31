@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ type macGroup string
 
 const (
 	macNeeds   macGroup = inboxNeedsKey
+	macKey              = "mac:"
 	macMine    macGroup = "mac:mine"
 	macClosed  macGroup = "mac:closed"
 	macCards   macGroup = "mac:cards"
@@ -33,7 +33,6 @@ const (
 )
 
 var (
-	macOwn   = []macGroup{macMine, macClosed}
 	macLists = []macGroup{macCards, macRuns, macLanding, macService, macOlder}
 )
 
@@ -54,6 +53,8 @@ type macIndex struct {
 	byRoot  map[string]*macUnit
 	roots   map[string]string
 	sources []macSource
+	lists   map[macGroup][]*macUnit
+	boards  []macBoard
 }
 
 type macSource struct {
@@ -63,7 +64,7 @@ type macSource struct {
 	Broke   time.Time
 	Entries []macEntry
 	Past    []macEntry
-	Left    int
+	listMore
 }
 
 type macEntry struct {
@@ -73,41 +74,38 @@ type macEntry struct {
 	Run   *graphs.RunSnapshot
 }
 
-type macFolds struct {
-	collapsed map[string]bool
-	more      map[string]int
-	picked    *macUnit
-	lifted    map[string]bool
+// listMore names the part with the rest of a row's children, and how many of them no reply has yet.
+type listMore struct {
+	Part string
+	Left int
 }
 
 type macList struct {
 	Key     macGroup
-	Open    bool
 	Count   int
-	Left    int
 	Units   []*macUnit
 	Boards  []macBoard
 	Sources []macSource
 	Working int
 	Failed  int
+	listMore
 }
 
 type macBoard struct {
 	Key   string
 	Title string
-	Open  bool
 	Count int
-	Left  int
 	Cards []macCard
+	listMore
 }
 
 type macCard struct {
 	Key   string
 	Card  *agentsapi.Card
-	Open  bool
 	Count int
 	Busy  bool
 	Units []*macUnit
+	listMore
 }
 
 func macGroupKey(rec *record, source string, older bool) macGroup {
@@ -180,6 +178,14 @@ func (u *macUnit) cardKey() string {
 
 func (u *macUnit) boardKey() string {
 	return macBoardKey + u.Mark.aboutCard().Board
+}
+
+// entryID is the row of a run: all its sessions stand under it.
+func (u *macUnit) entryID() string {
+	if run := runID(*u.Mark); run != "" {
+		return runPrefix + run
+	}
+	return u.Root.ID
 }
 
 func newestFirst(x, y *macUnit) int {
@@ -357,23 +363,6 @@ func (s macSource) shown(up map[string]bool) macSource {
 	return s
 }
 
-func (f macFolds) unfolded(key string) bool {
-	folded, ok := f.collapsed[key]
-	return ok && !folded
-}
-
-func (x macIndex) sourceFolds(f macFolds) map[string]bool {
-	out := maps.Clone(f.collapsed)
-	for id, key := range x.sourceRows(f.lifted) {
-		row := expandPrefix + id
-		delete(out, row)
-		if folded, ok := f.collapsed[key]; ok {
-			out[row] = folded
-		}
-	}
-	return out
-}
-
 func (x macIndex) sourceRows(lifted map[string]bool) map[string]string {
 	out := map[string]string{}
 	for _, s := range x.sources {
@@ -384,174 +373,139 @@ func (x macIndex) sourceRows(lifted map[string]bool) map[string]string {
 	return out
 }
 
-func openList(collapsed map[string]bool) macGroup {
-	for _, key := range macLists {
-		if folded, ok := collapsed[string(key)]; ok && !folded {
-			return key
-		}
-	}
-	return ""
-}
-
-func (x macIndex) macGroups(f macFolds) []macList {
-	in := map[macGroup][]*macUnit{}
+// arrange sorts the lists once, so that each reply only takes its rows from them.
+func (x *macIndex) arrange() {
+	x.lists = map[macGroup][]*macUnit{}
 	for _, u := range x.units {
-		in[u.Group] = append(in[u.Group], u)
+		x.lists[u.Group] = append(x.lists[u.Group], u)
 	}
-	list := openList(f.collapsed)
-	return []macList{
-		f.own(macMine, in[macMine], !f.collapsed[string(macMine)], len(in[macMine])),
-		f.own(macClosed, in[macClosed], f.unfolded(string(macClosed)), ownShown),
-		f.cards(in[macCards], list == macCards),
-		f.runs(x.sources, list == macRuns),
-		f.own(macService, in[macService], list == macService, closedBatch),
-		f.own(macOlder, in[macOlder], list == macOlder, closedBatch),
+	for key, units := range x.lists {
+		if key != macMine {
+			slices.SortFunc(units, newestFirst)
+		}
 	}
+	x.boards = boardsOf(x.lists[macCards], x.units)
 }
 
-func (f macFolds) up(u *macUnit) bool { return f.lifted[u.Root.ID] }
-
-func (f macFolds) own(key macGroup, units []*macUnit, open bool, first int) macList {
-	l := macList{Key: key, Open: open, Count: len(units)}
-	for _, u := range units {
-		l.Count -= boolInt(f.up(u))
-	}
-	if !open {
-		return l
-	}
-	if key != macMine {
-		units = slices.Clone(units)
-		slices.SortFunc(units, newestFirst)
-	}
-	l.Units, l.Left = pageOf(units, first+f.more[string(key)], func(u *macUnit) bool { return u == f.picked })
-	l.Units = slices.DeleteFunc(slices.Clone(l.Units), f.up)
-	return l
-}
-
-func (f macFolds) cards(units []*macUnit, open bool) macList {
-	l := macList{Key: macCards, Open: open}
-	cards := map[[2]string]*macCard{}
-	boards := map[string][]*macCard{}
-	var order []string
-	for _, u := range units {
-		card := u.Mark.aboutCard()
-		key, board := [2]string{card.Board, card.ID}, card.Board
-		c, ok := cards[key]
-		if !ok {
-			c = &macCard{Key: u.cardKey(), Card: card}
-			c.Open = f.unfolded(c.Key)
-			cards[key] = c
-			if boards[board] == nil {
-				order = append(order, board)
-			}
-			boards[board] = append(boards[board], c)
-		}
-		c.Units, c.Count, c.Busy = append(c.Units, u), c.Count+boolInt(!f.up(u)), c.Busy || u.Busy && !f.up(u)
-	}
-	for _, c := range cards {
-		l.Count, l.Working = l.Count+boolInt(c.Count > 0), l.Working+boolInt(c.Busy)
-	}
-	if !open {
-		return l
-	}
-	for _, board := range order {
-		key, all := macBoardKey+board, boards[board]
-		slices.SortFunc(all, func(x, y *macCard) int {
-			return cmp.Or(cmp.Compare(y.Card.Number, x.Card.Number), cmp.Compare(y.Card.Part, x.Card.Part), strings.Compare(x.Key, y.Key))
-		})
-		b := macBoard{Key: key, Open: !f.collapsed[key]}
-		for _, c := range all {
-			slices.SortFunc(c.Units, newestFirst)
-			c.Card = c.Units[0].Mark.aboutCard()
-			b.Title, b.Count = cmp.Or(b.Title, c.Card.BoardTitle), b.Count+boolInt(c.Count > 0)
-		}
-		if b.Count == 0 {
+// boardsOf keeps the boards in the order of the sessions and takes units newest first.
+func boardsOf(units, all []*macUnit) []macBoard {
+	at, cards := map[string]int{}, map[string]int{}
+	var out []macBoard
+	for _, u := range all {
+		if u.Group != macCards {
 			continue
 		}
-		if b.Open {
-			var shown []*macCard
-			shown, b.Left = pageOf(all, cardsShown+f.more[key], func(c *macCard) bool { return slices.Contains(c.Units, f.picked) })
-			for _, c := range shown {
-				if c.Units = slices.DeleteFunc(c.Units, f.up); len(c.Units) > 0 {
-					b.Cards = append(b.Cards, *c)
-				}
-			}
+		if _, ok := at[u.boardKey()]; !ok {
+			at[u.boardKey()] = len(out)
+			out = append(out, macBoard{Key: u.boardKey()})
 		}
-		l.Boards = append(l.Boards, b)
 	}
+	for _, u := range units {
+		b := &out[at[u.boardKey()]]
+		i, ok := cards[u.cardKey()]
+		if !ok {
+			i = len(b.Cards)
+			cards[u.cardKey()] = i
+			b.Cards = append(b.Cards, macCard{Key: u.cardKey(), Card: u.Mark.aboutCard()})
+		}
+		b.Cards[i].Units = append(b.Cards[i].Units, u)
+	}
+	for i := range out {
+		slices.SortFunc(out[i].Cards, func(x, y macCard) int {
+			return cmp.Or(cmp.Compare(y.Card.Number, x.Card.Number), cmp.Compare(y.Card.Part, x.Card.Part), strings.Compare(x.Key, y.Key))
+		})
+		for _, c := range out[i].Cards {
+			out[i].Title = cmp.Or(out[i].Title, c.Card.BoardTitle)
+		}
+	}
+	return out
+}
+
+// shown leaves out what stands in Needs you, and counts the rest.
+func (b macBoard) shown(up map[string]bool) macBoard {
+	cards := make([]macCard, 0, len(b.Cards))
+	for _, c := range b.Cards {
+		if len(up) > 0 {
+			c.Units = slices.DeleteFunc(slices.Clone(c.Units), func(u *macUnit) bool { return up[u.Root.ID] })
+		}
+		if len(c.Units) == 0 {
+			continue
+		}
+		c.Count, c.Busy = len(c.Units), slices.ContainsFunc(c.Units, func(u *macUnit) bool { return u.Busy })
+		cards = append(cards, c)
+	}
+	b.Cards, b.Count = cards, len(cards)
+	return b
+}
+
+func workingCards(boards []macBoard) (count, working int) {
+	for _, b := range boards {
+		count += b.Count
+		for _, c := range b.Cards {
+			working += boolInt(c.Busy)
+		}
+	}
+	return count, working
+}
+
+// listsOf gives each list with its full counts and the rows of this reply.
+func (x macIndex) listsOf(p listPick) []macList {
+	return []macList{x.unitList(macMine, p), x.unitList(macClosed, p), x.cardList(p), x.runList(p), x.unitList(macService, p), x.unitList(macOlder, p)}
+}
+
+func (x macIndex) unitList(key macGroup, p listPick) macList {
+	units := p.free(x.lists[key])
+	l := macList{Key: key, Count: len(units), Units: slices.DeleteFunc(units, func(u *macUnit) bool { return !p.top[u.Root.ID] })}
+	l.listMore = p.moreOf(listPartKey(key), l.Count-len(l.Units))
 	return l
 }
 
-func (f macFolds) runs(sources []macSource, open bool) macList {
-	l := macList{Key: macRuns, Open: open, Failed: failedSources(sources)}
-	for _, s := range sources {
-		l.Count += boolInt(len(s.shown(f.lifted).Entries) > 0)
-	}
-	if !open {
-		return l
-	}
-	paged, left := pageOf(sources, closedBatch+f.more[string(macRuns)], func(s macSource) bool { return slices.ContainsFunc(s.Entries, f.pickedEntry) })
-	l.Left = left
-	for _, s := range paged {
-		past, left := f.past(s)
-		if s = s.shown(f.lifted); len(s.Entries) > 0 {
-			s.Left, s.Past = left, slices.DeleteFunc(slices.Clone(past), func(e macEntry) bool { return e.ID == s.Entries[0].ID || e.lifted(f.lifted) })
-			l.Sources = append(l.Sources, s)
+func (x macIndex) cardList(p listPick) macList {
+	l := macList{Key: macCards}
+	drawn := 0
+	for _, b := range x.boards {
+		b = b.shown(p.lifted)
+		count, working := workingCards([]macBoard{b})
+		l.Count, l.Working = l.Count+count, l.Working+working
+		cards := slices.DeleteFunc(b.Cards, func(c macCard) bool { return !p.top[c.Key] })
+		for i, c := range cards {
+			units := slices.DeleteFunc(slices.Clone(c.Units), func(u *macUnit) bool { return !p.top[u.Root.ID] })
+			cards[i].listMore, cards[i].Units = p.moreOf(c.Key, c.Count-len(units)), units
+		}
+		b.Cards = cards
+		drawn += len(cards)
+		b.listMore = p.moreOf(boardPart(b.Key), b.Count-len(cards))
+		if len(cards) > 0 {
+			l.Boards = append(l.Boards, b)
 		}
 	}
+	l.listMore = p.moreOf(listPartKey(macCards), l.Count-drawn)
 	return l
 }
 
-func (f macFolds) pickedEntry(e macEntry) bool {
-	return f.picked != nil && slices.Contains(e.Units, f.picked)
-}
-
-func (f macFolds) past(s macSource) (shown []macEntry, left int) {
-	key := macPastKey + s.Key
-	if !f.unfolded(key) {
-		return nil, 0
-	}
-	return pageOf(s.Entries[1:], runsShown+f.more[key], f.pickedEntry)
-}
-
-func (s macSource) fresh() []macEntry {
-	at := slices.IndexFunc(s.Entries, func(e macEntry) bool { return !slices.ContainsFunc(e.Units, func(u *macUnit) bool { return !u.Quiet }) })
-	if at < 0 {
-		return s.Entries
-	}
-	return s.Entries[:at+1]
-}
-
-func macSide(x macIndex, f macFolds) map[string]bool {
-	show := map[*macUnit]bool{}
-	mark := func(units []*macUnit) {
-		for _, u := range units {
-			show[u] = true
+func (x macIndex) runList(p listPick) macList {
+	l := macList{Key: macRuns, Failed: failedSources(x.sources)}
+	for _, s := range x.sources {
+		if s = s.shown(p.lifted); len(s.Entries) == 0 {
+			continue
 		}
-	}
-	for _, l := range x.macGroups(f) {
-		mark(l.Units)
-		for _, b := range l.Boards {
-			for _, c := range b.Cards {
-				if c.Open {
-					mark(c.Units)
-				}
+		l.Count++
+		if !p.top[s.Entries[0].ID] {
+			continue
+		}
+		for _, e := range s.Entries[1:] {
+			if p.top[e.ID] {
+				s.Past = append(s.Past, e)
 			}
 		}
-		for _, s := range l.Sources {
-			for _, e := range slices.Concat(s.fresh(), s.Past) {
-				mark(e.Units)
-			}
-		}
+		s.listMore = p.moreOf(partPast+s.Key, len(s.Entries)-1-len(s.Past))
+		l.Sources = append(l.Sources, s)
 	}
-	hide := make(map[string]bool, len(x.roots))
-	for id, root := range x.roots {
-		if u := x.byRoot[root]; u != nil && u.Root.closed() {
-			hide[id] = u.Quiet && !show[u]
-		}
-	}
-	return hide
+	l.listMore = p.moreOf(listPartKey(macRuns), l.Count-len(l.Sources))
+	return l
 }
+
+func listPartKey(key macGroup) string { return partList + strings.TrimPrefix(string(key), macKey) }
 
 func (x macIndex) stepsTo(u *macUnit, lifted map[string]bool) []foldStep {
 	list := foldStep{Row: groupPrefix + string(u.Group), Key: string(u.Group), Open: u.Group == macMine}
@@ -583,17 +537,11 @@ func (x macIndex) stepsIn(lifted map[string]bool, holds func(macEntry) bool) []f
 	return nil
 }
 
-func withStrays(x macIndex, rows []sessionRow) macIndex {
-	if !slices.ContainsFunc(rows, func(row sessionRow) bool { return x.byRoot[row.Rec.ID] == nil }) {
-		return x
-	}
-	x.units, x.byRoot = slices.Clone(x.units), maps.Clone(x.byRoot)
-	if x.byRoot == nil {
-		x.byRoot = map[string]*macUnit{}
-	}
-	for _, row := range rows {
-		if x.byRoot[row.Rec.ID] == nil {
-			x.add(macUnitOf(row.Rec, nil, nil, closedIndex{}))
+// withStrays adds the rows that the closed index does not know.
+func (x macIndex) withStrays(roots []*record) macIndex {
+	for _, rec := range roots {
+		if x.byRoot[rec.ID] == nil {
+			x.add(macUnitOf(rec, nil, nil, closedIndex{}))
 		}
 	}
 	return x

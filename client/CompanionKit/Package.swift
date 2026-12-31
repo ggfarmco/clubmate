@@ -8,11 +8,12 @@ let package = Package(
         .library(name: "CompanionKit", targets: ["CompanionKit"])
     ],
     dependencies: [
-        .package(path: "../ClubmateProtocol")
+        .package(path: "../ClubmateClient"),
+        .package(path: "../ClubmateProtocol"),
+        .package(path: "../ClubmateShared"),
     ],
     targets: [
-        .systemLibrary(name: "CZlib", path: "Sources/CZlib"),
-        .target(name: "CompanionKit", dependencies: ["ClubmateProtocol", "CZlib"], resources: [.copy("Resources/dict-v1.bin"), .copy("Resources/silero-vad-v6.mlmodelc")]),
+        .target(name: "CompanionKit", dependencies: ["ClubmateClient", "ClubmateProtocol", "ClubmateShared"], resources: [.copy("Resources/silero-vad-v6.mlmodelc")]),
         .testTarget(name: "CompanionKitTests", dependencies: ["CompanionKit"], resources: [.copy("Fixtures")]),
     ]
 )

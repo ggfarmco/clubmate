@@ -46,13 +46,6 @@ type fakeHost struct {
 	secret string
 }
 
-func (h *fakeHost) stores(value string, fail error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.secret = value
-	h.fails = map[string]error{cmdid.SecretsMaskText: fail}
-}
-
 type hostPost struct {
 	Method string
 	Params any
@@ -273,4 +266,17 @@ func TestALimitWithAFallbackModelIsNoWaitOnTheCard(t *testing.T) {
 	sums := cardTimes(b, got, log, nil, nil, clk.now()).sums()
 	assert.NotContains(t, sums, partLimit)
 	assert.Equal(t, 11*time.Minute, sums[partWork])
+}
+
+func TestALimitOfAnotherModelKeepsTheAgentOnItsOwn(t *testing.T) {
+	e, clk := newClockEnv(t)
+	until := clk.now().Add(5 * time.Hour)
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Caps[runtimeClaude+"/fable"], f.Caps[runtimeClaude+"/opus"] = CapacityState{LimitUntil: &until}, CapacityState{Free: true}
+	})
+	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}, Runtime: new(runtimeClaude), Model: new("opus"), Fallbacks: &[]string{"limit=model:codex/gpt-5.5"}})
+	e.card(e.board(), "dev", "One card", clk.now())
+	e.a.poke(testWS)
+	got := e.starts(1)[0]
+	assert.Equal(t, []string{runtimeClaude, "opus"}, []string{got.Runtime, got.Model})
 }

@@ -1,7 +1,6 @@
 package reviews
 
 import (
-	"context"
 	"encoding/json"
 	"reflect"
 	"sync"
@@ -59,7 +58,7 @@ func (s *Service) Listed(link links.Link, open []contract.EditorReview, known bo
 		}
 		for _, r := range s.records.list() {
 			if what := reconcile(r.rec.ID, open, known); what == unlisted {
-				logError("list of reviews", s.finish(context.Background(), r.rec.ID, happening{what: what, by: link.Instance}))
+				logError("list of reviews", s.finish(s.ports.Host.Own("follow the reviews of the editors"), r.rec.ID, happening{what: what, by: link.Instance}))
 			}
 		}
 	})
@@ -68,7 +67,7 @@ func (s *Service) Listed(link links.Link, open []contract.EditorReview, known bo
 func (s *Service) State(link links.Link, r contract.EditorReview) {
 	s.events.add(func() {
 		if r.State == contract.EditorReviewClosed {
-			logError("close "+r.ID, s.finish(context.Background(), r.ID, happening{what: closed, by: link.Instance}))
+			logError("close "+r.ID, s.finish(s.ports.Host.Own("follow the reviews of the editors"), r.ID, happening{what: closed, by: link.Instance}))
 			return
 		}
 		s.reported(link, r)
@@ -79,7 +78,7 @@ func (s *Service) Gone(instance string) {
 	s.events.add(func() {
 		for _, r := range s.records.list() {
 			if r.rec.ShownBy == instance {
-				logError("keep "+r.rec.ID, s.finish(context.Background(), r.rec.ID, happening{what: unlinked, by: instance}))
+				logError("keep "+r.rec.ID, s.finish(s.ports.Host.Own("follow the reviews of the editors"), r.rec.ID, happening{what: unlinked, by: instance}))
 				s.records.edit(r.rec.ID, func(r *standing) { r.lost = time.Now() })
 			}
 		}
@@ -89,7 +88,9 @@ func (s *Service) Gone(instance string) {
 
 func (s *Service) SendAsked(id string) {
 	s.events.add(func() {
-		go func() { logError("review send", s.sends.open(context.Background(), id)) }()
+		go func() {
+			logError("review send", s.sends.open(s.ports.Host.Own("follow the reviews of the editors"), id, contract.TargetLocal))
+		}()
 	})
 }
 
@@ -98,7 +99,7 @@ func (s *Service) Front(link links.Link) {
 }
 
 func (s *Service) reported(link links.Link, r contract.EditorReview) {
-	ctx := context.Background()
+	ctx := s.ports.Host.Own("follow the reviews of the editors")
 	scope := scopeOf(r.Scope)
 	at := place{Worktree: r.Worktree, BaseName: r.BaseName, Base: r.Base, Head: r.Head}
 	if _, known := s.records.at(r.ID); !known && at.id(scope.ID) != r.ID {

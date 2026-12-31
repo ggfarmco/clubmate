@@ -14,7 +14,7 @@ import (
 const flowReadFailed = "Couldn't read the card."
 
 func (a *app) readFlow(key asking.ReadKey, load asking.Load) (any, error) {
-	return a.flows.Read(key, load, func() { a.workspaceState(key.Workspace).kick() })
+	return a.flows.Read(key, load, func() { a.flowNeedsMoved(key.Workspace) })
 }
 
 func (a *app) readDecision(workspace string, st flowStep) (agentsapi.Decision, bool, error) {
@@ -45,7 +45,7 @@ type otherSpace struct {
 func (a *app) flowOthers(workspace string) []otherSpace {
 	var out []otherSpace
 	var ids []string
-	for id, act := range a.workspaceActivities(func(record) string { return "" }) {
+	for id, act := range a.workspaceActivities(false, func(record) string { return "" }) {
 		if id != workspace && act.NeedsYou > 0 {
 			out = append(out, otherSpace{Workspace: id, Waits: act.NeedsYou})
 			ids = append(ids, id)

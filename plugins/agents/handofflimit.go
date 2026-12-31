@@ -9,18 +9,24 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
 	handoffLimitKey   = "handoff.limit"
 	handoffLimitID    = "handoff-limit"
 	handoffNever      = "never"
+	handoffOwn        = "default"
+	handoffOwnLabel   = "Agent default"
 	handoffLimitHint  = "Applies to sessions with Handoff set to Over or Either."
-	handoffNeverHint  = "No session hands itself off for its context."
+	handoffNoWindow   = "Waiting for the window size"
+	handoffNeverHint  = "New sessions start with Handoff Off."
 	handoffNeverLabel = "Over the limit (Never in Settings)"
 	handoffNeverHelp  = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running. The context limit is Never in Settings › Agents › Automatic actions"
 )
+
+var handoffShares = []int{60, 70, 80, 90}
 
 var handoffLimits = []int{100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000}
 
@@ -28,100 +34,107 @@ func kTokens(n int) string {
 	return strconv.Itoa(n/1000) + "k"
 }
 
-func parseHandoffLimit(value string) (int, bool) {
-	if value == handoffNever {
-		return -1, true
-	}
-	n, err := strconv.Atoi(strings.TrimSuffix(value, "k"))
-	if err != nil || !strings.HasSuffix(value, "k") || !slices.Contains(handoffLimits, n*1000) {
-		return 0, false
-	}
-	return n * 1000, true
-}
-
 func (a *app) loadHandoffLimit(ctx context.Context) {
-	limit := handoffLimit
+	var rule handoffRule
 	var value string
 	found, err := a.host.StorageGet(ctx, handoffLimitKey, &value)
 	if err != nil {
 		logError("read the handoff limit setting", err)
 	}
-	if n, ok := parseHandoffLimit(value); err == nil && found && ok {
-		limit = n
+	if stored, ok := parseHandoffLimit(value); err == nil && found && ok {
+		rule = stored
 	}
-	a.handoffAt.Store(int64(limit))
+	a.handoffAt.Store(&rule)
 }
 
 func (a *app) setHandoffLimit(ctx context.Context, value string) error {
-	limit, ok := parseHandoffLimit(value)
+	rule, ok := parseHandoffLimit(value)
 	if !ok {
 		return fmt.Errorf("%w: %s=%s", errUnknownValue, handoffLimitID, value)
 	}
 	if err := a.host.StorageSet(ctx, handoffLimitKey, value); err != nil {
 		return err
 	}
-	a.handoffAt.Store(int64(limit))
+	a.handoffAt.Store(&rule)
 	a.refreshSettings(ctx)
 	a.renderAll(ctx)
 	return nil
 }
 
-func (a *app) contextLimit() int {
-	return cmp.Or(int(a.handoffAt.Load()), handoffLimit)
-}
-
-func limitValue(limit int) string {
-	if limit < 0 {
-		return handoffNever
+// contextRule is what the user picked in Settings. handoffRule.of gives the rule of one agent.
+func (a *app) contextRule() handoffRule {
+	if rule := a.handoffAt.Load(); rule != nil {
+		return *rule
 	}
-	return kTokens(limit)
+	return handoffRule{}
 }
 
-func handoffLimitOptions(limit int) ([]sdui.Option, string) {
-	options := make([]sdui.Option, 0, len(handoffLimits)+1)
+// limitValue is the choice in Settings.
+func limitValue(rule handoffRule) string {
+	if rule == (handoffRule{}) {
+		return handoffOwn
+	}
+	return rule.words(0)
+}
+
+func handoffLimitOptions(rule handoffRule) ([]sdui.Option, string) {
+	shares := handoffShares
+	if rule.Percent > 0 && !slices.Contains(shares, rule.Percent) {
+		shares = slices.Sorted(slices.Values(append(slices.Clone(shares), rule.Percent)))
+	}
+	options := make([]sdui.Option, 0, len(handoffLimits)+len(shares)+2)
+	options = append(options, sdui.Option{Value: handoffOwn, Label: handoffOwnLabel})
+	for _, n := range shares {
+		share := strconv.Itoa(n) + percentSign
+		options = append(options, sdui.Option{Value: share, Label: share + " of the window"})
+	}
 	for _, n := range handoffLimits {
 		options = append(options, sdui.Option{Value: kTokens(n), Label: kTokens(n) + " tokens"})
 	}
 	options = append(options, sdui.Option{Value: handoffNever, Label: "Never"})
-	return options, limitValue(limit)
+	return options, limitValue(rule)
 }
 
-func handoffOptions(limit int) []sdui.Option {
-	limit = cmp.Or(limit, handoffLimit)
+func handoffOptions(rule handoffRule, window int) []sdui.Option {
 	options := make([]sdui.Option, 0, len(handoffChoices))
 	for _, c := range handoffChoices {
 		label := c.label
 		switch {
-		case c.value == handoffContext && limit < 0:
+		case c.value == handoffContext && rule.Never:
 			label = handoffNeverLabel
 		case c.value == handoffContext:
-			label = "Over " + kTokens(limit)
+			label = "Over " + rule.words(window)
 		}
 		options = append(options, sdui.Option{Value: c.value, Label: label})
 	}
 	return options
 }
 
-func handoffHelpFor(limit int) string {
-	limit = cmp.Or(limit, handoffLimit)
-	if limit < 0 {
+func handoffHelpFor(rule handoffRule, window int) string {
+	if rule.Never {
 		return handoffNeverHelp
 	}
-	return fmt.Sprintf(handoffHelp, kTokens(limit))
+	return fmt.Sprintf(handoffHelp, rule.words(window))
 }
 
-func handoffEnd(rec record, limit int) int {
-	limit = cmp.Or(limit, handoffLimit)
-	if limit < 0 || !handoffOn(rec.Handoff, handoffContext) {
+func handoffEnd(rec record, u *harness.UsageUpdate, rule handoffRule) int {
+	if !handoffOn(rec.Handoff, handoffContext) {
 		return 0
 	}
-	return limit
+	return rule.at(windowOf(u))
 }
 
-func handoffRow(rec record, u *acp.UsageUpdate, limit int) string {
-	limit = cmp.Or(limit, handoffLimit)
+// windowOf is zero until the agent tells the size of its window.
+func windowOf(u *harness.UsageUpdate) int {
+	if u == nil {
+		return 0
+	}
+	return u.Size
+}
+
+func handoffRow(rec record, u *harness.UsageUpdate, rule handoffRule) string {
 	landed := handoffOn(rec.Handoff, handoffLanded)
-	if limit < 0 {
+	if rule.Never {
 		switch rec.Handoff {
 		case handoffContext:
 			return "off (limit Never in Settings)"
@@ -135,11 +148,17 @@ func handoffRow(rec record, u *acp.UsageUpdate, limit int) string {
 		}
 		return "off"
 	}
-	at := "at " + kTokens(limit)
+	limit := rule.at(windowOf(u))
+	at := "at " + rule.words(windowOf(u))
+	if limit > 0 && limit != rule.Tokens {
+		at += " (" + kilo(limit) + ")"
+	}
 	switch {
+	case u != nil && u.Used > 0 && limit == 0:
+		return handoffNoWindow
 	case u != nil && u.Size > 0 && u.Size < limit:
 		at = "the " + kilo(u.Size) + " window ends first"
-	case u != nil && u.Used > limit && turnActive(rec):
+	case u != nil && limit > 0 && u.Used > limit && turnActive(rec):
 		at += ", when this turn ends"
 	case !landed:
 		at += ", when a turn ends"
@@ -150,16 +169,15 @@ func handoffRow(rec record, u *acp.UsageUpdate, limit int) string {
 	return at
 }
 
-func contextLine(rec record, u *acp.UsageUpdate, limit int) string {
+func contextLine(rec record, u *harness.UsageUpdate, rule handoffRule) string {
 	if u == nil || u.Size <= 0 {
 		return ""
 	}
-	end := contextDenominator(u, handoffEnd(rec, limit))
-	line := kilo(u.Used) + " of " + kilo(end) + " · "
-	if at := handoffEnd(rec, limit); at > u.Size {
+	line := kilo(u.Used) + " of " + kilo(u.Size) + " · "
+	if at := handoffEnd(rec, u, rule); at > u.Size {
 		return line + "the window ends before the " + kTokens(at) + " handoff"
 	}
-	switch row := handoffRow(rec, u, limit); {
+	switch row := handoffRow(rec, u, rule); {
 	case row == "off":
 		line += "no handoff"
 	case strings.HasPrefix(row, "off "):
@@ -167,19 +185,44 @@ func contextLine(rec record, u *acp.UsageUpdate, limit int) string {
 	default:
 		line += "hands off " + row
 	}
-	if end != u.Size {
-		line += " · window " + kilo(u.Size)
-	}
 	return line
 }
 
 func (sc screen) handoffEnd() int {
-	return handoffEnd(sc.View.Session, sc.HandoffLimit)
+	return handoffEnd(sc.View.Session, sc.View.Usage, sc.HandoffRule)
 }
 
-func handoffHint(limit int) string {
-	if limit < 0 {
-		return handoffNeverHint
+// handoffSummary is the line of the folded group in Settings.
+func handoffSummary(rule handoffRule) string {
+	switch {
+	case rule == handoffRule{}:
+		return "Handoff · " + handoffOwnLabel
+	case rule.Percent > 0:
+		return "Handoff at " + rule.words(0) + " of the window"
 	}
-	return handoffLimitHint
+	return "Handoff at " + rule.words(0) + " tokens"
+}
+
+// handoffHint tells what the choice means for each agent, since each one has a rule of its own.
+func handoffHint(rule handoffRule) string {
+	var lines []string
+	switch {
+	case rule.Never:
+		return handoffNeverHint
+	case rule.Percent > 0:
+		return handoffLimitHint
+	}
+	for _, ag := range agent.All() {
+		own := handoffRule{}.of(ag)
+		switch {
+		case rule.Tokens > 0 && own.Percent > 0:
+			lines = append(lines, fmt.Sprintf("%s hands off at %d%% if it reaches that point first.", ag.Label(), own.Percent))
+		case rule.Tokens > 0:
+		case own.Tokens > 0:
+			lines = append(lines, ag.Label()+" uses "+kTokens(own.Tokens)+" tokens.")
+		default:
+			lines = append(lines, fmt.Sprintf("%s uses %d%% of its context window.", ag.Label(), own.Percent))
+		}
+	}
+	return cmp.Or(strings.Join(lines, " "), handoffLimitHint)
 }

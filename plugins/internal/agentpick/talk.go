@@ -1,6 +1,7 @@
 package agentpick
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -16,24 +17,36 @@ const (
 	agentWord = "Agent"
 )
 
-func Talks(agent string) bool {
-	return slices.Contains(agentsapi.AgentIDs(), agent)
-}
-
+// ForTalk blocks the agents that can't hold a discussion, with the reason, and starts on one that can.
 func (c Catalog) ForTalk() Catalog {
-	c.Agents = slices.DeleteFunc(slices.Clone(c.Agents), func(a Agent) bool { return !Talks(a.Agent) })
+	c.Agents = slices.Clone(c.Agents)
+	first, moved := -1, false
+	for i := range c.Agents {
+		a := &c.Agents[i]
+		why := a.Can.Actions[agentsapi.ActionDiscuss].Text
+		a.Blocked = cmp.Or(a.Blocked, why)
+		if a.Blocked == "" && first < 0 {
+			first = i
+		}
+		if why != "" && a.Default {
+			a.Default, moved = false, true
+		}
+	}
+	if moved && first >= 0 {
+		c.Agents[first].Default = true
+	}
 	return c
 }
 
-func (p Pick) ForTalk() Pick {
-	if p.Agent != "" && !Talks(p.Agent) {
+func (p Pick) forTalk(c Catalog) Pick {
+	if c.Refusal(p.Agent, agentsapi.ActionDiscuss) != "" {
 		return Pick{}
 	}
 	return p
 }
 
 func TalkRow(owner string, c Catalog, p Pick) sdui.Node {
-	return sdui.HStack(sdui.MutedText(agentWord), Control(c.ForTalk(), p.ForTalk(), Panel{Owner: owner, Action: DraftAction}))
+	return sdui.HStack(sdui.MutedText(agentWord), Control(c.ForTalk(), p.forTalk(c), Panel{Owner: owner, Action: DraftAction}))
 }
 
 type TalkForm struct {
@@ -48,12 +61,12 @@ type TalkForm struct {
 
 func (f TalkForm) Rows() []sdui.Node {
 	cat, row := f.Catalog.ForTalk(), TalkRow(f.Owner, f.Catalog, f.Pick)
-	line := cat.Agent(f.Pick.ForTalk().Agent).Label + " reads the card and asks you. It changes no files."
+	line := cat.Agent(f.Pick.forTalk(f.Catalog).Agent).Label + " reads the card and asks you. It changes no files."
 	if f.Timer {
 		line += " The timer stops while you talk."
 	}
 	if f.Narrow {
-		row = sdui.HStack(sdui.MutedText(agentWord), sdui.Select(f.Owner+pickPart, cat.options(), text(f.Pick.ForTalk().settled(cat))))
+		row = sdui.HStack(sdui.MutedText(agentWord), sdui.Select(f.Owner+pickPart, cat.options(), text(f.Pick.forTalk(f.Catalog).settled(cat))))
 	}
 	return []sdui.Node{sdui.StrongText("Discuss " + f.Number + " with a new agent"), sdui.Text(line), row, sdui.WithLines(sdui.TextField(f.Field, "", TalkHint), talkLines)}
 }
@@ -62,11 +75,11 @@ func (f TalkForm) Picked(values map[string]any) (pick Pick, about string) {
 	about, _ = values[f.Field].(string)
 	about = strings.TrimSpace(about)
 	if value, ok := values[f.Owner+pickPart].(string); ok {
-		if json.Unmarshal([]byte(value), &pick) == nil && Talks(pick.Agent) {
+		if json.Unmarshal([]byte(value), &pick) == nil && f.Catalog.Refusal(pick.Agent, agentsapi.ActionDiscuss) == "" {
 			return pick, about
 		}
 	}
-	return f.Pick.ForTalk().settled(f.Catalog.ForTalk()), about
+	return f.Pick.forTalk(f.Catalog).settled(f.Catalog.ForTalk()), about
 }
 
 func (p Pick) settled(c Catalog) Pick {

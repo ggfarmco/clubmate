@@ -151,7 +151,7 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 		}
 		return w.locateCmd(ctx, cmd, args)
 	case cmdid.WikiReveal:
-		if !cmd.ByUser(factoryapi.PluginID, backlogapi.PluginID) {
+		if !cmd.IsOwner(factoryapi.PluginID, backlogapi.PluginID) {
 			return nil, errRevealUser
 		}
 		var args pageArgs
@@ -201,7 +201,7 @@ func (w *wiki) who(ctx context.Context, cmd pluginsdk.CommandRun) (caller, error
 	if len(ws.Folders) == 0 {
 		return caller{}, errNoWiki
 	}
-	c := caller{by: userName, folder: ws.Folders[0].Path}
+	c := caller{by: writer(ctx), folder: ws.Folders[0].Path}
 	for _, f := range ws.Folders {
 		if _, ok := gitrepo.RepoRoot(gitrepo.Canonical(f.Path)); ok {
 			c.folder = f.Path
@@ -275,7 +275,7 @@ func (w *wiki) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args listA
 		return nil, err
 	}
 	for _, p := range pages {
-		out.Pages = append(out.Pages, pageOut{Page: p.Path, Title: p.Title, Updated: p.Updated, By: p.By, Stale: p.Stale})
+		out.Pages = append(out.Pages, pageOut{Page: p.Path, Title: p.Title, Updated: p.Updated, By: w.shown(ctx, cmd.WorkspaceID, p.By), Stale: p.Stale})
 	}
 	return out, nil
 }
@@ -300,7 +300,7 @@ func (w *wiki) readCmd(ctx context.Context, cmd pluginsdk.CommandRun, args pageA
 		sources = []string{}
 	}
 	cards, total := cardsOut(w.cards.Read(ctx, cmd.WorkspaceID).OnPage(pageID(s.p.Name, p.Path)))
-	return readOut{Cards: cards, Total: total, Page: p.Path, Title: p.Title, Content: content, Sources: sources, Updated: p.Updated, By: p.By, Stale: p.Stale, Path: filepath.Join(s.p.Dir, filepath.FromSlash(p.Path))}, nil
+	return readOut{Cards: cards, Total: total, Page: p.Path, Title: p.Title, Content: content, Sources: sources, Updated: p.Updated, By: w.shown(ctx, cmd.WorkspaceID, p.By), Stale: p.Stale, Path: filepath.Join(s.p.Dir, filepath.FromSlash(p.Path))}, nil
 }
 
 func (w *wiki) locateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args locateArgs) (any, error) {
@@ -314,14 +314,14 @@ func (w *wiki) locateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args loc
 		return home(ctx, projects, w.now)
 	}
 	if args.Page != "" {
-		file, ok := pageFile(projects, args.Page)
-		if !ok {
+		s, page, err := w.storeOf(projects, args.Page)
+		if err != nil {
 			return locateOut{}, nil
 		}
-		target = file
+		target = s.path(page)
 	}
-	abs := gitrepo.Canonical(filepath.Clean(target))
-	if !filepath.IsAbs(target) || !scope(ws, projects)(abs) {
+	abs, ok := inScope(target, scope(ctx, ws, projects))
+	if !ok {
 		return nil, errNotInWorkspace
 	}
 	p, page, ok := locate(projects, abs)
@@ -366,7 +366,7 @@ func homePage(pages []Page) (Page, bool) {
 			return pages[i], true
 		}
 	}
-	id, ok := firstPage(folderItems("", "", pages, nil, false, true, time.Time{}))
+	id, ok := firstPage(folderItems("", "", pages, true, time.Time{}))
 	if !ok {
 		return Page{}, false
 	}
@@ -413,7 +413,6 @@ func (w *wiki) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args writ
 		return nil, err
 	}
 	w.changed(ctx, cmd.WorkspaceID, page.Path)
-	w.renderAll(ctx)
 	place := factoryapi.PinPlace{Kind: factoryapi.PlaceWiki, Ref: id, Title: page.Title}
 	note, failed := w.attach(ctx, cmd, place, cards, false)
 	if c.card != "" && !isShadow(clean) && !failed {
@@ -436,7 +435,6 @@ func (w *wiki) writeReportCmd(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		return nil, err
 	}
 	w.changed(ctx, cmd.WorkspaceID, written.Path)
-	w.renderAll(ctx)
 	return reportOut{ID: pageID(p.Name, written.Path)}, nil
 }
 
@@ -455,7 +453,6 @@ func (w *wiki) endReportCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return err
 	}
 	w.changed(ctx, cmd.WorkspaceID, page)
-	w.renderAll(ctx)
 	return nil
 }
 
@@ -508,7 +505,6 @@ func (w *wiki) deleteCmd(ctx context.Context, cmd pluginsdk.CommandRun, args pag
 		return err
 	}
 	w.changed(ctx, cmd.WorkspaceID, page)
-	w.renderAll(ctx)
 	return nil
 }
 
@@ -524,7 +520,7 @@ func (w *wiki) historyCmd(ctx context.Context, cmd pluginsdk.CommandRun, args pa
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range changes {
+	for _, c := range w.shownChanges(ctx, cmd.WorkspaceID, changes) {
 		out.Changes = append(out.Changes, changeOut{At: c.At, By: c.By, Summary: c.Summary})
 	}
 	return out, nil

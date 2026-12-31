@@ -1,6 +1,7 @@
 package sdui_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -110,4 +111,10 @@ func FuzzParseExpr(f *testing.F) {
 		assert.Equal(t, string(ast), string(decoded.AST()))
 		assert.Equal(t, parsed.Eval(scope), decoded.Eval(scope))
 	})
+}
+func compact(t *testing.T, raw json.RawMessage) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	require.NoError(t, json.Compact(&buf, raw))
+	return buf.Bytes()
 }

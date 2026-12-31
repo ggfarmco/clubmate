@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -42,12 +41,6 @@ func (a *app) forgetSent() {
 	clear(a.pl.sent)
 }
 
-func (a *app) forget(what string) {
-	a.pl.mu.Lock()
-	defer a.pl.mu.Unlock()
-	maps.DeleteFunc(a.pl.sent, func(k sentKey, _ string) bool { return k.what == what })
-}
-
 func (a *app) sendChanged(ctx context.Context, key sentKey, value any, send func(context.Context) error) {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -72,13 +65,13 @@ func (a *app) sendChanged(ctx context.Context, key sentKey, value any, send func
 }
 
 func (a *app) sendNeeds(ctx context.Context, ws string) {
-	needs, noChat := a.allNeeds(ws), a.cardsInParts(ws)
+	needs, noChat := a.needsWhere(ws, func(Card) bool { return true }), a.cardsInParts(ws)
 	a.sendChanged(ctx, sentKey{what: sentNeeds, workspace: ws}, []any{needs, noChat}, func(ctx context.Context) error { return a.exec.SetNeeds(ctx, ws, needs, noChat) })
 	pl := a.pl
 	pl.mu.Lock()
 	dot, dotOK := pl.dots[ws]
 	pl.mu.Unlock()
-	shown := len(shownNeeds(needs))
+	shown := len(slices.DeleteFunc(shownNeeds(needs), func(n Need) bool { return n.To != "" }))
 	if dotOK && dot == shown {
 		return
 	}
@@ -97,7 +90,7 @@ func (a *app) sendStops(ctx context.Context, ws string) {
 	if !a.store.loaded(ws) {
 		return
 	}
-	boards := a.runningBoards(ws)
+	boards := a.store.boards(ws)
 	var logs []cardLog
 	for _, c := range a.store.cardsAll(ws) {
 		if slices.ContainsFunc(boards, func(b Board) bool { return onBoard(b, c) }) {
@@ -109,21 +102,19 @@ func (a *app) sendStops(ctx context.Context, ws string) {
 }
 
 func (a *app) needList(ws string) []Need {
-	return shownNeeds(a.allNeeds(ws))
+	return shownNeeds(a.needsWhere(ws, func(c Card) bool { return a.waitsForMe(ws, c) }))
 }
 
 func shownNeeds(needs []Need) []Need {
 	return slices.DeleteFunc(slices.Clone(needs), func(n Need) bool { return n.Held })
 }
 
-func (a *app) allNeeds(ws string) []Need {
+// needsWhere lists what waits for an answer on the cards that keep takes. Each entry names its person and speaks to them.
+func (a *app) needsWhere(ws string, keep func(Card) bool) []Need {
 	needs := []Need{}
 	for _, b := range a.store.boards(ws) {
-		if a.stoppedHere(ws, b.ID) {
-			continue
-		}
 		for _, c := range a.store.cards(ws, b.ID) {
-			if n, ok := a.needOf(ws, b, c); ok {
+			if n, ok := a.needFor(ws, b, c); ok && keep(c) {
 				needs = append(needs, n)
 			}
 			if c.State != stateParts {
@@ -131,17 +122,28 @@ func (a *app) allNeeds(ws string) []Need {
 			}
 			derived := partBoard(b, c)
 			for _, p := range a.store.partsOf(ws, c.ID) {
-				if n, ok := a.needOf(ws, derived, p); ok && p.State != stateCapReached {
+				if n, ok := a.needFor(ws, derived, p); ok && keep(p) && p.State != stateCapReached {
 					needs = append(needs, n)
 				}
 			}
 		}
-		for _, j := range a.waitingJoins(ws, b.ID) {
-			needs = append(needs, Need{ID: j.Need, Title: j.Name + " wants to join", Label: b.Title, Text: accessWord(j.Level) + ". Ask for the code and let them in", Since: j.At, Page: joinPage(b.ID, j.Need), Question: "Let " + j.Name + " in?"})
-		}
 	}
 	slices.SortStableFunc(needs, needOrder)
 	return needs
+}
+
+func (a *app) needFor(ws string, b Board, c Card) (Need, bool) {
+	who := a.turnOf(ws, c)
+	id, isPerson := strings.CutPrefix(string(who), addrPerson+":")
+	if !isPerson {
+		return a.at(ws, c).needOf(ws, b, c)
+	}
+	if who != a.myAddress() {
+		a = a.readBy(ws, id)
+	}
+	n, ok := a.at(ws, c).needOf(ws, b, c)
+	n.To = id
+	return n, ok
 }
 
 func (a *app) cardsInParts(ws string) []string {
@@ -181,7 +183,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	case suggested:
 		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:
-		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
+		what = cmp.Or(c.Ask, "the "+stepTitle+a.voice(" step asks you", " step asks %s"))
 		if q, ok := a.cardQuestion(ws, c.ID); ok {
 			what = cmp.Or(q.Ask, what)
 			run, since, kind, waits, doc, request = q.Run, q.Created, agentsapi.DecideQuestion, q.ID, q.Doc, q.toOpen()
@@ -222,7 +224,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			request = q.ExecRequest
 		}
 	}
-	if _, local := a.exec.TranscriptLink(run); talk == nil && !suggested && (run == "" || !local) {
+	if _, local := a.exec.TranscriptLink(run); a.me == nil && talk == nil && !suggested && (run == "" || !local) {
 		what = onTheMac + what
 	}
 	n := Need{
@@ -254,7 +256,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	if doc != nil {
 		n.Doc, n.Held = doc.State, doc.held()
 	}
-	if r, ok := a.store.request(ws, waits); ok && isUserAddress(r.To) && a.waitWords(ws, b, c, r).Timed {
+	if r, ok := a.store.request(ws, waits); ok && isHuman(r.To) && a.waitWords(ws, b, c, r).Timed {
 		if at, _ := r.decidesAt(); at != nil {
 			n.Deadline, n.DeadlineBy = at, a.shortName(ws, r.Fallback.To)
 		}
@@ -289,13 +291,6 @@ func (a *app) gateQuestion(ws string, b Board, c Card) string {
 		return gateHeading(b, c)
 	}
 	return "Move to " + titleOfStep(b, next) + "?"
-}
-
-func (a *app) waitingJoins(ws, board string) []joinAsk {
-	if _, ok := a.store.share(ws, board); !ok || a.stoppedHere(ws, board) {
-		return nil
-	}
-	return a.people.of(ws, board).Joins
 }
 
 func (a *app) givenBackQuestion(b Board, r Request) string {

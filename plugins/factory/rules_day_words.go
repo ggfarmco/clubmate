@@ -255,7 +255,7 @@ func stageNow(d dayretro.Day, points int, now time.Time) stageLine {
 		line.Name, line.Wait = "Waits for the usage limit", true
 		first := slices.MinFunc(open, func(x, y councils.Seat) int { return cmp.Compare(backAt(x), backAt(y)) })
 		if first.LimitBack != nil {
-			tail = append([]string{titleCase(cmp.Or(first.Runtime, defaultRuntime)) + " back " + whenText(*first.LimitBack, now)}, tail[max(len(tail)-1, 0):]...)
+			tail = append([]string{titleCase(cmp.Or(first.Runtime, legacyRuntime)) + " back " + whenText(*first.LimitBack, now)}, tail[max(len(tail)-1, 0):]...)
 		}
 	}
 	line.Tail = strings.Join(tail, keySeparator)

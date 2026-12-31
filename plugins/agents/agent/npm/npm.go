@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/environ"
 )
 
@@ -116,7 +117,7 @@ func Lookup(ctx context.Context, min int) (string, string) {
 func nodeVersion(ctx context.Context, node string) string {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, node, "--version").Output()
+	out, err := procgroups.Output(exec.CommandContext(ctx, node, "--version"), false)
 	if err != nil {
 		return ""
 	}
@@ -210,7 +211,7 @@ func npmInstall(ctx context.Context, prefix string, p Package, env []string) err
 	cmd := exec.CommandContext(ctx, npm, "install", "--prefix", prefix, "--no-audit", "--no-fund", p.Name+"@"+p.Version)
 	cmd.Dir = prefix
 	cmd.Env = env
-	out, err := cmd.CombinedOutput()
+	out, err := procgroups.Output(cmd, true)
 	if err != nil {
 		text := strings.TrimSpace(string(out))
 		if len(text) > tailCap {

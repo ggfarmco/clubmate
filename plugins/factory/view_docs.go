@@ -39,10 +39,9 @@ var (
 )
 
 type shownDoc struct {
-	Path   string
-	Title  string
-	Rel    string
-	Closed bool
+	Path  string
+	Title string
+	Rel   string
 
 	attached bool
 	named    bool
@@ -81,7 +80,7 @@ func (a *app) docRoots(ctx context.Context, ws, card string) []string {
 
 func hostDocDirs(h *pluginsdk.Host) func(context.Context, string) []string {
 	return func(ctx context.Context, ws string) []string {
-		w, err := h.GetWorkspace(ctx, ws)
+		w, err := h.GetWorkspace(byRole(ctx, "find the documents of a step"), ws)
 		if err != nil {
 			return nil
 		}
@@ -131,10 +130,11 @@ func findDoc(path string, roots []string) (shownDoc, bool) {
 }
 
 func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []shownDoc {
-	if a.guest != nil {
-		return a.guest.shown(c.ID, step)
+	from := a.origin()
+	docs, _ := from.docsOf(from.docRoots(ctx, ws, c.ID), ws, c, step)
+	if !a.seesWork() {
+		return asPapers(docs)
 	}
-	docs, _ := a.docsOf(a.docRoots(ctx, ws, c.ID), ws, c, step)
 	return docs
 }
 
@@ -213,25 +213,22 @@ func docsAt(roots []string, entries []Entry, attachments []Attachment, step stri
 func docsNode(id string, docs []shownDoc) sdui.Node {
 	rows := make([]sdui.Item, 0, len(docs))
 	for _, d := range docs {
-		icon := iconFile
-		if d.Closed {
-			icon = "lock"
-		}
-		rows = append(rows, sdui.Item{ID: d.Path, Label: d.Title, Caption: d.Rel, Icon: icon, Disabled: d.Closed})
+		rows = append(rows, sdui.Item{ID: d.Path, Label: d.Title, Caption: d.Rel, Icon: iconFile})
 	}
 	return section(sdui.StrongText("Documents"), sdui.WithAction(sdui.List(id+docsSuffix, rows, ""), actionOpenDoc))
 }
 
-func (a *app) openDoc(ctx context.Context, ev pluginsdk.UIEvent, path string, mac bool) error {
+func (a *app) openDoc(ctx context.Context, ev pluginsdk.UIEvent, card, path string, mac bool) error {
 	switch {
 	case ev.Agent || ev.Caller != "":
 		return errUserOnlyDoc
+	case (!mac || a.me != nil) && a.visit != nil:
+		a.visit.openStepDoc(card, path)
+		return nil
 	case !mac:
 		return errDocOnMac
 	case path == "":
 		return errNoDoc
-	case a.guest != nil:
-		return a.openPaper(ctx, ev, path)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, docOpenTimeout)
 	defer cancel()

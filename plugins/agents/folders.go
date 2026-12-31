@@ -46,6 +46,7 @@ type folderWorktree struct {
 	Sessions int      `json:"sessions,omitempty"`
 	Read     bool     `json:"read,omitempty"`
 	Unread   bool     `json:"unread,omitempty"`
+	Changes  string   `json:"changes,omitempty"`
 	Dirty    int      `json:"dirty,omitempty"`
 	Unpushed int      `json:"unpushed,omitempty"`
 	Ignored  int      `json:"ignored,omitempty"`
@@ -329,7 +330,7 @@ func (wt folderWorktree) same(other folderWorktree) bool {
 func (wt *folderWorktree) applyState(s gitapi.WorktreeState) {
 	wt.Unread, wt.Dirty, wt.Unpushed, wt.Ignored, wt.Orphans, wt.Nested = false, s.Dirty, s.Unpushed, s.Ignored, s.Orphans, s.Nested
 	wt.Tip, wt.Merged, wt.Landed, wt.Remote, wt.Locked, wt.LockWhy = s.Tip, s.Merged, s.Landed, s.Remote, s.Locked, s.LockWhy
-	wt.Secrets = s.Secrets
+	wt.Secrets, wt.Changes = s.Secrets, s.Changes
 }
 
 func (a *app) folderJobs(ctx context.Context, w pluginsdk.Workspace, folder string) ([]folderJob, error) {
@@ -416,10 +417,10 @@ func (a *app) sessionsIn(workspaceID string, dirs []string) []*session {
 	return slices.DeleteFunc(a.workspaceSessions(workspaceID), func(s *session) bool { return !s.worksIn(dirs) })
 }
 
-func (a *app) allSessions() []*session {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return slices.Collect(maps.Values(a.sessions))
+func (r *registry) allSessions() []*session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Collect(maps.Values(r.sessions))
 }
 
 func holdDirs(dirs []string, ticked []folderWorktree) []string {

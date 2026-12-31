@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const matchAnchor = "wiki-match-"
+const matchAnchor = "wiki-match"
 
 var (
 	anyTag     = regexp.MustCompile(`(?s)<[^>]*>`)

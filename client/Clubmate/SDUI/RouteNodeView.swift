@@ -9,7 +9,8 @@ struct RouteNodeView: View {
     @Environment(\.sduiDispatch) private var dispatch
 
     private var id: String { node.id ?? "" }
-    private var views: SDUITimeViews { .shared }
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
+    private var views: SDUITimeViews { windowViews?.times ?? .shared }
 
     var body: some View {
         let title = node.string("title")
@@ -284,7 +285,8 @@ private struct RouteStepRow: View {
     @Environment(\.theme) private var theme
 
     private var k: CGFloat { theme.uiSize / 12 }
-    private var views: SDUITimeViews { .shared }
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
+    private var views: SDUITimeViews { windowViews?.times ?? .shared }
     private var timed: Bool { step.time != nil }
     private var visitsOpen: Bool { views.isOpen(id, default: step.visitSelected) }
     private var unfold: (() -> Void)? {

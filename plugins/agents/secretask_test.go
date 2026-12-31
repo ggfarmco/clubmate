@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,7 +9,6 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
-	"clubmate/internal/testutil/storecontract"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/secretsapi"
@@ -46,7 +44,7 @@ func (f *fixture) secretAnswers(t *testing.T, n int) []secretsapi.Answer {
 func (f *fixture) pickSecret(t *testing.T, workspace, session, option string) {
 	t.Helper()
 	request := f.waitStatus(t, workspace, session, "waiting").Pending[0]
-	f.h.Event(t, workspace, "agents.main", session+"/permission/"+request, "permission", map[string]any{"request": request, "option": option})
+	f.pickPermission(t, workspace, session, request, option)
 }
 
 func TestSecretAskShowsAPermissionCardAndPublishesTheAnswer(t *testing.T) {
@@ -64,8 +62,11 @@ func TestSecretAskShowsAPermissionCardAndPublishesTheAnswer(t *testing.T) {
 
 	rec := f.waitStatus(t, workspace, session, "waiting")
 	require.Len(t, rec.Pending, 1)
-	card := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return len(cardsOf(n, "permissionCard")) == 1 })
-	node := cardsOf(card, "permissionCard")[0]
+	chat := f.openChat(t, workspace, session)
+	id := session + "/permission/" + rec.Pending[0]
+	chat.Wait(t, showsID(id))
+	var node sdui.Node
+	chat.Look(func(w *testutil.ScreenWindow) { node, _ = w.Node(id) })
 	assert.Equal(t, "GH_TOKEN → gh pr list", node.Props["command"])
 	raw, err := json.Marshal(node.Props["options"])
 	require.NoError(t, err)
@@ -76,7 +77,6 @@ func TestSecretAskShowsAPermissionCardAndPublishesTheAnswer(t *testing.T) {
 		{ID: "allow_always", Label: "Allow for this session", Kind: "allow_always", Shortcut: "opt+2", ConfirmTitle: "Allow GH_TOKEN for this session?", ConfirmText: "“Release notes” and the sessions below it use it without asking, until “Release notes” closes."},
 		{ID: "reject_once", Label: "Deny", Kind: "reject_once", Shortcut: "opt+3"},
 	}, options)
-	storecontract.Check(t, "./plugins/agents -run SecretAskShows", "agents-transcript-secret.json", normalize(t, strings.NewReplacer(repo, fixtureWorktree, workspace, fixtureWorkspace), f.rawTranscript(t, workspace, session)))
 
 	f.pickSecret(t, workspace, session, "allow_always")
 

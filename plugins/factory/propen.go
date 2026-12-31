@@ -113,9 +113,6 @@ func prOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args p
 	if err != nil {
 		return nil, err
 	}
-	if err := a.still(ctx, cmd.WorkspaceID, ask.board.ID); err != nil {
-		return nil, err
-	}
 	ask.open.Title, ask.open.Body, ask.open.Draft = title, args.Body, args.Draft
 	return a.openOnce(ctx, ask)
 }
@@ -180,7 +177,7 @@ func (a *app) stopTakenBack(ws string) {
 
 func (a *app) openOnce(ctx context.Context, ask prAsk) (any, error) {
 	ask.open.Still = func() error { return a.yesHolds(ask) }
-	push, stop := context.WithCancel(withAction(a.pl.bg))
+	push, stop := context.WithCancel(a.pl.bg)
 	op, mine := a.prs.begin(ask, stop)
 	if !mine {
 		stop()
@@ -189,7 +186,7 @@ func (a *app) openOnce(ctx context.Context, ask prAsk) (any, error) {
 		go func() {
 			defer a.pl.wg.Done()
 			defer stop()
-			work, cancel := context.WithTimeout(withAction(a.pl.bg), prWorkLimit+commandTimeout)
+			work, cancel := context.WithTimeout(a.pl.bg, prWorkLimit+commandTimeout)
 			defer cancel()
 			push, cancelPush := context.WithTimeout(push, prWorkLimit)
 			defer cancelPush()
@@ -419,7 +416,7 @@ func (a *app) askLater(ws string, c Card) {
 	go func() {
 		defer a.pl.wg.Done()
 		defer a.landing.Delete(c.ID)
-		work, cancel := context.WithTimeout(withAction(a.pl.bg), startTimeout)
+		work, cancel := context.WithTimeout(a.pl.bg, startTimeout)
 		defer cancel()
 		if err := a.askPR(work, ws, c.ID); err != nil && a.pl.bg.Err() == nil {
 			fmt.Fprintf(os.Stderr, "factory: ask card #%d for its pull request: %v\n", c.Number, err)
@@ -436,9 +433,6 @@ func (a *app) askPR(ctx context.Context, ws, card string) error {
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return errBoardNotFound
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
 	}
 	access, err := a.readAccess(ctx, ws, b, PRPlace{Workspace: ws, Repo: b.Repo, Card: c.ID})
 	if err == nil {
@@ -517,10 +511,6 @@ func (a *app) askAfterStart(ctx context.Context, ws string) {
 			continue
 		}
 		if _, asking := a.landing.Load(c.ID); asking {
-			continue
-		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
 			continue
 		}
 		var err error
@@ -644,10 +634,6 @@ func (a *app) askCutOff(ctx context.Context, ws string) {
 			key += revertSuffix
 		}
 		if c.Landing == nil || !c.Landing.Over || a.prs.opens(key) {
-			continue
-		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
 			continue
 		}
 		_, err := a.store.mutateCard(ctx, ws, c.ID, func(c *Card) error {

@@ -3,9 +3,12 @@ import SwiftUI
 
 import ClubmateKit
 
-@MainActor @Observable final class BoardViews {
-    static let shared = BoardViews()
+@MainActor @Observable final class FactoryViews {
+    let boards = BoardViews()
+    let times = SDUITimeViews()
+}
 
+@MainActor @Observable final class BoardViews {
     private var cursors: [String: SDUIBoardCursor] = [:]
 
     func cursor(_ id: String, in board: SDUIBoard) -> SDUIBoardCursor {
@@ -45,7 +48,9 @@ struct BoardNodeView: View {
     @Environment(\.theme) private var theme
 
     private var id: String { node.id ?? "" }
-    private var views: BoardViews { .shared }
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
+    @State private var standalone = BoardViews()
+    private var views: BoardViews { windowViews?.boards ?? standalone }
 
     var body: some View {
         let board = node.board() ?? SDUIBoard(columns: [])
@@ -104,7 +109,7 @@ struct BoardNodeView: View {
     }
 
     private func open(_ card: SDUIBoardCard) {
-        if let activity = card.activity { openActivity?(activity) }
+        if let activity = card.activity, let openActivity { return openActivity(activity) }
         dispatch(node, .named(node.string("action") ?? "open", .string(card.id)))
     }
 }
@@ -324,12 +329,12 @@ private struct BoardTile: View {
                 Text(card.lead ?? card.title)
                     .font(theme.strong)
                     .foregroundStyle(card.lead == nil ? theme.foreground : tone ?? theme.foreground)
-                    .lineLimit(2)
+                    .lineLimit(card.lead == nil ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(under)
                     .font(theme.uiSmall)
                     .foregroundStyle(card.lead == nil ? tone ?? theme.muted : theme.muted)
-                    .lineLimit(2)
+                    .lineLimit(card.lead == nil ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let note = card.note { live(note) }
@@ -352,7 +357,8 @@ private struct BoardTile: View {
             Text(note)
                 .font(theme.uiSmall)
                 .foregroundStyle(card.live ? theme.text2 : theme.muted)
-                .lineLimit(card.live ? 1 : 2)
+                .lineLimit(card.live ? 1 : nil)
+                .fixedSize(horizontal: false, vertical: true)
                 .truncationMode(.tail)
         }
     }

@@ -48,7 +48,7 @@ struct WelcomeView: View {
     static let recentPlaceholders = 8
 
     private var entries: [WelcomeEntry] {
-        WelcomeEntry.all(app.workspaceStore?.workspaces ?? [])
+        WelcomeEntry.all(app.workspaces)
     }
 
     private var current: WelcomeEntry? {
@@ -119,13 +119,13 @@ struct WelcomeView: View {
                     .font(theme.ui)
                     .foregroundStyle(theme.muted)
             }
-            WelcomeAction(title: "Open folder", icon: "folder", shortcut: "⌘O", highlighted: current == .openFolder) { choose(.openFolder) }
+            WelcomeAction(title: "Open folder", icon: "folder", shortcut: ShortcutOverrides.shared.label(AppShortcuts.openFolder), highlighted: current == .openFolder) { choose(.openFolder) }
             if let setup = app.setup.state, setup.shown {
                 SetupRow(setup: setup, failure: app.setup.fixError) {
                     Task { await app.setup.fix() }
                 }
             }
-            if let home = Workspace.home(in: app.workspaceStore?.workspaces ?? []) {
+            if let home = Workspace.home(in: app.workspaces) {
                 HomeRow(workspace: home, open: open.contains(home.id), highlighted: current == .workspace(home.id)) {
                     choose(.workspace(home.id))
                 }
@@ -154,7 +154,7 @@ struct WelcomeView: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(recents, id: \.id) { workspace in
-                                    RecentRow(workspace: workspace, open: open.contains(workspace.id), highlighted: current == .workspace(workspace.id)) {
+                                    RecentRow(workspace: workspace, computer: app.computer(of: workspace.id), open: open.contains(workspace.id), highlighted: current == .workspace(workspace.id)) {
                                         choose(.workspace(workspace.id))
                                     } remove: {
                                         actions.remove(workspace.id)
@@ -192,7 +192,7 @@ struct WelcomeView: View {
     }
 
     private var recents: [Workspace] {
-        Workspace.recents(app.workspaceStore?.workspaces ?? [])
+        Workspace.recents(app.workspaces)
     }
 
     private var open: Set<String> {
@@ -203,7 +203,7 @@ struct WelcomeView: View {
 private struct WelcomeAction: View {
     let title: String
     let icon: String
-    let shortcut: String
+    let shortcut: String?
     var highlighted = false
     let action: () -> Void
 
@@ -217,8 +217,6 @@ private struct WelcomeAction: View {
                 Text(title)
                     .font(theme.strong)
                 Spacer(minLength: theme.gutter)
-                Text(shortcut)
-                    .opacity(0.75)
             }
             .font(theme.ui)
             .foregroundStyle(theme.onAccent)
@@ -230,6 +228,7 @@ private struct WelcomeAction: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .help(KeyEntryLabel.tooltip(title, key: shortcut))
         .testNode("welcome.open", role: "button", label: title)
     }
 }
@@ -332,11 +331,6 @@ private struct HomeRow: View {
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.accentInk)
                 }
-                Text("⇧⌘H")
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .padding(.horizontal, theme.spacing.s)
-                    .overlay(RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.border))
             }
             .padding(.horizontal, theme.gutter)
             .frame(minHeight: theme.rowHeight)
@@ -346,6 +340,7 @@ private struct HomeRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .help(KeyEntryLabel.tooltip("Home", key: ShortcutOverrides.shared.label(AppShortcuts.openHome)))
         .accessibilityLabel(workspace.name)
         .testNode("welcome.home", role: "button", label: workspace.name)
     }
@@ -353,6 +348,8 @@ private struct HomeRow: View {
 
 private struct RecentRow: View {
     let workspace: Workspace
+    /// Nil on this Mac.
+    let computer: String?
     let open: Bool
     var highlighted = false
     let select: () -> Void
@@ -364,7 +361,7 @@ private struct RecentRow: View {
     var body: some View {
         HStack(spacing: theme.gutter) {
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text(workspace.name)
+                Text([workspace.name, computer].compactMap(\.self).joined(separator: " · "))
                     .font(theme.ui)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
@@ -380,7 +377,7 @@ private struct RecentRow: View {
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.accentInk)
             }
-            if hovering {
+            if hovering, computer == nil {
                 Button(action: remove) {
                     Image(systemName: "trash")
                         .font(theme.uiSmall)
@@ -401,6 +398,6 @@ private struct RecentRow: View {
     }
 
     private var folders: String {
-        workspace.folders.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")
+        workspace.folders.map { computer == nil ? ($0.path as NSString).abbreviatingWithTildeInPath : $0.path }.joined(separator: ", ")
     }
 }

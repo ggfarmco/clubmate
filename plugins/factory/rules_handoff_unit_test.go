@@ -23,6 +23,9 @@ func TestACardHandsItsSessionOffOnlyInTheMiddleOfItsStep(t *testing.T) {
 		"the card goes to another model":   {run: "fs_1", want: noHandoffMoving, edit: func(_ *Card, cl *claim) { cl.Moving = true }},
 		"the card lands":                   {run: "fs_1", want: noHandoffLands, edit: func(c *Card, _ *claim) { c.Landing = &Landing{Asked: true} }},
 		"the card waits for your answer":   {run: "fs_1", want: noHandoffState, edit: func(c *Card, _ *claim) { c.State = stateAsksYou }},
+		"the card waits for the limit":     {run: "fs_1", edit: func(c *Card, _ *claim) { c.State = stateWaitsForLimit }},
+		"the same handoff again":           {run: "fs_1", edit: func(_ *Card, cl *claim) { cl.Handing = &handingMark{Request: "r1"} }},
+		"another handoff":                  {run: "fs_1", want: noHandoffTwice, edit: func(_ *Card, cl *claim) { cl.Handing = &handingMark{Request: "r0"} }},
 		"the card is blocked":              {run: "fs_1", want: noHandoffState, edit: func(c *Card, _ *claim) { c.State = stateBlocked }},
 	} {
 		c := Card{ID: "fc_1", Step: "dev", State: stateWorking}
@@ -30,7 +33,7 @@ func TestACardHandsItsSessionOffOnlyInTheMiddleOfItsStep(t *testing.T) {
 		if tc.edit != nil {
 			tc.edit(&c, &cl)
 		}
-		assert.Equal(t, tc.want, noHandoff(c, cl, tc.run), name)
+		assert.Equal(t, tc.want, noHandoff(c, cl, tc.run, "r1"), name)
 	}
 }
 

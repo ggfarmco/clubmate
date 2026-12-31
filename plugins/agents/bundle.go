@@ -77,6 +77,8 @@ func (a *app) export(ctx context.Context, s *session, dir string, agent bool) er
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
+	rec.dropHandoffAsk()
+	rec.dropLimitAccount()
 	raw, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
@@ -193,7 +195,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 	next.rec.Chain = copied.ID
 	next.mu.Unlock()
 	next.changed(changeUpdate, true)
-	first := promptArgs{Session: res.Session, Text: handoffBrief(imported.view(0), args.Note, "", ""), From: from}
+	first := promptArgs{Session: res.Session, Text: handoffBrief(handoffFacts{View: imported.view(0), Note: args.Note}), From: from, By: pluginsdk.AskedBy(ctx)}
 	if first.Text != "" {
 		if err := a.submit(next, &first); err != nil {
 			return importResult{}, err

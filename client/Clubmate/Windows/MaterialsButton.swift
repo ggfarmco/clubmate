@@ -1,5 +1,7 @@
 import SwiftUI
 
+import ClubmateProtocol
+import ClubmateClient
 import ClubmateKit
 
 @MainActor @Observable
@@ -52,7 +54,7 @@ struct MaterialsButton: View {
         .accessibilityLabel(materials.waiting > 0 ? "Materials, \(materials.waiting) need you" : "Materials")
         .testNode("header.materials", role: "button", label: "Materials \(materials.waiting)")
         .popover(isPresented: Binding { shown } set: { if !$0 { show(false) } }, arrowEdge: .bottom) {
-            MaterialsList(materials: materials, session: app.sessions.existing(dispatch.workspaceID), dispatch: dispatch) { show(false) }
+            MaterialsList(materials: materials, session: app.sessions.existing(dispatch.workspaceID)) { show(false) }
                 .environment(\.theme, theme)
                 .glassPopover(theme.surface3)
                 .onDisappear { if shown { show(false) } }
@@ -60,42 +62,13 @@ struct MaterialsButton: View {
     }
 }
 
-private struct Material: Identifiable, Equatable {
-    let id: String
-    let decision: Bool
-    let title: String
-    let detail: String
-    let path: String?
-    let later: String?
-    let ask: String?
-    let at: Date?
-    let waits: Bool
-    let gone: String?
-    let message: Bool
-
-    init?(_ json: JSONValue) {
-        guard let id = json["id"]?.stringValue, let title = json["title"]?.stringValue else { return nil }
-        self.id = id
-        self.title = title
-        decision = json["kind"]?.stringValue == "decision"
-        detail = json["detail"]?.stringValue ?? ""
-        path = json["path"]?.stringValue
-        later = json["later"]?.stringValue
-        ask = json["ask"]?.stringValue
-        at = json["at"]?.stringValue.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: $0.contains("."))) }
-        waits = json["waits"]?.boolValue == true
-        gone = json["gone"]?.stringValue
-        message = json["message"]?.boolValue == true
-    }
-}
-
 private struct MaterialsList: View {
     let materials: SDUIHeaderMaterials
     let session: WorkspaceSession?
-    let dispatch: SDUIDispatch
+    @State private var model: ScreenModel?
     let close: () -> Void
 
-    @State private var items: [Material]?
+    @State private var items: [SDUIMaterial]?
     @State private var failed = false
     @State private var slow = false
     @State private var asked = 0
@@ -107,30 +80,10 @@ private struct MaterialsList: View {
     private static let width: CGFloat = 420
     private static let tallest: CGFloat = 480
 
-    private enum Section: String, CaseIterable {
-        case waiting = "Needs you"
-        case decisions = "Decisions"
-        case documents = "Documents"
-
-        var few: Int {
-            switch self {
-            case .waiting: .max
-            case .decisions: 3
-            case .documents: 2
-            }
-        }
-
-        func holds(_ item: Material) -> Bool {
-            switch self {
-            case .waiting: item.waits
-            case .decisions: !item.waits && item.decision
-            case .documents: !item.waits && !item.decision
-            }
-        }
-    }
+    private typealias Section = MaterialSection
 
     private enum Row: Identifiable {
-        case item(Material)
+        case item(SDUIMaterial)
         case more(Section, Int)
 
         var id: String {
@@ -156,7 +109,7 @@ private struct MaterialsList: View {
         .keyMonitor(active: true, handle: handle)
         .background(PopoverKeyWindow())
         .task(id: asked) { await load() }
-        .onChange(of: materials.waiting) { asked += 1 }
+
     }
 
     @ViewBuilder
@@ -187,7 +140,7 @@ private struct MaterialsList: View {
             .padding(.horizontal, theme.gutter)
     }
 
-    private func list(_ items: [Material]) -> some View {
+    private func list(_ items: [SDUIMaterial]) -> some View {
         let at = current?.id
         return ScrollViewReader { scroll in
             ScrollView {
@@ -195,7 +148,7 @@ private struct MaterialsList: View {
                     ForEach(Section.allCases, id: \.self) { section in
                         let rows = rows(section, items)
                         if !rows.isEmpty {
-                            head(section, items.count(where: section.holds))
+                            head(section, items.count(where: { $0.section == section }))
                             ForEach(rows) { row in
                                 view(row, selected: row.id == at)
                                     .id(row.id)
@@ -235,10 +188,10 @@ private struct MaterialsList: View {
         }
     }
 
-    private func rows(_ section: Section, _ items: [Material]) -> [Row] {
-        let all = items.filter(section.holds)
-        guard !opened.contains(section), all.count > section.few else { return all.map(Row.item) }
-        return all.prefix(section.few).map(Row.item) + [.more(section, all.count - section.few)]
+    private func rows(_ section: Section, _ items: [SDUIMaterial]) -> [Row] {
+        let all = items.filter { $0.section == section }
+        guard !opened.contains(section), all.count > section.previewCount else { return all.map(Row.item) }
+        return all.prefix(section.previewCount).map(Row.item) + [.more(section, all.count - section.previewCount)]
     }
 
     private var rows: [Row] {
@@ -250,7 +203,7 @@ private struct MaterialsList: View {
     }
 
     private func expand(_ section: Section) {
-        let next = (items ?? []).filter(section.holds).dropFirst(section.few).first
+        let next = (items ?? []).filter { $0.section == section }.dropFirst(section.previewCount).first
         opened.insert(section)
         cursor = next?.id
     }
@@ -263,49 +216,35 @@ private struct MaterialsList: View {
             slow = true
         }
         defer { late.cancel() }
-        let args: JSONValue = .object(["session": .string(materials.session)])
-        let reply = await session?.store?.run(CommandInvocation(id: "agents.materials", args: args))
-        guard !Task.isCancelled else { return }
-        guard case .success(let value)? = reply, let list = value["items"]?.arrayValue else {
-            failed = items == nil
-            return
+        guard let screens = session?.screens else { failed = true; return }
+        let ref = screens.screen("agents.materials", ["session": materials.session])
+        let page = screens.client.open(ref)
+        model = page
+        defer { screens.client.close(ref) }
+        if asked > 0 { screens.client.retry(ref) }
+        for await (tree, status, refusal) in Observations({ (page.tree, page.status, page.refusal) }) {
+            guard !Task.isCancelled else { return }
+            if let values = tree?.props["materials"]?.arrayValue {
+                items = values.compactMap(SDUIMaterial.init)
+                failed = false
+            } else if status != .loading || refusal != nil {
+                failed = true
+            }
         }
-        items = list.compactMap(Material.init)
     }
 
-    private func open(_ item: Material) {
-        if item.decision { return jump(item) }
-        if let ask = item.ask {
-            return act("askOpen", on: ask)
-        }
-        if let later = item.later {
-            return act("openLaterDoc", on: materials.session + "/laterDocs", .string(later))
-        }
-        guard let path = item.path, item.gone == nil else { return }
+    private func open(_ item: SDUIMaterial) {
+        if item.section == .decisions { return jump(item) }
+        guard item.gone == nil, let model else { return }
+        session?.store?.markUser()
+        model.send(node: "materials", action: "select", value: .string(item.id))
+        if model.acting != nil { close() }
+    }
+
+    private func jump(_ item: SDUIMaterial) {
+        guard let row = model?.tree?.props["anchors"]?[item.id]?.stringValue else { return }
+        TranscriptJump.shared.expect(materials.session, row: row)
         close()
-        run(DocsPicker.openCommand, ["path": .string(path)])
-    }
-
-    private func act(_ action: String, on id: String, _ value: JSONValue = .null) {
-        close()
-        dispatch(SDUINode(type: "button", id: id, props: ["action": .string(action)]), .named(action, value))
-    }
-
-    private func jump(_ item: Material) {
-        guard item.message else { return }
-        close()
-        TranscriptJump.shared.expect(materials.session)
-        run("agents.material-open", ["session": .string(materials.session), "id": .string(item.id)])
-    }
-
-    private func run(_ command: String, _ args: [String: JSONValue]) {
-        guard let session, let store = session.store else { return }
-        store.markUser()
-        Task {
-            guard case .failure(let error) = await store.run(CommandInvocation(id: command, args: .object(args))) else { return }
-            TranscriptJump.shared.forget()
-            session.banner.show(error.commandText)
-        }
     }
 
     private func move(_ by: Int) {
@@ -335,7 +274,7 @@ private struct MaterialsList: View {
 }
 
 private struct MaterialRow: View {
-    let item: Material
+    let item: SDUIMaterial
     let selected: Bool
     let open: () -> Void
     let jump: () -> Void
@@ -345,7 +284,7 @@ private struct MaterialRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            Image(systemName: item.decision ? "checkmark" : "doc.text")
+            Image(systemName: (item.section == .decisions) ? "checkmark" : "doc.text")
                 .foregroundStyle(item.waits ? theme.warningInk : theme.muted)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 0) {
@@ -360,13 +299,13 @@ private struct MaterialRow: View {
                     .truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let at = item.at {
-                Text(Self.time(at, now: Date()))
+            if let time {
+                Text(time)
                     .font(theme.uiSmall.monospacedDigit())
                     .foregroundStyle(theme.muted)
                     .fixedSize()
             }
-            if !item.decision, item.message {
+            if item.section != .decisions, item.message {
                 Button(action: jump) {
                     Image(systemName: "bubble.left")
                         .foregroundStyle(theme.muted)
@@ -391,11 +330,10 @@ private struct MaterialRow: View {
         .testRow(item.id, label: [item.title, item.gone ?? item.detail].joined(separator: " · "), selected: false, focused: selected)
     }
 
-    static func time(_ at: Date, now: Date) -> String {
-        if now.timeIntervalSince(at) < 60 { return "now" }
-        let posix = Locale(identifier: "en_US_POSIX")
-        if Calendar.current.isDate(at, inSameDayAs: now) { return at.formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: posix, timeZone: .current, calendar: .current)) }
-        return at.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US")))
+    private var time: String? {
+        let now = Date()
+        if let at = item.at, now.timeIntervalSince(at) < 60 { return "now" }
+        return item.time(now: now)
     }
 }
 

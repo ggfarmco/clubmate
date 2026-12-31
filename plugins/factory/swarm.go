@@ -99,10 +99,6 @@ func (s *store) cardsAll(ws string) []Card {
 	return s.cardsWhere(ws, func(Card) bool { return true })
 }
 
-func (s *store) cardsOn(ws, board string) []Card {
-	return s.cardsWhere(ws, func(c Card) bool { return liveBoard(c.Board) == board })
-}
-
 func (s *store) partsOf(ws, parent string) []Card {
 	return s.cardsWhere(ws, func(c Card) bool { return c.Part != nil && c.Part.Parent == parent })
 }
@@ -207,7 +203,7 @@ func (a *app) swarmOf(ws string, b Board, parent Card) swarm {
 			s.Column = columnOf(b, columnBlocked)
 		}
 	case s.Held > 0:
-		if text := waitTile(a.waitSpots(ws, b, s.Waits), false, s.GoOn, false); text != "" {
+		if text := waitTile(a.waitSpots(ws, b, s.Waits), false, s.GoOn); text != "" {
 			s.Text = text
 		} else if s.Waiting != nil {
 			s.Text = a.turnWords(ws, *s.Waiting)
@@ -263,5 +259,5 @@ func (a *app) columnFor(ws string, c Card, b Board) string {
 	if _, asks := a.expertAsks(ws, c); asks {
 		c.State = stateAsksYou
 	}
-	return a.cardColumn(c, b)
+	return a.cardColumn(ws, c, b)
 }

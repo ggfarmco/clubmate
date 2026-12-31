@@ -14,7 +14,6 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
@@ -32,7 +31,6 @@ const (
 var (
 	errUserTalk   = errors.New("only the user starts, decides or ends a discussion of a card")
 	errTalkGate   = errors.New("only a gate that waits for the user can be discussed")
-	errTalkAgent  = errors.New("invalid_params: only claude and codex can discuss a card")
 	errTalkAbout  = fmt.Errorf("invalid_params: about has at most %d characters", maxPost)
 	errTalkClosed = errors.New("this discussion is closed: decide on the gate page")
 	errTalkNoNote = errors.New("there is no note yet: ask the agent to write what you agreed")
@@ -89,17 +87,26 @@ func discussCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	switch {
 	case !isRelayedUser(cmd, args.Request):
 		return nil, errUserTalk
-	case args.Agent != "" && !agentpick.Talks(args.Agent):
-		return nil, errTalkAgent
 	case len([]rune(args.About)) > maxPost:
 		return nil, errTalkAbout
+	}
+	agents, err := a.exec.Agents(ctx, cmd.WorkspaceID)
+	if err != nil {
+		logUI("read the agents for a discussion", err)
+	}
+	if args.Agent == "" && len(agents.Agents) == 0 {
+		// A guest of the board may not read the agents, but the board knows its runtimes.
+		args.Agent = ownRuntime(a.exec.Runtimes(ctx, cmd.WorkspaceID, ""), agentsapi.ActionDiscuss)
+	}
+	if args.Agent, err = talkAgent(agents, args.Agent); err != nil {
+		return nil, err
 	}
 	return a.openTalk(ctx, cmd.WorkspaceID, args)
 }
 
 func (a *app) openTalk(ctx context.Context, ws string, args discussArgs) (discussReply, error) {
 	start := &talkStart{done: make(chan struct{})}
-	talk := Discussion{Run: id.New("fs"), Agent: cmp.Or(args.Agent, runtimeClaude), Model: args.Model, Effort: args.Effort, About: args.About, At: a.now()}
+	talk := Discussion{Run: id.New("fs"), Agent: args.Agent, Model: args.Model, Effort: args.Effort, About: args.About, At: a.now()}
 	a.talks.Store(talk.Run, start)
 	fresh := false
 	var r Request
@@ -167,7 +174,7 @@ func (a *app) launchTalk(ws string, c Card, r Request, start *talkStart) {
 	pl.wg.Add(1)
 	go func() {
 		defer pl.wg.Done()
-		ctx, cancel := context.WithTimeout(withAction(pl.bg), startTimeout)
+		ctx, cancel := context.WithTimeout(pl.bg, startTimeout)
 		defer cancel()
 		if err := a.startTalk(ctx, ws, c, r); err != nil {
 			start.err = fmt.Errorf("The discussion didn't open: %w. #%s waits as before.", err, cardNo(c))
@@ -207,9 +214,6 @@ func (a *app) startTalk(ctx context.Context, ws string, c Card, r Request) error
 		}
 		tree = place.Path
 	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
-	}
 	talk := a.talkCopy(ws, b, c, r)
 	_, err := a.exec.StartStep(ctx, StepStart{
 		Workspace: ws,
@@ -229,7 +233,7 @@ func (a *app) startTalk(ctx context.Context, ws string, c Card, r Request) error
 	if err != nil {
 		return err
 	}
-	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: r.Step, Text: markTalkOpened + agentsapi.AgentName(r.Discuss.Agent), Run: r.Discuss.Run}})
+	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: r.Step, Text: markTalkOpened + agentsapi.AgentName(r.Discuss.Agent), Run: r.Discuss.Run}})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: mark the discussion of card #%s: %v\n", cardNo(c), err)
 	}
@@ -305,9 +309,9 @@ func (a *app) talkOver(ws string, b Board, c Card, r Request) string {
 	if r.undecided() {
 		return no + " left this gate. The discussion is closed."
 	}
-	who := "You"
-	if !isUserAddress(v.By) {
-		who = upperFirst(a.whoName(ws, v.By))
+	who := a.whoDid(ws, v.By)
+	if !isHuman(v.By) {
+		who = upperFirst(who)
 	}
 	line := who + " sent " + no + " back to " + titleOfStep(b, cmp.Or(v.To, r.Step))
 	if v.Kind == verdictApprove {
@@ -397,6 +401,10 @@ func discussionAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandR
 		case !r.discussed():
 			return Request{}, errTalkClosed
 		}
+		b, _ := a.store.board(ws, c.Board)
+		if err := a.mayAnswer(ctx, ws, b, r); err != nil {
+			return Request{}, err
+		}
 		d := r.Discuss
 		if now, _ := a.exec.Talk(d.Run); now.Session != args.Session {
 			return Request{}, errTalkClosed
@@ -405,7 +413,6 @@ func discussionAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandR
 			d.Ending = true
 			return r, nil
 		}
-		b, _ := a.store.board(ws, c.Board)
 		switch {
 		case d.Rev == 0:
 			return Request{}, errTalkNoNote
@@ -420,8 +427,8 @@ func discussionAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandR
 	if kind == "" {
 		return a.askEndTalk(ctx, ws, args.Card, pick)
 	}
-	reply, err := a.settle(ctx, ws, args.Card, pick, func(r Request) Verdict {
-		return Verdict{Kind: kind, To: args.Step, Notes: cmp.Or(strings.TrimSpace(args.Notes), r.Discuss.Note), By: userLocal, At: a.now()}
+	reply, err := a.settle(ctx, ws, args.Card, actOf(cmd), pick, func(r Request) Verdict {
+		return Verdict{Kind: kind, To: args.Step, Notes: cmp.Or(strings.TrimSpace(args.Notes), r.Discuss.Note), By: actorOf(ctx), At: a.now()}
 	})
 	if err != nil {
 		return nil, err
@@ -448,13 +455,10 @@ func (a *app) askEndTalk(ctx context.Context, ws, card string, pick func(Card) (
 }
 
 func (a *app) settleTalks(ctx context.Context, ws string) {
+	ctx = pluginsdk.AsPlugin(ctx, "the discussions of all cards are settled together")
 	a.talkMu.Lock()
 	defer a.talkMu.Unlock()
 	for _, r := range a.store.requestsWhere(ws, func(r Request) bool { return r.Discuss != nil && !r.Discuss.Over }) {
-		ctx, ok := a.cardAction(ctx, ws, r.Card)
-		if !ok {
-			continue
-		}
 		if err := a.settleTalk(ctx, ws, r); ignoreNoChange(err) != nil {
 			fmt.Fprintf(os.Stderr, "factory: settle the discussion of card %s: %v\n", r.Card, err)
 		}
@@ -602,7 +606,7 @@ func (a *app) postTalk(ctx context.Context, ws string, c Card, r Request, now Ta
 
 func (a *app) decisionDiscuss(c Card, r Request) *agentsapi.DecisionDiscuss {
 	switch {
-	case a.guest != nil || !talkOpenable(c, r):
+	case !talkOpenable(c, r):
 		return nil
 	case !r.discussed():
 		return &agentsapi.DecisionDiscuss{Can: true}

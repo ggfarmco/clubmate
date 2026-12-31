@@ -1,8 +1,8 @@
 import CoreGraphics
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import Foundation
 import Observation
+
+import ClubmateProtocol
 
 public struct RemoteStatus: Decodable, Sendable, Equatable {
     public enum State: Sendable, Equatable {
@@ -25,28 +25,9 @@ public struct RemoteStatus: Decodable, Sendable, Equatable {
     public let relay: RemoteRelay?
     public let tunnel: RemoteTunnel?
     public let tailnet: RemoteTailnet?
-    public let pairReady: Bool?
-    public let pairHint: String
-    public let companion: RemoteCompanion?
-
-    public init(enabled: Bool, port: Int, listening: [String], hosts: [String], error: String, computer: RemoteComputer? = nil, systemName: String = "", titleBarColour: Bool = true, otherMacs: [RemoteOtherMac] = [], titleDot: Bool = false, relay: RemoteRelay? = nil, tunnel: RemoteTunnel? = nil, tailnet: RemoteTailnet? = nil, pairReady: Bool? = nil, pairHint: String = "", companion: RemoteCompanion? = nil) {
-        self.enabled = enabled
-        self.port = port
-        self.listening = listening
-        self.hosts = hosts
-        self.error = error
-        self.computer = computer
-        self.systemName = systemName
-        self.titleBarColour = titleBarColour
-        self.otherMacs = otherMacs
-        self.titleDot = titleDot
-        self.relay = relay
-        self.tunnel = tunnel
-        self.tailnet = tailnet
-        self.pairReady = pairReady
-        self.pairHint = pairHint
-        self.companion = companion
-    }
+    public let access: RemoteAccess?
+    /// The address of the proxy that an invitation carries. Empty when none is set.
+    public let https: String
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -63,13 +44,12 @@ public struct RemoteStatus: Decodable, Sendable, Equatable {
         relay = try container.decodeIfPresent(RemoteRelay.self, forKey: .relay)
         tunnel = try container.decodeIfPresent(RemoteTunnel.self, forKey: .tunnel)
         tailnet = try container.decodeIfPresent(RemoteTailnet.self, forKey: .tailnet)
-        pairReady = try container.decodeIfPresent(Bool.self, forKey: .pairReady)
-        pairHint = try container.decodeIfPresent(String.self, forKey: .pairHint) ?? ""
-        companion = try? container.decodeIfPresent(RemoteCompanion.self, forKey: .companion)
+        access = try container.decodeIfPresent(RemoteAccess.self, forKey: .access)
+        https = try container.decodeIfPresent(String.self, forKey: .https) ?? ""
     }
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, port, listening, hosts, error, computer, systemName, titleBarColour, otherMacs, titleDot, relay, tunnel, tailnet, pairReady, pairHint, companion
+        case enabled, port, listening, hosts, error, computer, systemName, titleBarColour, otherMacs, titleDot, relay, tunnel, tailnet, access, https
     }
 
     public var state: State {
@@ -93,42 +73,28 @@ public struct RemoteStatus: Decodable, Sendable, Equatable {
     }
 }
 
-public struct RemoteCompanion: Decodable, Sendable, Equatable {
+/// Whether the core accepted this computer as the one that the pairings were made for. No device connects before that.
+public struct RemoteAccess: Decodable, Sendable, Equatable {
     public enum State: String, Decodable, Sendable {
-        case unpaired, offer, dismissed, paired
-    }
-
-    public enum Via: String, Decodable, Sendable {
-        case tailscale, relay
+        case ready, phone, waiting, retry, denied, nokey
     }
 
     public let state: State
-    public let via: Via?
-    public let host: String
+    public let detail: String
 
-    public init(state: State, via: Via? = nil, host: String = "") {
+    public init(state: State, detail: String = "") {
         self.state = state
-        self.via = via
-        self.host = host
+        self.detail = detail
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        state = (try? container.decodeIfPresent(State.self, forKey: .state)) ?? .unpaired
-        via = try? container.decodeIfPresent(Via.self, forKey: .via)
-        host = try container.decodeIfPresent(String.self, forKey: .host) ?? ""
+        state = (try? container.decodeIfPresent(State.self, forKey: .state)) ?? .retry
+        detail = try container.decodeIfPresent(String.self, forKey: .detail) ?? ""
     }
 
     private enum CodingKeys: String, CodingKey {
-        case state, via, host
-    }
-
-    public var route: (label: String, detail: String)? {
-        switch via {
-        case .tailscale: ("Connects over Tailscale", host)
-        case .relay: ("Tailscale off on this Mac", "the phone connects through the relay")
-        case nil: nil
-        }
+        case state, detail
     }
 }
 
@@ -324,52 +290,43 @@ public struct RemoteDevice: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
-public struct RemotePairing: Decodable, Sendable, Equatable {
+/// One QR code of this computer. The link is a secret of the owner: it goes to the screen and the clipboard only.
+public struct RemoteCode: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        /// Pairs one new device.
+        case invite
+        /// A phone that was paired before confirms this computer.
+        case confirm
+        /// Gives a paired phone the public key of this computer again.
+        case key
+
+        var command: String { self == .invite ? "remote.invite" : "remote.recover" }
+    }
+
+    public let kind: Kind
     public let link: String
-    public let code: String
-    public let expiresAt: Date
-    public let relay: Bool
+    /// Nil: the code has no end.
+    public let expiresAt: Date?
 
-    public init(link: String, code: String, expiresAt: Date, relay: Bool = false) {
+    public init(kind: Kind, link: String, expiresAt: Date?) {
+        self.kind = kind
         self.link = link
-        self.code = code
         self.expiresAt = expiresAt
-        self.relay = relay
     }
 
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        link = try container.decode(String.self, forKey: .link)
-        code = try container.decode(String.self, forKey: .code)
-        expiresAt = try container.decode(Date.self, forKey: .expiresAt)
-        relay = try container.decodeIfPresent(Bool.self, forKey: .relay) ?? false
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case link, code, expiresAt, relay
-    }
-
-    public var computerName: String {
-        URLComponents(string: link)?.queryItems?.first { $0.name == "n" }?.value ?? ""
-    }
+    public func isExpired(now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
 
     public func countdown(now: Date) -> String? {
+        guard let expiresAt else { return nil }
         let left = Int(expiresAt.timeIntervalSince(now).rounded(.up))
         guard left > 0 else { return nil }
         return "\(left / 60):\(String(format: "%02d", left % 60))"
     }
 }
 
-public enum QRCode {
-    public static func image(_ text: String, minSide: Int) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage, output.extent.width > 0 else { return nil }
-        let scale = max(1, (CGFloat(minSide) / output.extent.width).rounded(.up))
-        let scaled = output.samplingNearest().transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return CIContext().createCGImage(scaled, from: scaled.extent)
-    }
+private struct RemoteLink: Decodable {
+    let link: String
+    let expiresAt: Date?
 }
 
 @MainActor
@@ -383,6 +340,7 @@ public final class RemoteDevicesModel: BusFollower {
 
     public struct Ask: Sendable, Equatable {
         public let message: String
+        public var detail = ""
         public let action: String
         public let destructive: Bool
     }
@@ -390,9 +348,7 @@ public final class RemoteDevicesModel: BusFollower {
     public typealias Run = @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>
 
     public static let topic = "remote.changed"
-    public static let revoke = Ask(message: "Revoke this device's access to Clubmate?", action: "Revoke", destructive: true)
     public static let rotate = Ask(message: "Make a new relay key? Phones switch to it when they next connect.", action: "Make New Key", destructive: false)
-    public static let tailscaleHint = "Companion devices connect over Tailscale. Start Tailscale on this Mac and sign in to the same tailnet as your iPhone or iPad."
     public static let missingPlugin = "The remote plugin is not installed or not running."
     public static let settingsPresenter = "settings"
     static let qrSide = 720
@@ -400,26 +356,48 @@ public final class RemoteDevicesModel: BusFollower {
     public private(set) var phase = Phase.loading
     public private(set) var status: RemoteStatus?
     public private(set) var devices: [RemoteDevice] = []
-    public private(set) var pairing: RemotePairing?
+    public private(set) var code: RemoteCode?
+    /// What the sheet shows or waits for.
+    public private(set) var asked = RemoteCode.Kind.invite
     public private(set) var presenter: String?
     public private(set) var qr: CGImage?
     public private(set) var notice: String?
     public private(set) var error: String?
     public private(set) var busy = false
 
-    public var pairReady: Bool {
-        guard let status else { return true }
-        return status.pairReady ?? !(status.state == .failed || status.state == .starting)
-    }
+    public var access: RemoteAccess.State? { status.map { $0.access?.state ?? .retry } }
+    public var pairReady: Bool { phase == .ready && access == .ready }
 
+    /// Why no device can be invited now.
     public var pairHint: String {
-        guard !pairReady else { return "" }
-        return status?.pairReady == nil ? Self.tailscaleHint : status?.pairHint ?? ""
+        if case .unavailable(let detail) = phase { return detail }
+        return switch access {
+        case .ready: ""
+        case .phone, .waiting: "Confirm this Mac with a phone that was paired before, or set it up as a new computer. Then invite a device."
+        case .denied, .nokey: "Set this Mac up as a new computer. Then invite a device."
+        case .retry: "Clubmate couldn’t verify this Mac. Check again. Then invite a device."
+        case nil: "Clubmate is verifying this Mac. Try again in a moment."
+        }
     }
 
+    public var macName: String {
+        for name in [status?.computer?.name, status?.systemName] {
+            if let name, !name.isEmpty { return name }
+        }
+        return "this Mac"
+    }
+
+    /// A new code takes the place of the one on the screen: its sheet stays open until the reply.
+    private var renews = false
     @ObservationIgnored private let run: Run
     @ObservationIgnored private let confirm: @MainActor (Ask) async -> Bool
-    @ObservationIgnored private var baseline: [RemoteDevice]?
+    @ObservationIgnored private var baseline: [RemoteDevice] = []
+    /// Counts the codes that were asked for. A reply for an older one changes nothing on the screen.
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var loads = 0
+    @ObservationIgnored private var applied = 0
+    /// The core can answer two calls in any order, and a late cancel would end the next code.
+    @ObservationIgnored private var last: Task<Void, Never>?
 
     public init(run: @escaping Run, confirm: @escaping @MainActor (Ask) async -> Bool) {
         self.run = run
@@ -427,23 +405,43 @@ public final class RemoteDevicesModel: BusFollower {
     }
 
     public func load() async {
+        loads += 1
+        let load = loads, shown = turn, before = code
         let status: RemoteStatus
-        let devices: [RemoteDevice]
+        var devices: [RemoteDevice] = []
         do {
             status = try await call("remote.status")
-            devices = RemoteDevice.sorted(try await call("remote.devices") as [RemoteDevice]? ?? [])
+            if status.access?.state == .ready {
+                devices = RemoteDevice.sorted(try await call("remote.devices") as [RemoteDevice]? ?? [])
+            }
         } catch {
-            phase = .unavailable(Self.unavailable(error))
+            if load > applied { phase = .unavailable(Self.unavailable(error)) }
             return
         }
-        if pairing != nil, let baseline, let device = RemoteDevice.newlyPaired(from: baseline, to: devices) {
-            close()
-            notice = "Paired \(device.title)"
-        }
-        if pairing != nil, !status.enabled { close() }
+        guard load > applied else { return }
+        applied = load
+        if let before, turn == shown, code == before { settle(before, status, devices) }
         if status != self.status { self.status = status }
         if devices != self.devices { self.devices = devices }
         if phase != .ready { phase = .ready }
+    }
+
+    /// A code that did its work, or that cannot work any more, leaves the screen.
+    private func settle(_ code: RemoteCode, _ status: RemoteStatus, _ devices: [RemoteDevice]) {
+        let ready = status.access?.state == .ready
+        switch code.kind {
+        case .invite:
+            if ready, let device = RemoteDevice.newlyPaired(from: baseline, to: devices) {
+                close()
+                notice = "Paired \(device.title)"
+            } else if !ready || !status.enabled {
+                close()
+            }
+        case .confirm where ready:
+            close()
+            notice = "This Mac is confirmed. Your devices can connect again."
+        case .confirm, .key: break
+        }
     }
 
     public func receive(_ value: JSONValue) async {
@@ -477,46 +475,115 @@ public final class RemoteDevicesModel: BusFollower {
         await act { self.status = try await self.call("remote.tunnel-rotate") }
     }
 
-    public func pair(in presenter: String? = nil) async {
-        if pairing == nil { baseline = devices }
-        if let presenter { self.presenter = presenter } else if self.presenter == nil { self.presenter = Self.settingsPresenter }
+    public func pair(in presenter: String = settingsPresenter) async { await show(.invite, in: presenter) }
+
+    public func show(_ kind: RemoteCode.Kind, in presenter: String = settingsPresenter) async {
+        let open = presents(in: presenter)
+        close()
+        let mine = turn
+        self.presenter = presenter
+        asked = kind
+        renews = open
+        defer { if turn == mine { shown(in: presenter) } }
+        error = nil
         notice = nil
-        await act {
-            let pairing: RemotePairing = try await self.call("remote.pair")
-            self.pairing = pairing
-            self.qr = QRCode.image(pairing.link, minSide: Self.qrSide)
+        if status == nil || kind == .invite && !pairReady { await load() }
+        guard turn == mine else { return }
+        guard kind != .invite || pairReady else {
+            error = pairHint
+            return
         }
-        await load()
+        busy = true
+        defer { busy = false }
+        baseline = devices
+        do {
+            let reply: RemoteLink = try await inTurn { try await self.call(kind.command) }
+            guard turn == mine else {
+                // A newer code ends this one itself.
+                if self.presenter == nil { await cancel(kind) }
+                return
+            }
+            qr = QRCode.image(reply.link, minSide: Self.qrSide)
+            code = RemoteCode(kind: kind, link: reply.link, expiresAt: reply.expiresAt)
+            await load()
+        } catch {
+            guard turn == mine else { return }
+            self.error = Self.unavailable(error)
+        }
     }
 
     public func presents(in presenter: String?) -> Bool {
         guard let presenter, self.presenter == presenter else { return false }
-        return presenter != Self.settingsPresenter || pairing != nil
+        return presenter != Self.settingsPresenter || code != nil || renews
     }
 
+    /// Settings shows an error on the page. Its sheet goes away without `done`, which would take the error with it.
+    private func shown(in presenter: String) {
+        renews = false
+        if presenter == Self.settingsPresenter, code == nil { self.presenter = nil }
+    }
+
+    /// The code stops working when its sheet closes.
     public func done(in presenter: String) async {
         guard self.presenter == presenter else { return }
-        await done()
+        let kind = code?.kind
+        close()
+        error = nil
+        if let kind { await cancel(kind) }
     }
 
-    public func done() async {
-        presenter = nil
-        guard pairing != nil else { return }
+    private func cancel(_ kind: RemoteCode.Kind) async {
+        guard kind != .key else { return }
+        do {
+            let _: JSONValue = try await inTurn { try await self.call("remote.cancel-invite") }
+        } catch {
+            self.error = "The code may still work for up to 5 minutes: \(Self.unavailable(error))"
+        }
+        await load()
+    }
+
+    /// Asks the core again whether this is the computer that the pairings were made for.
+    public func verify() async {
+        notice = nil
+        await act { self.status = try await self.call("remote.verify") }
+        await load()
+    }
+
+    public func reset() async {
+        let ask = Ask(message: "Set up \(macName) as a new computer?", detail: "Every phone and computer that was paired with it must be paired again. Your workspaces and sessions stay here.", action: "Set up as new", destructive: true)
+        guard await confirm(ask) else { return }
         close()
-        _ = await run(CommandInvocation(id: "remote.cancel-pair", args: .object([:])))
+        await act { self.status = try await self.call("remote.reset") }
+        await load()
+        if error == nil, pairReady { notice = "This Mac is a new computer now. Invite your devices again." }
     }
 
     public func revoke(_ device: RemoteDevice) async {
-        guard await confirm(Self.revoke) else { return }
+        let rest = devices.count > 1 ? " Your other devices will stay connected." : ""
+        let ask = Ask(message: "Revoke access for \(device.title)?", detail: "\(device.title) will lose access to every workspace on \(macName).\(rest)", action: "Revoke access", destructive: true)
+        guard await confirm(ask) else { return }
+        notice = nil
         await act { let _: JSONValue = try await self.call("remote.revoke", ["device": .string(device.id)]) }
         await load()
     }
 
     private func close() {
+        turn += 1
+        renews = false
         presenter = nil
-        pairing = nil
+        code = nil
         qr = nil
-        baseline = nil
+        baseline = []
+    }
+
+    private func inTurn<T: Sendable>(_ body: @escaping @MainActor () async throws -> T) async throws -> T {
+        let before = last
+        let task = Task { @MainActor in
+            await before?.value
+            return try await body()
+        }
+        last = Task { _ = try? await task.value }
+        return try await task.value
     }
 
     private func act(_ body: @MainActor () async throws -> Void) async {

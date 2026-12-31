@@ -58,6 +58,7 @@ type Pointer struct {
 	Device    string    `json:"device"`
 	Section   string    `json:"section"`
 	Selection Selection `json:"selection"`
+	Page      Page      `json:"page"`
 }
 
 type Selection struct {
@@ -138,7 +139,7 @@ type endResult struct {
 type utterance struct {
 	workspace  string
 	where      Context
-	clean      cleaner
+	clean      *draft
 	state      State
 	decoder    *opusDecoder
 	audioBytes int
@@ -173,7 +174,10 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 	}
 	where := Context{Device: args.Pointer.Device, Section: args.Pointer.Section}
 	if mode == modeAssistant {
-		var err error
+		err := v.assistantAllowed(ctx)
+		if err != nil {
+			return startResult{}, err
+		}
 		where, err = resolve(ctx, v.h, workspace, args.Pointer)
 		logError("resolve context", err)
 	}
@@ -194,15 +198,34 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 		u.state.Phase = phaseListening
 	}
 	if mode == modeDictation {
-		u.clean = v.cleaner(v.loadDictionary(ctx))
+		u.clean = v.draft(cleaning(v.loadDictionary(ctx)))
 		u.state.Send = !args.InsertOnly && v.dictationSends(ctx)
 	}
 	v.mu.Lock()
 	v.prune()
 	v.utterances[uid] = u
 	v.mu.Unlock()
+	if mode == modeAssistant {
+		// Dictation only is stored before cancelTalk looks for utterances: one that it did not see sees the setting here.
+		if err := v.assistantAllowed(ctx); err != nil {
+			v.drop(u)
+			return startResult{}, err
+		}
+	}
 	v.publish(workspace, uid, 1)
 	return startResult{Utterance: uid, Format: u.format()}, nil
+}
+
+// assistantAllowed leaves voice that is off to the recognizer, which refuses it for every mode.
+func (v *voice) assistantAllowed(ctx context.Context) error {
+	s, err := v.stored(ctx)
+	if err != nil {
+		return err
+	}
+	if s.DictationOnly {
+		return s.talks()
+	}
+	return nil
 }
 
 func (v *voice) audio(workspace string, args audioArgs) (audioResult, error) {
@@ -285,20 +308,43 @@ func (v *voice) cancel(workspace, uid string) error {
 	if u == nil {
 		return errUnknownUtterance
 	}
+	if v.drop(u) {
+		v.stopTurn(u)
+	}
+	return nil
+}
+
+// drop cancels u at once and says whether the Voice session still works on it.
+func (v *voice) drop(u *utterance) bool {
 	v.mu.Lock()
 	recognizing := u.recognizing()
 	turn := u.state.Phase == phaseThinking || u.state.Phase == phaseConfirm
 	v.mu.Unlock()
 	if !v.update(u, func(s *State) { s.Phase = phaseCancelled }) {
-		return nil
+		return false
 	}
 	if recognizing {
-		v.recognizer().Cancel(uid)
+		v.recognizer().Cancel(u.state.Utterance)
 	}
-	if turn {
-		v.stopTurn(u)
+	return turn
+}
+
+// cancelTalk ends each utterance that is not a dictation. The Voice session is stopped in the background: that can take cancelTimeout, and the caller holds the settings.
+func (v *voice) cancelTalk() {
+	v.mu.Lock()
+	var open []*utterance
+	for _, u := range v.utterances {
+		if u.state.Mode != modeDictation && !u.terminal() {
+			open = append(open, u)
+		}
 	}
-	return nil
+	v.mu.Unlock()
+	turns := slices.DeleteFunc(open, func(u *utterance) bool { return !v.drop(u) })
+	go func() {
+		for _, u := range turns {
+			v.stopTurn(u)
+		}
+	}()
 }
 
 func (v *voice) cancelListening() {
@@ -461,9 +507,6 @@ func (v *voice) update(u *utterance, change func(*State)) bool {
 	}
 	rev := u.state.Rev
 	v.mu.Unlock()
-	if ended && u.clean != nil {
-		u.clean.Close()
-	}
 	if ended && u.gate != nil {
 		v.closeGate(u)
 	}
@@ -545,5 +588,3 @@ func (u *utterance) recognizing() bool {
 func (u *utterance) terminal() bool {
 	return u.state.Phase == phaseDone || u.state.Phase == phaseError || u.state.Phase == phaseCancelled
 }
-
-var phases = []string{phaseLoading, phaseListening, phaseSending, phaseThinking, phaseConfirm, phaseDone, phaseError, phaseCancelled}

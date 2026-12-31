@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -89,17 +89,13 @@ func materialsOf(f materialFacts) []material {
 }
 
 func keptDocs(rec record) []gatedDoc {
-	docs := slices.Clone(rec.OpenOnSelect)
-	if rec.DocsLater != nil {
-		docs = append(docs, rec.DocsLater.Docs...)
-	}
-	return docs
+	return slices.Clone(rec.UnreadDocs)
 }
 
 func (f materialFacts) decisions() []material {
 	var out []material
 	for _, en := range f.asked {
-		if en.Elicitation == nil || en.Elicitation.Mode == acp.ElicitationURL || en.Response == nil || en.Response.Action != acp.ElicitationAccept || en.answeredBy != "" {
+		if en.Elicitation == nil || en.Elicitation.Mode == harness.QuestionURL || en.Response == nil || en.Response.Action != harness.AnswerAccept || en.answeredBy != "" {
 			continue
 		}
 		question, _ := en.Elicitation.firstQuestion()
@@ -212,6 +208,9 @@ func (f materialFacts) documents() (waits, shown []material) {
 func (f materialFacts) shownAt(file string, turn int) *entry {
 	var last, first *entry
 	for _, en := range f.turns[turn] {
+		if en.Kind == entryReport {
+			return en
+		}
 		says := en.Kind == entryAgent && strings.TrimSpace(en.Text) != ""
 		if en.Hidden || !says && en.Kind != entryUser && en.Kind != entryTool {
 			continue

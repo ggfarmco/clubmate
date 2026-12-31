@@ -1,0 +1,96 @@
+# Docs, Mac, iPhone and iPad
+
+Source: `plugins/docs/view.go`, `screens.go`, `live.go`; `pkg/docrender`, `pkg/docext`; `client/Clubmate` (`PopupPanel.swift`, `App/PopupWindow.swift`, `App/ClientHost.swift`, `SDUI/ScreenPane.swift`, `App/WorkspaceSession.swift`, `App/ClubmateApp.swift`); `client/Companion/SDUI/ScreenPage.swift`; `client/Companion/Plugins/Agents/SessionDetailView.swift`; `client/CompanionKit/Sources/CompanionKit/Docs.swift`, `TabNavigation.swift`; `client/ClubmateDocument`; `docs/shortcuts.md`.
+
+The Mac rows were looked at in the app, apart from cards and web links; the iPhone and iPad rows are read from the code. `‹…›` is a value. Ask docs (questions, comments, options) are a separate page of the agents plugin. They share the web view and are not in this list.
+
+| Today | Place | Device |
+|---|---|---|
+| **Where a doc is opened** | | |
+| There is no Docs section, no dock icon and no docs screen | – | all |
+| "Open Doc" (⇧⌘D): list with search over all docs of the workspace, docs by agents first, icon by kind, ↩ opens | menu, ⌘K | Mac |
+| Docs by name in ⌘K | ⌘K | Mac |
+| Materials groups waiting offers and questions under Needs you, answers under Decisions and other files under Documents. Empty sections disappear. | header popover with a waiting count | Mac |
+| Materials: see `materials.md` | header button, sheet in compact width and popover in regular width | iPhone, iPad |
+| A turn with no reply text shows its document cards in a separate row. Releasing a held offer puts it on the original turn. | transcript | all |
+| Doc card "Open ‹title›", folded "‹N› docs mentioned", doc links | transcript | all; the exact words are confirmed for iPhone and iPad only |
+| Select a session with an unread offer. The card waits for Open. A Done gate can delay the card until release. | transcript | all |
+| Open a file from the card or Materials. The waiting mark clears across the workspace. Other devices keep their pages. Reopen the same card there. | popup on Mac, page on iPhone and iPad | all |
+| Links in wiki pages and tasks; documents of a Factory card | those pages | all |
+| nvim: `,mp` or `:ClubmateDocOpen`; "Not a Markdown, mermaid or HTML file" | editor | Mac |
+| **Frame** | | |
+| Panel over the dimmed window, 80% of it. A click outside, Esc or ⌘W closes it | window | Mac |
+| Own window ("Pop out", ⇧⌘O), 900 × 760, title is the doc title; closing it closes the doc | window | Mac |
+| "Switch Popup Focus" (⇧⌘J): hides and shows the panel; doc, Back list and zoom stay | menu | Mac |
+| Page pushed on the current tab | page | iPhone, iPad |
+| **Header** | | |
+| File name | header | Mac |
+| Doc title: first heading, or `<title>` of an artifact, else the file name | bar title | iPhone, iPad (title column in the page on iPad; not on an artifact) |
+| "File · ‹file name›", with no folder | under the title | iPhone, iPad |
+| "Back", only after a link opened a second doc | header | Mac; iPhone and iPad use the system Back |
+| Zoom level, such as "125%", only when it is not 100%; a click or ⌘0 resets it | header | Mac |
+| "Find" | header; bar on iPhone and iPad | all; ⌘F |
+| "Pop out", "Close" | header | Mac |
+| Voice button | bar | iPhone, iPad |
+| "Show in ‹tab›" when there is one; "Find in Page" when a back chip shows | ••• | iPhone, iPad |
+| "Ask a person" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
+| The document of a question: title, "From ‹asker›", "Read only until you answer" ("until they answer" for the one who asked), Find. No ask, no copy of the path, links to other pages are plain text. After the end: "The document is no longer available." | page of its own | all |
+| "Copy Path": copies on the phone | ••• | iPhone, iPad |
+| **Document** | | |
+| Markdown (`.md`, `.markdown`): headings, lists, task boxes (drawn only), tables, code with colours, footnotes | body | all |
+| The first heading is dropped when it equals the title | body | iPhone, iPad |
+| Mermaid file (`.mmd`) and mermaid blocks | body | all |
+| A diagram opens large: − + Fit ✕, keys + - 0 Esc, drag, wheel, pinch | over the doc | Mac |
+| A diagram opens the screen "Diagram": Zoom Out, Zoom In, "Fit", pinch, double tap; **failed**: "Can't Show the Figure" | own page | iPhone, iPad; not from an artifact |
+| **Broken diagram**: its source and an error box | body | all |
+| Artifact (`.html`, `.htm`): runs with its scripts | body | all |
+| Local images, up to 2 MB each and 8 MB for one doc; more than that: the image's text and "image too large" | body | all |
+| Select and copy text | body | all; `unverified` on iPhone and iPad |
+| Margin, outline, stale notice, comments, diff, history, edit button: do not exist | – | none |
+| **Links** | | |
+| Another doc | body | Mac: same popup, Back returns; iPhone, iPad: a new page |
+| Same doc with `#heading`: moves there | body | all |
+| Wiki page | body | iPhone, iPad: the Wiki page; Mac: the file in the same popup |
+| "card #‹N›" | body | Mac: closes the popup and opens the card; iPhone, iPad: opens the card |
+| Code file | body | Mac: opens in the editor; opens Settings › Code and terminal when the chosen editor or command is gone; iPhone, iPad: an alert "Open Docs on ‹computer› to open this file." |
+| Web link: the browser; on the Mac not from an artifact | body | all |
+| **Stored copy of a Factory document**: "this document is a stored copy: the editor does not open it" | message | Mac |
+| **Find and zoom** | | |
+| Find bar: "Find", "3/12", "No results", Previous match ⇧⌘G, Next match ⌘G, Close Find ⎋. The text stays over links and Back | over the doc | Mac; iPhone and iPad use the system find bar |
+| Zoom 50% to 300% (⌘= ⌘-, trackpad pinch); resets when the popup closes | body | Mac |
+| Pinch zoom, also on an artifact | body | iPhone, iPad |
+| Long title: the whole title and its caption at the start of the page. They leave with the text, then the bar shows them in one line each. The bar never hides on scroll | top | iPhone, iPad |
+| HTML document: the title of the system, large on the iPhone, that folds into the bar | top | iPhone, iPad |
+| Text runs under the bar and under the tab bar. The tab bar shrinks on scroll down | page | iPhone, iPad |
+| Reading View (⌃⌘F): no bars, no list | page | iPad |
+| **Live changes** | | |
+| The file changed: the text is replaced and the scroll place stays. An artifact starts again and loses its state | body | all; the scroll place on iPhone and iPad is `unverified` |
+| **States** | | |
+| **File deleted or moved while open**. "File no longer exists" and the file path replace the text. When the file returns to the same path, the page shows its current contents automatically. | body | all |
+| **Slow or cut core**: the document that was open last is there at once, also after a restart of the app. Its pictures come when the core answers; until then their text stands there | body | Mac |
+| **Plugin stopped or crashed**: a strip at the top edge: "Docs stopped" with the reason and "Restart", or "Docs crashed, restarting" with no button; the document stays, and Find, Pop out and Close move below the strip | over the doc | Mac |
+| **Loading**: spinner; a doc that was open before shows at once | page | iPhone, iPad |
+| **Failed to open** (too large, not a document, not in the workspace): "Can't Open Document", the reason, "Try Again"; the app also tries again by itself. With a kept copy the doc stays under "Can't Open Document · ‹reason›" | page | iPhone, iPad |
+| **Plugin stopped or crashed**: "Docs stopped" with the reason and "Restart" over the doc | page | iPhone, iPad |
+| **Failed to open from Open Doc**: a banner with the reason | window | Mac |
+| Reasons: "not in workspace", "not a document" (unsupported file), "too large" (over 4 MB), "not found" | message | all |
+| **Wiki page that no longer exists**: "Page Not Found" | page | iPhone, iPad |
+| A saved document opens at the linked heading even when first saved at another heading or at the start. A plain link opens at the start. All other parameters must match. | links after offline restart | iPhone, iPad |
+| Follow a document link offline. A saved target opens in the source workspace. If missing, Try Again retries the connection. Back returns to the source in one step and cancels the wait. | link in a document | iPhone, iPad |
+| **Offline**: a doc that was open before shows its copy with "Offline · as of ‹time›" under the title, also after a restart; another one says "Page Not Saved on This iPhone", "Reconnect to ‹computer› to open ‹doc›.", "Try Again", and loads by itself when the computer is back | page | iPhone, iPad |
+| Confirmations, forms, badges and unread marks: none | – | none |
+
+## Where the view state lives
+
+- The open document and its Back list are the stack `docs` of `Place`, one for each workspace, in the storage of the app on the Mac. They are there after a restart.
+- Zoom, the text of Find, and the hidden or popped-out window are in the memory of the app.
+- The plugin keeps, in memory, only which documents are open on a client (for the file watch), the last 16 docs that phones read, and the version number of each.
+- Stored in the plugin: `delta/docs/<workspace>/…`, the counters for `docs.list {since}`.
+- ⌘K leaves out the document that is open and lists it again after it closes.
+
+## Does nothing or is missing on the phone
+
+- A list of all docs of the workspace, its search and "Open Doc". Only the docs of one session can be listed.
+- Reading a doc offline that this device never opened.
+- "From ‹board›", Pop out, zoom level.
+- An edit button is missing on all devices.

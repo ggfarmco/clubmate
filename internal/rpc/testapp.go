@@ -16,7 +16,6 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
-	"clubmate/internal/sdui"
 	pubsdui "clubmate/pkg/sdui"
 )
 
@@ -27,7 +26,7 @@ const (
 
 var (
 	testAppName    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	testAppMethods = []string{"command.list", "command.run", "workspace.list", "ui.act", "ui.event", "ui.get", "ui.key", "ui.latency", "ui.pointer", "ui.present", "ui.snapshot", "workspace.open"}
+	testAppMethods = []string{"command.list", "command.run", "workspace.list", "ui.act", "ui.read", "ui.rows", "ui.key", "ui.latency", "ui.pointer", "ui.present", "ui.snapshot", "workspace.open"}
 )
 
 type testAppCallParams struct {
@@ -95,7 +94,7 @@ func (s *Server) testAppParams(p testAppCallParams) (map[string]json.RawMessage,
 		}
 	}
 	switch p.Method {
-	case "command.run", "ui.act", "ui.event":
+	case "command.run", "ui.act":
 		params["agent"] = json.RawMessage("true")
 	case handleUISnapshot:
 		dir := filepath.Join(s.testAppRoot, testAppPrefix+p.Instance)
@@ -162,7 +161,15 @@ func (s *Server) dialTestApp(ctx context.Context, name string) (*Client, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, testAppDialTimeout)
 	defer cancel()
-	return Dial(ctx, socket)
+	c, err := Dial(ctx, socket)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.SignIn(ctx); err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
 }
 
 func privateDir(dir string) error {
@@ -175,15 +182,6 @@ func privateDir(dir string) error {
 		return fmt.Errorf("%s: not a private directory", dir)
 	}
 	return nil
-}
-
-func confirmGated(views []sdui.SlotView, slot, action string) bool {
-	for _, v := range views {
-		if v.Slot == slot {
-			return treeGated(v.Tree, action)
-		}
-	}
-	return true
 }
 
 func treeGated(raw []byte, action string) bool {

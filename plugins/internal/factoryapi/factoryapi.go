@@ -1,5 +1,7 @@
 package factoryapi
 
+import "strings"
+
 type SendReviewArgs struct {
 	Card     string          `json:"card"`
 	Mode     string          `json:"mode"`
@@ -26,6 +28,12 @@ type MayHandoffArgs struct {
 	Card    string `json:"card"`
 	Session string `json:"session"`
 	Prompt  bool   `json:"prompt,omitempty"`
+	// Request names the handoff that the user picked an agent for. Done takes the mark of it away. Empty asks as before.
+	Request string `json:"request,omitempty"`
+	Runtime string `json:"runtime,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+	Done    bool   `json:"done,omitempty"`
 }
 
 type MayHandoffReply struct {
@@ -44,3 +52,8 @@ type Place struct {
 	Before string `json:"before"`
 	After  string `json:"after"`
 }
+
+// DayPrefix starts the id of a daily retro, which the Factory lists beside its cards.
+const DayPrefix = "fd"
+
+func IsDay(id string) bool { return strings.HasPrefix(id, DayPrefix+"_") }

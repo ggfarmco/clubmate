@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Builds the release of the Linux server: scripts/remote-server [arm64|amd64] [version]
+# It writes dist/server/clubmate-server-<version>-linux-<arch>.tar.gz. FLAVOR=dev makes a test build.
+set -euo pipefail
+
+arch="${1:-arm64}"
+version="${2:-0.0.0-dev}"
+flavor="${FLAVOR:-release}"
+[[ "$arch" == arm64 || "$arch" == amd64 ]] || { echo "unknown architecture: $arch" >&2; exit 2; }
+
+cd "$(dirname "$0")/.."
+commit="$(git rev-parse HEAD)"
+name="clubmate-server-$version-linux-$arch"
+out="dist/server/$name"
+rm -rf "$out" "$out.tar.gz"
+mkdir -p "$out/bin/plugins"
+
+export GOOS=linux GOARCH="$arch" CGO_ENABLED=0
+info=clubmate/internal/buildinfo
+build() { go build -trimpath -ldflags "-s -w -X $info.Version=$version -X $info.Commit=$commit -X $info.Flavor=$flavor" -o "$1" "${@:2}"; }
+
+build "$out/bin/" ./cmd/clubmate ./cmd/clubmate-core ./cmd/clubmate-session
+for manifest in plugins/*/plugin.json; do
+  id="$(basename "$(dirname "$manifest")")"
+  [[ "$id" == awake ]] && continue # It holds a Mac awake. A server does not sleep.
+  mkdir "$out/bin/plugins/$id"
+  build "$out/bin/plugins/$id/$id" "./plugins/$id"
+  cp "$manifest" "$out/bin/plugins/$id/"
+done
+build "$out/bin/plugins/agents/tool-hook" ./plugins/agents/toolhook
+# A voice conversation needs the speech engine of a Mac, so a server does not offer it.
+python3 - "$out/bin/plugins/voice/plugin.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    manifest = json.load(f)
+commands = manifest["contributes"]["commands"]
+kept = [c for c in commands if not c["id"].startswith("voice.conversation")]
+assert len(kept) < len(commands), "voice has no conversation commands any more"
+manifest["contributes"]["commands"] = kept
+with open(path, "w") as f:
+    json.dump(manifest, f, ensure_ascii=False)
+PY
+cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$out/"
+cp -R deploy/proxy "$out/proxy"
+rm "$out/proxy/test.sh"
+
+COPYFILE_DISABLE=1 tar --no-xattrs -C dist/server -czf "$out.tar.gz" "$name"
+rm -rf "$out"
+echo "$out.tar.gz"

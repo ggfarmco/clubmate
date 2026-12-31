@@ -20,7 +20,7 @@ const (
 
 	firstPrompt  = "Find one small bug, fix it and run the tests"
 	needsYouNote = "The agent waits until you answer. Anything waiting also shows under Needs you and in notifications."
-	phoneOffer   = "Answer Claude from your iPhone when you step away."
+	phoneOffer   = "Answer %s on your iPhone"
 	phonePair    = "Pair iPhone"
 	phoneNotNow  = "Not now"
 
@@ -105,7 +105,7 @@ func (f *firstRun) claim(change func(*firstRunHints) bool) bool {
 		return false
 	}
 	if f.kv != nil {
-		if err := f.kv.StorageSet(context.Background(), firstRunKey, next); err != nil {
+		if err := f.kv.StorageSet(pluginsdk.Own("keep the first-run hints"), firstRunKey, next); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: store first-run hints:", err)
 			return false
 		}
@@ -162,7 +162,7 @@ func (fs *firstSteps) firstTurnDone(s *session, turn int) {
 	go func() {
 		state, ok := fs.firstRun.offerPhone(rec.ID, turn, func() (string, error) {
 			var st remoteStatus
-			err := fs.host.RunCommand(context.Background(), remoteOfferCmd, "", nil, &st)
+			err := fs.host.RunCommand(fs.host.Own("offer the phone after the first turn"), remoteOfferCmd, "", nil, &st)
 			return st.Companion.State, err
 		})
 		if ok {
@@ -225,13 +225,16 @@ func (fs *firstSteps) offerTurn(sid string) int {
 	return turn
 }
 
-func offerRow(sid string) sdui.Node {
+func offerRow(sid, agentID string) sdui.Node {
 	pair := sdui.WithClientAction(sdui.WithVariant(sdui.Button(sid+"/phone/pair", phonePair, ""), sdui.VariantSecondary), sdui.ClientPairDevice)
 	notNow := sdui.WithAction(sdui.WithVariant(sdui.Button(sid+"/phone/not-now", phoneNotNow, ""), sdui.VariantGhost), actPhoneNotNow)
-	return sdui.Offer(sid+"/phone/offer", phoneOffer, "iphone", pair, notNow)
+	return sdui.Offer(sid+"/phone/offer", fmt.Sprintf(phoneOffer, agentLabel(agentID)), "iphone", pair, notNow)
 }
 
 type remoteStatus struct {
+	Computer struct {
+		Name string `json:"name"`
+	} `json:"computer"`
 	Companion struct {
 		State string `json:"state"`
 	} `json:"companion"`
@@ -251,7 +254,7 @@ func (fs *firstSteps) setCompanion(state string) {
 	if fs.firstRun.get().Phone == "" || fs.firstRun.get().Phone == hintSpent {
 		return
 	}
-	fs.core.renderAll(context.Background())
+	fs.core.renderAll(fs.host.Own("redraw the phone offer"))
 }
 
 func (fs *firstSteps) loadCompanion(ctx context.Context) {

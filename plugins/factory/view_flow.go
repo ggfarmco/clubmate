@@ -147,7 +147,7 @@ func (a *app) deciderChip(ws string, b Board, s Step) string {
 	if !isGate(s) {
 		return ""
 	}
-	g, who := s.Gate, a.whom()
+	g, who := s.Gate, a.forGate(ws, b, s).whom()
 	switch {
 	case opensPR(b, s):
 		return "Only " + who
@@ -262,7 +262,7 @@ func (a *app) pickRow(ws, id, row string) {
 }
 
 func (a *app) showStep(ctx context.Context, ws string, b Board, step string, mac bool) (any, error) {
-	if !mac {
+	if !mac || a.visit != nil {
 		return openPage(stepPage(b.ID, step)), nil
 	}
 	page := howtoPage(b.ID)

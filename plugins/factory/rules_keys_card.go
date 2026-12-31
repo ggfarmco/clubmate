@@ -122,6 +122,7 @@ type cardKeyFacts struct {
 
 	State     string
 	Part      bool
+	PartMoves bool
 	Closing   bool
 	BringBack bool
 	BacksPR   bool
@@ -132,6 +133,7 @@ type cardKeyFacts struct {
 	Skipped   bool
 	MayWait   bool
 	MayAttach bool
+	Copies    bool
 	Session   bool
 	Agents    bool
 	Done      bool
@@ -170,7 +172,7 @@ func cardFormActions(f cardKeyFacts) []pageAction {
 		return []pageAction{held("pick", arrowCombos...), held("attach", keyReturn)}
 	case formMove:
 		if f.Mac {
-			return []pageAction{press("pick the step", stepCombos...), held("move", keySend)}
+			return []pageAction{held("pick the step", stepCombos...), held("move", keySend)}
 		}
 		return []pageAction{held("move", keySend)}
 	case formLeaveOut:
@@ -253,7 +255,7 @@ func cardStateActions(f cardKeyFacts) []pageAction {
 
 func cardOwnActions(f cardKeyFacts) []pageAction {
 	var out []pageAction
-	if !f.Part {
+	if !f.Part || f.PartMoves {
 		out = append(out, press("move to a step", "s").on("/moveOpen", "/stuck/move", "/answer/move"))
 	}
 	out = append(out, press("edit", "e").on("/editOpen"))
@@ -274,7 +276,10 @@ func cardOwnActions(f cardKeyFacts) []pageAction {
 		out = append(out, press("wait for a card", keyWait).on("/waitOpen", "/wait/change"))
 	}
 	if f.MayAttach {
-		out = append(out, press("attach", keyAttach).on("/attachOpen"), held("copy link", keyCopyLink))
+		out = append(out, press("attach", keyAttach).on("/attachOpen"))
+	}
+	if f.Copies {
+		out = append(out, held("copy link", keyCopyLink))
 	}
 	if f.AskPost {
 		out = append(out, press("ask about your comment", agentsapi.AskKey))

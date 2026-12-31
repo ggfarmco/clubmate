@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/selfrepo"
 )
 
@@ -47,7 +47,7 @@ type nightResult struct {
 
 type reportUpdate struct {
 	SessionUpdate string `json:"sessionUpdate"`
-	acp.ContentChunk
+	harness.ContentChunk
 }
 
 func renderReport(date string, res nightResult) string {
@@ -197,8 +197,8 @@ func (s *session) recordReport(text string) {
 	s.mu.Lock()
 	s.loadLocked()
 	s.recordLocked(actorClubmate, kindUpdate, reportUpdate{
-		SessionUpdate: acp.UpdateAgentMessageChunk,
-		ContentChunk:  acp.ContentChunk{Content: acp.ContentBlock{Type: "text", Text: text}, MessageID: reportMessageID},
+		SessionUpdate: harness.UpdateAgentMessageChunk,
+		ContentChunk:  harness.ContentChunk{Content: harness.ContentBlock{Type: "text", Text: text}, MessageID: reportMessageID},
 	})
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)

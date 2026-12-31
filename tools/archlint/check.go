@@ -43,6 +43,7 @@ var mechanics = []mechanic{
 	{name: "args", advice: "decode with pluginsdk.DecodeArgs", count: inGo(`json\.Unmarshal\(cmd\.Args`, true)},
 	{name: "tickers", advice: "loop with pluginsdk.Every", count: inGo(`time\.NewTicker\(`, false)},
 	{name: "fakeHosts", advice: "use the shared fake Host of internal/testutil", count: inGo(`(?m)^\s*(?:type\s+)?fakeHost struct`, true)},
+	{name: "screenKeys", blocks: true, advice: "What is open, chosen or on which device lives in the client, not in the storage of a plugin. Leave it out, or name the thing that is stored if it is data", count: screenKeys},
 	{name: "swiftIds", advice: "use the generated CommandID", count: swiftIDs},
 }
 
@@ -194,6 +195,9 @@ func compare(base, tree files, given []byte) ([]string, []string, error) {
 			return nil, nil, err
 		}
 	}
+	if err := c.askers(); err != nil {
+		return nil, nil, err
+	}
 	for _, m := range mechanics {
 		if !m.blocks {
 			continue
@@ -202,6 +206,10 @@ func compare(base, tree files, given []byte) ([]string, []string, error) {
 		for place, items := range m.count(tree) {
 			c.rise(m.name, place, was[place], items, len(items)-len(was[place]), func(i item) string { return m.advice }, "")
 		}
+	}
+	c.imports()
+	if err := c.complexity(); err != nil {
+		return nil, nil, err
 	}
 	for _, a := range c.allowed {
 		if !c.used[a.line] {

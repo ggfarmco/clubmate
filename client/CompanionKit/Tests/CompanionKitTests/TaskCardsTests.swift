@@ -1,3 +1,4 @@
+import ClubmateClient
 import XCTest
 
 import CompanionKit
@@ -95,19 +96,23 @@ private final class TaskRunner: CommandRunner {
 
 @MainActor
 final class TaskCardsTests: XCTestCase {
-    func testMergeIsRefusedOfflineAndNeverQueues() async throws {
-        let runner = TaskRunner(requests: ["lr_1"])
-        let queue = ActionQueue(file: nil)
-        let store = AgentsStore(workspace: "w", runner: runner, queue: queue, computer: "m", queues: { true })
-
-        await XCTAssertThrowsAsync(try await store.land("s", card: try landCard(), action: LandCard.merge), OfflineRefused())
-
-        XCTAssertTrue(queue.items.isEmpty)
-        XCTAssertFalse(runner.commands.contains(TaskCommand.landAnswer))
+    func testLiveReposKeepOnlyActionsThePhoneCanRun() throws {
+        let node: SDUINode = try decoded(reposNode)
+        let card = try XCTUnwrap(ReposCard(screenNode: node))
+        XCTAssertEqual(card.rows.first?.buttons.map(\.id), ["repoFix", "repoSession", "repoLeave"])
+        XCTAssertEqual(card.rows.first?.buttons.last?.confirm, "Leave auth unlanded?")
+        XCTAssertEqual(card.archive, "Archive task")
+        XCTAssertNil(ReposCard(screenNode: try decoded(landNode)))
     }
 
-}
-
-private extension Delivery {
-    var void: Void { () }
+    func testVoiceTargetsTheComposingSession() {
+        var ref = ScreenRef(workspace: WorkspaceRef(computer: "mac", workspace: "ws"), route: "agents.aside",
+                            params: ["session": "A", "aside": "B"])
+        XCTAssertEqual(ref.chatSession(ClientRoutes().behaviour(of: ref.route)), "B")
+        ref.route = "agents.session"
+        XCTAssertEqual(ref.chatSession(ClientRoutes().behaviour(of: ref.route)), "A")
+        ref.route = "agents.aside"
+        ref.params["aside"] = ""
+        XCTAssertEqual(ref.chatSession(ClientRoutes().behaviour(of: ref.route)), "A")
+    }
 }

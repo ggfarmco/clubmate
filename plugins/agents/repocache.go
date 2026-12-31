@@ -13,7 +13,7 @@ type gitChanged struct {
 }
 
 func (a *app) warmFolders(workspaceID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), repocache.ReadLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("read the folders of a workspace"), repocache.ReadLimit)
 	defer cancel()
 	p, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {

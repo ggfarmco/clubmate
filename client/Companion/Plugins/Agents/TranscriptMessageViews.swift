@@ -19,7 +19,7 @@ struct UserBubble: View {
         }
     }
 
-    private func bubble(_ store: AgentsStore?, _ open: @escaping (ImageRef) -> Void) -> some View {
+    private func bubble(_ store: SessionMedia?, _ open: @escaping (ImageRef) -> Void) -> some View {
         let sent = images.compactMap(UIImage.init(data:))
         let omitted = store == nil ? images.count - sent.count : 0
         return VStack(alignment: .trailing, spacing: 4) {
@@ -171,7 +171,7 @@ struct AgentMessage<Content: View>: View {
         }
     }
 
-    private func message(_ store: AgentsStore?, _ show: @escaping (ImageRef) -> Void) -> some View {
+    private func message(_ store: SessionMedia?, _ show: @escaping (ImageRef) -> Void) -> some View {
         let cards = openDoc == nil ? [] : cards
         return Group {
             if cards.isEmpty && store == nil {

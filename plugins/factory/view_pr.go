@@ -244,6 +244,15 @@ func (a *app) closedPRNode(id string, b Board, c Card) sdui.Node {
 	return sdui.Card(a.alert(toneWarning), "exclamationmark.circle", append(nodes, sdui.HStack(openLink(p)))...)
 }
 
+func (a *app) whoApproved(ws string, c Card) string {
+	for _, r := range slices.Backward(a.store.requestsOf(ws, c.ID)) {
+		if v := r.Verdict; r.Kind == requestGate && r.Step == c.Step && v != nil && v.Kind == verdictApprove && isHuman(v.By) {
+			return a.whoDid(ws, v.By)
+		}
+	}
+	return a.whoDid(ws, userLocal)
+}
+
 func prButtons(first, rest sdui.Node) sdui.Node {
 	return sdui.WithTwoRows(sdui.WithGap(sdui.HStack(first, rest), buttonGap))
 }
@@ -262,7 +271,7 @@ func (a *app) notOpenNode(ws, id string, b Board, c Card) sdui.Node {
 		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. To merge the card into "+landsIn(c, b)+" instead, change the merge settings and approve it again."))
 		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/merge", mergeLabel, mergeIcon), actionPRMerge), sdui.VariantPrimary), retry)
 	case fail != nil && mustAct(fail.Kind):
-		text := "You approved it, and that still counts."
+		text := a.whoApproved(ws, c) + " approved it, and that still counts."
 		if fix := fixCommand(fail.Kind, fail.Tool, fail.Host); fix != "" {
 			text += " In a terminal on the Mac: `" + fix + "`"
 		}
@@ -275,7 +284,7 @@ func (a *app) notOpenNode(ws, id string, b Board, c Card) sdui.Node {
 		nodes = append(nodes, sdui.MutedText("Try again opens the pull request there."))
 		row = append(row, sdui.WithVariant(retry, sdui.VariantPrimary), backPRButton(id, b, false))
 	default:
-		nodes = append(nodes, sdui.MutedText("You approved it, and that still counts for Try again. After a send back you approve again."))
+		nodes = append(nodes, sdui.MutedText(a.whoApproved(ws, c)+" approved it, and that still counts for Try again. After a send back "+a.voice("you approve", "%s approves")+" again."))
 		row = append(row, backPRButton(id, b, true), retry)
 	}
 	buttons := sdui.HStack(row...)

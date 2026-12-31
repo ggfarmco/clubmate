@@ -15,7 +15,7 @@ struct SettingsNativeFacts {
         thisMac(&state)
         code(&state)
         text(&state)
-        Self.phone(app.remoteDevices, &state)
+        Self.phone(app.remoteDevices, computers: app.connecting.source.used().count, &state)
         return state
     }
 
@@ -54,20 +54,21 @@ struct SettingsNativeFacts {
     }
 
     @MainActor
-    static func phone(_ model: RemoteDevicesModel) -> NativeSettingsState {
+    static func phone(_ model: RemoteDevicesModel, computers: Int) -> NativeSettingsState {
         var state = NativeSettingsState()
-        phone(model, &state)
+        phone(model, computers: computers, &state)
         return state
     }
 
     @MainActor
-    private static func phone(_ model: RemoteDevicesModel, _ state: inout NativeSettingsState) {
-        guard model.phase == .ready, let status = model.status else {
+    private static func phone(_ model: RemoteDevicesModel, computers: Int, _ state: inout NativeSettingsState) {
+        state.values[.usedComputers] = String(computers)
+        if computers == 0 { state.hidden.insert(.usedComputers) }
+        guard model.pairReady, let status = model.status else {
             state.hidden.formUnion([.allowDevices, .pairDevice, .pairedDevices, .relay, .relayKey])
             return
         }
         state.values[.allowDevices] = status.enabled ? "On" : "Off"
-        if !model.pairHint.isEmpty { state.captions[.pairDevice] = model.pairHint }
         state.values[.pairedDevices] = String(model.devices.count)
         if model.devices.isEmpty { state.hidden.insert(.pairedDevices) }
         guard status.enabled, let tunnel = status.tunnel else {
@@ -105,8 +106,8 @@ struct SettingsNativeFacts {
     var entries: [SettingsSearchEntry] {
         let trees = plugins.sorted.filter { $0.isEnabled }.flatMap { plugin -> [SettingsSearchEntry] in
             let topic = SettingsPage.topic(plugin: plugin.id)
-            guard topic?.drawnByPlugin != true, let view = plugins.store?.slot(SettingsPage.slot(plugin: plugin.id)) else { return [] }
-            return SettingsSearch.entries(tree: view.tree, plugin: plugin.id, page: topic ?? .plugins, group: topic == nil ? plugin.name : nil)
+            guard topic?.drawnByPlugin != true, let tree = app.client.screens("")?.seat(SettingsPage.slot(plugin: plugin.id)).drawn?.tree else { return [] }
+            return SettingsSearch.entries(tree: tree, plugin: plugin.id, page: topic ?? .plugins, group: topic == nil ? plugin.name : nil)
         }
         let fonts = fontKeys.map { SettingsSearchEntry(page: .text, group: NativeSetting.pluginFonts, anchor: SettingsPage.fontAnchor($0), title: "\(fontName($0)) font", value: fontValue($0)) }
         let secrets = plugins.topics.contains(.secrets) ? [SettingsSearch.secrets] : []

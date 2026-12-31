@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import SwiftUI
 
+import ClubmateClient
 import ClubmateKit
 import ClubmateShared
 
@@ -15,7 +16,7 @@ struct MessageImages: View {
     var body: some View {
         FlowLayout(spacing: theme.spacing.m, hugs: !named) {
             ForEach(images) { image in
-                ImageThumbnail(image: image, named: named) { ImageViewer.shared.open(message: message, path: image.path) }
+                ImageThumbnail(image: image, message: message, named: named) { ImageViewer.shared.open(message: message, path: image.path) }
             }
         }
         .frame(minWidth: 0, maxWidth: named ? .infinity : nil, alignment: .leading)
@@ -24,31 +25,32 @@ struct MessageImages: View {
 
 private struct ImageThumbnail: View {
     let image: ImageRef
+    let message: String
     let named: Bool
     let open: () -> Void
 
-    @State private var loaded: TranscriptImage?
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let height = theme.rowHeight * 4
-        let width = Self.width(aspect: aspect(TranscriptImages.shared.cached(path: image.path) ?? loaded), height: height)
-        ImageButton(image: image, open: open) { picture, hovering in
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                picture.frame(width: width, height: height)
-                if named {
-                    Text(image.name)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(hovering ? theme.text2 : theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(width: width, alignment: .leading)
+        PictureLoader(path: image.path, message: message) { shown in
+            let height = theme.rowHeight * 4
+            let width = Self.width(aspect: aspect(shown), height: height)
+            ImageButton(image: image, message: message, open: open) { picture, hovering in
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                    picture.frame(width: width, height: height)
+                    if named {
+                        Text(image.name)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(hovering ? theme.text2 : theme.muted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(width: width, alignment: .leading)
+                    }
                 }
             }
+            .help(named ? image.rel : "Open the image")
+            .accessibilityLabel(named ? image.name : "Image")
         }
-        .help(named ? image.rel : "Open the image")
-        .accessibilityLabel(named ? image.name : "Image")
-        .task(id: TranscriptImages.key(image.path)) { loaded = await TranscriptImages.shared.image(path: image.path) }
     }
 
     static func width(aspect: Double, height: CGFloat) -> CGFloat {
@@ -62,22 +64,60 @@ private struct ImageThumbnail: View {
     }
 }
 
+/// Gives the picture of a path, from this disk or from the computer of the page, and nil while it loads.
+struct PictureLoader<Content: View>: View {
+    let path: String
+    let message: String
+    @ViewBuilder let content: (TranscriptImage?) -> Content
+
+    private struct Ask: Equatable {
+        let key: String
+        let live: Bool
+    }
+
+    @State private var loaded: (key: String, image: TranscriptImage)?
+    @Environment(\.chatScreen) private var screen
+
+    var body: some View {
+        let far = screen.flatMap { $0.isLocal ? nil : $0 }
+        let address = PictureAddress(path: path, item: message, page: far?.key(""))
+        let key = address.key
+        let live = far.map { $0.model.status == .live } ?? true
+        content(TranscriptImages.shared.cached(key) ?? loaded.flatMap { $0.key == key ? $0.image : nil })
+            .task(id: Ask(key: key, live: live)) {
+                guard live else {
+                    loaded = (key, .unread)
+                    return
+                }
+                if loaded?.image.absence != nil { loaded = nil }
+                let image = await TranscriptImages.shared.image(address) { [far] blob in
+                    guard let far else { throw ChannelError.notSent }
+                    return try await far.client.blob(blob, of: far.model.ref).data
+                }
+                if !Task.isCancelled { loaded = (key, image) }
+            }
+    }
+}
+
 struct ImagePicture: View {
     let image: ImageRef
+    let message: String
     let hovering: Bool
     let focused: Bool
 
-    @State private var loaded: TranscriptImage?
     @Environment(\.theme) private var theme
 
     var body: some View {
-        tile(TranscriptImages.shared.cached(path: image.path) ?? loaded)
+        PictureLoader(path: image.path, message: message) { framed($0) }
+    }
+
+    private func framed(_ shown: TranscriptImage?) -> some View {
+        tile(shown)
             .clipShape(RoundedRectangle(cornerRadius: theme.radius.m))
             .overlay {
                 RoundedRectangle(cornerRadius: theme.radius.m)
                     .strokeBorder(focused ? theme.accent : hovering ? theme.borderStrong : theme.border, lineWidth: focused ? theme.focusRing : 1)
             }
-            .task(id: TranscriptImages.key(image.path)) { loaded = await TranscriptImages.shared.image(path: image.path) }
     }
 
     @ViewBuilder private func tile(_ shown: TranscriptImage?) -> some View {
@@ -88,18 +128,7 @@ struct ImagePicture: View {
                     .resizable()
                     .scaledToFill()
             }
-        case .missing:
-            VStack(spacing: theme.spacing.xs) {
-                Image(systemName: "photo")
-                    .font(theme.glyph)
-                Text("Image not found")
-                    .font(theme.uiSmall)
-                    .multilineTextAlignment(.center)
-            }
-            .foregroundStyle(theme.muted)
-            .padding(theme.spacing.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.surface2)
+        case .missing, .unread: words(shown?.absence ?? "")
         case nil:
             ProgressView()
                 .controlSize(.small)
@@ -107,10 +136,25 @@ struct ImagePicture: View {
                 .background(theme.surface2)
         }
     }
+
+    private func words(_ text: String) -> some View {
+        VStack(spacing: theme.spacing.xs) {
+            Image(systemName: "photo")
+                .font(theme.glyph)
+            Text(text)
+                .font(theme.uiSmall)
+                .multilineTextAlignment(.center)
+        }
+        .foregroundStyle(theme.muted)
+        .padding(theme.spacing.s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.surface2)
+    }
 }
 
 struct ImageButton<Label: View>: View {
     let image: ImageRef
+    let message: String
     let open: () -> Void
     @ViewBuilder let label: (ImagePicture, Bool) -> Label
 
@@ -120,7 +164,7 @@ struct ImageButton<Label: View>: View {
 
     var body: some View {
         Button(action: open) {
-            label(ImagePicture(image: image, hovering: hovering, focused: keyboardFocus && focused), hovering)
+            label(ImagePicture(image: image, message: message, hovering: hovering, focused: keyboardFocus && focused), hovering)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -142,24 +186,22 @@ struct ImageButton<Label: View>: View {
 extension View {
     func imageViewer(message: String, images: [ImageRef]) -> some View {
         sheet(item: ImageViewer.shared.binding(message: message)) { shown in
-            ImageViewerSheet(path: shown.path, rel: images.first { $0.path == shown.path }?.rel, size: NSApp.keyWindow?.contentLayoutRect.size)
+            ImageViewerSheet(message: message, path: shown.path, rel: images.first { $0.path == shown.path }?.rel, size: NSApp.keyWindow?.contentLayoutRect.size)
         }
     }
 }
 
 struct ImageViewerSheet: View {
+    let message: String
     let path: String
     let rel: String?
     let size: CGSize?
 
-    @State private var loaded: TranscriptImage?
-
     var body: some View {
-        let shown = TranscriptImages.shared.cached(path: path) ?? loaded
-        let image: CGImage? = if case .image(let cg) = shown { cg } else { nil }
-        let name = path.split(separator: "/").last.map(String.init) ?? path
-        ZoomSheet(title: name, detail: rel.flatMap { $0 == name ? nil : $0 }, image: image, missing: shown.isMissing, scale: NSScreen.main?.backingScaleFactor ?? 2, size: size)
-            .task(id: TranscriptImages.key(path)) { loaded = await TranscriptImages.shared.image(path: path) }
+        PictureLoader(path: path, message: message) { shown in
+            let name = path.split(separator: "/").last.map(String.init) ?? path
+            ZoomSheet(title: name, detail: rel.flatMap { $0 == name ? nil : $0 }, image: shown?.picture, missing: shown?.absence, scale: NSScreen.main?.backingScaleFactor ?? 2, size: size)
+        }
     }
 }
 
@@ -187,15 +229,23 @@ struct ImageViewerSheet: View {
     }
 }
 
-private extension Optional where Wrapped == TranscriptImage {
-    var isMissing: Bool {
-        if case .missing = self { true } else { false }
-    }
-}
-
 enum TranscriptImage: Sendable {
     case image(CGImage)
     case missing
+    /// The other computer gave no answer. It is asked again when its page is live again.
+    case unread
+
+    var picture: CGImage? {
+        if case .image(let cg) = self { cg } else { nil }
+    }
+
+    var absence: String? {
+        switch self {
+        case .image: nil
+        case .missing: "Image not found"
+        case .unread: "Image not loaded"
+        }
+    }
 }
 
 @MainActor final class TranscriptImages {
@@ -214,38 +264,42 @@ enum TranscriptImage: Sendable {
     }()
     private var running: [String: Task<TranscriptImage, Never>] = [:]
 
-    static func key(_ path: String) -> String {
-        let modified = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        return "\(path)|\(modified)"
+    func cached(_ key: String) -> TranscriptImage? {
+        cache.object(forKey: key as NSString)?.image
     }
 
-    func cached(path: String) -> TranscriptImage? {
-        cache.object(forKey: Self.key(path) as NSString)?.image
-    }
-
-    func image(path: String) async -> TranscriptImage {
-        let key = Self.key(path)
-        if let hit = cache.object(forKey: key as NSString)?.image { return hit }
+    func image(_ address: PictureAddress, fetch: @escaping @MainActor (String) async throws -> Data) async -> TranscriptImage {
+        let key = address.key
+        if let hit = cached(key) { return hit }
         if let task = running[key] { return await task.value }
-        let task = Task.detached(priority: .userInitiated) { Self.decode(path) }
+        let task = Task.detached(priority: .userInitiated) {
+            guard let blob = address.blob else { return Self.decode(CGImageSourceCreateWithURL(URL(fileURLWithPath: address.path) as CFURL, nil)) }
+            do {
+                return Self.decode(CGImageSourceCreateWithData(try await fetch(blob) as CFData, nil))
+            } catch ChannelError.refused(_, "gone", _) {
+                return .missing
+            } catch {
+                return .unread
+            }
+        }
         running[key] = task
         let image = await task.value
         running[key] = nil
+        // Only a picture of another computer that came is kept. The rest is asked again.
+        if address.blob != nil, image.absence != nil { return image }
         let cost = if case .image(let cg) = image { cg.bytesPerRow * cg.height } else { 0 }
         cache.setObject(Entry(image), forKey: key as NSString, cost: cost)
         return image
     }
 
-    nonisolated private static func decode(_ path: String) -> TranscriptImage {
+    nonisolated private static func decode(_ source: CGImageSource?) -> TranscriptImage {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels,
         ]
-        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else { return .missing }
+        guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return .missing }
         return .image(image)
     }
 }

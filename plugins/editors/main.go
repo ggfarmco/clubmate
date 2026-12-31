@@ -30,15 +30,17 @@ type commandGroup func(ctx context.Context, cmd pluginsdk.CommandRun) (out any, 
 
 func main() {
 	a := &app{}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, BusEvent: a.busEvent, FSChanged: a.fsChanged, Command: a.command})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, BusEvent: a.busEvent, FSChanged: a.fsChanged, Command: a.command})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.reviews = reviews.New()
 	a.links = links.New(linkPorts(h, a.reviews))
 	editor := hosted{h: h, links: a.links}
-	a.launch = launch.New(launchPorts(h, a.links, editor))
+	a.launch = launch.New(a.launchPorts(h, editor))
 	a.reviews.Connect(reviewPorts(h, a.links, a.launch, editor))
+	a.addRoutes(h)
+	a.reviews.AddRoutes(h)
 	if err := a.startReviews(ctx, h); err != nil {
 		return err
 	}
@@ -51,13 +53,6 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		pluginsdk.Every(ctx, launch.CheckEvery, func() { a.refresh(ctx) })
 	}()
 	return nil
-}
-
-func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Slot == reviewSlot {
-		return nil, a.reviews.UIEvent(ctx, ev)
-	}
-	return a.settingsEvent(ctx, h, ev)
 }
 
 func (a *app) fsChanged(_ context.Context, _ *pluginsdk.Host, ev pluginsdk.FSChange) {

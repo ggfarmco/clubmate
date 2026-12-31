@@ -13,14 +13,13 @@ import (
 
 func (a *app) spec() tuihost.Spec[*client, nvimState] {
 	return tuihost.Spec[*client, nvimState]{
-		Name:     "Neovim",
-		Pane:     "nvim",
-		Title:    sessionTitle,
-		MainSlot: mainSlot,
-		OnDemand: true,
-		Launch:   a.launchNvim,
-		Owns:     ownedSocket,
-		Attach:   a.attachNvim,
+		Name:   "Neovim",
+		Pane:   "nvim",
+		Title:  sessionTitle,
+		Route:  routePane,
+		Launch: a.launchNvim,
+		Owns:   ownedSocket,
+		Attach: a.attachNvim,
 		OnAttach: func(h *pluginsdk.Host, e *editor, c *client) {
 			go a.applyTheme(c)
 			go a.attachedShown(h, e, c)

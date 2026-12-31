@@ -386,8 +386,8 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
   }
 
   call "editor-nvim.{command}"
-  call "ui.event editor-nvim send" -> send_review
-  call "ui.event editor-nvim send-card" -> send_card
+  call "ui.act editor-nvim send" -> send_review
+  call "ui.act editor-nvim send-card" -> send_card
   storage editors stores Editor
   storage reviews stores Review
 }

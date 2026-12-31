@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateClient
 import ClubmateShared
 import CompanionKit
 
@@ -8,7 +9,18 @@ struct TranscriptNode: View {
     let context: SDUIContext
     @Environment(\.sduiInScroll) private var inScroll
 
-    private enum Part: Identifiable {
+    @Environment(\.chatKeyboard) var keyboard
+    @Environment(\.chatPanes) var panes
+    @Environment(\.transcriptActive) var active
+    @Environment(\.horizontalSizeClass) private var size
+    @Environment(AppNavigation.self) var navigation
+    @State var cursor: String?
+    @State var jump: TranscriptJump?
+    @State var page = TranscriptPage()
+    @State var scope = UUID().uuidString
+    var preview: Int { PadLayout.on(size) ? 3 : 0 }
+
+    enum Part: Identifiable {
         case node(SDUIChild)
         case tools([SDUIChild])
 
@@ -32,7 +44,10 @@ struct TranscriptNode: View {
         let rev: Int
     }
 
-    @MainActor private static var scrolled: [String: Anchor] = [:]
+    @State private var scrolled: Anchor?
+    @State private var position: String?
+    @Environment(\.chatSeat) var seat
+    @Environment(\.materialTarget) var target
 
     private var anchor: Anchor? {
         guard let id = node.string("anchor") else { return nil }
@@ -43,7 +58,7 @@ struct TranscriptNode: View {
         node.type == "toolCard" && node.string("status") != "failed" && node.bool("standalone") != true
     }
 
-    private var parts: [Part] {
+    var parts: [Part] {
         var parts: [Part] = []
         var run: [SDUIChild] = []
         func close() {
@@ -72,9 +87,47 @@ struct TranscriptNode: View {
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    column.padding(.vertical, 12)
+                    VStack {
+                        edge(true)
+                        column
+                        edge(false)
+                    }
+                    .padding(.vertical, 12)
+                    .background { TranscriptViewport(page: page) }
                 }
-                .defaultScrollAnchor(.bottom)
+                .background {
+                    KeyCatcher(listens: active, settled: true, commands: []) { key($0, proxy: proxy) }
+                        .accessibilityHidden(true)
+                }
+                .onChange(of: blocks, initial: true) { old, new in follow(old, new, proxy: proxy) }
+                .task(id: jump) { [jump] in
+                    guard let jump, let list = node.id, !Task.isCancelled else { return }
+                    await more(jump.older)
+                    // A failed/offline read must not start another request on a later frame.
+                    guard !Task.isCancelled, self.jump == jump else { return }
+                    let rows = seat?.drawn?.tree?.node(list)?.children
+                    if (jump.older ? rows?.first : rows?.last)?.id == jump.boundary { self.jump = nil }
+                }
+                .onDisappear { jump = nil; FoldStore.shared.prune(scope: scope, keep: []) }
+                .defaultScrollAnchor(node.bool("top") == true ? .top : .bottom)
+                .scrollPosition(id: $position, anchor: .top)
+                .onChange(of: position) { _, row in
+                    if let id = node.id { seat?.drawn?.readingRows[id] = row }
+                }
+                .task(id: [target?.wrappedValue, node.children.first?.id]) {
+                    guard let id = target?.wrappedValue else { return }
+                    if let part = parts.first(where: { $0.contains(id) }) {
+                        proxy.scrollTo(part.id, anchor: .center)
+                        target?.wrappedValue = nil
+                    } else if node.bool("hasBefore") == true {
+                        await more(true)
+                    } else if node.bool("top") == true, let list = node.id {
+                        seat?.send(list, "expand", nil)
+                    } else {
+                        seat?.problem = "This message is no longer available."
+                        target?.wrappedValue = nil
+                    }
+                }
                 .scrollDismissesKeyboard(.interactively)
                 .environment(\.sduiInScroll, true)
                 .onChange(of: anchor, initial: true) { _, anchor in
@@ -84,25 +137,45 @@ struct TranscriptNode: View {
         }
     }
 
+    @ViewBuilder private func edge(_ older: Bool) -> some View {
+        if node.bool(older ? "hasBefore" : "hasAfter") == true {
+            Button(older ? "Show earlier messages" : "Show newer messages") {
+                Task { await more(older) }
+            }
+        }
+    }
+
+    func more(_ older: Bool) async {
+        guard let seat, let model = seat.drawn, let id = node.id,
+              node.bool(older ? "hasBefore" : "hasAfter") == true else { return }
+        await seat.screens.client.more(model.ref, list: id, older ? .older : .newer)
+    }
+
     private func scroll(to anchor: Anchor?, with proxy: ScrollViewProxy) {
-        guard let key = node.id, let anchor, Self.scrolled[key] != anchor else { return }
-        Self.scrolled[key] = anchor
+        guard let anchor, scrolled != anchor else { return }
+        scrolled = anchor
         guard let part = parts.first(where: { $0.contains(anchor.id) }) else { return }
         Task { proxy.scrollTo(part.id, anchor: .top) }
     }
 
     private var column: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        LazyVStack(alignment: .leading, spacing: 14) {
             ForEach(parts) { part in
                 Group {
                     switch part {
                     case .node(let child): SDUINodeView(node: child.node, context: context)
-                    case .tools(let cards): ToolCardGroup(cards: cards, context: context)
+                    case .tools(let cards): ToolCardGroup(cards: cards, context: context, group: part.id, preview: preview)
                     }
                 }
+                .blockMark(part.id, selected: cursor)
                 .id(part.id)
             }
         }
+        .scrollTargetLayout()
+        .environment(\.foldScope, scope)
+        .environment(\.transcriptMark, cursor)
+        .environment(\.chatAsideAction, node.string("asideAction"))
+        .environment(\.chatAskPerson, node.askPerson == nil ? nil : SDUINode(type: node.type, id: node.id))
     }
 }
 
@@ -110,6 +183,12 @@ struct MessageNode: View {
     let node: SDUINode
     let context: SDUIContext
     @Environment(\.sduiInset) private var inset
+
+    @Environment(\.chatAsideAction) private var asideAction
+    @Environment(\.chatAskPerson) private var askPerson
+
+    @State private var rewinding = false
+    @Environment(\.chatSeat) private var seat
 
     private var attachments: [String] {
         (node.props["attachments"]?.arrayValue ?? []).compactMap { value in
@@ -164,6 +243,29 @@ struct MessageNode: View {
             }
         }
         .padding(.horizontal, inset)
+        .contextMenu {
+            if let asideAction, !text.isEmpty {
+                Button("Ask aside", systemImage: "bubble.left") {
+                    context.run { await $0.fire(node, .named(asideAction, .object(["quote": .string(text)]))) }
+                }
+            }
+            if let askPerson, !text.isEmpty {
+                AskPersonButton(node: askPerson, context: context, quote: text)
+            }
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+            ShareLink(item: text)
+            if node.props["rewind"]?.numberValue != nil {
+                Button("Rewind", role: .destructive) { rewinding = true }
+                    .disabled(seat?.screens.computer.line == nil)
+            }
+        }
+        .confirmationDialog("Rewind to this message?", isPresented: $rewinding) {
+            if let turn = node.props["rewind"] {
+                Button("Rewind", role: .destructive) {
+                    context.run { await $0.fire(node, .named("rewind", .object(["turn": turn]))) }
+                }
+            }
+        }
     }
 
     private func agent(_ text: String) -> some View {
@@ -188,7 +290,12 @@ struct PlanNode: View {
 struct ToolCardNode: View {
     let node: SDUINode
     let context: SDUIContext
-    @State private var expanded = false
+    @Fold private var expanded: Bool
+    init(node: SDUINode, context: SDUIContext) {
+        self.node = node
+        self.context = context
+        _expanded = Fold(node.id)
+    }
     @Environment(\.sduiInset) private var inset
 
     var body: some View {
@@ -208,8 +315,17 @@ struct ToolCardNode: View {
 struct ToolCardGroup: View {
     let cards: [SDUIChild]
     let context: SDUIContext
-    @State private var expanded = false
-    @State private var open: Set<String> = []
+    let preview: Int
+    @Fold private var expanded: Bool
+    @Environment(\.foldScope) private var scope
+    @Environment(\.transcriptMark) private var mark
+
+    init(cards: [SDUIChild], context: SDUIContext, group: String, preview: Int) {
+        self.cards = cards
+        self.context = context
+        self.preview = preview
+        _expanded = Fold(group)
+    }
     @Environment(\.sduiInset) private var inset
 
     private var running: SDUINode? {
@@ -251,13 +367,13 @@ struct ToolCardGroup: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if expanded {
-                ForEach(cards) { card in
-                    ToolCardLine(node: card.node, context: context, expanded: Binding(
-                        get: { open.contains(card.id) },
-                        set: { if $0 { open.insert(card.id) } else { open.remove(card.id) } }
-                    ))
-                }
+            ForEach(cards.prefix(expanded ? cards.count : preview)) { card in
+                ToolCardLine(node: card.node, context: context, expanded: Binding(
+                    get: { FoldStore.shared.isOpen(card.id, false, scope: scope) },
+                    set: { FoldStore.shared.set(card.id, $0, scope: scope) }
+                ))
+                .blockMark(card.id, selected: mark)
+                .id(card.id)
             }
         }
         .padding(.horizontal, 14)
@@ -272,6 +388,14 @@ struct ToolCardLine: View {
     let context: SDUIContext
     @Binding var expanded: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.chatSeat) private var seat
+    @State private var output: Output?
+    @State private var failure: String?
+
+    private struct Output: Identifiable {
+        let id = UUID()
+        let lines: [String]
+    }
 
     private struct Action: Identifiable {
         let action: String
@@ -299,57 +423,82 @@ struct ToolCardLine: View {
         !text.isEmpty || !actions.isEmpty
     }
 
+    private func header(word: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: kind.symbol)
+                .foregroundStyle(Color.captionInk)
+                .frame(width: 20)
+            Text(node.string("title") ?? "")
+                .font(kind == .execute ? .mono(.callout) : .callout)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(status == .failed && statusLine == nil ? Color.danger : status == .cancelled ? Color.captionInk : .primary)
+                // The command gives way to the status word, down to this width.
+                .frame(minWidth: 0, idealWidth: word == nil ? nil : 120, alignment: .leading)
+            Spacer(minLength: 6)
+            if format == "diff" {
+                ChangeCounts(changes: SDUIDiff.changes(text))
+            }
+            if let word {
+                HStack(spacing: 4) {
+                    if let icon = node.string("statusIcon") { Image(systemName: icon) }
+                    Text(word).lineLimit(1)
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.captionInk)
+                .fixedSize()
+            } else if statusLine != nil {
+                if let icon = node.string("statusIcon") {
+                    Image(systemName: icon).foregroundStyle(Color.captionInk)
+                }
+            } else {
+                ToolStatusIcon(status: status)
+            }
+            if hasDetails {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.faint)
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+            }
+        }
+        .frame(minHeight: 28)
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder
+    private var slotLine: some View {
+        if let statusLine {
+            Text(statusLine)
+                .font(.footnote)
+                .foregroundStyle(Color.captionInk)
+                .multilineTextAlignment(.leading)
+                .wholeText()
+                .padding(.leading, 30)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
                 guard hasDetails else { return }
                 Motion.disclose { expanded.toggle() }
             } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: kind.symbol)
-                        .foregroundStyle(Color.captionInk)
-                        .frame(width: 20)
-                    Text(node.string("title") ?? "")
-                        .font(kind == .execute ? .mono(.callout) : .callout)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(status == .failed && statusLine == nil ? Color.danger : status == .cancelled ? Color.captionInk : .primary)
-                    Spacer(minLength: 6)
-                    if format == "diff" {
-                        ChangeCounts(changes: SDUIDiff.changes(text))
-                    }
-                    if statusLine != nil, sizeClass == .regular, let word = node.string("statusWord") {
-                        HStack(spacing: 4) {
-                            if let icon = node.string("statusIcon") { Image(systemName: icon) }
-                            Text(word).lineLimit(1)
+                if statusLine != nil, sizeClass == .regular, let word = node.string("statusWord") {
+                    ViewThatFits(in: .horizontal) {
+                        header(word: word)
+                        VStack(alignment: .leading, spacing: 8) {
+                            header(word: nil)
+                            slotLine
                         }
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                        .fixedSize()
-                    } else if statusLine != nil {
-                        if let icon = node.string("statusIcon") {
-                            Image(systemName: icon).foregroundStyle(Color.captionInk)
-                        }
-                    } else {
-                        ToolStatusIcon(status: status)
+                        .contentShape(.rect)
                     }
-                    if hasDetails {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.faint)
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
-                    }
+                } else {
+                    header(word: nil)
                 }
-                .frame(minHeight: 28)
-                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if sizeClass != .regular, let line = statusLine {
-                Text(line)
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
-                    .padding(.leading, 30)
+            if sizeClass != .regular {
+                slotLine
             }
             if expanded {
                 if let held = node.props["slotHeld"]?.objectValue, let title = held["title"]?.stringValue {
@@ -372,11 +521,20 @@ struct ToolCardLine: View {
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                 }
+                if let failure {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(Color.danger)
+                }
                 if !actions.isEmpty {
                     FlowLayout(spacing: 8) {
                         ForEach(actions) { action in
                             Button {
-                                context.run { await $0.fire(node, .named(action.action, action.value)) }
+                                if action.action == "showAll", let ref = action.value.stringValue, ref.hasPrefix("blob:"), seat?.drawn != nil {
+                                    showAll(ref)
+                                } else {
+                                    context.run { await $0.fire(node, .named(action.action, action.value)) }
+                                }
                             } label: {
                                 Label(action.label, systemImage: action.icon ?? "arrow.up.right")
                                     .font(.footnote.weight(.semibold))
@@ -392,14 +550,54 @@ struct ToolCardLine: View {
                 }
             }
         }
+        .sheet(item: $output) { output in
+            NavigationStack {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(output.lines.enumerated()), id: \.offset) { _, line in
+                            Text(line.isEmpty ? " " : line)
+                                .font(.mono(.footnote))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .textSelection(.enabled)
+                    .padding()
+                }
+                .navigationTitle("Output")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { self.output = nil }
+                    }
+                }
+            }
+        }
+    }
+
+    private func showAll(_ ref: String) {
+        guard let seat, let page = seat.drawn?.ref else { return }
+        failure = nil
+        Task {
+            do {
+                let data = try await seat.screens.client.blob(ref, of: page).data
+                output = Output(lines: String(decoding: data, as: UTF8.self).components(separatedBy: "\n"))
+            } catch { failure = error.localizedDescription }
+        }
     }
 }
 
 struct PermissionCardNode: View {
     let node: SDUINode
     let context: SDUIContext
-    @State private var chosen: String?
+    @Environment(\.chatSeat) private var seat
     @State private var always: Option?
+    @Environment(\.chatKeyboard) private var keyboard
+    private var requestKey: String? {
+        guard let seat, seat.screens.computer.line != nil, outcome == nil, node.bool("disabled") != true,
+              let request = node.string("request"), !request.isEmpty,
+              seat.drawn?.tree?.children.contains(where: { $0.id == node.id && $0.type == "permissionCard" }) == true else { return nil }
+        return request
+    }
     @State private var showingAll = false
     @Environment(\.sduiInset) private var inset
 
@@ -422,7 +620,7 @@ struct PermissionCardNode: View {
     }
 
     private var outcome: String? {
-        chosen ?? node.string("outcome").flatMap { $0.isEmpty ? nil : $0 }
+        node.string("outcome").flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var body: some View {
@@ -459,6 +657,8 @@ struct PermissionCardNode: View {
                     if let hidden = cut.hidden {
                         ShowHiddenButton(hidden: hidden) { showingAll = true }
                     }
+                } else if let title = node.string("title"), let text = node.string("text"), !text.isEmpty, text != title {
+                    Text(text).fixedSize(horizontal: false, vertical: true)
                 }
                 if let caption = node.string("caption"), !caption.isEmpty {
                     Text(caption)
@@ -496,6 +696,28 @@ struct PermissionCardNode: View {
             }
         }
         .padding(.horizontal, inset)
+        .task(id: requestKey) {
+            guard let request = requestKey, let keyboard else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            var keyed: [Int: ChatKeyboard.Choice] = [:]
+            for item in node.props["options"]?.arrayValue ?? [] {
+                guard let option = options.first(where: { $0.id == item["id"]?.stringValue }),
+                      let digit = (1...3).first(where: { item["shortcut"]?.stringValue == "opt+\($0)" }) else { continue }
+                keyed[digit] = .init(id: option.id, label: option.label, kind: option.kind)
+            }
+            keyboard.options = keyed
+            keyboard.armed = request
+        }
+        .onChange(of: requestKey) { old, _ in
+            if let old, keyboard?.armed == old { keyboard?.armed = nil }
+        }
+        .onDisappear { if keyboard?.armed == node.string("request") { keyboard?.armed = nil } }
+        .onChange(of: keyboard?.answer) { _, answer in
+            guard let answer, requestKey == answer.request, let option = options.first(where: { $0.id == answer.option }) else { return }
+            keyboard?.answer = nil
+            tap(option)
+        }
         .sheet(isPresented: $showingAll) {
             WholeRequestSheet(title: node.string("title") ?? "", command: node.string("command") ?? "")
         }
@@ -505,6 +727,10 @@ struct PermissionCardNode: View {
         } message: { option in
             Text(option.confirmText ?? [option.rule ?? option.label, option.scope].compactMap { $0 }.joined(separator: "\n"))
         }
+        .disabled(node.bool("disabled") == true || (seat != nil && seat?.screens.computer.line == nil))
+        if outcome == nil, let seat, seat.screens.computer.line == nil {
+            Text("Connect to answer.").font(.footnote).foregroundStyle(Color.captionInk)
+        }
     }
 
     private func tap(_ option: Option) {
@@ -512,7 +738,7 @@ struct PermissionCardNode: View {
     }
 
     private func pick(_ option: Option) {
-        chosen = option.id
+        guard node.bool("disabled") != true else { return }
         let request = node.string("request") ?? ""
         context.run { await $0.fire(node, .permission(request: request, option: option.id)) }
     }
@@ -521,14 +747,121 @@ struct PermissionCardNode: View {
 struct ComposerNode: View {
     let node: SDUINode
     let context: SDUIContext
-    @State private var text = ""
-    @Environment(\.sduiInset) private var inset
+    @Environment(\.chatSeat) private var seat
+    @State private var attachments: [ComposerAttachment] = []
+    @Environment(\.chatEditorFocus) private var editorFocus
+    @Environment(\.chatPanes) private var panes
+    @Environment(AppNavigation.self) private var navigation
+    @State private var focused = false
+    @State private var uploading = false
+    @State private var failure: String?
 
-    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var running: Bool { node.bool("running") == true }
+    private var files: [JSONValue] { node.props["draftFiles"]?.arrayValue ?? [] }
+
+    private func live(_ model: ScreenModel, _ id: String) -> some View {
+        let session = model.chatSession
+        let draft = Binding<String>(
+            get: { model.tree?.node(id)?.string("text") ?? "" },
+            set: { model.set(id, .string($0)) }
+        )
+        let offline = seat?.screens.computer.line == nil
+        let sending = uploading || model.acting == id
+        let stepOut: (() -> Void)? = panes.map { _ in { navigation.stepOut() } }
+        return VStack(alignment: .leading, spacing: 6) {
+            if !files.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(Array(files.enumerated()), id: \.offset) { index, file in
+                            Button {
+                                var left = files
+                                left.remove(at: index)
+                                model.set(ScreenModel.composerFiles(id), .array(left))
+                            } label: {
+                                Label(file["name"]?.stringValue ?? "File", systemImage: "xmark.circle")
+                            }
+                        }
+                    }
+                }
+            }
+            if let lead = node.props["lead"], let text = lead["text"]?.stringValue, let action = lead["action"]?.stringValue {
+                AskComposerChip(text: text) { context.run { await $0.fire(node, .named(action, .null)) } }
+                    .disabled(offline)
+            }
+            if let label = node.string("continue"), !label.isEmpty, draft.wrappedValue.isEmpty,
+               let dock = model.tree?.children.first(where: { $0.id?.hasPrefix("ask:") == true && $0.id?.hasSuffix("/dock") == true }),
+               let key = dock.id {
+                Button(label) { seat?.send(key, "submit", nil) }.disabled(offline)
+            }
+            if node.string("continue") == nil, let suggestion = node.string("suggestion"), !suggestion.isEmpty, draft.wrappedValue.isEmpty {
+                SuggestedPrompt(text: suggestion) { draft.wrappedValue = suggestion }
+            }
+            ComposerView(draft: draft, dictation: session ?? id, attachments: $attachments, focused: editorFocus ?? $focused,
+                         session: nil, liveSession: session, sendTitle: node.string("sendLabel") ?? (running && node.bool("steers") != true ? "Queue" : "Send"),
+                         hasFiles: !files.isEmpty, enabled: true, blocked: failure, note: node.string("caption") ?? (running && node.bool("steers") != true ? "Sends after the current turn" : nil),
+                         canSend: node.bool("disabled") != true, sending: sending, hint: node.string("placeholder"), offline: offline,
+                         escape: stepOut, go: panes?.go) {
+                guard !sending else { return }
+                if !attachments.isEmpty { upload(model, id); return }
+                let text = draft.wrappedValue
+                var fields: [String: JSONValue] = ["text": .string(text)]
+                if !files.isEmpty { fields["attachments"] = .array(files) }
+                if let page = wikiPage {
+                    fields = ChatPage(id: page, title: page).added(to: fields)
+                }
+                model.set(id, .string(text))
+                seat?.send(id, "submit", .object(fields))
+            }
+        }
+        .onChange(of: attachments) { old, items in
+            if items.isEmpty { failure = nil }
+            if items.count > old.count && !uploading { upload(model, id) }
+        }
+
+    }
+
+    private func upload(_ model: ScreenModel, _ id: String) {
+        guard let line = seat?.screens.computer.line else { failure = "Connect to upload attachments."; return }
+        let items = attachments
+        failure = nil
+        uploading = true
+        Task {
+            defer { uploading = false }
+            do {
+                var added: [JSONValue] = []
+                for item in items {
+                    let parts: [Data]
+                    if case .file(_, let data) = item { parts = [data] } else { parts = item.images }
+                    for data in parts {
+                        let ref = try await Upload.send(data, on: line)
+                        added.append(.object(["ref": .string(ref), "name": .string(item.fileName ?? "Photo.jpg"),
+                                              "kind": .string(item.fileName == nil ? "image" : "file")]))
+                    }
+                }
+                guard seat?.drawn === model else { return }
+                let current = model.tree?.node(id)
+                let previous = current?.props["draftFiles"]?.arrayValue ?? []
+                model.set(ScreenModel.composerFiles(id), .array(previous + added))
+                let text = current?.string("text") ?? ""
+                let annotated = ComposerAttachment.promptText(text, items)
+                if text != annotated { model.set(id, .string(annotated)) }
+                attachments.removeFirst(min(items.count, attachments.count))
+                if !attachments.isEmpty {
+                    Task { upload(model, id) }
+                }
+            } catch { failure = error.localizedDescription }
+        }
+    }
+
+    private var wikiPage: String? {
+        guard let seat, let drawn = seat.drawn, drawn.behaves.beside, case let ref = drawn.ref, ref.params["owner"] == WikiPluginInfo.id,
+              let page = seat.screens.place?.current?.chatPage, ref.params["ref"] == page else { return nil }
+        return page
+    }
 
     private var chips: [ContextChip] {
-        (node.props["attachments"]?.arrayValue ?? []).compactMap { value in
+        let source = wikiPage.map { ChatPage(id: $0, title: ($0 as NSString).lastPathComponent).added(to: node) } ?? node
+        return (source.props["attachments"]?.arrayValue ?? []).compactMap { value in
             guard value["context"]?.boolValue == true, let kind = value["kind"]?.stringValue, let label = value["path"]?.stringValue else { return nil }
             return ContextChip(id: value["id"]?.stringValue, kind: kind, label: kind == "file" ? (label as NSString).lastPathComponent : label, removable: value["removable"]?.boolValue == true)
         }
@@ -542,7 +875,12 @@ struct ComposerNode: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(chips, id: \.key) { chip in
-                            ContextChipView(chip: chip, open: { context.run { await $0.fire(node, .named("context", chip.openValue)) } }, remove: { id in context.run { await $0.fire(node, .named("detach", .string(id))) } })
+                            ContextChipView(chip: chip, open: {
+                                if chip.id != ChatPage.chip { context.run { await $0.fire(node, .named("context", chip.openValue)) } }
+                            }, remove: { id in
+                                if id == ChatPage.chip { seat?.screens.place?.removeChatPage() }
+                                else { context.run { await $0.fire(node, .named("detach", .string(id))) } }
+                            })
                         }
                         if let contextLabel {
                             ContextToggleView(label: contextLabel) { context.run { await $0.fire(node, .named("context", .null)) } }
@@ -550,39 +888,12 @@ struct ComposerNode: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField(node.string("placeholder") ?? "Message", text: $text, axis: .vertical)
-                    .lineLimit(1...6)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 11)
-                    .background(Color.surface2, in: .rect(cornerRadius: 22))
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(empty || node.bool("docked") == true ? Color.captionInk : Color.onAccent)
-                        .frame(width: 44, height: 44)
-                        .background(empty || node.bool("docked") == true ? Color.surface2 : Color.accentColor, in: .circle)
-                }
-                .buttonStyle(.plain)
-                .disabled(empty)
-                .accessibilityLabel(running && node.bool("steers") != true ? "Queue" : "Send")
-            }
-            if let suggestion = node.string("suggestion"), !suggestion.isEmpty, text.isEmpty {
-                SuggestedPrompt(text: suggestion) { text = suggestion }
-            }
-            if running, node.bool("steers") != true {
-                Text("Sends after the current turn")
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
+            if let model = seat?.drawn, let id = node.id {
+                live(model, id).id(id)
             }
         }
-        .padding(.horizontal, inset)
-    }
-
-    private func send() {
-        let value = text
-        text = ""
-        context.run { await $0.fire(node, .named("send", .object(["text": .string(value)]))) }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 }
 
@@ -666,8 +977,8 @@ struct SuggestedPrompt: View {
             Text("Try \"\(text)\"")
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
-                .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .wholeText()
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
         }

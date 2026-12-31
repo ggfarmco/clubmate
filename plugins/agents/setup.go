@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -74,6 +75,7 @@ type setupChecksCore interface {
 	choiceOpen() bool
 	userWord(cmd pluginsdk.CommandRun) bool
 	signInWaits(agentID string) bool
+	claudeUse(ctx context.Context) runtime.ClaudeUse
 	loginWorks(agentID string)
 }
 
@@ -140,7 +142,7 @@ type setupCheck struct {
 	probe   *setupProbe
 }
 
-func (p setupProbe) run(ctx context.Context) setupState {
+func (p setupProbe) run(ctx context.Context, claudeToo bool) setupState {
 	st := setupState{checked: true}
 	node, version := p.node(ctx)
 	st.nodePath, st.found.Node = node, version
@@ -149,7 +151,7 @@ func (p setupProbe) run(ctx context.Context) setupState {
 		st.node = runtime.SetupNodeMissing
 	case npm.Major(version) < claude.MinNode:
 		st.node = runtime.SetupNodeOld
-	default:
+	case claudeToo:
 		st.cli, st.login = p.claude(ctx, node)
 	}
 	if st.node != "" {
@@ -183,6 +185,9 @@ func (p setupProbe) installNode() *setupFix {
 }
 
 func installGit(argv []string) *setupFix {
+	if goruntime.GOOS != "darwin" {
+		return nil
+	}
 	return &setupFix{Label: gitAction, Run: "xcode-select --install", argv: argv, tab: installGitTab}
 }
 
@@ -324,7 +329,19 @@ func (sc *setupChecks) runSetupProbe(ctx context.Context) setupState {
 		}
 		return st
 	}
-	return p.run(ctx)
+	use := runtime.ClaudeUsed
+	if !sc.work.Asked(claude.ID) {
+		use = sc.core.claudeUse(ctx)
+	}
+	last := sc.setupState()
+	st := p.run(ctx, use == runtime.ClaudeUsed)
+	switch use {
+	case runtime.ClaudeOther:
+		st.cli, st.login = last.cli, last.login
+	case runtime.ClaudeUnasked:
+		st.login = runtime.Login{Known: true}
+	}
+	return st
 }
 
 func lookupNode(ctx context.Context) (string, string) {
@@ -362,7 +379,7 @@ func gitVersion(ctx context.Context) (string, bool) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	if git == systemGit && exec.CommandContext(ctx, xcodeSelect, "-p").Run() != nil {
+	if goruntime.GOOS == "darwin" && git == systemGit && exec.CommandContext(ctx, xcodeSelect, "-p").Run() != nil {
 		return "", false
 	}
 	out, err := exec.CommandContext(ctx, git, "--version").Output()
@@ -416,7 +433,7 @@ func (sc *setupChecks) claudeCLI(st setupState) agentsapi.SetupClaude {
 
 func (sc *setupChecks) recheckSetup() <-chan struct{} {
 	return sc.runs.Go("probe", func() {
-		st := sc.runSetupProbe(context.Background())
+		st := sc.runSetupProbe(sc.host.Own("check the setup"))
 		sc.setup.mu.Lock()
 		sc.setup.state = st
 		sc.setup.mu.Unlock()
@@ -441,7 +458,7 @@ func (sc *setupChecks) publish() {
 	}
 	event := v
 	event.Claude.CLI = nil
-	if _, err := sc.host.Publish(context.Background(), agentsapi.TopicSetup, event); err != nil {
+	if _, err := sc.host.Publish(sc.host.Own("publish the setup"), agentsapi.TopicSetup, event); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: publish setup:", err)
 		return
 	}
@@ -586,7 +603,7 @@ func (sc *setupChecks) setupFixExited(ev pluginsdk.Event) {
 	delete(sc.setup.fixes, p.ID)
 	sc.setup.mu.Unlock()
 	if ours {
-		sc.storeSetupFixes(context.Background())
+		sc.storeSetupFixes(sc.host.Own("follow a setup fix"))
 		sc.recheckSetup()
 	}
 }

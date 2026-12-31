@@ -386,9 +386,6 @@ func queueGateOf(repo, into string, sessions []string, rows []gateRow) string {
 }
 
 func (a *app) toggleGatesMore(ctx context.Context, workspaceID string) error {
-	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
-		return err
-	}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	unfolded := gatesMoreUnfolded(p.collapsed)
@@ -424,11 +421,11 @@ func (a *app) queueAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	args := queueEntryArgs{Queue: qid, Entry: e.ID, To: act.To}
 	switch ev.Action {
 	case actQueueUp, actQueueDown:
-		return a.reorderQueue(ctx, args, (*landQueue).move)
+		return a.reorderQueue(ctx, ev.WorkspaceID, args, (*landQueue).move)
 	case actQueueSkip:
-		return a.reorderQueue(ctx, args, (*landQueue).skip)
+		return a.reorderQueue(ctx, ev.WorkspaceID, args, (*landQueue).skip)
 	case actQueueRemove:
-		return a.removeEntry(ctx, args)
+		return a.removeEntry(ctx, ev.WorkspaceID, args)
 	}
 	return a.openQueueItem(ctx, ev.WorkspaceID, qid, eid)
 }

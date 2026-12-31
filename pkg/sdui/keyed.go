@@ -159,6 +159,21 @@ func (k *Keyed) Hash() string {
 
 func (k *Keyed) appendNode(dst []byte, i int32, plain bool) []byte {
 	n := &k.nodes[i]
+	dst = n.appendHead(dst, plain, "")
+	if len(n.children) > 0 {
+		dst = append(dst, `,"children":[`...)
+		for j, c := range n.children {
+			if j > 0 {
+				dst = append(dst, ',')
+			}
+			dst = k.appendNode(dst, c, plain)
+		}
+		dst = append(dst, ']')
+	}
+	return append(dst, '}')
+}
+
+func (n *keyedNode) appendHead(dst []byte, plain bool, skip string) []byte {
 	dst = append(dst, `{"type":`...)
 	dst = appendQuoted(dst, n.typ)
 	if !plain || !isAutoID(n.id) {
@@ -171,22 +186,17 @@ func (k *Keyed) appendNode(dst []byte, i int32, plain bool) []byte {
 		dst = append(dst, ':')
 		dst = append(dst, n.fields[key]...)
 	}
-	if len(n.props) > 0 {
+	props := n.props
+	if _, ok := props[skip]; ok {
+		props = maps.Clone(props)
+		delete(props, skip)
+	}
+	if len(props) > 0 {
 		dst = append(dst, `,"props":{`...)
-		dst = appendMap(dst, n.props)
+		dst = appendMap(dst, props)
 		dst = append(dst, '}')
 	}
-	if len(n.children) > 0 {
-		dst = append(dst, `,"children":[`...)
-		for j, c := range n.children {
-			if j > 0 {
-				dst = append(dst, ',')
-			}
-			dst = k.appendNode(dst, c, plain)
-		}
-		dst = append(dst, ']')
-	}
-	return append(dst, '}')
+	return dst
 }
 
 func appendMap(dst []byte, m map[string]json.RawMessage) []byte {
@@ -484,3 +494,9 @@ func appendQuoted(dst []byte, s string) []byte {
 	}
 	return out
 }
+func newTreeDecoder(b []byte) *jsontext.Decoder {
+	return jsontext.NewDecoder(bytes.NewReader(b), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+}
+
+var treeSeed = maphash.MakeSeed()
+var errNotNode = errors.New("tree node is not an object")

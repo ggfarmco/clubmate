@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
@@ -49,7 +50,9 @@ type host interface {
 	GetWorkspace(ctx context.Context, id string) (pluginsdk.Workspace, error)
 	Approve(ctx context.Context, workspaceID, title, command string, args map[string]string, body string) error
 	Call(ctx context.Context, method string, params, result any) error
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
+	ShowPlace(ctx context.Context, workspace, route string, params sdui.Params) error
+	ClientScreens(ctx context.Context, device string) ([]contract.ClientScreen, error)
 }
 
 type app struct {
@@ -59,14 +62,14 @@ type app struct {
 	mu       sync.Mutex
 	running  map[string]bool
 	runMu    sync.Mutex
-	uiMu     sync.Mutex
-	screen   screens
+	saveMu   sync.Mutex
+	lists    listCache
 	editors  *editorcall.Watcher
 }
 
 func main() {
 	a := &app{managed: claudehooks.ManagedPath}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, UIEvent: a.uiEvent, BusEvent: a.busEvent})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -78,16 +81,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := os.MkdirAll(filepath.Join(a.stateDir, localFolder), 0o700); err != nil {
 		return err
 	}
+	a.addRoutes(h)
 	since, err := subscribeWorkspaces(ctx, h)
 	if err != nil {
 		return err
 	}
-	a.editors = editorcall.New(h, func() { a.renderAll(context.WithoutCancel(ctx), h) })
-	if err := a.editors.Start(ctx, h, since); err != nil {
-		return err
-	}
-	go a.renderAll(context.WithoutCancel(ctx), h)
-	return nil
+	a.editors = editorcall.New(h, func() { a.redrawAll(context.WithoutCancel(ctx)) })
+	return a.editors.Start(ctx, h, since)
 }
 
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -115,7 +115,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 func (a *app) refresh(ctx context.Context, cmd pluginsdk.CommandRun) func(any, error) (any, error) {
 	return func(out any, err error) (any, error) {
 		if err == nil && cmd.WorkspaceID != "" {
-			logError("render", a.renderWorkspace(ctx, cmd.WorkspaceID))
+			a.changed(ctx, cmd.WorkspaceID)
 		}
 		return out, err
 	}

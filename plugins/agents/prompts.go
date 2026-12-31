@@ -34,6 +34,11 @@ func instructionsDir(root, origin string) string {
 	return root
 }
 
+func textHash(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])[:promptHashLen]
+}
+
 func filesHash(dir string, names []string) string {
 	if dir == "" {
 		return ""

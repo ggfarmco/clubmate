@@ -49,6 +49,8 @@ func TestNvimListStartsAndSwitchesNvims(t *testing.T) {
 	in := start(t, "macui-screens-two-nvims", "")
 	one := in.worktree(in.repo, "one", "2026-11-03T10:00:00")
 	two := in.worktree(in.repo, "two", "2026-11-03T11:00:00")
+	// macOS can report the new worktrees a minute late on a busy Mac; the plugin reads them itself when it starts.
+	in.cm("plugin", "restart", "editor-nvim")
 
 	in.key("cmd+6")
 	in.eventually("the list has both worktrees and no nvim starts", func() bool {

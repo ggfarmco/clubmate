@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
@@ -33,14 +34,18 @@ const (
 var RefTopics = []string{TopicReady, TopicRefsChanged, topicPluginChanged}
 
 type CardRef struct {
-	ID     string `json:"id"`
-	Number int    `json:"number"`
-	Title  string `json:"title"`
-	State  string `json:"state,omitempty"`
-	Icon   string `json:"icon"`
-	Note   string `json:"note,omitempty"`
-	Opens  bool   `json:"opens,omitempty"`
-	Own    bool   `json:"own,omitempty"`
+	ID         string `json:"id"`
+	Board      string `json:"board,omitempty"`
+	BoardTitle string `json:"boardTitle,omitempty"`
+	Number     int    `json:"number"`
+	Title      string `json:"title"`
+	State      string `json:"state,omitempty"`
+	Icon       string `json:"icon"`
+	Note       string `json:"note,omitempty"`
+	Opens      bool   `json:"opens,omitempty"`
+	Own        bool   `json:"own,omitempty"`
+
+	At time.Time `json:"at,omitzero"`
 }
 
 type Refs struct {
@@ -66,6 +71,11 @@ type Attach struct {
 type Detach struct {
 	Card string `json:"card"`
 	PinPlace
+	At time.Time `json:"at,omitzero"`
+}
+
+type Detached struct {
+	Again bool `json:"again,omitempty"`
 }
 
 type Attached struct {
@@ -89,6 +99,9 @@ func (c CardRef) Label() string {
 func (r *Refs) Find(ref string) (CardRef, bool) {
 	if number, err := strconv.Atoi(strings.TrimPrefix(ref, "#")); err == nil {
 		return r.Card(number)
+	}
+	if r == nil {
+		return CardRef{}, false
 	}
 	i := slices.IndexFunc(r.Cards, func(c CardRef) bool { return c.ID == ref })
 	if i < 0 {
@@ -126,7 +139,7 @@ func (c CardRef) Activity() string {
 	if !c.Opens {
 		return ""
 	}
-	return contract.ActivityID(PluginID, "page/"+cardPage+c.ID)
+	return contract.ActivityID(PluginID, "page/"+CardPage(c.ID))
 }
 
 func (c CardRef) Target() docrender.Target {
@@ -139,6 +152,31 @@ func (r *Refs) Index() *Refs {
 		r.byNumber[c.Number] = c
 	}
 	return r
+}
+
+// Only is the same references without the cards that keep refuses.
+func (r *Refs) Only(keep func(CardRef) bool) *Refs {
+	return (&Refs{Cards: kept(r.Cards, keep), Wiki: keptPlaces(r.Wiki, keep), Tasks: keptPlaces(r.Tasks, keep)}).Index()
+}
+
+func kept(cards []CardRef, keep func(CardRef) bool) []CardRef {
+	out := make([]CardRef, 0, len(cards))
+	for _, c := range cards {
+		if keep(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func keptPlaces(places map[string][]CardRef, keep func(CardRef) bool) map[string][]CardRef {
+	out := make(map[string][]CardRef, len(places))
+	for place, cards := range places {
+		if left := kept(cards, keep); len(left) > 0 {
+			out[place] = left
+		}
+	}
+	return out
 }
 
 func (r *Refs) Card(number int) (CardRef, bool) {

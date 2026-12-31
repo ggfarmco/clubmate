@@ -12,20 +12,6 @@ func worksOnCard(recs []*record, card, named string) bool {
 	return kind == closedBoard && mark.aboutCard().WorksOn(card)
 }
 
-func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {
-	var shown *sessionInfo
-	for i := range infos {
-		info := &infos[i]
-		if ofCard(info, card) && (shown == nil || cardBefore(info, shown)) {
-			shown = info
-		}
-	}
-	if shown == nil {
-		return sessionInfo{}, false
-	}
-	return *shown, true
-}
-
 func (rec *record) onCard(card string) bool {
 	return rec.Card != nil && rec.Card.ID == card
 }

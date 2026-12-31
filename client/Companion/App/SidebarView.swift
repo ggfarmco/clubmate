@@ -10,13 +10,12 @@ struct NeedsYouRow: View {
 
     var body: some View {
         if let word {
-            NeedLabel(symbol: "checkmark", first: first, second: word, at: nil, answered: true)
+            RequestLabel(facts: RequestFacts(symbol: "checkmark", mark: .answered, question: question, title: lines.second, who: word, arrow: false))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("need.answered." + item.session.id)
         } else {
             Button(action: open) {
-                NeedLabel(symbol: lines.glyph.symbol, first: first, second: lines.second, at: lines.talk == nil ? item.at : lines.talk?.since, talk: lines.talk != nil, deadline: lines.deadline.map { NeedLabel.words($0.at, by: $0.by) },
-                          mac: item.offline ? nil : item.mac, workspace: lines.workspace, muted: item.offline)
+                RequestLabel(facts: facts)
             }
             .buttonStyle(.plain)
             .opacity(item.offline ? 0.6 : 1)
@@ -27,99 +26,11 @@ struct NeedsYouRow: View {
 
     private var lines: NeedLines { NeedLines(item, current: current) }
 
-    private var first: Text {
-        guard let command = lines.command else { return Text(lines.first) }
-        return Text("Run \(Text(command).font(.mono(.body).weight(.semibold)))?")
-    }
-}
+    private var question: Text { RequestFacts.question(lines.first, command: lines.command) }
 
-struct NeedLabel: View {
-    let symbol: String
-    let first: Text
-    let second: String
-    let at: Date?
-    var talk = false
-    var deadline: String?
-    var mac: MacTag?
-    var workspace: String?
-    var muted = false
-    var answered = false
-
-    static func words(_ at: Date, by: String) -> String {
-        "\(by.isEmpty ? "A model" : by) decides at \(at.formatted(date: .omitted, time: .shortened))"
-    }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            RowIcon(systemImage: symbol, tint: muted || answered ? nil : .onWarning, fill: muted || answered ? nil : .warning)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                first
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(answered ? Color.captionInk : Color.text)
-                    .lineLimit(2)
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(second)
-                        .lineLimit(1)
-                    if let workspace, mac == nil {
-                        Text(" · " + workspace)
-                            .lineLimit(1)
-                            .layoutPriority(1)
-                    }
-                    if let at, talk {
-                        Text(" · ")
-                        age(at)
-                    }
-                    Spacer(minLength: 12)
-                    if let at, !talk {
-                        age(at)
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(Color.captionInk)
-                if let deadline {
-                    Text(deadline)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.warningInk)
-                }
-                if let mac {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(mac.color)
-                            .frame(width: 8, height: 8)
-                        Text([mac.name, workspace].compactMap { $0 }.joined(separator: " · "))
-                            .lineLimit(1)
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if talk {
-                TalkWord()
-            } else if !answered {
-                RowChevron()
-                    .frame(height: 22)
-            }
-        }
-        .contentShape(.rect)
-        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 14))
-    }
-
-    private func age(_ at: Date) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { timeline in
-            Text(ShortAge.since(at, now: timeline.date))
-        }
-        .fixedSize()
-    }
-}
-
-struct TalkWord: View {
-    var body: some View {
-        Text("Chat")
-            .foregroundStyle(Color.warningInk)
-            .fixedSize()
-            .frame(maxHeight: .infinity)
+    private var facts: RequestFacts {
+        RequestFacts(symbol: lines.symbol ?? lines.glyph.symbol, mark: item.offline ? .muted : .waits, question: question, title: lines.second,
+                     deadline: lines.deadline.map { RequestFacts.words($0.at, by: $0.by) }, who: lines.who, place: lines.workspace, since: lines.since, word: lines.word, mac: item.offline ? nil : item.mac)
     }
 }
 
@@ -159,12 +70,12 @@ struct TrailFeed: View {
     }
 
     private func listed(_ item: NeedsYouItem) -> Bool {
-        guard let connection = model.connection(item.computer), connection.state == .online else { return false }
+        guard let connection = model.connection(item.computer), connection.link.state == .online else { return false }
         return connection.workspaces.contains { $0.id == item.workspace.id }
     }
 
     private func word(_ item: NeedsYouItem) -> String {
-        item.row.flatMap { row in model.connection(item.computer)?.word(for: row) } ?? WaitingAnswer.here
+        item.row.flatMap { row in model.connection(item.computer)?.word(for: row, workspace: item.workspace.id) } ?? WaitingAnswer.here
     }
 }
 

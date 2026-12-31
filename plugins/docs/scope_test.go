@@ -1,16 +1,18 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/contract"
-	"clubmate/plugins/internal/gitrepo"
+	"clubmate/pkg/pluginsdk"
 )
 
 func TestScopeSymlinkOut(t *testing.T) {
@@ -25,12 +27,33 @@ func TestScopeSymlinkOut(t *testing.T) {
 	assert.EqualError(t, err, "not in workspace")
 }
 
-func testScope(t *testing.T, repo string, uploads ...string) func(string) bool {
-	t.Helper()
-	trees, err := gitrepo.Worktrees(t.Context(), repo)
-	require.NoError(t, err)
+func TestAGuestReadsTheStoredCopiesOnlyOfTheBoardsTheySee(t *testing.T) {
+	root := realDir(t)
+	repo, kept := filepath.Join(root, "repo"), filepath.Join(root, "dossier", "ws")
+	gitRepo(t, repo, "")
+	open, hidden := filepath.Join(kept, "fc_open", "plan.md"), filepath.Join(kept, "fc_hidden", "plan.md")
+	write(t, open, "# Open")
+	write(t, hidden, "# Hidden")
 	ws := contract.Workspace{ID: "ws", Folders: []contract.Folder{{Path: repo}}}
-	return allowed(ws, map[string][]gitrepo.Worktree{repo: trees}, uploads)
+	reads := func(person, path string, sees ...string) error {
+		ctx := pluginsdk.WithSubject(t.Context(), pluginsdk.Subject{Person: person, Kind: contract.KindApp})
+		_, _, err := load(path, allowed(ctx, ws, nil, kept, func(card string) error {
+			if !slices.Contains(sees, card) {
+				return errors.New("no right")
+			}
+			return nil
+		}))
+		return err
+	}
+	require.NoError(t, reads("prs_guest", open, "fc_open"))
+	require.ErrorIs(t, reads("prs_guest", hidden, "fc_open"), errNotInWorkspace)
+	require.ErrorIs(t, reads("prs_guest", open), errNotInWorkspace, "the board was taken away")
+	require.NoError(t, reads(contract.PersonOwner, hidden))
+}
+
+func testScope(t *testing.T, repo string) func(string) bool {
+	t.Helper()
+	return workspaceScope(t.Context(), contract.Workspace{ID: "ws", Folders: []contract.Folder{{Path: repo}}}, nil)
 }
 
 func realDir(t *testing.T) string {

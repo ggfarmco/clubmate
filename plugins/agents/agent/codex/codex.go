@@ -11,7 +11,9 @@ import (
 
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/agent/acpconn"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/environ"
 )
 
@@ -33,7 +35,11 @@ var (
 	npmPackage = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
 )
 
-type Agent struct{}
+// Agent runs Codex through codex-acp.
+type Agent struct {
+	// sameCodex gives codex-acp the Codex of the direct route: a thread that the newer Codex wrote stays with it.
+	sameCodex bool
+}
 
 func New() Agent { return Agent{} }
 
@@ -46,29 +52,57 @@ func (Agent) ProfileShell()              {}
 
 func (Agent) InstallSize() string { return "about 400 MB" }
 func (Agent) Account() string     { return "a ChatGPT account" }
-func (Agent) DiscussMode() string { return "read-only" }
-
-func (Agent) Installed(stateDir string) bool {
-	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
+func (Agent) Provider() string    { return "OpenAI" }
+func (Agent) Brand() string       { return "openai" }
+func (Agent) CallTimes() turntimes.Traits {
+	return turntimes.Traits{JoinsCalls: true}
 }
+func (Agent) DiscussMode() string { return "read-only" }
+func (Agent) NotAtNight() string {
+	return " can't run at night yet: Clubmate can't limit it to the few tools and folders of night work"
+}
+
+// Installed is true for each of the two routes: a look at the limits needs only one.
+func (Agent) Installed(stateDir string) bool {
+	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage) || Direct{}.Installed(stateDir)
+}
+
+func (Agent) LimitReader() {}
 
 func (Agent) Auth() agent.Auth {
-	return agent.Auth{MethodID: "chat-gpt", Label: "Sign in with ChatGPT", Unset: dropped}
+	return agent.Auth{MethodID: "chat-gpt", NoBrowser: deviceMethod, Label: "Sign in with ChatGPT", Unset: dropped}
 }
 
-func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
+// Returned is codex-acp for a session that ran on the direct route.
+func Returned() Agent { return Agent{sameCodex: true} }
+
+func (a Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
 	env, err := withSessionEnv(environ.Drop(in.Env, dropped...), in.SessionEnv)
 	if err != nil {
 		return agent.Launch{}, err
 	}
+	if in.Command == "" && len(in.SessionEnv) == 0 {
+		return withNoSession(ctx, in)
+	}
 	if in.Command != "" {
-		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
+		return agent.Launch{Connect: connectACP, Argv: []string{in.Command}, Env: env}, nil
 	}
 	l, err := install(ctx, agent.InstallInput{StateDir: in.StateDir, Env: env, Installing: in.Installing})
-	if err != nil || !in.Confined {
+	if err != nil {
 		return l, err
 	}
-	l.Env, err = confine(ctx, in, l.Env)
+	bin := codexBin(filepath.Join(in.StateDir, Dir))
+	if a.sameCodex {
+		prefix := filepath.Join(in.StateDir, directDir)
+		if _, l.Env, err = npm.Setup(ctx, MinNode, prefix, directPackage, l.Env, in.Installing); err != nil {
+			return agent.Launch{}, err
+		}
+		bin = codexBin(prefix)
+		l.Env = append(environ.Drop(l.Env, pathEnv), pathEnv+"="+bin)
+	}
+	if in.Confined {
+		l.Env, err = confine(ctx, bin, in, l.Env)
+	}
 	return l, err
 }
 
@@ -79,7 +113,11 @@ func (Agent) Install(ctx context.Context, in agent.InstallInput) (agent.Launch, 
 
 func install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
 	argv, env, err := npm.Setup(ctx, MinNode, filepath.Join(in.StateDir, Dir), npmPackage, in.Env, in.Installing)
-	return agent.Launch{Argv: argv, Env: env}, err
+	return agent.Launch{Connect: connectACP, Argv: argv, Env: env}, err
+}
+
+func codexBin(prefix string) string {
+	return filepath.Join(prefix, "node_modules", ".bin", ID)
 }
 
 func withSessionEnv(env []string, set map[string]string) ([]string, error) {
@@ -134,7 +172,7 @@ func keys(m map[string]string) []string {
 func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	var p agent.SessionParams
 	if in.SystemText != "" {
-		p.SystemPrompt = acp.AppendSystemPrompt(in.SystemText)
+		p.Start = acpconn.Start{SystemPrompt: acp.AppendSystemPrompt(in.SystemText)}
 	}
 	if in.GitCommonDir != "" {
 		p.ExtraDirs = []string{in.GitCommonDir}

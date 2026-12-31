@@ -11,6 +11,9 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/harness"
 )
 
 type callIDKey struct{}
@@ -24,17 +27,11 @@ const (
 	codeMethodNotFound = -32601
 )
 
-var ErrClosed = errors.New("acp: connection closed")
-
-type Error struct {
-	Code    int             `json:"code"`
-	Message string          `json:"message"`
-	Data    json.RawMessage `json:"data,omitempty"`
-}
-
-func (e *Error) Error() string {
-	return fmt.Sprintf("acp error %d: %s", e.Code, e.Message)
-}
+var (
+	ErrClosed = errors.New("acp: connection closed")
+	// ErrNotSent is the ErrClosed of a call that found the connection closed and wrote nothing.
+	ErrNotSent = fmt.Errorf("%w", ErrClosed)
+)
 
 type Handler interface {
 	Notify(method string, params json.RawMessage)
@@ -47,7 +44,7 @@ type message struct {
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *Error          `json:"error,omitempty"`
+	Error   *harness.Error  `json:"error,omitempty"`
 }
 
 type response struct {
@@ -81,7 +78,7 @@ type Conn struct {
 }
 
 func NewConn(r io.Reader, w io.Writer, h Handler, badLine func([]byte)) *Conn {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(pluginsdk.Own("talk to an agent process"))
 	return &Conn{r: r, w: w, handler: h, badLine: badLine, pending: map[string]pendingCall{}, wake: make(chan struct{}, 1), ctx: ctx, cancel: cancel, done: make(chan struct{})}
 }
 
@@ -98,7 +95,7 @@ func (c *Conn) Call(ctx context.Context, method string, params, result any) erro
 	c.mu.Lock()
 	if c.ended {
 		c.mu.Unlock()
-		return ErrClosed
+		return ErrNotSent
 	}
 	c.nextID++
 	id := strconv.FormatInt(c.nextID, 10)
@@ -261,9 +258,9 @@ func (c *Conn) serve(m message) {
 	result, err := c.handler.Request(c.ctx, idKey(m.ID), m.Method, m.Params)
 	reply := message{JSONRPC: "2.0", ID: m.ID}
 	if err != nil {
-		var rpcErr *Error
+		var rpcErr *harness.Error
 		if !errors.As(err, &rpcErr) {
-			rpcErr = &Error{Code: CodeInternal, Message: err.Error()}
+			rpcErr = &harness.Error{Code: harness.CodeInternal, Message: err.Error()}
 		}
 		reply.Error = rpcErr
 	} else if reply.Result = mustRaw(result); reply.Result == nil {
@@ -273,7 +270,7 @@ func (c *Conn) serve(m message) {
 }
 
 func MethodNotFound(method string) error {
-	return &Error{Code: codeMethodNotFound, Message: "method not found: " + method}
+	return &harness.Error{Code: codeMethodNotFound, Message: "method not found: " + method}
 }
 
 func RequestKey(raw json.RawMessage) string {

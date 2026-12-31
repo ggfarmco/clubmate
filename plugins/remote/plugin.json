@@ -6,16 +6,30 @@
   "protocol": 1,
   "command": ["remote"],
   "contributes": {
+    "screens": [
+      {"id": "remote.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
+       "actions": {"verify": {"right":"owner","needs":["local"]}, "recover": {"right":"owner","needs":["local"]}, "reset": {"right":"owner","needs":["local"]}, "invite": {"right":"owner","needs":["local"]}, "cancelInvite": {"right":"owner","needs":["local"]}, "replace": {"right":"owner","needs":["local"]}, "allow": {"right": "owner", "repeat": "safe"}, "revoke": {"right": "owner", "repeat": "safe"}, "push": {"right": "owner", "repeat": "safe"}, "tunnel": {"right": "owner", "repeat": "safe"}, "rotate": {"right": "owner", "repeat": "keyed"}}},
+      {"id": "remote.people", "params": ["person", "invite", "form"], "scope": "workspace", "perPerson": true, "right": "admin",
+       "actions": {"invite": {"right": "admin", "secret": true}, "revokeInvite": {"right": "admin", "repeat": "safe"}, "allow": {"right": "admin"}, "refuse": {"right": "admin"}, "save": {"right": "admin"}, "remove": {"right": "admin"}}}
+    ],
     "commands": [
+      {"id":"remote.cancel-invite","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Cancel the invitation","description":"End the open invitation link and the listener that waits for a paired phone (remote.recover). Works while this computer is not verified. Returns null."},
+      {"id":"remote.replace","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Replace a paired device","description":"Make a one-time link for a phone that is paired already: {link, code, expiresAt, relay}. The new pairing ends the old one, with its token and lines. Same limits as remote.invite."},
+      {"id":"remote.invite","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Invite an owner device","description":"Turn remote access on and make a private link that pairs one new device: {link, code, expiresAt, relay}. It lives 5 minutes, works once and ends the link before it. relay is true when the link works through the relay too. Refused while this computer is not verified, or when no phone could reach it."},
+      {"id":"remote.reset","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Set up as a new computer","description":"Set this computer up as a new one, when its proof does not match (a copy of the state folder). Phones pair again; the original computer keeps its own pairings. Refused on a verified computer. Returns the status."},
+      {"id":"remote.recover","timeout":30,"right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Recover access on this computer","description":"Make a QR code for a phone that was paired before: {link, expiresAt?}. While this computer needs a confirmation (access.state phone), it waits 5 minutes on one Tailscale address, on the relay or on both, and takes only that confirmation; with no Tailscale address and no relay path it fails and can be tried again. On a verified computer the link carries its public key. It never turns remote access on."},
+      {"id":"remote.verify","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Verify this computer","description":"Check now that this is the computer the pairings were made for, and open remote access as it was set when it is. Returns the status, or the reason of the refusal."},
       {
         "id": "remote.status",
+        "right": "owner", "needs": ["local"],
         "title": "Companion status",
         "hidden": true,
         "scope": "app",
-        "description": "Whether companion access is on, the port, the addresses it listens on, the hosts a pairing link carries, why it is not listening, this Mac's identity, the title-bar colour setting, the other Macs paired phones reported and whether the title bar shows this Mac's dot and whether a push relay is set, the host problem reports go to, and the Clubmate relay (mode auto|manual|off, its URL, state none|signing-up|ready|error and a one-line detail the UI shows as is), the relay path's state (on, the URL it uses, whether its stream to the relay is up, why not, open phone channels, state off|connecting|connected|error and a one-line detail) the Tailscale path as the UI shows it (state ok|off|error, severity ok|note|warn|error: Tailscale off while the relay path is connected is a note, and a one-line detail the UI shows as is) and whether a phone can be paired now (a Tailscale address exists, or the relay path is connected; pairHint says why not while access is on), and the companion state the Mac UI shows (state unpaired|offer|dismissed|paired: paired while any device is paired, else the stored state; via tailscale|relay|empty: the route a pairing link uses now; host: the Tailscale host when via is tailscale): {enabled, port, listening, hosts, error, computer: {id, name, colour}, titleBarColour, otherMacs: [{name, colour, devices}], titleDot, push, reportRelay, relay: {mode, url, state, detail}, tunnel: {on, url, connected, error, channels, state, detail}, tailnet: {state, severity, detail}, pairReady, pairHint, companion: {state, via, host}}."
+        "description": "Whether companion access is on, the port, the addresses it listens on, the hosts a pairing link carries, why it is not listening, this Mac's identity, the title-bar colour setting, the other Macs paired phones reported and whether the title bar shows this Mac's dot and whether a push relay is set, the host problem reports go to, and the Clubmate relay (mode auto|manual|off, its URL, state none|signing-up|ready|error and a one-line detail the UI shows as is), the relay path's state (on, the URL it uses, whether its stream to the relay is up, why not, open phone channels, state off|connecting|connected|error and a one-line detail) the Tailscale path as the UI shows it (state ok|off|error, severity ok|note|warn|error: Tailscale off while the relay path is connected is a note, and a one-line detail the UI shows as is) and whether a phone can be paired now (a Tailscale address exists, or the relay path is connected; pairHint says why not while access is on), and the companion state the Mac UI shows (state unpaired|offer|dismissed|paired: paired while any device is paired, else the stored state; via tailscale|relay|empty: the route a pairing link uses now; host: the Tailscale host when via is tailscale): {enabled, port, listening, hosts, error, computer: {id, name, colour}, titleBarColour, otherMacs: [{name, colour, devices}], titleDot, push, reportRelay, relay: {mode, url, state, detail}, tunnel: {on, url, connected, error, channels, state, detail}, tailnet: {state, severity, detail}, pairReady, pairHint, companion: {state, via, host}}. access {state ready|phone|waiting|retry|denied, detail, link?, expiresAt?} says whether the core accepted this computer; while it is not ready the other lists are empty. https is the address of a proxy that a link carries, when one is set."
       },
       {
         "id": "remote.enable",
+        "right": "owner", "needs": ["local"],
         "title": "Allow companion devices",
         "hidden": true,
         "scope": "app",
@@ -29,6 +43,7 @@
       },
       {
         "id": "remote.set-port",
+        "right": "owner", "needs": ["local"],
         "title": "Set companion port",
         "hidden": true,
         "scope": "app",
@@ -44,6 +59,7 @@
       },
       {
         "id": "remote.set-colour",
+        "right": "owner", "needs": ["local"],
         "title": "Set Mac colour",
         "hidden": true,
         "scope": "app",
@@ -57,6 +73,7 @@
       },
       {
         "id": "remote.set-name",
+        "right": "owner", "needs": ["local"],
         "title": "Set Mac name",
         "hidden": true,
         "scope": "app",
@@ -70,6 +87,7 @@
       },
       {
         "id": "remote.set-title-bar-colour",
+        "right": "owner", "needs": ["local"],
         "title": "Show Mac colour in title bar",
         "hidden": true,
         "scope": "app",
@@ -83,13 +101,15 @@
       },
       {
         "id": "remote.pair",
+        "right": "owner", "needs": ["local"],
         "title": "Pair device",
         "hidden": true,
         "scope": "app",
-        "description": "Turn companion access on and issue a one-time pairing code (5 minutes, replaces the previous one): {link, code, expiresAt, relay}. While the relay path is on (remote.set-tunnel) the link is version 2 and relay is true: it also carries the relay URL, this Mac's relay key and key id, and a pairing ticket (registered at the relay; good for one pair request until the code expires, is used or is cancelled), and it needs no Tailscale address. Otherwise it is version 1 and relay is false."
+        "description": "Turn remote access on and make a private link that pairs one new device: the same as remote.invite."
       },
       {
         "id": "remote.offer",
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Offer to pair a phone",
         "hidden": true,
         "scope": "app",
@@ -97,33 +117,52 @@
       },
       {
         "id": "remote.dismiss-offer",
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Not now (pair a phone)",
         "hidden": true,
         "scope": "app",
         "description": "The user's Not now on the offer to pair a phone: companion.state moves from unpaired or offer to dismissed and stays there across a restart, so the offer does not come back and the Mac's status bar shows Pair iPhone instead. No effect in any other state. User only. Returns the status."
       },
       {
+        "id": "remote.board-access",
+        "right": "owner", "from": ["factory"], "needs": ["local"],
+        "timeout": 20,
+        "title": "Give access to a board",
+        "hidden": true,
+        "description": "The factory plugin's call before a role of a board goes to a person of the workspace: adds View cards and Post and decide on that board to their access and changes nothing else. The person of the call must be the owner or an admin who has these rights; the core checks that, as for the page People. With these rights in place already nothing is written. Returns nothing.",
+        "args": {
+          "properties": {
+            "person": {"type": "string", "description": "Id of the person, as in prs_…."},
+            "board": {"type": "string", "description": "Board id, as in fb_…."}
+          },
+          "required": ["person", "board"]
+        }
+      },
+      {
         "id": "remote.cancel-pair",
+        "right": "owner", "needs": ["local"],
         "title": "Cancel pairing",
         "hidden": true,
         "scope": "app",
-        "description": "Drop the active pairing code and its relay pairing ticket."
+        "description": "End the open pairing link and its relay ticket."
       },
       {
         "id": "remote.devices",
+        "right": "owner", "needs": ["local"],
         "title": "Paired devices",
         "hidden": true,
         "scope": "app",
-        "description": "Paired devices, newest first: [{id, name, model, pairedAt, lastSeen, connected, path, push, macs: [{name, colour}]}]; connected is true while the device has an event stream open on any path; path is the path of that stream: tailnet, relay, or empty when none is open; push is true once the device sent a push token; macs are the other Macs that device has paired; app {version, build, features, ui?} is what the device sent with its last hello (ui: the SDUI v2 capabilities {v, nodes, expr, fns, natives, ops}), absent when unknown (a phone build that does not send it)."
+        "description": "Paired devices, newest first: [{id, name, model, pairedAt, lastSeen, connected, path, push, macs: [{name, colour}]}]; connected is true while the device has an event stream or a line to the core open on any path; path is the path of it: tailnet, relay, or empty when none is open; push is true once the device sent a push token; macs are the other Macs that device has paired; app {version, build, features, ui?} is what the device sent with its last hello (ui: the SDUI v2 capabilities {v, nodes, expr, fns, natives, ops}), absent when unknown (a phone build that does not send it)."
       },
       {
         "id": "remote.revoke",
+        "right": "owner", "needs": ["local"],
         "title": "Revoke device",
         "hidden": true,
         "scope": "app",
         "destructive": true,
         "confirm": "Revoke this device's access to Clubmate?",
-        "description": "Forget a paired device: its token and its relay ticket stop working, and its open streams close on both paths.",
+        "description": "Forget a paired device: its token and its relay ticket stop working, and its open lines close at once on every path. When the core does not answer, it returns an error, the device stays closed here and the plugin asks the core again by itself.",
         "args": {
           "properties": {
             "device": {"type": "string", "description": "Device id."}
@@ -132,7 +171,79 @@
         }
       },
       {
+        "id": "remote.device-push-token",
+        "right": "member", "repeat": "safe",
+        "title": "Keep the push token of this phone",
+        "hidden": true,
+        "scope": "app",
+        "description": "Keep the APNs token of the phone or iPad that calls: token is hex, environment is development or production; an empty token removes it. The device is the one that signed the line, so no argument names it, and a call from anything else is refused. Returns {push}: true while a push relay is set, so pushes can reach the phone.",
+        "args": {
+          "properties": {
+            "token": {"type": "string", "description": "APNs device token in hex; empty removes it."},
+            "environment": {"type": "string", "description": "development or production."}
+          },
+          "required": ["token"]
+        }
+      },
+      {
+        "id": "remote.device-name",
+        "right": "owner", "repeat": "safe",
+        "title": "Name this Mac from the phone",
+        "hidden": true,
+        "scope": "app",
+        "description": "Name this Mac from the paired phone or iPad of the owner that calls: up to 40 characters; an empty name goes back to the macOS computer name. A call from anything else is refused; on the Mac it is remote.set-name. Every device sees the new name (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
+        "args": {
+          "properties": {"name": {"type": "string", "description": "New name; empty for the macOS computer name."}},
+          "required": ["name"]
+        }
+      },
+      {
+        "id": "remote.device-colour",
+        "right": "owner", "repeat": "safe",
+        "title": "Colour this Mac from the phone",
+        "hidden": true,
+        "scope": "app",
+        "description": "Set this Mac's colour from the paired phone or iPad of the owner that calls. A call from anything else is refused; on the Mac it is remote.set-colour. Every device sees the new colour (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
+        "args": {
+          "properties": {"colour": {"type": "string", "enum": ["sky", "blue", "indigo", "purple", "magenta", "graphite"], "description": "Colour token."}},
+          "required": ["colour"]
+        }
+      },
+      {
+        "id": "remote.device-report",
+        "right": "member", "repeat": "keyed",
+        "title": "Send a problem report of this phone",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 150,
+        "description": "Send a problem report from the paired phone or iPad that calls: text, appVersion, mac (true adds the logs of this Mac) and files ({name: phone/<name>, data: base64}, at most 20). The device, its name and its model come from the pairing. A call from anything else is refused. With the same requestId it is sent once. Returns {id}, or {refused} with the words of a refusal that a second try cannot change (too big, not allowed); any other failure is an error, and the phone can try again.",
+        "args": {
+          "properties": {
+            "text": {"type": "string", "description": "What the user wrote."},
+            "appVersion": {"type": "string", "description": "Version of the phone app."},
+            "mac": {"type": "boolean", "description": "Add the logs of this Mac."},
+            "files": {"type": "array", "description": "Files of the phone.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "data": {"type": "string"}}, "required": ["name", "data"]}}
+          },
+          "required": ["text"]
+        }
+      },
+      {
+        "id": "remote.macs",
+        "right": "member", "repeat": "safe",
+        "title": "Tell this Mac about the phone's other Macs",
+        "hidden": true,
+        "scope": "app",
+        "description": "Keep the names and colours of the other Macs that the paired phone or iPad that calls knows, at most 64; this Mac takes a colour that none of them has and shows them in remote.status. A call from anything else is refused. Returns {computer: {id, name, colour, model}, tunnel: {url, key, kid}}: tunnel is the relay path that the phone keeps for this Mac, absent while the relay path is off.",
+        "args": {
+          "properties": {
+            "macs": {"type": "array", "description": "The phone's other Macs.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "colour": {"type": "string"}}}}
+          },
+          "required": ["macs"]
+        }
+      },
+      {
         "id": "remote.push-rule",
+        "right": "owner", "needs": ["local"],
         "title": "Push to phone of a workspace",
         "hidden": true,
         "description": "Whether the workspace of the call sends its notifications to paired phones; with on it turns that on or off by resuming or pausing the workspace's Push to phone trigger. Returns {on, missing}; missing is true when that trigger was deleted, and turning on makes it again. Only the user can run it.",
@@ -144,11 +255,12 @@
       },
       {
         "id": "remote.push",
+        "right": "owner", "needs": ["local"],
         "title": "Push to phone",
         "hidden": true,
         "agent": true,
-        "description": "Send a push to every paired phone with a push token and no open event stream, through the push relay. Pass one of notification (the JSON text of a notify.posted payload, {{payload}} in a trigger on it) or message (a free push of kind info, with optional title and session). A push can be held: when it is older than 1h, when the session's notification policy mutes its kind, or when the user is here (only a notification with an id is held for that; a free message push goes at once, quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; the full rules are in details. Non-destructive.",
-        "details": "Send a push notification to every paired phone with a push token and no open event stream, through the push relay. Pass one of notification or message. notification is the JSON text of a notify.posted payload ({{payload}} in a trigger on notify.posted): the push carries its title (or the kind's name), message, session and kind; the push always uses this call's workspace, not the payload's; quiet sends it with no sound at passive level, and collapse equal to its session makes it replace that session's older push; it is held when it is older than 1h or the session's notification policy mutes its kind. While the user is here (at the Mac: screen unlocked, keyboard or mouse input in the last 5 min; or the Companion open on any device, or closed less than 60 s ago) a notification with an id can be held, with the summary \"held: you are here\": a permission, question or needs-input of an agent session, gate or graph run is not sent but kept, and goes with sound once the user is away, while it still needs them, and once quiet when it still waits after 10 min; one of a terminal session or with no session goes at once (quiet at the Mac); any other notification is held while the user is at the Mac or a Companion stream is open right now; a done or stuck that came while the user was at the Mac and no stream was open goes once they are away, unless they touched the Mac or opened the Companion after it, or it is over 1h old. message (with an optional title and session) sends a free push of kind info; it has no id, so it is never held because the user is here and goes at once (quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; summary reads e.g. \"iPhone 200 · iPad skipped, stream open\", \"held: session muted\", \"held: you are here\" or \"no relay set\". Non-destructive.",
+        "description": "Send a push to every paired phone of the owner with a push token whose app is not in front, through the push relay. Pass one of notification (the JSON text of a notify.posted payload, {{payload}} in a trigger on it) or message (a free push of kind info, with optional title and session). A push can be held: when it is older than 1h, when the session's notification policy mutes its kind, or when the user is here (only a notification with an id is held for that; a free message push goes at once, quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; the full rules are in details. Non-destructive.",
+        "details": "Send a push notification to every paired phone of the owner with a push token whose app is not in front, through the push relay. A notification with to goes to the devices of that person instead, and none of the rules about the user being here or the policy of the session holds it; an agent or a trigger can send only one that a plugin posted, and the push then carries the stored person and words, not those of the call. Pass one of notification or message. notification is the JSON text of a notify.posted payload ({{payload}} in a trigger on notify.posted): the push carries its title (or the kind's name), message, session and kind; the push always uses this call's workspace, not the payload's; quiet sends it with no sound at passive level, and collapse equal to its session makes it replace that session's older push; it is held when it is older than 1h or the session's notification policy mutes its kind. While the user is here (at the Mac: screen unlocked, keyboard or mouse input in the last 5 min; or the Companion open on any device, or closed less than 60 s ago) a notification with an id can be held, with the summary \"held: you are here\": a permission, question or needs-input of an agent session, gate or graph run is not sent but kept, and goes with sound once the user is away, while it still needs them, and once quiet when it still waits after 10 min; one of a terminal session or with no session goes at once (quiet at the Mac); any other notification is held while the user is at the Mac or a Companion stream is open right now; a done or stuck that came while the user was at the Mac and no stream was open goes once they are away, unless they touched the Mac or opened the Companion after it, or it is over 1h old. message (with an optional title and session) sends a free push of kind info; it has no id, so it is never held because the user is here and goes at once (quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; summary reads e.g. \"iPhone 200 · iPad skipped, stream open\", \"held: session muted\", \"held: you are here\" or \"no relay set\". Non-destructive.",
         "args": {
           "properties": {
             "notification": {"type": "string", "description": "JSON text of a notify.posted payload, e.g. {{payload}} in a trigger on notify.posted."},
@@ -160,6 +272,7 @@
       },
       {
         "id": "remote.set-push-relay",
+        "right": "owner", "needs": ["local"],
         "title": "Set push relay",
         "hidden": true,
         "scope": "app",
@@ -174,6 +287,7 @@
       },
       {
         "id": "remote.set-tunnel",
+        "right": "owner", "needs": ["local"],
         "title": "Set relay path",
         "hidden": true,
         "scope": "app",
@@ -187,6 +301,7 @@
       },
       {
         "id": "remote.tunnel-rotate",
+        "right": "owner", "needs": ["local"],
         "title": "Make a new relay key",
         "hidden": true,
         "scope": "app",
@@ -196,6 +311,7 @@
       },
       {
         "id": "remote.report-upload",
+        "right": "owner", "needs": ["local"],
         "title": "Upload problem report",
         "hidden": true,
         "scope": "app",
@@ -210,6 +326,7 @@
       },
       {
         "id": "remote.set-report-inbox",
+        "right": "owner", "needs": ["local"],
         "title": "Set report inbox",
         "hidden": true,
         "scope": "app",
@@ -224,6 +341,7 @@
       },
       {
         "id": "remote.metrics-read",
+        "right": "owner", "from": ["metrics"], "needs": ["local"],
         "title": "Read speed days",
         "hidden": true,
         "scope": "app",
@@ -239,6 +357,7 @@
       },
       {
         "id": "remote.reports-fetch",
+        "right": "owner", "needs": ["local"],
         "title": "Fetch problem reports",
         "hidden": true,
         "agent": true,
@@ -248,6 +367,7 @@
       },
       {
         "id": "remote.reports-done",
+        "right": "owner", "needs": ["local"],
         "title": "Mark problem reports done",
         "hidden": true,
         "agent": true,

@@ -1,11 +1,17 @@
 import SwiftUI
 import WebKit
 
-public struct DocumentScroll: Equatable, Sendable {
-    public let offset: Double
-    public let delta: Double
-    public let progress: Double
-    public let tracking: Bool
+/// An entry of the app at the top of the menu of the page. `run` gets the selected text, or nil.
+public struct DocumentMenuItem {
+    let title: String
+    let icon: String
+    let run: @MainActor (String?) -> Void
+
+    public init(title: String, icon: String, run: @escaping @MainActor (String?) -> Void) {
+        self.title = title
+        self.icon = icon
+        self.run = run
+    }
 }
 
 public struct DocumentWebView: View {
@@ -15,9 +21,7 @@ public struct DocumentWebView: View {
     private let zoom: DocumentZoom?
     private let find: DocumentFind?
     private let header: AnyView?
-    private let onScroll: ((DocumentScroll) -> Void)?
-    private let onTextTap: (() -> Void)?
-    private let hardTopEdge: Bool
+    private let onScroll: ((Double) -> Void)?
     private let warm: Bool
     private let place: Double?
     private let onPlace: ((Double) -> Void)?
@@ -25,9 +29,10 @@ public struct DocumentWebView: View {
     private let onAsk: ((String) -> Void)?
     private let ask: DocumentAsk?
     private let onEnlarge: ((DocumentFigure) -> Void)?
+    private let menuItem: DocumentMenuItem?
     @State private var height: CGFloat = 0
 
-    public init(content: DocumentContent, theme: DocumentTheme, size: DocumentSize, zoom: DocumentZoom? = nil, find: DocumentFind? = nil, header: AnyView? = nil, onScroll: ((DocumentScroll) -> Void)? = nil, onTextTap: (() -> Void)? = nil, hardTopEdge: Bool = false, warm: Bool = false, place: Double? = nil, onPlace: ((Double) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, ask: DocumentAsk? = nil, onEnlarge: ((DocumentFigure) -> Void)? = nil, onLink: @escaping (DocumentLink) -> Void) {
+    public init(content: DocumentContent, theme: DocumentTheme, size: DocumentSize, zoom: DocumentZoom? = nil, find: DocumentFind? = nil, header: AnyView? = nil, onScroll: ((Double) -> Void)? = nil, warm: Bool = false, place: Double? = nil, onPlace: ((Double) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, ask: DocumentAsk? = nil, onEnlarge: ((DocumentFigure) -> Void)? = nil, menuItem: DocumentMenuItem? = nil, onLink: @escaping (DocumentLink) -> Void) {
         self.content = content
         self.theme = theme
         self.size = size
@@ -35,8 +40,6 @@ public struct DocumentWebView: View {
         self.find = find
         self.header = header
         self.onScroll = onScroll
-        self.onTextTap = onTextTap
-        self.hardTopEdge = hardTopEdge
         self.warm = warm
         self.place = place
         self.onPlace = onPlace
@@ -44,6 +47,7 @@ public struct DocumentWebView: View {
         self.onAsk = onAsk
         self.ask = ask
         self.onEnlarge = onEnlarge
+        self.menuItem = menuItem
     }
 
     public static func prepare() {
@@ -54,7 +58,7 @@ public struct DocumentWebView: View {
         let size: DocumentSize = content.kind == .artifact ? .fill : size
         var theme = theme
         theme.nativeZoom = onEnlarge != nil
-        return DocumentRepresentable(content: content, theme: theme, size: size, zoom: zoom, find: find, scale: zoom?.scale ?? 1, header: header, onScroll: onScroll, onTextTap: onTextTap, hardTopEdge: hardTopEdge, warm: warm, place: place, onPlace: onPlace, onAsk: onAsk, ask: ask, onEnlarge: onEnlarge, onLink: onLink) { height = $0 }
+        return DocumentRepresentable(content: content, theme: theme, size: size, zoom: zoom, find: find, scale: zoom?.scale ?? 1, header: header, onScroll: onScroll, warm: warm, place: place, onPlace: onPlace, onAsk: onAsk, ask: ask, onEnlarge: onEnlarge, menuItem: menuItem, onLink: onLink) { height = $0 }
             .id(content.kind)
             .frame(height: size == .fit ? height : nil)
     }
@@ -69,15 +73,14 @@ private struct DocumentRepresentable {
     let find: DocumentFind?
     let scale: Double
     let header: AnyView?
-    let onScroll: ((DocumentScroll) -> Void)?
-    let onTextTap: (() -> Void)?
-    let hardTopEdge: Bool
+    let onScroll: ((Double) -> Void)?
     let warm: Bool
     let place: Double?
     let onPlace: ((Double) -> Void)?
     let onAsk: ((String) -> Void)?
     let ask: DocumentAsk?
     let onEnlarge: ((DocumentFigure) -> Void)?
+    let menuItem: DocumentMenuItem?
     let onLink: (DocumentLink) -> Void
     let onHeight: (CGFloat) -> Void
 
@@ -89,15 +92,14 @@ private struct DocumentRepresentable {
         controller.onLink = onLink
         controller.onHeight = onHeight
         controller.onScroll = onScroll
-        controller.onTextTap = onTextTap
         controller.onPlace = onPlace
         controller.onAsk = onAsk
         controller.onEnlarge = onEnlarge
+        controller.menuItem = menuItem
         if ask?.controller !== controller { ask?.controller = controller }
         controller.restore(place)
         #if os(iOS)
         controller.setHeader(header)
-        controller.setHardTopEdge(hardTopEdge)
         #endif
         if controller.zoom !== zoom { controller.zoom = zoom }
         if controller.finder !== find { controller.finder = find }

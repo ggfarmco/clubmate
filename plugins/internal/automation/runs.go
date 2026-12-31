@@ -1,13 +1,10 @@
 package automation
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
-	"maps"
+	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
@@ -15,18 +12,14 @@ import (
 )
 
 const (
-	ActRunJSON   = "runJson"
-	HistoryID    = "history"
-	whenLayout   = "Jan 2 15:04:05"
-	clockLayout  = "15:04"
-	runJSONLines = 8
-	dayLayout    = "Jan 2"
+	ActShowRun  = "showRun"
+	HistoryID   = "history"
+	whenLayout  = "Jan 2 15:04:05"
+	clockLayout = "15:04"
+	dayLayout   = "Jan 2"
 )
 
-type RunsView struct {
-	Selected string
-	Expanded map[string]bool
-}
+var startedSession = regexp.MustCompile(`"session":\s*"([^"]+)"`)
 
 type RunCells func(r Run) (extra []string, words string)
 
@@ -39,12 +32,8 @@ type runGroup struct {
 	words string
 }
 
-func RunsTable(history []Run, loc *time.Location, extra []sdui.Column, cells RunCells, link RunLink, v RunsView) (sdui.Node, Run, bool) {
+func RunsTable(history []Run, loc *time.Location, extra []sdui.Column, cells RunCells, link RunLink) sdui.Node {
 	groups := groupRuns(history, cells)
-	selected, run, picked := v.selection(groups)
-	if !picked {
-		selected = ""
-	}
 	rows := make([]sdui.TableRow, 0, len(history))
 	for _, g := range groups {
 		if len(g.runs) == 1 {
@@ -62,34 +51,64 @@ func RunsTable(history []Run, loc *time.Location, extra []sdui.Column, cells Run
 			cellsOf = append(cellsOf, sdui.Cell{Text: e})
 		}
 		cellsOf = append(cellsOf, sdui.Cell{Text: label + " ×" + strconv.Itoa(len(g.runs)), Tone: tone}, sdui.Cell{Text: "same result: " + g.words})
-		open := v.Expanded[g.id]
-		rows = append(rows, sdui.TableRow{ID: g.id, HasChildren: true, Expanded: open, Cells: cellsOf})
-		if open {
-			for _, r := range g.runs {
-				rows = append(rows, runRow(RunID(r), r, g.extra, g.words, link, loc, 1))
-			}
+		rows = append(rows, sdui.TableRow{ID: g.id, HasChildren: true, Cells: cellsOf})
+		for _, r := range g.runs {
+			rows = append(rows, runRow(RunID(r), r, g.extra, g.words, link, loc, 1))
 		}
 	}
 	columns := append([]sdui.Column{{ID: "when", Title: "When", Width: 150}}, extra...)
 	columns = append(columns, sdui.Column{ID: "status", Title: "Status", Width: 80}, sdui.Column{ID: "result", Title: "Result"})
-	return sdui.Table(HistoryID, columns, rows, selected, sdui.Sort{}), run, picked
+	table := sdui.Table(HistoryID, columns, rows, "", sdui.Sort{})
+	table.On = ShowRunOn()
+	return table
+}
+
+func ShowRunOn() map[string]sdui.Action {
+	return map[string]sdui.Action{sdui.OnSelect: sdui.Event(ActShowRun)}
+}
+
+func PickedRun(ev pluginsdk.UIEvent, history []Run, cells RunCells) (Run, error) {
+	id, err := EventText(ev)
+	if err != nil {
+		return Run{}, err
+	}
+	for _, g := range groupRuns(history, cells) {
+		if g.id == id {
+			return g.runs[0], nil
+		}
+	}
+	return FindRun(history, "r"+strings.TrimLeft(id, "rg"))
 }
 
 func RunID(r Run) string {
 	return "r" + strconv.FormatInt(r.At.UnixNano(), 10)
 }
 
-func RunJSONRows(id string, selected Run, picked, open bool) []sdui.Node {
-	which := map[bool]string{true: "selected", false: "latest"}[picked]
-	toggle := DetailAction{Action: ActRunJSON, Label: "Show the " + which + " run as JSON", Icon: "chevron.right", Variant: sdui.VariantGhost}
-	if open {
-		toggle.Label, toggle.Icon = "Hide the "+which+" run's JSON", "chevron.down"
+func LatestRun(id, route string, history []Run) sdui.Node {
+	n := sdui.WithVariant(sdui.Button(id+"/latest", "Show the latest run as JSON", "chevron.right"), sdui.VariantGhost)
+	if r, ok := LastRun(history); ok {
+		n.On = map[string]sdui.Action{sdui.OnTap: sdui.Push(route, map[string]any{ParamID: id, ParamRun: RunID(r)}, nil)}
 	}
-	rows := []sdui.Node{sdui.HStack(ActionNode(id, toggle))}
-	if open {
-		rows = append(rows, sdui.WithLines(sdui.MutedText(runJSON(selected)), runJSONLines))
+	return sdui.HStack(n)
+}
+
+func RunPage(act Action, icon string, r Run, loc *time.Location, titles map[string]string, extra []sdui.Node, actions ...sdui.Node) sdui.Node {
+	label, tone := StatusLabel(r)
+	badge := sdui.HeaderBadge{Text: label, Tone: map[string]string{"ok": "success", "danger": "danger", "warn": "warning"}[tone]}
+	at := r.At.In(loc).Format(whenLayout)
+	rows := append([]sdui.Node{Property("When", at, "")}, extra...)
+	rows = append(rows, Property("Result", Words(act.Command, act.Args, r, titles), ""))
+	return sdui.VStack(
+		sdui.Header(act.Name, sdui.HeaderProps{Icon: icon, Meta: at, Badges: []sdui.HeaderBadge{badge}}, actions...),
+		sdui.Scroll(sdui.VStack(Properties(rows...), sdui.MutedText(runJSON(r)))),
+	)
+}
+
+func RunSession(command string, r Run) string {
+	if m := startedSession.FindStringSubmatch(r.Result); r.Target == "" && command == agentNew && m != nil {
+		return m[1]
 	}
-	return rows
+	return r.Target
 }
 
 func runJSON(r Run) string {
@@ -138,71 +157,4 @@ func runRow(id string, r Run, extra []string, words string, link RunLink, loc *t
 	}
 	cells = append(cells, sdui.Cell{Text: label, Tone: tone}, result)
 	return sdui.TableRow{ID: id, Depth: depth, Cells: cells}
-}
-
-func (v RunsView) selection(groups []runGroup) (string, Run, bool) {
-	for _, g := range groups {
-		if v.Selected == "" {
-			break
-		}
-		if g.id == v.Selected {
-			return g.id, g.runs[0], true
-		}
-		for _, r := range g.runs {
-			switch {
-			case RunID(r) != v.Selected:
-			case len(g.runs) == 1 || v.Expanded[g.id]:
-				return v.Selected, r, true
-			default:
-				return g.id, r, true
-			}
-		}
-	}
-	if len(groups) == 0 {
-		return "", Run{}, false
-	}
-	return groups[0].id, groups[0].runs[0], false
-}
-
-type Runs struct {
-	mu       sync.Mutex
-	expanded map[string]map[string]bool
-}
-
-func runKey(workspace string) string {
-	return "run/" + workspace
-}
-
-func (s *Runs) Handle(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
-	var id string
-	if err := json.Unmarshal(ev.Value, &id); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	switch ev.Action {
-	case "expand", "collapse":
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.expanded == nil {
-			s.expanded = map[string]map[string]bool{}
-		}
-		if s.expanded[ev.WorkspaceID] == nil {
-			s.expanded[ev.WorkspaceID] = map[string]bool{}
-		}
-		s.expanded[ev.WorkspaceID][id] = ev.Action == "expand"
-		return nil
-	case "select":
-		return h.StorageSet(ctx, runKey(ev.WorkspaceID), id)
-	}
-	return nil
-}
-
-func (s *Runs) View(ctx context.Context, h *pluginsdk.Host, workspace string) (RunsView, error) {
-	var v RunsView
-	if _, err := h.StorageGet(ctx, runKey(workspace), &v.Selected); err != nil {
-		return RunsView{}, err
-	}
-	s.mu.Lock()
-	v.Expanded = maps.Clone(s.expanded[workspace])
-	s.mu.Unlock()
-	return v, nil
 }

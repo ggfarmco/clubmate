@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,12 +21,13 @@ import (
 )
 
 const (
-	nameDay     = "Daily retro"
-	nameDayTalk = "Discussion"
-	nameDayTidy = "Memory cleanup"
-	iconDay     = "arrow.triangle.2.circlepath"
-	iconFold    = "chevron.right"
-	iconUnfold  = "chevron.down"
+	nameDay      = "Daily retro"
+	nameDayTalk  = "Discussion"
+	nameDayTopic = "Decision"
+	nameDayTidy  = "Memory cleanup"
+	iconDay      = "arrow.triangle.2.circlepath"
+	iconFold     = "chevron.right"
+	iconUnfold   = "chevron.down"
 
 	textDayLost = "A part of this day could not be read. Open the page again."
 	textNoDay   = "No daily retro yet"
@@ -122,7 +124,7 @@ func (a *app) dayOf(ws, day string) (dayretro.Day, bool) {
 
 func (a *app) dayRow(ws string) (sdui.Item, bool) {
 	news := dayNews(a.days.Days(ws))
-	return sdui.Item{ID: kindDay, Label: nameDay, Detail: news, Icon: iconDay, Activity: pageActivity(kindDay)}, news != ""
+	return sdui.Item{ID: kindDay, Label: nameDay, Detail: news, Icon: iconDay, Activity: pageActivity(kindDay)}, news != "" && a.seesDay(ws)
 }
 
 func (a *app) dayScene(ws, id, ref string, mac bool) (dayScene, bool) {
@@ -176,7 +178,7 @@ func (a *app) readTalk(ctx context.Context, ws string, d dayretro.Day) (dayTalk,
 	return readDay(a, ws, d.ID, talkOver(d), func(p *pagesUI) map[string]dayTalk { return p.talks }, func() (dayTalk, error) {
 		out := dayTalk{signals: map[string]dayretro.Signal{}}
 		for round := range d.Round() + 1 {
-			said, err := councils.NewTexts(a.store.h).Round(ctx, ws, *d.Council, round)
+			said, err := councils.NewTexts(a.origin().store.h).Round(ctx, ws, *d.Council, round)
 			if err != nil {
 				return dayTalk{}, err
 			}
@@ -311,6 +313,43 @@ func (a *app) dayView(ctx context.Context, ws, id, ref string, mac bool) sdui.No
 	return pageKeys(id, dayActions(keys), sdui.VStack(header, sdui.WithAside(sdui.Split("horizontal", s.reading(sectionGap, body), asideBody(side...)))))
 }
 
+func topicPage(day, topic string) string {
+	return kindDayTopic + ":" + day + "?" + url.Values{problemParam: {topic}}.Encode()
+}
+
+func agreedTopic(d dayretro.Day, id string) (dayretro.Topic, bool) {
+	i := slices.IndexFunc(d.Topics, func(t dayretro.Topic) bool { return t.ID == id })
+	if i < 0 || !talkOver(d) || talkTopic(d, id).State != councils.TopicAgreed {
+		return dayretro.Topic{}, false
+	}
+	return d.Topics[i], true
+}
+
+func (a *app) dayTopicView(ctx context.Context, ws, id, ref string, mac bool) sdui.Node {
+	s, ok := a.dayScene(ws, id, ref, mac)
+	_, q := pageQuery(ref)
+	t, agreed := agreedTopic(s.day, q.Get(problemParam))
+	if !ok || !agreed {
+		return sdui.Empty(textGone)
+	}
+	body := []sdui.Node{sdui.StyledText(t.Title, sdui.StyleHeading)}
+	var err error
+	if s.talk, err = a.readTalk(ctx, ws, s.day); err != nil {
+		logUI("read the discussion of "+s.day.ID, err)
+		body = append(body, sdui.MutedText(textDayLost))
+	}
+	body = append(body, s.agreedDetail(t, talkTopic(s.day, t.ID))...)
+	return pageKeys(id, nil, sdui.VStack(dayHeader(nameDayTopic, "", dayName(s.day)), s.reading(sectionGap, body)))
+}
+
+// unfolded is the decision that stands open in the page. A phone never has one: it opens the page of the decision.
+func (s dayScene) unfolded() string {
+	if !s.mac {
+		return ""
+	}
+	return s.draft.Open
+}
+
 func (s dayScene) cardsWord() string {
 	if len(s.day.Cards) == 0 {
 		return "only the cleanup"
@@ -420,7 +459,10 @@ func (s dayScene) topicRows(name string, topics []dayretro.Topic) []sdui.Node {
 		}
 		chosen, _ := proposalOf(talk, talk.Chosen)
 		row.item.Icon, row.item.Excerpt = "checkmark", joinRow(countNoun(len(talk.Agreed), "agent")+" agreed", s.lessonWords(chosen.Acts))
-		if s.draft.Open == t.ID {
+		if !s.mac {
+			row.item.Activity = pageActivity(topicPage(s.day.ID, t.ID))
+		}
+		if s.unfolded() == t.ID {
 			row.detail = s.agreedDetail(t, talk)
 		}
 		rows = append(rows, row)
@@ -432,7 +474,7 @@ func (s dayScene) topicRows(name string, topics []dayretro.Topic) []sdui.Node {
 }
 
 func (s dayScene) topicsShown(topics []dayretro.Topic) (shown []dayretro.Topic, left int) {
-	whole := s.draft.Folds[rowProblems] || len(topics) <= shownTopics+1 || slices.ContainsFunc(topics[shownTopics:], func(t dayretro.Topic) bool { return t.ID == s.draft.Open })
+	whole := s.draft.Folds[rowProblems] || len(topics) <= shownTopics+1 || slices.ContainsFunc(topics[shownTopics:], func(t dayretro.Topic) bool { return t.ID == s.unfolded() })
 	if whole || talkTopic(s.day, topics[0].ID).State != councils.TopicAgreed {
 		return topics, 0
 	}
@@ -967,14 +1009,16 @@ func (a *app) neighborDay(ws, day string, newer bool) string {
 }
 
 func (a *app) keepKeys(ctx context.Context, ws, id string, mac bool) {
-	if mac && a.uiHost != nil {
+	if a.visit == nil && mac && a.uiHost != nil {
 		logUI("give the keys back to "+id, a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/"+keysNode))
 	}
 }
 
 func (a *app) turnTo(ctx context.Context, ws, target string, mac bool) (any, error) {
 	if !mac {
-		a.openAnew(ws, target)
+		if a.visit == nil {
+			a.openAnew(ws, target)
+		}
 		return replacePage(target), nil
 	}
 	return a.show(ctx, ws, target, mac)
@@ -1045,6 +1089,9 @@ func (a *app) openDayRow(ctx context.Context, s dayScene, row string) (any, erro
 			}
 			return a.show(ctx, s.ws, talkPage(s.day.ID, ref, ""), s.mac)
 		}
+		if !s.mac {
+			return a.show(ctx, s.ws, topicPage(s.day.ID, ref), s.mac)
+		}
 		s.edit(func(d *dayDraft) {
 			if d.Open == ref {
 				ref = ""
@@ -1113,6 +1160,9 @@ func (a *app) openTopic(ctx context.Context, ws, day, topic string, mac bool) (a
 		return nil, dayretro.ErrNoDay
 	}
 	if topic != "" {
+		if _, ok := agreedTopic(s.day, topic); ok && !mac {
+			return a.show(ctx, ws, topicPage(day, topic), mac)
+		}
 		s.edit(func(d *dayDraft) { d.Open = topic })
 		if mac {
 			a.moveCursor(ws, page, func(string) string { return rowTopic + topic })

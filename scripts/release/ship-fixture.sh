@@ -33,7 +33,7 @@ while (($#)); do
     *) shift ;;
   esac
 done
-tagged() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; }
+tagged() { git --git-dir "$ORIGIN" rev-parse -q --verify "refs/tags/$([[ "$id" == beta-* ]] && echo "$id" || echo "v$VERSION")" >/dev/null; }
 case "$sub" in
   "run list")
     if [[ "$wf" == ci.yml && "$status" == success ]]; then

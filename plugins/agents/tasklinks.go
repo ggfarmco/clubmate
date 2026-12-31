@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -87,6 +88,12 @@ func (a *app) cardsEvent(ev pluginsdk.Event) {
 			a.lookupLocked(workspaceID, sessions)
 		}
 	}
+	own := a.host.Own("follow the cards of questions")
+	go t.cards.Event(own, ev, func(ws string, before, after *factoryapi.Refs) {
+		if !reflect.DeepEqual(before, after) {
+			a.cardNeeds.people.moved(own, ws)
+		}
+	})
 }
 
 func (t *taskLookups) keepLocked(workspaceID string, sessions map[*session]bool) {
@@ -147,7 +154,7 @@ func (a *app) numbered(workspaceID string) (numbered, error) {
 	if err != nil {
 		return numbered{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), taskLookupTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("read the titles of tasks"), taskLookupTimeout)
 	defer cancel()
 	refs, err := a.taskLookups.cards.Refresh(ctx, workspaceID)
 	if err != nil {
@@ -164,7 +171,7 @@ func (a *app) numbered(workspaceID string) (numbered, error) {
 }
 
 func (a *app) taskTitles(workspaceID string) (map[int]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), taskLookupTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("read the titles of tasks"), taskLookupTimeout)
 	defer cancel()
 	var page backlogPage
 	err := a.host.RunCommand(ctx, backlogListCmd, workspaceID, map[string]any{"since": "", "slim": true}, &page)

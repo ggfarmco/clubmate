@@ -68,6 +68,7 @@ func (c call) byUser() bool {
 type worktreeArgs struct {
 	ID      string   `json:"id"`
 	Repo    string   `json:"repo"`
+	Root    string   `json:"root"`
 	Path    string   `json:"path"`
 	Branch  string   `json:"branch"`
 	Force   bool     `json:"force"`
@@ -94,9 +95,10 @@ type worktreeArgs struct {
 	Remote  string   `json:"remote"`
 	Merged  bool     `json:"merged"`
 
-	SeenDirty   int `json:"seenDirty"`
-	SeenSecrets int `json:"seenSecrets"`
-	SeenOrphans int `json:"seenOrphans"`
+	SeenChanges string `json:"seenChanges"`
+	SeenDirty   int    `json:"seenDirty"`
+	SeenSecrets int    `json:"seenSecrets"`
+	SeenOrphans int    `json:"seenOrphans"`
 }
 
 type worktreeInfo struct {
@@ -228,7 +230,7 @@ func worktreeRemoveCommand(ctx context.Context, a *app, c call) (any, error) {
 		return nil, errSeenRefused
 	}
 	return a.startOp(ctx, c, func(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
-		return prepareRemove(ctx, h, workspaceID, args, c.hookCaller())
+		return prepareRemove(ctx, h, workspaceID, args, "", c.hookCaller())
 	})
 }
 

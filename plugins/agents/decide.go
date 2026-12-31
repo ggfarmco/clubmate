@@ -39,15 +39,16 @@ const (
 )
 
 type flowStep struct {
-	Key     string
-	Kind    string
-	Session string
-	Request string
-	Since   time.Time
-	Home    string
-	Entry   *needEntry
-	Need    *runNeed
-	Row     sessionInfo
+	Answered bool
+	Key      string
+	Kind     string
+	Session  string
+	Request  string
+	Since    time.Time
+	Home     string
+	Entry    *needEntry
+	Need     *runNeed
+	Row      sessionInfo
 }
 
 func flowSteps(infos []sessionInfo, current string) []flowStep {
@@ -118,18 +119,6 @@ func cardStepKey(steps []flowStep, request string) string {
 		}
 	}
 	return key
-}
-
-func (st flowStep) treeRow() string {
-	switch {
-	case st.Entry != nil:
-		return cardItemPrefix + st.Entry.ID
-	case st.Kind == flowRun:
-		return runPrefix + st.Need.Run
-	case st.Kind == flowTrust:
-		return gatePrefix + st.Request
-	}
-	return st.Session
 }
 
 func sessionSteps(info sessionInfo, current string) []flowStep {

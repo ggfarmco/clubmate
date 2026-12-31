@@ -14,10 +14,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/claudecli"
 )
 
 type memStore struct{}
@@ -25,6 +26,8 @@ type memStore struct{}
 func (memStore) Save(context.Context, *Run) error { return nil }
 
 func (memStore) Remove(context.Context, *Run) error { return nil }
+
+func (memStore) Removed(context.Context, string, string) (string, bool, error) { return "", false, nil }
 
 type fakeCore struct {
 	mu        sync.Mutex
@@ -86,7 +89,7 @@ func testApp(t *testing.T, core *fakeCore) *app {
 		require.NoError(t, err)
 		_, _ = core.run(ctx, automation.CommandRequest{ID: "fake.needs", WorkspaceID: workspace, Args: args})
 	}
-	a.summarize = func(context.Context, string, string) (string, error) { return "", claudecli.ErrMissing }
+	a.summarize = func(context.Context, string, string, string) (string, error) { return "", harness.ErrAbsent }
 	kv := map[string]json.RawMessage{}
 	a.kvGet = func(_ context.Context, key string, out any) (bool, error) {
 		raw, ok := kv[key]
@@ -122,7 +125,7 @@ func runNamed(t *testing.T, a *app, graph string) *Run {
 
 func trustGraph(t *testing.T, a *app, graph string) error {
 	t.Helper()
-	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-trust", WorkspaceID: "ws1", Args: json.RawMessage(`{"graph":"` + graph + `"}`)})
+	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner, ID: "agents.graph-trust", WorkspaceID: "ws1", Args: json.RawMessage(`{"graph":"` + graph + `"}`)})
 	return err
 }
 
@@ -131,7 +134,7 @@ func runWith(t *testing.T, a *app, graph, input string) *Run {
 	require.NoError(t, trustGraph(t, a, graph))
 	args, err := json.Marshal(runArgs{Graph: graph, Input: input})
 	require.NoError(t, err)
-	out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{
+	out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner,
 		ID:          "agents.graph-run",
 		WorkspaceID: "ws1",
 		Args:        args,

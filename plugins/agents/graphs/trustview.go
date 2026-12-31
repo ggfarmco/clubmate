@@ -4,14 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
 )
@@ -263,47 +261,7 @@ func (a *app) trustFor(ctx context.Context, workspace string, dirs []string, g g
 	} else {
 		logError(err)
 	}
-	a.mu.Lock()
-	tv.confirming = a.trusting[workspace] == g.Name
-	a.mu.Unlock()
 	return tv
-}
-
-func (a *app) trustEvent(ctx context.Context, ev pluginsdk.UIEvent, graph string) error {
-	a.mu.Lock()
-	switch ev.Action {
-	case actTrust:
-		a.trusting[ev.WorkspaceID] = graph
-	case actTrustCancel:
-		delete(a.trusting, ev.WorkspaceID)
-	}
-	a.touch(ev.WorkspaceID)
-	a.mu.Unlock()
-	if ev.Action != actTrustConfirm {
-		a.flush(ctx)
-		return nil
-	}
-	a.mu.Lock()
-	hash := a.shownHash[ev.WorkspaceID+"/"+graph]
-	confirming := a.trusting[ev.WorkspaceID] == graph
-	delete(a.shownHash, ev.WorkspaceID+"/"+graph)
-	a.mu.Unlock()
-	if !confirming || hash == "" {
-		return fmt.Errorf("trust %s: look at its steps again", graph)
-	}
-	args, err := json.Marshal(trustArgs{Graph: graph, Hash: hash})
-	if err != nil {
-		return err
-	}
-	if _, err := a.command(ctx, nil, pluginsdk.CommandRun{ID: "agents.graph-trust", WorkspaceID: ev.WorkspaceID, Args: args}); err != nil {
-		return fmt.Errorf("trust %s: %w", graph, err)
-	}
-	a.mu.Lock()
-	delete(a.trusting, ev.WorkspaceID)
-	a.touch(ev.WorkspaceID)
-	a.mu.Unlock()
-	a.flush(ctx)
-	return nil
 }
 
 func roundDuration(d time.Duration) string {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
@@ -84,7 +85,7 @@ func checkNote(note, next string, may func(step string) bool) error {
 }
 
 func talkOpenable(c Card, r Request) bool {
-	return r.Kind == requestGate && r.Verdict == nil && !r.GivenBack && isUserAddress(r.To) && r.Step == c.Step
+	return r.Kind == requestGate && r.Verdict == nil && !r.GivenBack && isHuman(r.To) && r.Step == c.Step
 }
 
 func (ev ExecEvent) ofTalk() (ExecEvent, bool) {
@@ -121,12 +122,23 @@ func (d Discussion) state(now TalkNow) string {
 	return cmp.Or(now.State, agentsapi.TalkWorking)
 }
 
+// talkAgent is the agent of a new discussion: the picked one, or the default one that can discuss.
+func talkAgent(agents agentpick.Catalog, picked string) (string, error) {
+	if why := agents.Refusal(picked, agentsapi.ActionDiscuss); why != "" {
+		return "", fmt.Errorf("invalid_params: %s", why)
+	}
+	if picked = cmp.Or(picked, agents.ForTalk().Agent("").Agent); picked == "" {
+		return "", errRuntimesUnknown
+	}
+	return picked, nil
+}
+
 func (d Discussion) moved() error {
-	return errors.New(agentsapi.NoteMoved(cmp.Or(d.Agent, runtimeClaude)))
+	return errors.New(agentsapi.NoteMoved(cmp.Or(d.Agent, legacyRuntime)))
 }
 
 func talkWords(agent, state string) string {
-	name := agentsapi.AgentName(cmp.Or(agent, runtimeClaude))
+	name := agentsapi.AgentName(cmp.Or(agent, legacyRuntime))
 	switch state {
 	case agentsapi.TalkReady:
 		return "Note ready"

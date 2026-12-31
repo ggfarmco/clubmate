@@ -11,16 +11,11 @@ import (
 )
 
 const (
-	sendSheetID  = "review/sendSheet"
-	sendToNode   = sendSheetID + "/to"
-	sendNoteNode = sendSheetID + "/note"
-	choiceBack   = "back"
-	choicePost   = "post"
-	plainComment = "note"
-
-	noReview     = "No review open"
-	sendToOpener = "To the session that made these changes:"
-	sendToOther  = "To"
+	stepsNode     = "steps"
+	plainComment  = "note"
+	nothingToSend = "No open comments to send"
+	sendToOpener  = "To the session that made these changes:"
+	sendToOther   = "To"
 
 	sheetGroupGap   = 16
 	sheetCommentGap = 8
@@ -28,41 +23,56 @@ const (
 	sheetPathChars  = 60
 )
 
-func (sheet sendSheet) id() string {
-	return fmt.Sprintf("%s/%d/", sendSheetID, sheet.Gen)
+// sheet is one window's Send sheet: only level is the window's own, the rest is the review's.
+type sheet struct {
+	rec   Record
+	offer offer
+	level int
+	open  []editorapi.ReviewComment
+	seen  string
 }
 
-func (sheet sendSheet) returns(card editorapi.ReviewCard) agentsapi.ReturnList {
-	return agentsapi.ReturnList{ID: sheet.id() + "steps", Places: card.BackSteps, Earlier: card.Earlier, Level: sheet.Level, Picked: sheet.Picked, Action: actionCardStep}
+func (s sheet) view() sdui.Node {
+	switch {
+	case len(s.open) == 0:
+		return sdui.Empty(nothingToSend)
+	case s.rec.Card != nil:
+		return s.forCard(*s.rec.Card)
+	}
+	return s.forSession()
 }
 
-func sheetView(rec Record, sheet sendSheet, open []editorapi.ReviewComment) sdui.Node {
-	if rec.Card != nil {
-		return cardSheetView(*rec.Card, sheet, open)
-	}
-	return sessionSheetView(rec, sheet, open)
+func (s sheet) send(action string, value map[string]any) sdui.Action {
+	value["seen"] = s.seen
+	a := sdui.Event(action)
+	a.Value = value
+	return a
 }
 
-func cardSheetView(card editorapi.ReviewCard, sheet sendSheet, open []editorapi.ReviewComment) sdui.Node {
-	id := sheet.id()
-	list, picked := sheet.returns(card).Node()
-	children := []sdui.Node{
-		sdui.HStack(sdui.WithTone(sdui.Icon("bubble.left"), "accent"), textStyled("Send the review to "+cardName(card)+"?", "title")),
+func (s sheet) title(text string) []sdui.Node {
+	rows := []sdui.Node{sdui.HStack(sdui.WithTone(sdui.Icon("bubble.left"), "accent"), textStyled(text, "title"))}
+	if s.offer.Doubt != "" {
+		rows = append(rows, sdui.WithTone(sdui.Text(s.offer.Doubt), "danger"))
 	}
-	if sheet.Err != "" {
-		children = append(children, sdui.WithTone(sdui.Text(sheet.Err), "danger"))
-	}
-	children = append(children, sdui.FitScroll(commentRows(groupsOf(card, open))), sdui.Divider())
-	post := sdui.WithForm(sdui.WithAction(sdui.Button(id+choicePost, "Post to thread", ""), actionSendCard))
-	buttons := []sdui.Node{
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"cancel", "Cancel", ""), actionCancel), sdui.VariantGhost),
-	}
+	return rows
+}
+
+func (s sheet) forCard(card editorapi.ReviewCard) sdui.Node {
+	list, picked := agentsapi.ReturnList{ID: stepsNode, Places: card.BackSteps, Earlier: card.Earlier, Level: s.level}.Node()
+	children := append(s.title("Send the review to "+cardName(card)+"?"), sdui.FitScroll(commentRows(groupsOf(card, s.open))), sdui.Divider())
+	post := withTap(sdui.Button("post", "Post to thread", ""), s.send(actionSendCard, map[string]any{"mode": modePost}))
+	buttons := []sdui.Node{cancelButton(sdui.VariantGhost)}
 	if picked.ID == "" {
-		post = sdui.WithShortcut(sdui.WithVariant(post, sdui.VariantPrimary), "cmd+return")
-		buttons = append(buttons, post)
+		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(post, sdui.VariantPrimary), "cmd+return"))
 	} else {
-		label := fmt.Sprintf("Send back with %d %s", len(open), plural.Word(len(open), "comment", "comments"))
-		back := sdui.WithForm(sdui.WithAction(sdui.Button(id+choiceBack, label, ""), actionSendCard))
+		step := any(picked.ID)
+		if list.ID != "" {
+			step = sdui.X("field('" + list.ID + "')")
+			delete(list.Props, "action")
+			list.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoEvent, Action: actionCardStep, Value: map[string]any{"step": step}}}
+		}
+		label := fmt.Sprintf("Send back with %d %s", len(s.open), plural.Word(len(s.open), "comment", "comments"))
+		back := withTap(sdui.Button("back", label, ""), s.send(actionSendCard, map[string]any{"mode": modeSendBack, "step": step}))
 		children = append(children, textStyled(agentsapi.SendBackTo, "strong"), list)
 		buttons = append(buttons,
 			sdui.WithShortcut(sdui.WithVariant(post, sdui.VariantSecondary), "opt+return"),
@@ -73,31 +83,33 @@ func cardSheetView(card editorapi.ReviewCard, sheet sendSheet, open []editorapi.
 	if card.StepTitle != "" {
 		posting += " at " + card.StepTitle
 	}
-	children = append(children, sdui.MutedText(posting+" and notifies no agent."), sdui.HStack(buttons...))
-	form := sdui.Form(strings.TrimSuffix(id, "/"), children...)
-	form.Props = map[string]any{"sheet": true}
+	return sdui.Form("review", append(children, sdui.MutedText(posting+" and notifies no agent."), sdui.HStack(buttons...))...)
+}
+
+func (s sheet) forSession() sdui.Node {
+	label := sdui.MutedText(sendToOther)
+	if s.rec.Opener != "" && s.offer.To.Default == s.rec.Opener {
+		label = sdui.Text(sendToOpener)
+	}
+	send := sdui.Button("send", fmt.Sprintf("Send %d %s", len(s.open), plural.Word(len(s.open), "comment", "comments")), "bubble.left")
+	form := sdui.Form("review", append(s.title("Send review to "+recipientAgent+"?"),
+		sdui.HStack(label, sdui.Select("to", s.offer.To.Options, s.offer.To.Default)),
+		sdui.FitScroll(commentRows([]commentGroup{{Comments: s.open}})),
+		sdui.TextField("note", "", "Anything else for "+recipientAgent+"? (optional)"),
+		sdui.MutedText("Resolved comments stay as notes and aren't sent. Files "+recipientAgent+" changes again turn ● here."),
+		sdui.HStack(cancelButton(sdui.VariantSecondary), sdui.WithShortcut(sdui.WithVariant(sdui.WithForm(send), sdui.VariantPrimary), "cmd+return")),
+	)...)
+	form.On = map[string]sdui.Action{sdui.OnSubmit: s.send(actionSendReview, map[string]any{"to": sdui.X("field('to')"), "note": sdui.X("field('note')")})}
 	return form
 }
 
-func sessionSheetView(rec Record, sheet sendSheet, open []editorapi.ReviewComment) sdui.Node {
-	id := sheet.id()
-	to := sdui.HStack(sdui.MutedText(sendToOther), sdui.Select(sendToNode, sheet.To.Options, sheet.To.Default))
-	if rec.Opener != "" && sheet.To.Default == rec.Opener {
-		to = sdui.HStack(sdui.Text(sendToOpener), sdui.Select(sendToNode, sheet.To.Options, sheet.To.Default))
-	}
-	form := sdui.WithAction(sdui.Form(strings.TrimSuffix(id, "/"),
-		sdui.HStack(sdui.WithTone(sdui.Icon("bubble.left"), "accent"), textStyled("Send review to "+recipientAgent+"?", "title")),
-		to,
-		sdui.FitScroll(commentRows([]commentGroup{{Comments: open}})),
-		sdui.TextField(sendNoteNode, "", "Anything else for "+recipientAgent+"? (optional)"),
-		sdui.MutedText("Resolved comments stay as notes and aren't sent. Files "+recipientAgent+" changes again turn ● here."),
-		sdui.HStack(
-			sdui.WithVariant(sdui.WithAction(sdui.Button(id+"cancel", "Cancel", ""), actionCancel), sdui.VariantSecondary),
-			sdui.WithShortcut(sdui.WithVariant(sdui.Button(id+"send", fmt.Sprintf("Send %d %s", len(open), plural.Word(len(open), "comment", "comments")), "bubble.left"), sdui.VariantPrimary), "cmd+return"),
-		),
-	), actionSendReview)
-	form.Props["sheet"] = true
-	return form
+func withTap(button sdui.Node, a sdui.Action) sdui.Node {
+	button.On = map[string]sdui.Action{sdui.OnTap: a}
+	return button
+}
+
+func cancelButton(variant string) sdui.Node {
+	return withTap(sdui.WithVariant(sdui.Button("cancel", "Cancel", ""), variant), sdui.Action{Do: sdui.DoDismiss})
 }
 
 func commentRows(groups []commentGroup) sdui.Node {

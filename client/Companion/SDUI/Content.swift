@@ -304,6 +304,13 @@ struct DocumentNode: View {
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
+    /// A document that is as high as its text lies on the page and has no ground of its own.
+    private var plainTheme: DocumentTheme {
+        var theme = DocumentTheme.system(dark: scheme == .dark)
+        if fit { theme.background = "transparent" }
+        return theme
+    }
+
     private var pageTheme: DocumentTheme {
         var theme = DocumentTheme.phone(dark: scheme == .dark)
         theme.top = 0
@@ -319,13 +326,13 @@ struct DocumentNode: View {
         if page != nil, !fit, !inScroll, held {
             Color.clear
         } else if let page, !fit, !inScroll {
-            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, onLink: follow)
+            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll(to: $0) } }, warm: true, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: sizeClass == .regular && !pad ? 680 : .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
                 .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
         } else {
-            DocumentWebView(content: content, theme: .system(dark: scheme == .dark), size: fit ? .fit : .fill, onLink: follow)
+            DocumentWebView(content: content, theme: plainTheme, size: fit ? .fit : .fill, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: .infinity)
                 .frame(height: !fit && inScroll ? 480 : nil)
                 .frame(maxHeight: fit || inScroll ? nil : .infinity)
@@ -375,6 +382,7 @@ struct ProgressNode: View {
         let value = node.props["value"]?.numberValue ?? 0
         ProgressView(value: total > 0 ? min(max(value, 0), total) : 0, total: max(total, 1))
             .tint(Color.toneFill(node.string("tone")) ?? (node.string("tone") == "neutral" ? .secondary : .accentColor))
+            .frame(minWidth: 44)
             .padding(.horizontal, inset)
             .accessibilityValue("\(value.formatted()) of \(total.formatted())")
     }
@@ -399,6 +407,7 @@ struct SparkChart: View {
 }
 
 struct HeaderNode: View {
+    @Environment(\.hideChatHeader) private var hideChatHeader
     let node: SDUINode
     let context: SDUIContext
     @State private var confirming: SDUINode?
@@ -407,11 +416,28 @@ struct HeaderNode: View {
     @Environment(\.showIn) private var showIn
     @Environment(\.sduiPage) private var page
     @Environment(\.sectionLine) private var sectionLine
+    @Environment(\.chatSeat) private var seat
+    @Environment(\.chatStop) private var stop
 
     var body: some View {
-        if let page, node.isPageHeader {
+        if hideChatHeader && node.isPageHeader {
+            EmptyView()
+        } else if let page, node.isPageHeader {
             pageHeader(page)
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
+        } else if WaysHeader.fits(node) {
+            WaysHeader(node: node, context: context)
+        } else if seat != nil, node.headerMaterials != nil {
+            VStack(spacing: 0) {
+                let used = ChatContextLine.fits(node)
+                SessionRows(header: node, context: context, border: !used)
+                if used { ChatContextLine(header: node, context: context) }
+            }
+        } else if seat != nil, ChatContextLine.fits(node) {
+            VStack(spacing: 8) {
+                standard
+                ChatContextLine(header: node, context: context)
+            }
         } else {
             standard
         }
@@ -474,13 +500,18 @@ struct HeaderNode: View {
             if let field = node.headerField {
                 SDUINodeView(node: field.node, context: context)
             }
-            let bar = split.shown + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
+            let bar = split.shown.filter { seat == nil || $0.id != ChatContextLine.handoff(node)?.id } + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
+            let beforeStop = bar.first { ["asideFull", "asideBeside"].contains($0.node.string("action")) }?.id
             if !bar.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(bar) { child in
+                        if child.id == beforeStop { stopButton }
                         SDUINodeView(node: child.node, context: context)
                     }
+                    if beforeStop == nil { stopButton }
                 }
+            } else {
+                stopButton
             }
         }
         .environment(\.sduiInset, 0)
@@ -490,13 +521,20 @@ struct HeaderNode: View {
     }
 
     @ViewBuilder
+    private var stopButton: some View {
+        if let stop { ChatStopButton(stop: stop) }
+    }
+
+    @ViewBuilder
     private var title: some View {
         if let field = node.string("field"), !field.isEmpty, let form {
             HeaderTitleField(title: node.string("title") ?? "", field: field, form: form, error: node.string("error"))
+                .disabled(node.bool("disabled") == true)
         } else {
             Text(node.string("title") ?? "")
                 .font(.title2.weight(.bold))
-                .lineLimit(2)
+                // The node does not say who wrote the title: ours needs the room, a user's stays short.
+                .lineLimit(3)
         }
     }
 
@@ -533,6 +571,13 @@ private struct HeaderTitleField: View {
                 text = value
                 form.values[field] = .string(value)
             }
+    }
+}
+
+extension View {
+    /// Words that Clubmate writes: every line they need at the width they get.
+    func wholeText() -> some View {
+        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
     }
 }
 

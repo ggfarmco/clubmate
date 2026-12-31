@@ -8,7 +8,7 @@ import (
 
 	"clubmate/internal/secretmask"
 	"clubmate/pkg/cmdid"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/agents/internal/masking"
 	"clubmate/plugins/internal/secretsapi"
@@ -113,7 +113,7 @@ func (s *session) leakLocked(surface string, names []string) {
 
 func (a *app) tellLeak(s *session, surface string, names []string) {
 	rec := s.snapshot()
-	ctx, cancel := context.WithTimeout(context.Background(), leakWait)
+	ctx, cancel := context.WithTimeout(a.host.Own("report a leaked secret"), leakWait)
 	defer cancel()
 	args := secretsapi.LeakArgs{Workspace: rec.Workspace, Session: rec.ID, Title: rec.Title, Surface: surface, Names: names}
 	err := a.host.RunCommand(ctx, cmdid.SecretsLeakSeen, "", args, nil)
@@ -252,7 +252,7 @@ func (s *session) breakTextLocked(agentSession, kind, update string) {
 		s.endTextsLocked()
 	case st == nil:
 	case kind == kindUpdate && masking.Inner(update):
-	case st.id == "", kind == kindPrompt, kind == kindTurnEnd, kind == kindError, update == acp.UpdateToolCall:
+	case st.id == "", kind == kindPrompt, kind == kindTurnEnd, kind == kindError, update == harness.UpdateToolCall:
 		s.endTextLocked(agentSession)
 	}
 }

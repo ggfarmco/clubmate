@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/notify"
 	"clubmate/pkg/apns"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
@@ -30,6 +30,8 @@ const (
 	sessionsCommand    = cmdid.AgentsSessions
 	activityCommand    = cmdid.AgentsActivity
 	notifyPostCommand  = "notify.post"
+	pluginSource       = "plugin:"
+	pushLookback       = 5000
 	pushMaxAge         = time.Hour
 	relayAlertEvery    = time.Hour
 	pushBudget         = 10 * time.Second
@@ -68,6 +70,7 @@ var (
 	needsInputKinds = []string{"needs-input", "permission", "question"}
 
 	errNoPushMessage   = errors.New("remote.push needs notification or message")
+	errAgentNames      = errors.New("an agent sends a push to another person only for a notification that a plugin posted to them")
 	errBadNotification = errors.New("notification must be JSON text of a notify.posted payload with an id")
 )
 
@@ -76,6 +79,8 @@ type pushArgs struct {
 	Title        string `json:"title"`
 	Message      string `json:"message"`
 	Session      string `json:"session"`
+
+	agent bool
 }
 
 type pushResult struct {
@@ -101,16 +106,6 @@ type notifyPost struct {
 	Message string `json:"message"`
 }
 
-type pushLog struct {
-	mu   sync.Mutex
-	sent map[pushedKey]time.Time
-}
-
-type pushedKey struct {
-	device       string
-	notification string
-}
-
 type pushTokenRequest struct {
 	Token       string `json:"token"`
 	Environment string `json:"environment"`
@@ -134,9 +129,13 @@ type notifyPayload struct {
 	ViaAgent  bool   `json:"agent,omitempty"`
 	Request   string `json:"request"`
 	TS        string `json:"ts"`
+	To        string `json:"to,omitempty"`
+	Question  string `json:"question,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
 }
+
+func (n notifyPayload) owners() bool { return notify.For(n.To, contract.PersonOwner) }
 
 func (n notifyPayload) collapseID() string {
 	if n.Collapse != "" && n.Collapse == n.Session {
@@ -164,6 +163,8 @@ type alertBody struct {
 	Request   string   `json:"request,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
+	// Place is the route that a press opens; a store build reads session and open.
+	Place *contract.Place `json:"place,omitempty"`
 }
 
 type alertAPS struct {
@@ -201,7 +202,7 @@ func (s *server) pushToken(ctx context.Context, d device, p pushTokenRequest) (p
 	} else if !apns.ValidDeviceToken(p.Token) || p.Environment != apns.EnvDevelopment && p.Environment != apns.EnvProduction {
 		return pushTokenResult{}, &apiError{Code: codeInvalidParams, Message: "token must be hex, at most 200 characters; environment development or production"}
 	}
-	if err := s.devices.setPush(ctx, d.ID, p.Token, p.Environment); err != nil {
+	if err := s.devices.setPush(ctx, d, p.Token, p.Environment); err != nil {
 		return pushTokenResult{}, err
 	}
 	s.relayDevicesChanged(ctx)
@@ -217,13 +218,16 @@ func (s *server) relayDevicesChanged(ctx context.Context) {
 }
 
 func (s *server) syncRelayDevices(ctx context.Context) error {
-	if !s.relay.configured() {
+	if !s.relay.configured() || !s.admitted() {
 		return nil
 	}
 	return s.relay.register(ctx, s.devices.pushTokens())
 }
 
 func (s *server) sendPush(ctx context.Context, d device, p relayPush) (apns.Reply, error) {
+	if !s.admitted() {
+		return apns.Reply{}, errAdmission
+	}
 	reply, err := s.relay.send(ctx, d.PushEnvironment, d.PushToken, p)
 	if !errors.Is(err, errRelayUnbound) {
 		return reply, err
@@ -249,6 +253,13 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 		if err := json.Unmarshal([]byte(a.Notification), &n); err != nil || n.ID == "" {
 			return pushResult{}, errBadNotification
 		}
+		if a.agent && (!n.owners() || n.Question != "") {
+			posted, err := s.postedTo(ctx, n)
+			if err != nil {
+				return pushResult{}, err
+			}
+			n = posted
+		}
 	case a.Message != "":
 		n = notifyPayload{Title: a.Title, Message: a.Message, Session: a.Session, Kind: freePushKind}
 	default:
@@ -258,13 +269,12 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 		return pushResult{Summary: held}, nil
 	}
 	switch {
+	case !n.owners():
 	case keeps(n) && s.present():
 		s.quiet.hold(ctx, n, false)
 		return pushResult{Summary: summaryHere}, nil
 	case n.ID != "" && !slices.Contains(needsInputKinds, n.Kind) && s.presentNow(false):
-		if !s.hub.inUse(s.now(), false) {
-			s.quiet.hold(ctx, n, false)
-		}
+		s.quiet.hold(ctx, n, false)
 		return pushResult{Summary: summaryHere}, nil
 	}
 	here := s.quietHere(ctx, n)
@@ -276,6 +286,35 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 		return pushResult{}, err
 	}
 	return pushResult{Summary: summary(devices), Devices: devices}, nil
+}
+
+// postedTo gives the stored notification for another person. A trigger runs as an agent with the payload it was given,
+// so the person and the words come from what a plugin posted and never from the caller.
+func (s *server) postedTo(ctx context.Context, n notifyPayload) (notifyPayload, error) {
+	head, err := s.backend.Head(ctx)
+	if err != nil {
+		return n, err
+	}
+	for after := max(0, head-pushLookback); after < head; {
+		page, err := s.backend.Events(ctx, after)
+		if err != nil {
+			return n, err
+		}
+		if len(page) == 0 {
+			break
+		}
+		for _, ev := range page {
+			var posted notifyPayload
+			if ev.Topic != notifyTopic || !strings.HasPrefix(ev.Source, pluginSource) || json.Unmarshal(ev.Payload, &posted) != nil {
+				continue
+			}
+			if posted.ID == n.ID && posted.To == n.To && posted.Workspace == n.Workspace {
+				return posted, nil
+			}
+		}
+		after = page[len(page)-1].Seq
+	}
+	return n, errAgentNames
 }
 
 func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayload, here, anyStream bool) ([]devicePush, error) {
@@ -303,6 +342,7 @@ func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayloa
 			Kind:      n.Kind,
 			Request:   n.Request,
 			Open:      n.Open,
+			Place:     placeOf(workspace, n),
 		})
 	}
 	body, err := alertOf(n.Message)
@@ -316,7 +356,7 @@ func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayloa
 		}
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, cmp.Or(s.pushBudget, pushBudget))
-	devices := s.pushAll(sendCtx, relayPush{pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), notification: n.ID, payload: body, opens: opens, anyStream: anyStream})
+	devices := s.pushAll(sendCtx, relayPush{to: n.To, pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), payload: body, opens: opens, anyStream: anyStream})
 	cancel()
 	if i := slices.IndexFunc(devices, func(d devicePush) bool { return d.err != nil }); i >= 0 {
 		s.alertRelayDown(ctx, workspace, devices[i].err)
@@ -340,13 +380,14 @@ func (s *server) held(ctx context.Context, workspace string, enabled bool, n not
 	case s.stale(n.TS):
 		return summaryStale
 	}
-	if policy := s.policy(ctx, workspace, n.Session); !n.Always && !allows(policy, n.Kind) {
+	// How loud a session is, is the choice of the owner.
+	if policy := s.policy(ctx, workspace, n); !n.Always && !allows(policy, n.Kind) {
 		if policy == policyMuted {
 			return summaryMuted
 		}
 		return summaryNeedsInput
 	}
-	if !slices.ContainsFunc(s.devices.list(), func(d device) bool { return d.PushToken != "" }) {
+	if !slices.ContainsFunc(s.devices.list(), func(d device) bool { return d.PushToken != "" && d.gets(n.To) }) {
 		return summaryNoToken
 	}
 	return ""
@@ -390,7 +431,7 @@ func (s *server) pushResolved(ctx context.Context, ev pluginsdk.Event) {
 	if err != nil {
 		return
 	}
-	s.pushAll(ctx, relayPush{pushType: apns.TypeBackground, payload: body})
+	s.pushAll(ctx, relayPush{to: c.To, pushType: apns.TypeBackground, payload: body})
 }
 
 func (s *server) pushAll(ctx context.Context, p relayPush) []devicePush {
@@ -399,98 +440,67 @@ func (s *server) pushAll(ctx context.Context, p relayPush) []devicePush {
 		logf("register devices with the push relay: %v", err)
 	}
 	for _, d := range s.devices.list() {
-		if d.PushToken == "" {
+		if d.PushToken == "" || !d.gets(p.to) {
 			continue
 		}
-		r := devicePush{Device: d.ID, Name: d.Name}
-		if !p.anyStream && s.hub.connected(d.ID) {
-			r.Outcome = outcomeStreamOpen
-			out = append(out, r)
+		// A line carries no word about an answered request, so the phone gets that push also while it is in front.
+		if !p.anyStream && p.pushType != apns.TypeBackground && s.hub.hears(d.ID) {
+			s.pushUnlessHeard(context.WithoutCancel(ctx), d, p, s.hub.now())
+			out = append(out, devicePush{Device: d.ID, Name: d.Name, Outcome: outcomeStreamOpen})
 			continue
 		}
-		s.pushed.add(d.ID, p.notification)
-		sent := p
-		if p.opens != nil && d.App.has(featureOpensPages) {
-			sent.payload = p.opens
-		}
-		reply, err := s.sendPush(ctx, d, sent)
-		if err != nil || reply.Status != http.StatusOK {
-			s.pushed.forget(d.ID, p.notification)
-		}
-		switch {
-		case err != nil:
-			logEvent("push", "device", logID(d.ID), "status", "error")
-		case reply.Status != http.StatusOK:
-			logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status), "reason", reply.Reason)
-		default:
-			logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status))
-		}
-		switch {
-		case err != nil:
-			r.Outcome, r.err = outcomeUnreachable, err
-		case reply.GoneToken():
-			r.Outcome = replyWords(reply) + outcomeTokenDropped
-			if err := s.devices.dropPush(ctx, d.PushToken); err != nil {
-				logf("drop push token of %s: %v", d.ID, err)
-			}
-		default:
-			r.Outcome = replyWords(reply)
-		}
-		out = append(out, r)
+		out = append(out, s.pushTo(ctx, d, p))
 	}
 	return out
 }
 
-func (s *server) replayed(ctx context.Context, device string, ev pluginsdk.Event) pluginsdk.Event {
-	if ev.Topic != notifyTopic {
-		return ev
-	}
-	var n notifyPayload
-	if err := json.Unmarshal(ev.Payload, &n); err != nil || n.ID == "" {
-		return ev
-	}
-	var marks []string
-	if s.pushed.has(device, n.ID) {
-		marks = append(marks, "pushed")
-	}
-	if !n.Quiet && s.quiet.quieted(ctx, n.ID) {
-		marks = append(marks, "quiet")
-	}
-	return markPayload(ev, marks...)
+// pushUnlessHeard sends the push later when the line in front turns out to be cut: the phone says something every 5 s.
+func (s *server) pushUnlessHeard(ctx context.Context, d device, p relayPush, at time.Time) {
+	time.AfterFunc(cmp.Or(s.lineWait, lineQuiet), func() {
+		now, paired := s.devices.byID(d.ID)
+		if s.hub.heardSince(d.ID, at) || !paired || now.PushToken == "" || !now.gets(p.to) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+		defer cancel()
+		s.pushTo(ctx, now, p)
+	})
 }
 
-func (l *pushLog) add(device, notification string) {
-	if notification == "" {
-		return
+func (s *server) pushTo(ctx context.Context, d device, p relayPush) devicePush {
+	r := devicePush{Device: d.ID, Name: d.Name}
+	sent := p
+	if p.opens != nil && d.opensPages() {
+		sent.payload = p.opens
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := time.Now()
-	if l.sent == nil {
-		l.sent = map[pushedKey]time.Time{}
+	reply, err := s.sendPush(ctx, d, sent)
+	switch {
+	case err != nil:
+		logEvent("push", "device", logID(d.ID), "status", "error")
+	case reply.Status != http.StatusOK:
+		logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status), "reason", reply.Reason)
+	default:
+		logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status))
 	}
-	maps.DeleteFunc(l.sent, func(_ pushedKey, at time.Time) bool { return now.Sub(at) > pushMaxAge })
-	l.sent[pushedKey{device, notification}] = now
+	switch {
+	case err != nil:
+		r.Outcome, r.err = outcomeUnreachable, err
+	case reply.GoneToken():
+		r.Outcome = replyWords(reply) + outcomeTokenDropped
+		if err := s.devices.dropPush(ctx, d.PushToken); err != nil {
+			logf("drop push token of %s: %v", d.ID, err)
+		}
+	default:
+		r.Outcome = replyWords(reply)
+	}
+	return r
 }
 
-func (l *pushLog) forget(device, notification string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.sent, pushedKey{device, notification})
-}
-
-func (l *pushLog) has(device, notification string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.sent[pushedKey{device, notification}]
-	return ok
-}
-
-func (s *server) policy(ctx context.Context, workspace, session string) string {
-	if !strings.HasPrefix(session, agentSessionPrefix) {
+func (s *server) policy(ctx context.Context, workspace string, n notifyPayload) string {
+	if !n.owners() || !strings.HasPrefix(n.Session, agentSessionPrefix) {
 		return ""
 	}
-	row, _, err := s.sessionRow(ctx, workspace, session)
+	row, _, err := s.sessionRow(ctx, workspace, n.Session)
 	if err != nil {
 		return ""
 	}

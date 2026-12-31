@@ -114,13 +114,6 @@ public enum ScreenRules {
         }
     }
 
-    public static func views(of screens: Screens, chat: String? = nil) -> (front: [String], behind: [String], keys: String?) {
-        let beside = screens.front == CodeSection.id ? chat.map(ActivityID.session) : nil
-        let front = [screens.activity, beside].compactMap(\.self)
-        let behind = screens.shown.sorted { $0.key < $1.key }.map(\.value).filter { !front.contains($0) }
-        return (front, behind, screens.place == .column ? beside ?? screens.activity : screens.activity)
-    }
-
     public static func step(_ place: Place, by delta: Int, sidebar: Bool, column: Bool, side: SidebarSide = .left) -> Place? {
         let panes: [Place] = column ? [.main, .column] : [.main]
         let order = sidebar ? (side == .left ? [.sidebar] + panes : panes + [.sidebar]) : panes

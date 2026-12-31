@@ -10,7 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/notify"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -18,13 +21,9 @@ const (
 	inboxPrefix    = "inbox:"
 	inboxNeedsKey  = inboxPrefix + inboxSection
 	inboxFoldKey   = inboxPrefix + "needs-you"
-	inboxMoreKey   = inboxPrefix + "more:"
 	mirrorPrefix   = "mirror:"
 	inboxCap       = 4
-	inboxMoreWord  = "%d more"
-	inboxFoldWord  = "Show 4"
 	inboxSection   = "needs"
-	inboxStoreKey  = "inbox/"
 	inboxNeedsWord = "Needs you"
 	inboxNeedsHelp = "Answer them one by one ⌥⌘J"
 	inboxNeeds     = "0"
@@ -47,6 +46,7 @@ type inboxEntry struct {
 	Since  time.Time
 	Key    string
 	Talk   *agentsapi.NeedTalk
+	Need   *needCard
 	Asks   []inboxAsk
 }
 
@@ -55,6 +55,7 @@ type inboxAsk struct {
 	Label string
 	Words string
 	Since time.Time
+	Need  *needCard
 }
 
 type inboxMemo struct {
@@ -121,9 +122,9 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		entry.Own = askHeaderWord(*info.record) == askHeaderWhy
 		switch {
 		case entry.Gate:
-			entry.Label, entry.Words, entry.Point = info.Title, needWordsUnder(info, ""), info.gatePoint
+			entry.Label, entry.Words, entry.Point, entry.Need = info.Title, needWordsUnder(info, ""), info.gatePoint, needCardOf(info)
 		case entry.Card:
-			entry.Label, entry.Words, entry.Talk = info.Title, needWordsUnder(info, ""), info.entry.Talk
+			entry.Label, entry.Words, entry.Talk, entry.Need = info.Title, needWordsUnder(info, ""), info.entry.Talk, needCardOf(info)
 		case entry.Open:
 		case info.browserWaits(), info.PendingSummary != nil:
 			entry.Words = needWordsUnder(info, "")
@@ -181,7 +182,9 @@ func asksUnder(infos []sessionInfo, kids map[string][]int, root int, since time.
 	add := func(host, asker int, t time.Time) {
 		words := cmp.Or(needWordsUnder(infos[asker], ""), infos[asker].AskDocLine)
 		if i, ok := at[host]; ok {
-			out[i].Words = cmp.Or(out[i].Words, words)
+			if out[i].Words == "" && words != "" {
+				out[i].Words, out[i].Need = words, needCardOf(infos[asker])
+			}
 			return
 		}
 		at[host] = len(out)
@@ -189,7 +192,7 @@ func asksUnder(infos []sessionInfo, kids map[string][]int, root int, since time.
 		if infos[host].Kind == kindRun {
 			id = runPrefix + id
 		}
-		out = append(out, inboxAsk{ID: id, Label: cmp.Or(infos[host].Title, newSessionText), Words: words, Since: t})
+		out = append(out, inboxAsk{ID: id, Label: cmp.Or(infos[host].Title, newSessionText), Words: words, Since: t, Need: needCardOf(infos[asker])})
 	}
 	seen := map[int]bool{}
 	var walk func(i, host int)
@@ -254,7 +257,8 @@ func inboxKey(entry inboxEntry) string {
 	return section + entry.Since.UTC().Format(startLayout) + " " + entry.ID
 }
 
-func (m *inboxMemo) apply(workspace string, infos []sessionInfo) {
+// apply keeps since when each entry waits. A list with rows left out keeps nothing, or the times of those rows would be lost.
+func (m *inboxMemo) apply(workspace string, infos []sessionInfo, keep bool) {
 	entries := inboxEntries(infos)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -266,13 +270,15 @@ func (m *inboxMemo) apply(workspace string, infos []sessionInfo) {
 		if seen, ok := m.since[entry.ID]; ok && seen.open == entry.Open {
 			entry.Since = seen.at
 		}
-		m.since[entry.ID] = inboxSeen{workspace: workspace, open: entry.Open, at: entry.Since}
+		if keep {
+			m.since[entry.ID] = inboxSeen{workspace: workspace, open: entry.Open, at: entry.Since}
+		}
 		entry.Key = inboxKey(entry)
 		entries[i] = entry
 		members[entry.ID] = i
 	}
 	for id, seen := range m.since {
-		if _, ok := members[id]; !ok && seen.workspace == workspace {
+		if _, ok := members[id]; !ok && keep && seen.workspace == workspace {
 			delete(m.since, id)
 		}
 	}
@@ -298,63 +304,6 @@ func inboxOf(infos []sessionInfo) []inboxEntry {
 	}
 	slices.SortFunc(out, func(x, y inboxEntry) int { return strings.Compare(x.Key, y.Key) })
 	return out
-}
-
-func capInbox(items []sdui.TreeItem, more map[string]bool, picked string) []sdui.TreeItem {
-	if len(items) <= inboxCap {
-		return items
-	}
-	row := sdui.TreeItem{ID: inboxMoreKey + inboxSection, Action: true, Muted: true, Thin: true}
-	if more[inboxSection] {
-		row.Label, row.Icon = inboxFoldWord, "chevron.up"
-		return append(items, row)
-	}
-	shown, left := pageOf(items, inboxCap, func(item sdui.TreeItem) bool { return showsRow([]sdui.TreeItem{item}, picked) })
-	if left == 0 {
-		return shown
-	}
-	row.Label, row.Icon = fmt.Sprintf(inboxMoreWord, left), "chevron.down"
-	return append(shown[:len(shown):len(shown)], row)
-}
-
-func (a *app) inboxMore(ctx context.Context, workspaceID string) (map[string]bool, error) {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	loaded, more := p.inboxLoaded, maps.Clone(p.inboxMore)
-	a.uiMu.Unlock()
-	if loaded {
-		return more, nil
-	}
-	var stored map[string]bool
-	if _, err := a.host.StorageGet(ctx, inboxStoreKey+workspaceID, &stored); err != nil {
-		return nil, err
-	}
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if !p.inboxLoaded {
-		p.inboxMore, p.inboxLoaded = stored, true
-	}
-	return maps.Clone(p.inboxMore), nil
-}
-
-func (a *app) toggleInboxMore(ctx context.Context, workspaceID, section string) error {
-	more, err := a.inboxMore(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
-	if more == nil {
-		more = map[string]bool{}
-	}
-	if more[section] {
-		delete(more, section)
-	} else {
-		more[section] = true
-	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	p.inboxMore = maps.Clone(more)
-	a.uiMu.Unlock()
-	return a.host.StorageSet(ctx, inboxStoreKey+workspaceID, more)
 }
 
 func gateInboxItem(entry inboxEntry) sdui.TreeItem {
@@ -385,4 +334,72 @@ func cardInboxItem(entry inboxEntry, now time.Time) sdui.TreeItem {
 		}
 	}
 	return item
+}
+
+type inboxRoutes struct {
+	app    *app
+	store  *news.Store
+	host   *pluginsdk.Host
+	people *personNeeds
+}
+
+func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if r.Person == "" {
+		return sdui.Screen{}, errUserAction
+	}
+	spaces, err := b.host.ListWorkspaces(ctx)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	owner := notify.For("", r.Person)
+	names := map[string]string{}
+	for _, w := range spaces {
+		if owner || b.people.sees(w.ID, r.Person) {
+			names[w.ID] = w.Name
+		}
+	}
+	rows := slices.DeleteFunc(b.store.Notices(r.Person), func(n news.Notice) bool { _, ok := names[n.Workspace]; return !ok })
+	items := make([]sdui.Item, 0, len(rows))
+	for _, n := range rows {
+		item := sdui.Item{ID: n.ID, Label: cmp.Or(n.Title, n.Kind), Detail: n.Message, Caption: names[n.Workspace], Faint: n.Read}
+		items = append(items, item)
+	}
+	list := sdui.List("notices", items, "")
+	list.Props["notices"] = rows
+	activity := map[string]workspaceActivity{}
+	if owner {
+		activity = b.app.workspaceActivities(true, func(rec record) string { return b.app.branchOf(ctx, rec) })
+	}
+	b.people.addTo(activity, r.Person, maps.Keys(names))
+	for id := range activity {
+		if _, ok := names[id]; !ok {
+			delete(activity, id)
+		}
+	}
+	list.Props["activity"] = activity
+	list.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoEvent, Action: "opened", Offline: sdui.OfflineRead}}
+	return sdui.Screen{Tree: list, Meta: sdui.ScreenMeta{Title: "Inbox"}}, nil
+}
+
+func (b inboxRoutes) opened(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !personDevice(ev.IsPerson(), ev.By.Person, ev.By.Device) {
+		return sdui.Result{}, errUserAction
+	}
+	var value struct {
+		ID  string   `json:"id"`
+		IDs []string `json:"ids"`
+	}
+	if len(ev.Value) > 0 {
+		if err := decode(ev.Value, &value); err != nil {
+			return sdui.Result{}, err
+		}
+	}
+	if id := cmp.Or(value.ID, ev.Item); id != "" {
+		value.IDs = append(value.IDs, id)
+	}
+	changed, err := b.store.Opened(ctx, ev.By.Person, value.IDs)
+	if changed {
+		err = b.host.Invalidate(ctx, "", routeInbox, nil)
+	}
+	return sdui.Result{}, err
 }

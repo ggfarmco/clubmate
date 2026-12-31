@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/toolgate"
@@ -36,7 +36,6 @@ var (
 
 	errDiscussOrigin  = errors.New("invalid_params: only the backlog plugin may start, change or end a discussion")
 	errDiscussTask    = errors.New("invalid_params: discuss needs task, a task number")
-	errDiscussAgent   = errors.New("invalid_params: only Claude and Codex sessions can hold a discussion")
 	errDiscussMode    = errors.New("the agent offers no mode in which it asks before it changes files, so it cannot hold a discussion")
 	errDiscussHook    = errors.New("Clubmate could not write the discussion's edit block")
 	errDiscussHandoff = errors.New("a discussion can't be handed off: start the work or end the discussion first")
@@ -187,7 +186,11 @@ func (a *app) discussEndCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 }
 
 func (a *app) startDiscussed(ctx context.Context, s *session, prompt string) (discussEndResult, error) {
-	lifted, err := a.liftDiscussion(ctx, s, prompt)
+	first := promptArgs{Text: prompt, User: true}
+	if err := first.sign(ctx); err != nil {
+		return discussEndResult{}, err
+	}
+	lifted, err := a.liftDiscussion(ctx, s, first)
 	if err != nil {
 		return discussEndResult{}, err
 	}
@@ -205,7 +208,7 @@ func (a *app) startDiscussed(ctx context.Context, s *session, prompt string) (di
 	return res, a.submit(s, nil)
 }
 
-func (a *app) liftDiscussion(ctx context.Context, s *session, prompt string) (bool, error) {
+func (a *app) liftDiscussion(ctx context.Context, s *session, first promptArgs) (bool, error) {
 	s.attachMu.Lock()
 	defer s.attachMu.Unlock()
 	repo := a.hookRepoOf(ctx, s.snapshot())
@@ -228,13 +231,13 @@ func (a *app) liftDiscussion(ctx context.Context, s *session, prompt string) (bo
 	defer s.mu.Unlock()
 	s.loadLocked()
 	s.rec.Discuss = &next
-	if prompt != "" {
-		s.enqueueLocked(promptArgs{Text: prompt, User: true})
+	if first.Text != "" {
+		s.enqueueLocked(first)
 	}
 	return true, nil
 }
 
-func (s *session) noteDiscussMode(modes *acp.SessionModeState) {
+func (s *session) noteDiscussMode(modes *harness.ModeState) {
 	if modes == nil {
 		return
 	}
@@ -247,7 +250,7 @@ func (s *session) noteDiscussMode(modes *acp.SessionModeState) {
 	}
 }
 
-func (a *app) enterDiscussMode(ctx context.Context, s *session, p *agentProc, rec record, agentID, hookDir string, modes *acp.SessionModeState) error {
+func (a *app) enterDiscussMode(ctx context.Context, s *session, p *agentProc, rec record, agentID, hookDir string, modes *harness.ModeState) error {
 	if hookable(rec) && (hookDir == "" || !hookDirReady(hookDir)) {
 		a.dropMode(s, p, agentID)
 		return errDiscussHook
@@ -306,7 +309,7 @@ func (a *app) writeDiscussHookLocked(rec record, repo hookRepo, gates []gateConf
 	return writeToolHook(a.discussHookDir(rec), toolHookBinary(), rules, a.slotHookEntry())
 }
 
-func (s *session) discussCallOf(req acp.RequestPermissionRequest) discussCall {
+func (s *session) discussCallOf(req harness.PermissionRequest) discussCall {
 	call, tool, input := s.callOf(req)
 	c := discussCall{id: call, tool: tool, input: input}
 	var fields struct {
@@ -325,20 +328,20 @@ func (s *session) discussCallOf(req acp.RequestPermissionRequest) discussCall {
 	return c
 }
 
-func (s *session) refuseDiscussed(req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
+func (s *session) refuseDiscussed(req harness.PermissionRequest) (harness.PermissionOutcome, bool) {
 	rec := s.snapshot()
 	if !rec.discusses() {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	c := s.discussCallOf(req)
 	if !slices.Contains(editKinds, c.kind) && !slices.Contains(rec.Discuss.blocked(), c.tool) {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	note := rec.discussNote()
 	s.mu.Lock()
 	dir := s.hookDir
 	s.markCallLocked(req.SessionID, c.id, &gateMark{State: callStateRefd, Word: discussRefused, Reason: note})
-	if !agent.Can(agentOf(rec)).CallGates && !s.noted {
+	if !hookable(rec) && !s.noted {
 		s.refused = cmp.Or(c.tool, c.kind)
 	}
 	s.mu.Unlock()
@@ -349,26 +352,26 @@ func (s *session) refuseDiscussed(req acp.RequestPermissionRequest) (acp.Permiss
 	return nightOutcome(req.Options), true
 }
 
-func (s *session) allowDiscussed(request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
+func (s *session) allowDiscussed(request string, req harness.PermissionRequest) (harness.PermissionOutcome, bool) {
 	rec := s.snapshot()
 	out, ok := allowOnce(req.Options)
 	if !ok || !rec.discusses() || !s.discussCallOf(req).passes(*rec.Discuss) {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.userOnly[request] {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	return out, true
 }
 
-func allowOnce(options []acp.PermissionOption) (acp.PermissionOutcome, bool) {
-	i := slices.IndexFunc(options, func(o acp.PermissionOption) bool { return o.Kind == optionAllow })
+func allowOnce(options []harness.PermissionOption) (harness.PermissionOutcome, bool) {
+	i := slices.IndexFunc(options, func(o harness.PermissionOption) bool { return o.Kind == optionAllow })
 	if i < 0 {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
-	return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: options[i].OptionID}, true
+	return harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: options[i].OptionID}, true
 }
 
 func (c discussCall) passes(d discussInfo) bool {

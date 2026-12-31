@@ -5,6 +5,7 @@ import Synchronization
 import XCTest
 
 import ClubmateKit
+import ClubmateProtocol
 
 @MainActor
 final class StoresTests: XCTestCase {
@@ -15,23 +16,19 @@ final class StoresTests: XCTestCase {
         core = nil
     }
 
-    func testFocusToAChatSlotShowsTheChatBeforeTheSlotIsRendered() async throws {
-        let client = try await startCore()
-        let workspace = try await client.createWorkspace(name: "demo")
-        let store = WorkspaceUIStore(client: client, workspaceID: workspace.id)
-        try await store.start()
-        store.pickRow("r1", in: "echo")
-        guard let paths = core?.paths else { throw TestFailure(description: "no core") }
-        let caller = try await CoreClient.connect(paths: paths)
-        _ = try await caller.call(method: "ui.focus", params: .object([
-            "workspaceId": .string(workspace.id), "section": .string("echo"), "slot": .string("echo.chat"),
-        ]))
-        try await waitUntil { store.focusRequest?.slot == "echo.chat" }
-        XCTAssertFalse(store.hasSlot("echo.chat"))
-        XCTAssertEqual(store.chatHidden, ["echo": false])
-        await caller.close()
-        await store.stop()
-        await client.close()
+    func testRestartKeepsTheNvimItAskedAboutWhenTheSelectionMoves() async {
+        var selected = "/w/a"
+        var ran: [JSONValue] = []
+        let outcome = await NvimRestart.run(root: selected, name: "a") { command in
+            ran.append(command.args)
+            return ran.count == 1 ? .failure(.rpc(code: 1, message: "unsaved buffers: x.go")) : .success(.null)
+        } confirm: { _ in
+            selected = "/w/b"
+            return true
+        }
+        XCTAssertEqual(selected, "/w/b")
+        XCTAssertEqual(outcome, .restarted)
+        XCTAssertEqual(ran, [.object(["root": .string("/w/a")]), .object(["root": .string("/w/a"), "force": .bool(true)])])
     }
 
     private let exited = SDUINode(type: "stack", children: [SDUINode(type: "text", props: ["text": .string("Terminal exited (code 0)")]), SDUINode(type: "button", id: "restart")])

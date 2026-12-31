@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+extension VoicePointer {
+    /// Capture the drawn page once, before the audio source asks for permission.
+    public static func mac(section: String, drawn: PageRoute?) -> VoicePointer {
+        VoicePointer(section: section, page: drawn.map { Page(route: $0.route, params: $0.params) })
+    }
+}
+
 @MainActor
 public protocol VoiceAudioSource: AnyObject {
     var permissionPrompts: Bool { get }

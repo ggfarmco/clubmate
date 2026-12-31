@@ -9,8 +9,8 @@ import (
 	"slices"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent/claude"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -50,7 +50,7 @@ func (ns *nightShift) spawnNight(spec nightSpec) (*session, error) {
 	if !spec.confinable() {
 		return nil, errNightSpec
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(ns.host.Own("start a night session"), callTimeout)
 	defer cancel()
 	if _, _, err := workspaceRoot(ctx, ns.host, spec.Workspace); err != nil {
 		return nil, err
@@ -81,12 +81,12 @@ func (s *session) noteRefused() {
 	s.changed(changeUpdate, true)
 }
 
-func nightOutcome(options []acp.PermissionOption) acp.PermissionOutcome {
-	i := slices.IndexFunc(options, func(o acp.PermissionOption) bool { return o.Kind == rejectOnce })
+func nightOutcome(options []harness.PermissionOption) harness.PermissionOutcome {
+	i := slices.IndexFunc(options, func(o harness.PermissionOption) bool { return o.Kind == rejectOnce })
 	if i < 0 {
-		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 	}
-	return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: options[i].OptionID}
+	return harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: options[i].OptionID}
 }
 
 func hiddenFrom(cmd pluginsdk.CommandRun, rec record) bool {

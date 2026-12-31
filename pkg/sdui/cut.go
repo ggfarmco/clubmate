@@ -31,16 +31,6 @@ func (k *Keyed) ChildIDs(id string) []string {
 	return ids
 }
 
-func SplitRows(raw json.RawMessage) ([]string, []json.RawMessage, bool) {
-	rs, ok := parseRows(raw)
-	return rs.ids, rs.rows, ok
-}
-
-func JoinRows(rows []json.RawMessage) json.RawMessage {
-	rs := rowSet{rows: rows}
-	return rs.json()
-}
-
 func (k *Keyed) graft(src *Keyed, i, parent int32, cuts map[string]Cut) bool {
 	n := src.nodes[i]
 	cut, changed := cuts[n.id]

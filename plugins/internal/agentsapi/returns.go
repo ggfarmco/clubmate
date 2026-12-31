@@ -30,6 +30,19 @@ type ReturnList struct {
 
 func (l ReturnList) Node() (sdui.Node, DecisionStep) {
 	rows, more := ReturnRows(l.Places, l.Earlier, l.Level)
+	return l.node(rows, more)
+}
+
+// LocalNode leaves the choice in the form. The caller can reveal the next
+// group locally without submitting the other fields.
+func (l ReturnList) LocalNode(level int) (sdui.Node, DecisionStep, string) {
+	rows, more := ReturnRows(l.Places, l.Earlier, level)
+	l.Action = ""
+	n, picked := l.node(rows, more)
+	return n, picked, more
+}
+
+func (l ReturnList) node(rows []DecisionStep, more string) (sdui.Node, DecisionStep) {
 	if len(rows) == 0 {
 		return sdui.Node{}, DecisionStep{}
 	}
@@ -45,10 +58,14 @@ func (l ReturnList) Node() (sdui.Node, DecisionStep) {
 	for i, s := range rows {
 		p.Options = append(p.Options, sdui.ChoiceOption{Value: s.ID, Label: s.Label(), Description: s.Note(), On: s.ID == picked.ID, Shortcut: OptionKey(i)})
 	}
-	if more != "" {
+	if more != "" && l.Action != "" {
 		p.Options = append(p.Options, sdui.ChoiceOption{Value: ReturnMore, Label: more, Shortcut: OptionKey(len(rows)), More: true})
 	}
-	return sdui.WithAction(sdui.Choice(returnNode(l.ID, l.Level), p), l.Action), picked
+	list := sdui.Choice(returnNode(l.ID, l.Level), p)
+	if l.Action != "" {
+		list = sdui.WithAction(list, l.Action)
+	}
+	return list, picked
 }
 
 func (l ReturnList) Of(values map[string]any) (DecisionStep, bool) {

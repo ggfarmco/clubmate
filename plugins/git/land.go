@@ -83,6 +83,7 @@ type landCheckCall struct {
 type landCheckReply struct {
 	Refuse string   `json:"refuse"`
 	Busy   []string `json:"busy"`
+	Waits  bool     `json:"waits"`
 }
 
 type landGateReply struct {
@@ -114,6 +115,7 @@ type landPlan struct {
 	keep   bool
 	caller string
 	busy   []string
+	waits  bool
 
 	receipt *testReceipt
 }
@@ -178,7 +180,7 @@ func landCommand(ctx context.Context, a *app, c call) (any, error) {
 		if check.Refuse != "" {
 			return nil, errors.New(check.Refuse)
 		}
-		p.busy = check.Busy
+		p.busy, p.waits = check.Busy, check.Waits
 	}
 	if p.tree == "" {
 		return p.cleanup(ctx, a, c.h, c.workspaceID, landResult{Into: p.into, Source: p.source, Note: fmt.Sprintf(nothingToLand, p.source, p.into)}), nil
@@ -536,8 +538,8 @@ func (p *landPlan) cleanup(ctx context.Context, a *app, h *pluginsdk.Host, works
 	}
 	use, err := worktreeUsers(ctx, h, workspaceID, p.own.Path)
 	if err == nil && len(use.editors) > 0 {
-		p.markKept(ctx, h, workspaceID)
-		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: it is open in the editor; Clubmate removes it once the editor lets it go or you leave the workspace, or you remove it from the app.")
+		p.markKept(ctx, h, workspaceID, false)
+		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: it is open in the editor; Clubmate removes it once the editor lets it go or no device has shown it for 10 minutes, or you remove it from the app.")
 		return res
 	}
 	if err != nil || len(use.terminals) > 0 {
@@ -546,6 +548,11 @@ func (p *landPlan) cleanup(ctx context.Context, a *app, h *pluginsdk.Host, works
 	}
 	if len(p.busy) > 0 {
 		res.Note = strings.TrimSpace(res.Note + " Kept the worktree and branch: an agent turn still runs in it (" + strings.Join(p.busy, ", ") + ").")
+		return res
+	}
+	if p.waits {
+		p.markKept(ctx, h, workspaceID, true)
+		res.Note = strings.TrimSpace(res.Note + " The worktree and branch stay until your turn ends; Clubmate removes them then.")
 		return res
 	}
 	if _, err := mutate(ctx, top, "worktree", "remove", p.own.Path); err != nil {

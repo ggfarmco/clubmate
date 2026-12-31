@@ -90,7 +90,7 @@
     {"id": "P-Gate-Held-Call", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Agents", "state": "a call held by a gate", "args": "-landReview YES -open agents/agt_00000000000000bb"},
     {"id": "P-Run-Approve", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Agents", "state": "a graph run that waits for a step's approval", "args": "-runs YES -workspace prj_00000000000000f2 -open agents/gr_0000000000000004"},
     {"id": "P-Task-Repos", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Agents", "state": "a task across repos that asks to connect one", "args": "-taskFixture connect -open agents/agt_0000000000000031"},
-    {"id": "P-Usage", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Agents", "state": "the Claude usage sheet near the limit", "args": "-usage warning -open usage"},
+    {"id": "P-Usage", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Agents", "state": "the Usage limits sheet near the limit", "args": "-usage warning -open usage"},
     {"id": "P-Limit-Reached", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Agents", "state": "the list when the usage limit is reached", "args": "-usage reached -open agents"},
     {"id": "P-Ask-Doc-Card", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Ask doc", "state": "the card in the session", "args": "-askDoc YES -open agents/agt_00000000000000d1"},
     {"id": "P-Ask-Doc-Page", "device": "iphone", "look": "dark", "size": "iPhone 18 Pro", "screen": "Ask doc", "state": "the page, 3 of 5 answered", "args": "-askDoc YES -open askdoc/agt_00000000000000d1/ask-3", "wait": 6},

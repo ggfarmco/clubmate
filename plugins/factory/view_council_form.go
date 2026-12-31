@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -47,30 +46,6 @@ func (d councilDraft) start(kind string) string {
 		return choiceVote
 	}
 	return ""
-}
-
-func (a *app) councilFormOf(ws string, b Board, q url.Values, f pageForm) pageForm {
-	if f.Kind == "" && isCouncilForm(q.Get(queryForm)) {
-		f = pageForm{Kind: q.Get(queryForm), Step: q.Get(queryRole), At: q.Get(queryStep)}
-		s, _ := stepOf(b, f.At)
-		f.Council = newCouncilDraft(s)
-		f.Cursor = f.Council.start(f.Kind)
-	}
-	if !isCouncilForm(f.Kind) {
-		return f
-	}
-	s, ok := stepOf(b, f.At)
-	switch {
-	case !ok || s.Role != f.Step || councilBlocked(s, f.Kind) != "":
-		if r, ok := roleOf(b, f.Step); ok {
-			return a.roleForm(ws, r)
-		}
-		return pageForm{}
-	case !f.Council.Base.equal(councilOf(s)):
-		f.Council = newCouncilDraft(s)
-		f.Council.Changed = true
-	}
-	return f
 }
 
 func (a *app) openCouncilForm(ws, id string, b Board, f pageForm, step, kind string, mac bool) any {
@@ -132,8 +107,10 @@ func (a *app) decidesAfter(ws string, b Board, s Step) string {
 		return "Nobody"
 	case s.Gate.Committee != nil:
 		return committeeWords(b, s)
-	case a.isOwner(s.Gate.Decider):
-		return "You"
+	case isHuman(s.Gate.Decider):
+		return upperFirst(a.forGate(ws, b, s).whom())
+	case s.Gate.Decider == userLocal:
+		return a.whoDid(ws, userLocal)
 	}
 	return a.shortName(ws, s.Gate.Decider)
 }
@@ -167,7 +144,7 @@ func (a *app) councilFormView(ws, id string, b Board, f pageForm, mac bool) sdui
 
 func (a *app) expertsBody(ws, id string, b Board, s Step, d councilDraft, cursor string) []sdui.Node {
 	who := "before " + stepLead(b, s.ID)
-	if r, ok := roleOf(b, s.Role); ok && isUserAddress(r.Filler) {
+	if r, ok := roleOf(b, s.Role); ok && isHuman(r.Filler) {
 		who = "before you take the step"
 	}
 	about := sdui.MutedText("They read the card at the same time, " + who + ". Nobody sees another opinion until all are done.")
@@ -186,7 +163,7 @@ func (a *app) seatPicker(ws, id string, b Board, s Step, picked []string, cursor
 func (a *app) seatChoices(ws string, b Board, s Step, picked []string) []sdui.Item {
 	roles := slices.DeleteFunc(slices.Clone(b.Roles), func(r Role) bool { return r.ID == s.Role })
 	rank := func(r Role) int {
-		if isUserAddress(r.Filler) {
+		if isHuman(r.Filler) {
 			return 2
 		}
 		return min(len(roleSteps(b, r)), 1)
@@ -196,10 +173,11 @@ func (a *app) seatChoices(ws string, b Board, s Step, picked []string) []sdui.It
 	})
 	items := make([]sdui.Item, 0, len(roles))
 	for _, r := range roles {
-		if isUserAddress(r.Filler) {
-			why := "your own role"
-			if s.Gate != nil && isUserAddress(s.Gate.Decider) {
-				why = "you decide at the gate"
+		if isHuman(r.Filler) {
+			role := a.asFor(ws, a.liveHuman(ws, b.ID, r.Filler))
+			why := role.whose() + " own role"
+			if s.Gate != nil && isHuman(s.Gate.Decider) {
+				why = a.forGate(ws, b, s).voice("you decide at the gate", "%s decides at the gate")
 			}
 			items = append(items, sdui.Item{ID: choiceSeat + r.ID, Label: r.Title, Caption: why, Disabled: true, Grid: &sdui.ItemGrid{Label: r.Title, Still: true, Now: []sdui.GridNow{{Text: why, Tone: "neutral"}}}})
 			continue
@@ -228,7 +206,7 @@ func (a *app) seatRuntime(ws string, r Role) string {
 	for _, addr := range a.workers(ws, r) {
 		name, _ := modelOf(addr)
 		if ag, ok := a.agentAt(ws, addr); ok {
-			name = cmp.Or(ag.Runtime, defaultRuntime)
+			name = cmp.Or(ag.Runtime, legacyRuntime)
 		}
 		if name = titleCase(name); name != "" && !slices.Contains(out, name) {
 			out = append(out, name)
@@ -323,7 +301,7 @@ func (a *app) councilStops(ws string, b Board, f pageForm) []string {
 func (a *app) sessionsFor(ws string, b Board, s Step, experts []string) (n int, costs []seatCost) {
 	for _, id := range append(slices.Clone(experts), s.Role) {
 		r, ok := roleOf(b, id)
-		if !ok || isUserAddress(r.Filler) || id != s.Role && len(a.workers(ws, r)) == 0 {
+		if !ok || isHuman(r.Filler) || id != s.Role && len(a.workers(ws, r)) == 0 {
 			continue
 		}
 		n++
@@ -373,7 +351,7 @@ func (a *app) priceNode(ws string, b Board, s Step, d councilDraft) sdui.Node {
 	if len(d.Now.Experts) > 0 {
 		lead := " and " + stepLead(b, s.ID)
 		experts := n - 1
-		if r, _ := roleOf(b, s.Role); isUserAddress(r.Filler) {
+		if r, _ := roleOf(b, s.Role); isHuman(r.Filler) {
 			lead, experts = "", n
 		}
 		nodes = append(nodes, sdui.MutedText(strings.TrimSpace(countNoun(experts, "expert")+lead+". "+limitText(costs))))
@@ -394,7 +372,7 @@ func (a *app) councilEffect(ws string, b Board, s Step, d councilDraft, kind str
 		if k != nil && k.Step == s.ID && !k.Closed && !k.Over && c.live(k) {
 			seated = append(seated, "#"+cardNo(c))
 		}
-		if r, ok := a.openGateOf(ws, c); ok && kind == formDecides && isUserAddress(r.To) {
+		if r, ok := a.openGateOf(ws, c); ok && kind == formDecides && isHuman(r.To) {
 			waits = append(waits, "#"+cardNo(c))
 		}
 	}
@@ -446,9 +424,7 @@ func (a *app) councilAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		}
 		args := newCouncilArgs(b.ID, s.ID, d.next(), d.Base)
 		if _, err := a.run(ctx, ev, cmdid.FactoryCouncilSet, args); err != nil {
-			if errors.Is(err, errCouncilStale) {
-				return nil, true, nil
-			}
+
 			return nil, true, err
 		}
 		b, _ = a.store.board(ws, b.ID)
@@ -487,7 +463,7 @@ func (a *app) chooseCouncil(ws, id string, b Board, f pageForm, choice string) {
 		d.Now.Committee, d.Others = m, len(m.Roles) > 0 || len(d.Now.Experts) == 0
 	case strings.HasPrefix(choice, choiceSeat):
 		role := strings.TrimPrefix(choice, choiceSeat)
-		if r, ok := roleOf(b, role); !ok || isUserAddress(r.Filler) || role == f.Step {
+		if r, ok := roleOf(b, role); !ok || isHuman(r.Filler) || role == f.Step {
 			return
 		}
 		d = d.toggled(f.Kind, role)

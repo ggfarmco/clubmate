@@ -22,17 +22,28 @@ func failureOf(s agentsapi.Session) string {
 	return sessionError
 }
 
+// readerKey keeps the list of a guest apart: it has only what their rights let them see. The owner, the agents and the plugin share one.
+func readerKey(ctx context.Context) string {
+	person := pluginsdk.AskedBy(ctx)
+	if person == "" {
+		return ""
+	}
+	by, _ := pluginsdk.SubjectFrom(ctx)
+	return person + " " + strings.Join(by.Rights, " ")
+}
+
 type sessions struct {
-	h     *pluginsdk.Host
-	mu    sync.Mutex
-	cache map[string]map[string]agentsapi.Session
+	h  *pluginsdk.Host
+	mu sync.Mutex
+	// cache is by workspace and by readerKey.
+	cache map[string]map[string]map[string]agentsapi.Session
 	gen   map[string]int
 	epoch int
 }
 
 func (s *sessions) lookup(ctx context.Context, workspaceID string) (map[string]agentsapi.Session, bool) {
 	s.mu.Lock()
-	m, ok := s.cache[workspaceID]
+	m, ok := s.cache[workspaceID][readerKey(ctx)]
 	s.mu.Unlock()
 	if ok {
 		return m, true
@@ -57,9 +68,12 @@ func (s *sessions) fetch(ctx context.Context, workspaceID string) (map[string]ag
 	defer s.mu.Unlock()
 	if s.gen[workspaceID] == gen && s.epoch == epoch {
 		if s.cache == nil {
-			s.cache = map[string]map[string]agentsapi.Session{}
+			s.cache = map[string]map[string]map[string]agentsapi.Session{}
 		}
-		s.cache[workspaceID] = m
+		if s.cache[workspaceID] == nil {
+			s.cache[workspaceID] = map[string]map[string]agentsapi.Session{}
+		}
+		s.cache[workspaceID][readerKey(ctx)] = m
 	}
 	return m, true
 }

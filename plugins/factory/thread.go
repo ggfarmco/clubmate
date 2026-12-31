@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
@@ -59,6 +60,8 @@ type threadPostReply struct {
 	Held       []Address `json:"held"`
 	Queued     string    `json:"queued,omitempty"`
 	CapReached bool      `json:"capReached"`
+	Asked      string    `json:"asked,omitempty"`
+	NotAsked   string    `json:"notAsked,omitempty"`
 }
 
 type threadReply struct {
@@ -86,6 +89,7 @@ type poster struct {
 	from    string
 	run     string
 	outside bool
+	tracked bool
 }
 
 type wakeTarget struct {
@@ -125,18 +129,40 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if role, seated := a.seatOfRun(ws, c.ID, p.run); seated && c.atWork().seat(role) != nil {
 		return nil, errSeatPost
 	}
+	post := madeBy(entryPrefix, cmd)
+	if old, ok, err := a.postedBefore(ctx, ws, c, post, post); ok {
+		return old, err
+	}
 	if args.Over {
 		if err := a.sayWhyOver(ctx, ws, c, p, strings.TrimSpace(args.Text)); err != nil {
 			return nil, err
 		}
 	}
 	if user {
-		return a.postByUser(ctx, ws, c, b, args)
+		reply, err := a.postByUser(ctx, ws, c, b, post, args)
+		if err != nil {
+			return nil, err
+		}
+		a.actDone(ctx, ws, c.ID, post)
+		return reply, nil
+	}
+	to, asks, err := a.addressee(ctx, ws, b, args.Text, p.by, a.repliesTo(ws, c.ID, p.run))
+	if err != nil {
+		return nil, err
+	}
+	if asks && cmd.Caller != "" {
+		reply, err := a.askPerson(ctx, ws, c, Entry{ID: post, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run}, to, cmd.Caller)
+		if err != nil {
+			return nil, err
+		}
+		a.answeredBy(ctx, ws, c.ID, p.run)
+		a.actDone(ctx, ws, c.ID, post)
+		return reply, nil
 	}
 	targets := a.mentions(ws, c, b, args.Text, p.by)
 	cl, held := a.store.claim(ws, c.ID)
 	aside := p.run != "" && (!held || cl.Run != p.run)
-	entry, err := a.tl.append(ctx, ws, c.ID, Entry{Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run, Aside: aside})
+	entry, err := a.tl.append(ctx, ws, c.ID, Entry{ID: post, Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run, Aside: aside})
 	if err != nil {
 		return nil, err
 	}
@@ -151,10 +177,11 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		targets = targets[:taken]
 	}
 	reply.Queued = a.queueFor(ctx, ws, c.ID, targets, p.by)
-	wakes, err := a.holdWakes(ctx, ws, c, p, args.Text, "", targets)
+	wakes, err := a.holdWakes(ctx, ws, c, p, entry, "", targets)
 	if err != nil {
 		return nil, err
 	}
+	a.actDone(ctx, ws, c.ID, post)
 	return reply, a.tryWakes(ctx, ws, wakes, reply)
 }
 
@@ -193,7 +220,7 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 			fmt.Fprintf(os.Stderr, "factory: tell card %s of the board change: %v\n", i.Card, err)
 			continue
 		}
-		w := heldWake{ID: id.New("fw"), Card: i.Card, Run: cl.Run, Agent: cl.Agent, Text: text, At: a.now()}
+		w := heldWake{ID: id.New(heldPrefix), Card: i.Card, Run: cl.Run, Agent: cl.Agent, Text: text, At: a.now()}
 		if err := a.store.putWake(ctx, ws, w); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: hold the board change for card %s: %v\n", i.Card, err)
 		}
@@ -204,15 +231,11 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 func (a *app) deliverHeld(ctx context.Context, ws string) {
 	for _, r := range a.store.allRequests(ws) {
 		if r.Paused && len(r.WaitsOn) > 0 && r.Verdict == nil {
-			if ctx, ok := a.cardAction(ctx, ws, r.Card); ok {
-				a.timersGoOn(ctx, ws, r.Card, false)
-			}
+			a.timersGoOn(ctx, ws, r.Card, false)
 		}
 	}
 	for _, w := range a.store.wakeList(ws) {
-		if ctx, ok := a.cardAction(ctx, ws, w.Card); ok {
-			a.passWake(ctx, ws, w)
-		}
+		a.passWake(ctx, ws, w)
 	}
 }
 
@@ -257,7 +280,7 @@ func (a *app) sentFailed(ctx context.Context, ev ExecEvent) {
 
 func (a *app) poster(ctx context.Context, cmd pluginsdk.CommandRun, card string, user bool) poster {
 	if user {
-		return poster{by: userLocal}
+		return poster{by: actorOf(ctx)}
 	}
 	if run, ok := a.runOfCaller(ctx, cmd); ok {
 		if agent, ok := a.cardRun(cmd.WorkspaceID, card, run); ok {
@@ -410,9 +433,6 @@ func (a *app) takeOutsideWakes(ctx context.Context, ws, card string, n int) (int
 }
 
 func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, error) {
-	if err := a.stillCard(ctx, ws, w.Card); err != nil {
-		return false, err
-	}
 	keep, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 	defer cancel()
 	delivered, err := a.deliverWake(ctx, keep, ws, w)
@@ -437,7 +457,7 @@ func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, e
 }
 
 func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (bool, error) {
-	if !a.exec.Capacity(a.wakeRuntime(ws, w)).Free {
+	if !a.exec.Capacity(a.wakeRoute(ws, w)).Free {
 		return false, nil
 	}
 	cl, held := a.store.claim(ws, w.Card)
@@ -490,16 +510,13 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run, true); err != nil {
 			return err
 		}
-		if err := a.stillCard(ctx, ws, w.Card); err != nil {
-			return err
-		}
 	}
 	if rested {
 		if err := a.store.updatePast(ctx, ws, w.Card, w.Run, func(p *pastRun) { p.Over = false }); err != nil {
 			return err
 		}
 	}
-	err := a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
+	err := a.exec.Deliver(ctx, Delivery{Key: w.ID, Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
 	if err != nil && rested {
 		return errors.Join(err, a.turnIsOver(context.WithoutCancel(ctx), ws, w.Card, w.Run))
 	}
@@ -532,13 +549,19 @@ func (a *app) answerLoads(ws string, w heldWake) (loads, loads) {
 	return load, answers
 }
 
-func (a *app) wakeRuntime(ws string, w heldWake) string {
+// wakeRoute is the runtime and the model that the woken run goes on with.
+func (a *app) wakeRoute(ws string, w heldWake) (runtime, model string) {
+	who, _ := a.participantOf(ws, w.Agent)
+	who.Runtime = cmp.Or(who.Runtime, legacyRuntime)
 	runs := append(a.openRuns(ws, w.Card), a.store.pastRuns(ws, w.Card)...)
 	if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == w.Run }); i >= 0 && runs[i].Runtime != "" {
-		return runs[i].Runtime
+		model = runs[i].Model
+		if model == "" && runs[i].Runtime == who.Runtime {
+			model = who.Model
+		}
+		return runs[i].Runtime, model
 	}
-	runtime, _ := a.runtimeOf(ws, w.Agent)
-	return cmp.Or(runtime, defaultRuntime)
+	return who.Runtime, who.Model
 }
 
 func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string) {
@@ -553,7 +576,7 @@ func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string)
 		return
 	}
 	if cl, held := a.store.claim(ws, c.ID); held && cl.Run == w.From {
-		told := heldWake{ID: id.New("fw"), Card: c.ID, Run: cl.Run, Agent: cl.Agent, Text: unansweredWake(c, a.whoName(ws, w.Agent), text), At: a.now()}
+		told := heldWake{ID: id.New(heldPrefix), Card: c.ID, Run: cl.Run, Agent: cl.Agent, Text: unansweredWake(c, a.whoName(ws, w.Agent), text), At: a.now()}
 		if err := a.store.putWake(ctx, ws, told); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: tell run %s of an unanswered mention: %v\n", cl.Run, err)
 		}
@@ -581,7 +604,7 @@ func wakeText(c Card, p poster, text string) string {
 		who += " (from " + p.from + ")"
 	}
 	language := ""
-	if p.by == userLocal {
+	if isHuman(p.by) {
 		language = " The user reads your answer: write it in the language of their message."
 	}
 	return fmt.Sprintf("%s wrote in the thread of card #%s %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}.%s Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, cardNo(c), c.Title, c.ID, text, c.ID, language)
@@ -609,23 +632,33 @@ func changeSummary(b Board, i Impact) string {
 }
 
 func mentioned(lower, name string) bool {
+	from, _ := mentionAt(lower, name)
+	return from >= 0
+}
+
+// mentionAt finds @name as a whole word: an address of a mail names nobody.
+func mentionAt(lower, name string) (from, to int) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
-		return false
+		return -1, -1
 	}
 	needle := "@" + name
-	for rest := lower; ; {
-		i := strings.Index(rest, needle)
+	for at := 0; ; {
+		i := strings.Index(lower[at:], needle)
 		if i < 0 {
-			return false
+			return -1, -1
 		}
-		rest = rest[i+len(needle):]
-		next, _ := firstRune(rest)
-		if next == 0 || !unicode.IsLetter(next) && !unicode.IsDigit(next) && next != '_' && next != '-' {
-			return true
+		from, to = at+i, at+i+len(needle)
+		before, _ := utf8.DecodeLastRuneInString(lower[:from])
+		next, _ := firstRune(lower[to:])
+		if !inName(before) && !inName(next) {
+			return from, to
 		}
+		at = to
 	}
 }
+
+func inName(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' }
 
 func firstRune(s string) (rune, bool) {
 	for _, r := range s {

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"clubmate/pkg/files"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/agents/internal/turntimes"
@@ -65,7 +66,6 @@ type timesKeeper struct {
 	dir   string
 	after time.Duration
 	wake  chan struct{}
-	shown func(key reportKey) bool
 
 	mu      sync.Mutex
 	due     map[string]time.Time
@@ -152,11 +152,11 @@ type timesRows struct {
 
 func newTimesKeeper(a *app) *timesKeeper {
 	return &timesKeeper{
-		a:       a,
-		dir:     filepath.Join(a.stateDir, timesDirName),
-		after:   envDelay(timesAfterEnv, timesAfter),
-		wake:    make(chan struct{}, 1),
-		shown:   a.timesShown,
+		a:     a,
+		dir:   filepath.Join(a.stateDir, timesDirName),
+		after: envDelay(timesAfterEnv, timesAfter),
+		wake:  make(chan struct{}, 1),
+
 		due:     map[string]time.Time{},
 		cache:   map[reportKey]*timesReport{},
 		gens:    map[string]int{},
@@ -580,7 +580,7 @@ func (k *timesKeeper) stepStale(now time.Time) bool {
 	key := k.stale[i]
 	k.stale = slices.Delete(k.stale, i, i+1)
 	c := k.cache[key]
-	if c == nil || c.ready && now.Sub(c.used) > timesFresh && !k.shownUnlocked(key) {
+	if c == nil || c.ready && now.Sub(c.used) > timesFresh {
 		if c != nil {
 			c.queued = false
 		}
@@ -604,19 +604,12 @@ func (k *timesKeeper) stepStale(now time.Time) bool {
 		logError("compute times", err)
 		return true
 	}
-	if every := againAfter(r, k.works(key)); every > 0 && k.shown(key) {
-		k.mu.Lock()
-		c.again = now.Add(every)
-		k.mu.Unlock()
+	// A subscribed client calls report on refresh and schedules the next live sample.
+	if k.a.host != nil {
+		logError("refresh times", k.a.host.Invalidate(k.a.host.Own("redraw the times"), key.Workspace, routeTimesPage, nil))
 	}
 	k.a.kick(key.Workspace)
 	return true
-}
-
-func (k *timesKeeper) shownUnlocked(key reportKey) bool {
-	k.mu.Unlock()
-	defer k.mu.Lock()
-	return k.shown(key)
 }
 
 func (k *timesKeeper) stepOld(now time.Time) bool {
@@ -779,10 +772,18 @@ func (k *timesKeeper) meter(src timesSource, f *os.File) (*timesMeter, error) {
 	if !continues(f, info.Size(), cursor) {
 		cursor, last = turntimes.Cursor{}, nil
 	}
-	mt := &timesMeter{Meter: turntimes.NewMeter(src.Agent, last), off: cursor.Off, paths: map[string]string{}, read: map[string]int64{}}
+	mt := &timesMeter{Meter: turntimes.NewMeter(src.Agent, callTimes(src.Agent), last), off: cursor.Off, paths: map[string]string{}, read: map[string]int64{}}
 	mt.Resume(cursor.Off, cursor.Last)
 	k.meters[src.ID] = mt
 	return mt, nil
+}
+
+// callTimes reads a journal with care when its agent says nothing about it.
+func callTimes(agentID string) turntimes.Traits {
+	if t, ok := agentByID(agentID).(agent.Timed); ok {
+		return t.CallTimes()
+	}
+	return turntimes.Traits{JoinsCalls: true}
 }
 
 func continues(f *os.File, size int64, c turntimes.Cursor) bool {

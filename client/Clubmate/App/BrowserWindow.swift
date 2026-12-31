@@ -233,9 +233,8 @@ private struct BrowserHandoffBar: View {
                         .fixedSize()
                 }
                 Spacer(minLength: theme.spacing.l)
-                CardButton(label: "Done", tone: .primary, action: done)
+                CardButton(label: "Done", shortcut: "↩", tone: .primary, action: done)
                     .fixedSize()
-                    .help("Done (↩)")
             }
             HStack(spacing: theme.spacing.l) {
                 Image(systemName: "hand.raised")

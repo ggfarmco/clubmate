@@ -12,7 +12,6 @@ import (
 const (
 	selfTimeout = selfrepo.Timeout
 
-	selfPluginType   = "local"
 	selfKey          = "self.enabled"
 	selfEnabledID    = "self-enabled"
 	selfResetID      = "self-reset"

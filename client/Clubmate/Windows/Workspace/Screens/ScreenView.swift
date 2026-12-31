@@ -1,10 +1,11 @@
 import AppKit
 import SwiftUI
 
+import ClubmateClient
 import ClubmateKit
 
 struct ScreenView: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let bar: PageBar?
 
     @Environment(\.paneGap) private var gap
@@ -51,19 +52,21 @@ struct ScreenView: View {
             .onChange(of: ColumnRoom(front: store.front, fits: fits(width)), initial: true) { [store] old, room in
                 store.fitColumn(room.fits, resized: old.front == room.front && old.fits != room.fits)
             }
+            .onChange(of: ColumnSeat(slot: store.columnSlot, ref: app.hosts.screens(store.workspaceID)?.column)) { [app, store] in app.hosts.screens(store.workspaceID)?.sync() }
             .onChange(of: columnHold) { _, hold in keepKeys(hold) }
             .onChange(of: store.asideShown) { [store] _, shown in
                 if !shown, store.askDocShown, store.screens.place == .column { store.focus(.main) }
             }
             .onChange(of: voiceColumn, initial: true) { [store] _, shown in store.voiceColumnShown = shown }
         }
-        .environment(\.sduiClientAction, ClientAction(key: "screen/\(store.workspaceID)/\(outer?.key ?? "")") { [store, outer] action in
+        .environment(\.sduiClientAction, ClientAction(key: "screen/\(store.workspaceID)/\(outer?.key ?? "")") { [store, app, outer] action in
             switch action {
             case SDUIClientAction.hideSplit: store.hideAside()
             case SDUIClientAction.hideChat: store.hideChat()
             case SDUIClientAction.toggleChat: store.toggleChat()
             case SDUIClientAction.showChat: store.showChat()
-            case SDUIClientAction.closeDecision: store.leaveDecisions()
+            case SDUIClientAction.closeDecision:
+                if store.screens.deciding { store.leaveDecisions() } else { app.hosts.screens(store.workspaceID)?.leaveFront() }
             default:
                 if let op = SDUIClientAction.docOps[action], let ask = AskPages.shared.page(workspace: store.workspaceID, slot: store.mainFocus) {
                     ask.menu(op)
@@ -118,13 +121,19 @@ private struct ColumnRoom: Equatable {
     let fits: Bool
 }
 
+/// The page decides on the column after it came, so the seats are read again then.
+private struct ColumnSeat: Equatable {
+    let slot: String?
+    let ref: ScreenRef?
+}
+
 private struct ColumnHold: Equatable {
     let session: String?
     let beside: Bool
 }
 
 struct ChatKeys: Equatable {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     @MainActor var held: Bool { store.chatHoldsKeys }
 
@@ -154,13 +163,15 @@ private struct PaneEdge: ViewModifier {
 }
 
 private struct MainPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let bar: PageBar?
     let width: CGFloat
 
     @Environment(AppModel.self) private var app
     @Environment(\.paneGap) private var gap
     @Environment(\.theme) private var theme
+
+    private var routed: WorkspaceScreens? { app.hosts.screens(store.workspaceID) }
 
     private var asideColumn: CGFloat? {
         guard !store.chatShown, let side = FactorySection.asideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
@@ -176,9 +187,24 @@ private struct MainPane: View {
         let scrolled = pinned ? nil : page?.tree.leadingHeader
         VStack(spacing: 0) {
             if let bar, let page, let scrolled {
-                SDUIView(node: scrolled, slot: store.mainFocus, workspaceID: store.workspaceID, rev: page.rev, drafts: store.drafts) { [store] in await store.send($0) }
+                // This copy of the header sits outside ScreenPane.
+                let header = routed.map { $0.routes.marked($0.withBack(scrolled, on: store.mainFocus), on: $0.status()).tree } ?? scrolled
+                SDUIView(node: header, slot: store.mainFocus, workspaceID: store.workspaceID, rev: page.rev, drafts: store.drafts) { [store] in await store.send($0) }
                     .environment(\.pageBar, bar.of(.top))
+                    .screenFields(routed, store.mainFocus)
                     .frame(height: theme.pageHeader)
+            } else if let bar, !pinned, let routed, let (page, under) = routed.laid(over: store.front) {
+                PageHeader(bar: bar, title: page.title ?? "") {
+                    HStack(spacing: theme.spacing.m) {
+                        HeaderBackChip(label: under, id: "page.back", key: Self.backKeys[0].label) { back(from: page.ref, routed) }
+                        PageTitle(text: page.title ?? "")
+                    }
+                }
+                .keyMonitor(active: keyed) { event in
+                    guard Self.backKeys.contains(where: { $0.fires(on: event) }) else { return false }
+                    back(from: page.ref, routed)
+                    return true
+                }
             } else if let bar, !pinned {
                 PageHeader(bar: bar, title: title(activity)) { PageTitle(text: title(activity)) }
             }
@@ -187,11 +213,19 @@ private struct MainPane: View {
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
         }
         .modifier(PaneEdge(keyed: keyed))
+        .background { SectionSheet(screens: app.hosts.screens(store.workspaceID), slot: ScreenSlot.sheet).environment(\.paneCovered, false) }
         .environment(\.chatColumnShown, store.chatShown)
         .environment(\.chatKeys, ChatKeys(store: store))
         .environment(\.asideColumn, asideColumn)
         .onChange(of: store.mainFocus) { old, slot in GraphViews.shared.moved(from: old, to: slot, in: store.workspaceID) }
         .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
+    }
+
+    private static let backKeys = ["cmd+[", "esc"].compactMap(KeyCombo.init)
+
+    private func back(from ref: ScreenRef, _ screens: WorkspaceScreens) {
+        screens.leave(ref)
+        store.focus(.main)
     }
 
     private func start(_ activity: String?) -> Bool {
@@ -210,10 +244,12 @@ private struct MainPane: View {
         case .nvim:
             let root = activity.flatMap(ActivityID.nvimRoot(of:)) ?? ""
             NvimPane(store: store, root: root, slot: slot, keyed: keyed)
+                .modifier(ScreenAppear(screens: app.hosts.screens(store.workspaceID), slot: SectionRoute.pane))
                 .id(root)
         case .terminal:
             let id = activity.flatMap(ActivityID.terminalID(of:)) ?? ""
             TerminalPane(store: store, id: id, slot: slot)
+                .modifier(ScreenAppear(screens: app.hosts.screens(store.workspaceID), slot: SectionRoute.terminal))
                 .id(id)
         case .session:
             view(slot)
@@ -232,6 +268,91 @@ private struct MainPane: View {
             .environment(\.sduiInsetButtons, ShortcutCatalog.plugin(ofSlot: slot) == "factory")
             .background(PaneMarker(slot: slot))
             .modifier(MainFocus(store: store, slot: slot))
+    }
+}
+
+/// The sheet over a page: a form, or a card that the page put on top of itself.
+struct SectionSheet: View {
+    let screens: WorkspaceScreens?
+    let slot: String
+
+    @Environment(AppModel.self) private var app
+    @Environment(EventBanner.self) private var banner: EventBanner?
+    @Environment(\.theme) private var theme
+    @State private var slow: ScreenRef?
+
+    private static let patience = Duration.milliseconds(400)
+
+    private struct Failed: Equatable {
+        let ref: ScreenRef
+        let text: String?
+    }
+
+    var body: some View {
+        let seat = screens?.seat(slot)
+        let model = seat?.drawn
+        ZStack {
+            if let screens, let seat, let model, model.tree != nil || slow == model.ref {
+                let sheet = model.tree?.rootSheet
+                let dispatch = SDUIDispatch(slot: slot, workspaceID: screens.key, sink: { @MainActor [screens, slot] event in
+                    screens.send(event, from: slot)
+                    return .success(.null)
+                }, banner: banner)
+                Group {
+                    if let sheet {
+                        Color.clear.frame(width: 0, height: 0).sheet(item: .constant(sheet)) { [theme] sheet in
+                            // A sheet may outlive the view that presented it. Read the
+                            // current plan and local choices inside the presentation.
+                            let current = model.tree.map { seat.dressed($0) }.flatMap { $0.rootSheet } ?? sheet
+                            let seen = current.node.string("seen")
+                            let actions = SDUIDispatch(slot: slot, workspaceID: screens.key, sink: { @MainActor event in
+                                guard seat.drawn === model, model.tree?.rootSheet?.node.string("seen") == seen else { return .success(.null) }
+                                screens.send(event, from: slot)
+                                return .success(.null)
+                            }, banner: banner)
+                            SheetNodeView(node: current.node, presented: true)
+                                .environment(\.theme, theme)
+                                .environment(\.sduiDispatch, actions)
+                                .environment(\.composerDrafts, seat.drafts)
+                                .screenFields(screens, slot)
+                        }
+                    } else {
+                        let marked = model.tree.map { screens.routes.marked($0, on: screens.status()) }
+                        FormSheetHost(node: marked?.tree, routed: true, reason: marked?.line) { [ref = model.ref] in
+                            if seat.ref == ref, model.tree?.rootSheet == nil { screens.closeSheet(slot) }
+                        }
+                    }
+                }
+                .id(model.ref)
+                .environment(\.sduiDispatch, dispatch)
+                .environment(\.composerDrafts, seat.drafts)
+                .screenFields(screens, slot)
+            }
+        }
+        .task(id: model?.ref) {
+            slow = nil
+            guard let model, !model.behaves.picks, (try? await Task.sleep(for: Self.patience)) != nil else { return }
+            slow = model.ref
+        }
+        .onChange(of: model.flatMap(failed), initial: true) { _, failed in
+            guard let failed else { return }
+            if let text = failed.text { banner?.show(text) }
+            screens?.closeSheet(slot)
+        }
+    }
+
+    private func failed(_ model: ScreenModel) -> Failed? {
+        if model.status == .gone {
+            guard !model.goneOnPress else { return Failed(ref: model.ref, text: nil) }
+            return Failed(ref: model.ref, text: model.goneReason.flatMap { $0.isEmpty ? nil : $0.prefix(1).uppercased() + $0.dropFirst() } ?? "This page is gone")
+        }
+        guard model.tree == nil else { return nil }
+        if let refusal = model.refusal { return Failed(ref: model.ref, text: "Can't open the form: \(refusal)") }
+        switch model.status {
+        case .missing: return Failed(ref: model.ref, text: ScreenRefusal.offline(action: "Open form").text(nil, on: LinkStatus(computer: screens?.status().computer ?? ChannelWords.thisMac)))
+        case .stopped(let stop): return Failed(ref: model.ref, text: stop.title(screens.flatMap { app.hosts.host($0.key) }?.pluginName(stop.plugin) ?? stop.plugin.capitalized))
+        default: return nil
+        }
     }
 }
 
@@ -257,7 +378,7 @@ private struct VoiceColumnPane: View {
 }
 
 private struct ColumnPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let slot: String
     let fit: ColumnFit
     let width: CGFloat
@@ -356,7 +477,7 @@ private struct ColumnPane: View {
 }
 
 private struct EmptyScreen: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let slot: String
 
     @FocusState private var focused: Bool

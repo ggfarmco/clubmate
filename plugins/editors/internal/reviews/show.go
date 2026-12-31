@@ -189,11 +189,8 @@ func (s *Service) send(ctx context.Context, rec Record, p press) (links.Link, er
 		reveal = func() { logError("show Neovim", s.ports.Hosted.Reveal(ctx, link)) }
 	}
 	left, right := sides(rec)
-	s.mu.Lock()
-	layout := s.layouts[rec.Workspace]
-	s.mu.Unlock()
 	params := showParams{
-		ID: rec.ID, Worktree: rec.Worktree, BaseName: rec.BaseName, Base: rec.Base, Head: rec.Head, Scope: rec.Scope, Layout: layout,
+		ID: rec.ID, Worktree: rec.Worktree, BaseName: rec.BaseName, Base: rec.Base, Head: rec.Head, Scope: rec.Scope, Layout: s.layoutOf(link),
 		Labels: labels{Left: left, Right: right}, About: aboutOf(rec, gitrepo.BranchAt(ctx, rec.Worktree), rec.RecipientTitle),
 	}
 	return link, links.Revealing(reveal, func() error { return s.ports.Linked.Call(ctx, link, contract.EditorReviewShow, params, nil) })

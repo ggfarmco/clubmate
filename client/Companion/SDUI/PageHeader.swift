@@ -17,6 +17,7 @@ struct SDUIPage {
 
 extension EnvironmentValues {
     @Entry var sduiPage: SDUIPage?
+    @Entry var pageNote: AnyView?
 }
 
 extension SDUINode {
@@ -35,10 +36,11 @@ struct PageHeaderInline: View {
     let page: SDUIPage
     let sectionLine: String?
     var inset: CGFloat = 20
+    var titled = true
 
     private var title: String? {
         let title = node.string("title") ?? ""
-        return title.isEmpty || title == page.title ? nil : title
+        return !titled || title.isEmpty || title == page.title ? nil : title
     }
 
     private var meta: String? {
@@ -62,7 +64,7 @@ struct PageHeaderInline: View {
                     Text(meta)
                         .font(.subheadline)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
+                        .wholeText()
                 }
                 let badges = node.headerBadges()
                 if !badges.isEmpty {
@@ -80,20 +82,29 @@ struct PageHeaderInline: View {
     }
 }
 
+/// The title of a page at the start of its text. It has the whole title, and scrolls away with the text.
 struct PageHeaderColumn: View {
     let title: String
     var meta: String?
     var badges: [SDUIHeaderBadge] = []
     var aside = false
+    let pad: Bool
+    /// A value, not the environment: the web view holds this header in a host of its own.
+    let reading: DocumentReading?
 
-    static let top: CGFloat = 10
-    static let titleEnd: Double = 44
+    static let space = "pageHeader"
 
     var body: some View {
-        PadProse(aside: aside) {
-            lines.frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            if pad {
+                PadProse(aside: aside) { lines.frame(maxWidth: .infinity, alignment: .leading) }
+            } else {
+                lines
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24) // the side padding of a document in document.css
+            }
         }
-        .padding(.top, Self.top)
+        .padding(.top, 10)
         .padding(.bottom, 14)
     }
 
@@ -101,14 +112,15 @@ struct PageHeaderColumn: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.title.weight(.bold))
-                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { reading?.titleEnds(at: $0) }
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("page.title")
             if let meta, !meta.isEmpty {
                 Text(meta)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
+                    .wholeText()
             }
             if !badges.isEmpty {
                 FlowLayout(spacing: 6) {
@@ -127,29 +139,55 @@ struct PageHeaderColumn: View {
     }
 }
 
-struct PadPageTitle: ViewModifier {
+/// The title of a page in the bar. A page with its title in the text shows it there only after that title left the page; the place in the bar is kept, so the height of the bar does not change.
+struct PageTitleBar: ViewModifier {
+    enum Place {
+        case bar(NavigationBarItem.TitleDisplayMode, subtitle: String? = nil)
+        case text
+        /// A page that has no text yet.
+        case missing
+    }
+
     let title: String
-    var on = true
+    let caption: String?
+    let place: Place
     @Environment(\.documentReading) private var reading
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-        if on, PadLayout.on(sizeClass) {
-            content
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        Text(reading?.titled == true ? title : "")
-                            .font(.headline)
-                            .lineLimit(1)
-                            .contentTransition(.opacity)
-                            .animation(.easeOut(duration: 0.2), value: reading?.titled)
-                            .accessibilityIdentifier("page.barTitle")
-                    }
-                }
-        } else {
-            content.navigationBarTitleDisplayMode(on ? .large : .automatic)
+        switch place {
+        case .bar(let mode, let subtitle?): content.navigationBarTitleDisplayMode(mode).navigationSubtitle(subtitle)
+        case .bar(let mode, nil): content.navigationBarTitleDisplayMode(mode)
+        // One branch: with two, the page and its bar item are built again when the text arrives.
+        case .text, .missing: reserved(content, shown: isMissing || reading?.titled ?? true)
         }
+    }
+
+    private var isMissing: Bool {
+        if case .missing = place { true } else { false }
+    }
+
+    private func reserved(_ content: Content, shown: Bool) -> some View {
+        content
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(title)
+                            .font(.headline)
+                            .accessibilityIdentifier("page.barTitle")
+                        if !PadLayout.on(sizeClass), let caption {
+                            Text(caption)
+                                .font(.caption)
+                                .foregroundStyle(Color.captionInk)
+                        }
+                    }
+                    .lineLimit(1)
+                    .opacity(shown ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: shown)
+                    .accessibilityHidden(!shown)
+                }
+            }
     }
 }
 
@@ -157,11 +195,11 @@ struct PageHeaderBar: ViewModifier {
     let node: SDUINode
     let context: SDUIContext
     let find: DocumentFind?
+    var document: SDUINode?
     @State private var confirming: SDUINode?
     @Environment(\.sduiForm) private var form
     @Environment(\.sectionLine) private var sectionLine
     @Environment(\.backChipShown) private var chip
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var bar: [SDUIChild] {
         guard sectionLine == nil, !chip else { return [] }
@@ -173,13 +211,8 @@ struct PageHeaderBar: ViewModifier {
         return node.headerButtons.filter { !ids.contains($0.id) }
     }
 
-    private var meta: String? {
-        guard sectionLine == nil, !PadLayout.on(sizeClass), let meta = node.string("meta"), !meta.isEmpty else { return nil }
-        return meta
-    }
-
     func body(content: Content) -> some View {
-        subtitled(content)
+        content
             .preference(key: PageVoiceKey.self, value: true)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -191,6 +224,7 @@ struct PageHeaderBar: ViewModifier {
                 PageVoiceItem()
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if let document, document.askPerson != nil { AskPersonButton(node: document, context: context) }
                         ShowInButton()
                         if let find {
                             Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
@@ -203,15 +237,6 @@ struct PageHeaderBar: ViewModifier {
                 }
             }
             .modifier(HeaderConfirm(button: $confirming, context: context, form: form))
-    }
-
-    @ViewBuilder
-    private func subtitled(_ content: Content) -> some View {
-        if let meta {
-            content.navigationSubtitle(meta)
-        } else {
-            content
-        }
     }
 
     private func press(_ button: SDUINode) {

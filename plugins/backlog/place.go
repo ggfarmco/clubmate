@@ -2,12 +2,15 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"unicode"
 
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/backlogapi"
 )
 
@@ -35,14 +38,24 @@ func boardCardOf(c backlogapi.Card, at time.Time) BoardCard {
 }
 
 func (c BoardCard) owner() string {
+	if c.closed() {
+		return closedBoard
+	}
 	return fmt.Sprintf("%s · card #%d", c.Title, c.Number)
 }
 
-func boardHeld(t *Task) error {
+func boardHeld(ctx context.Context, t *Task) error {
 	if t.Board == nil {
 		return nil
 	}
+	if !pluginsdk.MayOn(ctx, t.Board.Board, contract.RightBoardWatch) {
+		return errClosedBoard(t.ID)
+	}
 	return fmt.Errorf("task #%d is on %s as card #%d: return it first", t.ID, t.Board.Title, t.Board.Number)
+}
+
+func errClosedBoard(id int) error {
+	return fmt.Errorf("task #%d is on a board that is closed to you", id)
 }
 
 func (t *Task) home() string {

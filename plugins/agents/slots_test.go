@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/sdui"
 )
 
 type slotAnswer struct {
@@ -135,8 +135,35 @@ func TestStoredLongKindIDKeepsWorkingAndSettingsRefusesOnlyANewLongID(t *testing
 		})
 	}, wait)
 
-	event := func(node, action string, value any) {
-		require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": "", "slot": "agents.settings", "nodeId": node, "action": action, "value": value}, nil))
+	save := func(kind, id string) (bool, string) {
+		page, err := f.h.ScreenClient(t).Open(t.Context(), "", "agents.settings", sdui.Params{"kind": kind})
+		require.NoError(t, err)
+		fields := findPageAction(t, page.Tree(), "slots-save").Value.(map[string]any)
+		var root sdui.Node
+		require.NoError(t, json.Unmarshal(page.Tree(), &root))
+		var collect func(sdui.Node)
+		collect = func(n sdui.Node) {
+			if n.Type == "form" && n.ID != "slots-sheet" {
+				return
+			}
+			if n.Type == "textField" || n.Type == "select" {
+				fields[n.ID], _ = n.Props["value"].(string)
+			}
+			for _, child := range n.Children {
+				collect(child)
+			}
+		}
+		collect(root)
+		require.Len(t, fields, 9)
+		fields["id"], fields["label"] = id, "Integration tests"
+		if kind == "+" {
+			fields["patterns"] = "make lint"
+		}
+		result, err := page.Act(t.Context(), "slots-sheet", "slots-save", fields)
+		if err != nil {
+			return false, err.Error()
+		}
+		return result.OK, result.Message
 	}
 	var cfg struct {
 		Kinds []struct {
@@ -144,20 +171,19 @@ func TestStoredLongKindIDKeepsWorkingAndSettingsRefusesOnlyANewLongID(t *testing
 			Label string `json:"label"`
 		} `json:"kinds"`
 	}
-	event("slots-edit/integration", "slots-edit", nil)
-	event("slots-sheet/label", "slots-label", "Integration tests")
-	event("slots-sheet/save", "slots-save", nil)
+	ok, msg := save("integration", "integration")
+	require.True(t, ok, msg)
 	require.NoError(t, f.run(t, workspace, "agents.slot-config", map[string]any{}, &cfg))
 	assert.Equal(t, []string{"integration", "Integration tests"}, []string{cfg.Kinds[0].ID, cfg.Kinds[0].Label})
 
-	event("slots-edit/integration", "slots-edit", nil)
-	event("slots-sheet/id", "slots-id", "integrations")
-	event("slots-sheet/save", "slots-save", nil)
+	ok, msg = save("integration", "integrations")
+	require.False(t, ok)
+	assert.Contains(t, msg, "Rename it to 9 characters or fewer.")
 	require.NoError(t, f.run(t, workspace, "agents.slot-config", map[string]any{}, &cfg))
 	assert.Equal(t, "integration", cfg.Kinds[0].ID)
-	var views []internalsdui.SlotView
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.get", map[string]string{"workspaceId": ""}, &views))
-	i := slices.IndexFunc(views, func(v internalsdui.SlotView) bool { return v.Slot == "agents.settings" })
-	require.GreaterOrEqual(t, i, 0)
-	assert.Contains(t, string(views[i].Tree), "Rename it to 9 characters or fewer.")
+	ok, msg = save("+", "lint")
+	require.True(t, ok, msg)
+	require.NoError(t, f.run(t, workspace, "agents.slot-config", map[string]any{}, &cfg))
+	require.Len(t, cfg.Kinds, 2)
+
 }

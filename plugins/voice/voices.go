@@ -1,6 +1,9 @@
 package main
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 type speechChoice struct {
 	voice string
@@ -9,6 +12,7 @@ type speechChoice struct {
 }
 
 type voiceSwitch struct {
+	ctx    context.Context
 	local  *procSpeaker
 	url    string
 	mu     sync.Mutex
@@ -17,8 +21,8 @@ type voiceSwitch struct {
 	held   bool
 }
 
-func newVoiceSwitch(local *procSpeaker, endpoint string, choice speechChoice) *voiceSwitch {
-	s := &voiceSwitch{local: local, url: endpoint}
+func newVoiceSwitch(ctx context.Context, local *procSpeaker, endpoint string, choice speechChoice) *voiceSwitch {
+	s := &voiceSwitch{ctx: ctx, local: local, url: endpoint}
 	s.set(choice)
 	return s
 }
@@ -46,7 +50,7 @@ func (s *voiceSwitch) set(choice speechChoice) {
 	s.choice, s.cloud = choice, nil
 	s.local.setSpeed(choice.speed)
 	if choice.voice != "" {
-		s.cloud = newElevenSpeaker(s.url, choice.key, choice.voice, choice.speed)
+		s.cloud = newElevenSpeaker(s.ctx, s.url, choice.key, choice.voice, choice.speed)
 	}
 }
 

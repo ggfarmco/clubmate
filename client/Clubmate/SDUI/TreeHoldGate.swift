@@ -122,9 +122,11 @@ struct HoldPill: View {
 
     static let nodeID = "sessions.hold"
 
+    static func label(_ pending: Int) -> String { "\(pending) to show" }
+
     var body: some View {
         if hold.pending > 0 {
-            let label = "\(hold.pending) to show"
+            let label = Self.label(hold.pending)
             Button { hold.land() } label: {
                 Text(label)
                     .font(theme.uiSmall)

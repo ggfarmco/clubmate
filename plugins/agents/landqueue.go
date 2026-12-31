@@ -81,6 +81,7 @@ type queueEntry struct {
 	Session    string    `json:"session,omitempty"`
 	Source     string    `json:"source,omitempty"`
 	Worktree   string    `json:"worktree,omitempty"`
+	By         string    `json:"by,omitempty"`
 	Mode       string    `json:"mode"`
 	State      string    `json:"state"`
 	Why        string    `json:"why,omitempty"`
@@ -382,6 +383,9 @@ func (r queueReader) read(ctx context.Context, key string) (*landQueue, map[stri
 
 func (a *app) openLander(session string) string {
 	s := a.session(session)
+	if s != nil && s.snapshot().handingOff() {
+		return session // its place waits for the next session
+	}
 	if s != nil && s.snapshot().closed() {
 		s = a.handedTo(s)
 	}
@@ -931,7 +935,7 @@ func (a *app) landQueueLoop(every time.Duration) {
 }
 
 func (a *app) checkQueues(workspaceID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("check the land queues"), cleanupLimit)
 	defer cancel()
 	a.queues.mu.Lock()
 	var ids []string
@@ -1076,11 +1080,17 @@ func (a *app) landQueueMoveCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if !a.userWord(cmd) {
 		return nil, errUserOnly
 	}
-	return nil, a.reorderQueue(ctx, args, (*landQueue).move)
+	return nil, a.reorderQueue(ctx, cmd.WorkspaceID, args, (*landQueue).move)
 }
 
-func (a *app) reorderQueue(ctx context.Context, args queueEntryArgs, change func(*landQueue, queueEntryArgs) error) error {
-	_, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) error { return change(q, args) })
+// reorderQueue gives a queue of another workspace the answer of one that is not there.
+func (a *app) reorderQueue(ctx context.Context, workspaceID string, args queueEntryArgs, change func(*landQueue, queueEntryArgs) error) error {
+	_, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) error {
+		if workspaceID != "" && !a.queueInWorkspace(*q, workspaceID) {
+			return errQueueUnknown
+		}
+		return change(q, args)
+	})
 	return err
 }
 
@@ -1088,24 +1098,26 @@ func (a *app) landQueueSkipCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if !a.userWord(cmd) {
 		return nil, errUserOnly
 	}
-	return nil, a.reorderQueue(ctx, args, (*landQueue).skip)
+	return nil, a.reorderQueue(ctx, cmd.WorkspaceID, args, (*landQueue).skip)
 }
 
 func (a *app) landQueueRemoveCommand(ctx context.Context, cmd pluginsdk.CommandRun, args queueEntryArgs) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errUserOnly
 	}
-	return nil, a.removeEntry(ctx, args)
+	return nil, a.removeEntry(ctx, cmd.WorkspaceID, args)
 }
 
-func (a *app) removeEntry(ctx context.Context, args queueEntryArgs) error {
+func (a *app) removeEntry(ctx context.Context, workspaceID string, args queueEntryArgs) error {
 	var gone queueEntry
-	q, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) (err error) {
+	into := ""
+	err := a.reorderQueue(ctx, workspaceID, args, func(q *landQueue, args queueEntryArgs) (err error) {
+		into = q.Into
 		gone, err = q.remove(args.Entry)
 		return err
 	})
 	if err == nil && gone.Session != "" {
-		a.tellQueue([]queueTell{{session: gone.Session, text: fmt.Sprintf(queueRemovedFormat, landingName(gone), q.Into)}})
+		a.tellQueue([]queueTell{{session: gone.Session, text: fmt.Sprintf(queueRemovedFormat, landingName(gone), into)}})
 	}
 	return err
 }

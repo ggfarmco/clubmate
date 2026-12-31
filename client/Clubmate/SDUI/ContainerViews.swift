@@ -17,6 +17,7 @@ struct StackNodeView: View {
     @Environment(\.barNote) private var barNote
     @Environment(\.sduiHang) private var hang
     @Environment(\.sduiPage) private var page
+    @Environment(\.captionHang) private var captionHang
 
     private var footer: Bool {
         (popover != nil || formSheet) && node.string("direction") == "horizontal" && !node.children.isEmpty && node.children.allSatisfy { $0.type == "button" }
@@ -147,7 +148,20 @@ struct StackNodeView: View {
     }
 
     @ViewBuilder private var stack: some View {
-        if let keyWidth, let key = propertyKey {
+        if let choice = node.inlineChoice {
+            InlineChoiceRow(label: choice.label, select: choice.select, notes: choice.notes)
+        } else if let columns = node.toggleColumns {
+            ToggleColumns(node: node, columns: columns)
+        } else if let fold = node.fold {
+            FoldRow(id: node.id ?? "", fold: fold)
+        } else if !node.children.isEmpty, node.children.allSatisfy({ $0.fold != nil }) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(node.identifiedChildren) { child in
+                    if child.id != node.identifiedChildren.first?.id { theme.border.frame(height: 1) }
+                    SDUINodeView(node: child.node).equatable()
+                }
+            }
+        } else if let keyWidth, let key = propertyKey {
             HStack(alignment: .firstTextBaseline, spacing: gap) {
                 SDUINodeView(node: key)
                     .lineLimit(1)
@@ -167,7 +181,7 @@ struct StackNodeView: View {
                 ForEach(node.identifiedChildren) { child in
                     SDUINodeView(node: child.node)
                         .equatable()
-                        .environment(\.buttonKeyHint, formSheet && child.node.string("action") == FormSheetHost.cancelAction ? FormSheetHost.cancelHint : nil)
+                        .environment(\.buttonKeyHint, formSheet ? FormSheetHost.hint(child.node) : nil)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -207,6 +221,8 @@ struct StackNodeView: View {
                         .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
                 }
             }
+            .modifier(ChatHeight(on: !docked.isEmpty))
+            .environment(\.captionHang, node.children.first?.inlineChoice == nil ? captionHang : InlineChoiceRow.hang(theme))
         }
     }
 
@@ -644,6 +660,7 @@ struct FormNodeView: View {
     @Environment(\.sduiInsetButtons) private var insetButtons
     @Environment(\.sduiFlush) private var flush
     @Environment(\.formSheet) private var formSheet
+    @Environment(\.screenField) private var screenField
 
     @Environment(\.focusRouter) private var router
     @Environment(\.keysRefocus) private var keysRefocus
@@ -662,13 +679,17 @@ struct FormNodeView: View {
 
     private var page: Bool { node.children.first?.type == "decision" }
 
+    private var lone: Bool { screenField != nil && node.children.map(\.type) == ["textField"] }
+
     private var state: FormState { key.flatMap { drafts?.form(for: $0) } ?? local }
 
     var body: some View {
         VStack(alignment: .leading, spacing: gap) {
             let children = node.identifiedChildren
-            if formSheet {
-                let pinned = node.actionRow == nil ? 0 : 1
+            if formSheet, let frame = UIFormFrame(node) {
+                FramedForm(frame: frame) { rows($0) }
+            } else if formSheet {
+                let pinned = node.actionRow == nil ? 0 : children.dropLast().last?.node.id == SDUINode.formProblem ? 2 : 1
                 SheetScroll { rows(Array(children.dropLast(pinned))) }
                 rows(Array(children.suffix(pinned)))
             } else if let fold {
@@ -704,11 +725,15 @@ struct FormNodeView: View {
         .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
         .font(theme.ui)
-        .padding(.vertical, page || node.bool("pinned") == true ? 0 : theme.spacing.l)
+        .padding(.vertical, page || lone || node.bool("pinned") == true ? 0 : theme.spacing.l)
         .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(state)
         .onChange(of: setup, initial: true) { _, setup in setup.apply() }
+        .onChange(of: state.values) { old, values in
+            guard let screenField else { return }
+            for (id, value) in values where old[id] != value && state.typed(id) { screenField(id, value) }
+        }
         .onChange(of: state.unfolded) { _, open in
             if fold != nil, !open { keysRefocus?.take() }
         }
@@ -724,6 +749,11 @@ struct FormNodeView: View {
             send()
             popover?.dismiss()
         }
+        .keyMonitor(active: formSheet && FormSheetHost.sends(node)) { event in
+            guard SDUIPopover.submits(event) else { return false }
+            state.submit()
+            return true
+        }
         .onAppear {
             state.mount(mount)
             popover?.submit = { [state] in state.submit() }
@@ -736,7 +766,8 @@ struct FormNodeView: View {
                 drafts?.formTyping.focus(key, false)
             }
         }
-        .onChange(of: UIForm.fieldIDs(in: node)) { old, ids in
+        // A kept state can hold picks of fields that left while the form was not on screen, so it also runs at the start.
+        .onChange(of: UIForm.fieldIDs(in: node), initial: true) { old, ids in
             if state.dirty, state.sends(mount), !old.isSubset(of: ids) {
                 send(.object(state.values.filter { old.contains($0.key) }))
             }
@@ -828,7 +859,6 @@ private struct FormFoldHead: View {
     let unfold: () -> Void
     let close: () -> Void
 
-    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
@@ -862,11 +892,6 @@ private struct FormFoldHead: View {
                 Text(label)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if let key, !quietKeys {
-                    Text(key)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                }
             }
             .foregroundStyle(theme.text2)
             .frame(maxWidth: open ? nil : .infinity, minHeight: theme.control, alignment: .leading)
@@ -874,7 +899,7 @@ private struct FormFoldHead: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .help(quietKeys ? KeyEntryLabel.tooltip(label, key: key) : "")
+        .help(KeyEntryLabel.tooltip(label, key: key))
     }
 }
 
@@ -909,25 +934,33 @@ private struct PinnedRow: ViewModifier {
     }
 }
 
-private struct SheetScroll<Content: View>: View {
+struct SheetScroll<Content: View>: View {
+    /// What the rest of the sheet takes of the window.
+    var reserve: CGFloat?
+    var spacing: CGFloat?
+    /// How far the scroll view goes over the padding of the sheet.
+    var bleed: CGFloat = 0
     @ViewBuilder let content: Content
 
     @State private var height: CGFloat = 0
     @Environment(\.formSheetRoom) private var room
     @Environment(\.theme) private var theme
 
-    private var limit: CGFloat { max(min(SheetNodeView.maxBodyHeight, room - theme.rowHeight * 5), theme.rowHeight * 5) }
+    private var limit: CGFloat { max(min(SheetNodeView.maxBodyHeight, room - (reserve ?? theme.rowHeight * 5)), theme.rowHeight * 5) }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                ShrinkingColumn(spacing: theme.gutter, limit: limit - theme.spacing.xs * 2, least: theme.rowHeight * 5) { content }
+                ShrinkingColumn(spacing: spacing ?? theme.gutter, limit: limit - theme.spacing.xs * 2, least: theme.rowHeight * 5) { content }
                     .padding(.vertical, theme.spacing.xs)
+                    .padding(.horizontal, bleed)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .frame(height: min(max(height, 1), limit))
+            .modifier(ScrollMark(bleed > 0 ? theme.muted : nil))
             .clipped()
+            .padding(.horizontal, -bleed)
+            .frame(height: min(max(height, 1), limit))
             .environment(\.scrollProxy, proxy)
         }
     }

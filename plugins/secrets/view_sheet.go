@@ -6,10 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
+	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
@@ -18,6 +17,10 @@ import (
 )
 
 const (
+	stateReplace = "replacing"
+	stateMode    = "keyMode"
+
+	fieldKind     = "kind"
 	fieldName     = "name"
 	fieldValue    = "value"
 	fieldFile     = "file"
@@ -43,7 +46,6 @@ const (
 	fieldPass     = "passphrase"
 	fieldKeyPath  = "keyPath"
 	fieldSpace    = "workspace/"
-	fieldForm     = "form"
 
 	worksAll    = "all"
 	worksChosen = "chosen"
@@ -56,7 +58,7 @@ const (
 var (
 	errExists = errors.New("this name exists. Open it to replace its value")
 
-	kindOrder    = []string{kindHTTP, kindEnv, kindSSH, kindFile, kindSigner, kindReference}
+	kindOrder    = availableKinds()
 	kindCaptions = map[string]string{
 		kindHTTP:      "Clubmate adds it to each request. The agent never holds it.",
 		kindEnv:       "One command gets it in its environment. Its output comes back masked.",
@@ -66,6 +68,7 @@ var (
 		kindReference: "It stays where macOS keeps it. Clubmate records each use.",
 	}
 	sentOptions   = []sdui.Option{{Value: sentBearer, Label: "Authorization: Bearer"}, {Value: sentHeader, Label: "Another header"}, {Value: sentQuery, Label: "Query parameter"}}
+	formLabels    = [][2]string{{fieldName, "Name"}, {fieldTarget, "Stands for"}, {fieldFile, "File"}, {fieldValue, "Value"}, {fieldKey, "Private key"}, {fieldPhrase, "Phrase"}, {fieldKeyPath, "Path"}, {fieldBase, "Base URL"}, {fieldHeader, "Header"}, {fieldQuery, "Parameter"}, {fieldMethods, "Methods"}, {fieldPaths, "Paths"}, {fieldHosts, "Hosts"}, {fieldEnv, "Env name"}, {fieldWorks, "Works in"}}
 	policyOptions = []sdui.Option{{Value: policySession, Label: "Once per session"}, {Value: policyEach, Label: "On every use"}, {Value: policyAuto, Label: "Never, only record it"}}
 )
 
@@ -92,71 +95,35 @@ type draft struct {
 	alg      string
 	from     string
 	path     string
-	exportTo string
 }
 
-type sheet struct {
-	id      string
+// form is the form of one secret: what is typed in it is on the client, and a submit brings all of it.
+type form struct {
 	edit    *Secret
 	draft   draft
-	errs    map[string]string
 	replace bool
 	fromEnv string
+	request string
 	asked   string
-	saving  bool
 	names   []sdui.Option
 	looked  bool
-
-	export    bool
-	exportErr string
-
-	imp     *importForm
-	profile *Profile
+	facts   page
 }
 
-func (s *sheet) clone() *sheet {
-	c := *s
-	c.imp = s.imp.clone()
-	c.errs, c.names, c.draft.scope = maps.Clone(s.errs), slices.Clone(s.names), slices.Clone(s.draft.scope)
-	return &c
+type submitted struct {
+	Edit    string `json:"edit"`
+	Seen    string `json:"seen"`
+	FromEnv string `json:"fromEnv"`
+	Request string `json:"request"`
+	Replace bool   `json:"replace"`
+	KeyMode string `json:"keyMode"`
 }
 
-func (p *plugin) onSheet(change func(s *sheet, value string)) uiAction {
-	return p.onView(func(v *viewState, value string) {
-		if v.sheet != nil && !v.sheet.saving {
-			change(v.sheet, value)
-		}
-	})
+func newDraft(kind string) draft {
+	return draft{kind: kind, sent: sentBearer, mask: true, policy: policySession, works: worksAll}
 }
 
-func (v *viewState) open(kind string, s sheet) {
-	v.sheets++
-	s.id = "secret/" + kind + "/" + strconv.Itoa(v.sheets)
-	v.sheet = &s
-}
-
-func (p *plugin) openAdd(context.Context, pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.open("add", sheet{draft: draft{kind: kindHTTP, sent: sentBearer, mask: true, policy: policySession, works: worksAll}})
-	return nil
-}
-
-func (p *plugin) openEdit(ctx context.Context, ev pluginsdk.UIEvent) error {
-	s, ok, err := p.secret(ctx, textOf(ev.Value))
-	if err != nil || !ok {
-		return cmp.Or(err, errBadEvent)
-	}
-	p.view.mu.Lock()
-	p.view.edit(s)
-	p.view.mu.Unlock()
-	if s.Kind == kindReference {
-		p.findNames()
-	}
-	return nil
-}
-
-func (v *viewState) edit(s Secret) {
+func draftOf(s Secret) draft {
 	d := draft{kind: s.Kind, name: s.Name, env: s.Env, programs: strings.Join(s.Programs, ", "), hosts: strings.Join(s.Hosts, ", "), mask: !s.NoMask, policy: s.Policy, hook: s.HookMayAllow, works: worksAll, scope: slices.Clone(s.Scope), note: s.Note, target: s.Target}
 	if s.HTTP != nil {
 		d.readRule(*s.HTTP)
@@ -164,161 +131,165 @@ func (v *viewState) edit(s Secret) {
 	if len(s.Scope) > 0 {
 		d.works = worksChosen
 	}
-	v.focus = s.Name
-	v.open("edit", sheet{edit: &s, draft: d})
+	return d
 }
 
-func (p *plugin) pickKind(_ context.Context, ev pluginsdk.UIEvent) error {
-	kind := textOf(ev.Value)
-	if !slices.Contains(kindOrder, kind) {
-		return errBadEvent
-	}
-	p.view.mu.Lock()
-	if s := p.view.sheet; s != nil && s.edit == nil && !s.saving {
-		s.draft.kind, s.errs = kind, nil
-	}
-	p.view.mu.Unlock()
-	if kind == kindReference {
-		p.findNames()
-	}
-	return nil
+func (s Secret) seen() string {
+	seen, err := pluginsdk.Seen(s.Created, s.Updated)
+	logError("make the mark of "+s.Name, err)
+	return seen
 }
 
-func (p *plugin) findNames() {
-	p.view.mu.Lock()
-	s := p.view.sheet
-	p.view.mu.Unlock()
-	if s == nil {
-		return
-	}
-	go func() {
-		names, err := p.identities(p.bg)
-		logError("list the signing identities", err)
-		p.view.mu.Lock()
-		if p.view.sheet == s {
-			s.names, s.looked = names, true
-		}
-		p.view.mu.Unlock()
-		p.redraw()
-	}()
-}
-
-func (p *plugin) closeSheet(_ context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	if s := p.view.sheet; s != nil && strings.HasPrefix(ev.NodeID, s.id) {
-		p.view.sheet = nil
-	}
-	if strings.HasPrefix(ev.NodeID, recordForm+p.view.audit.record) {
-		p.view.audit.record = ""
-	}
-	return nil
-}
-
-func (p *plugin) saveSheet(ctx context.Context, ev pluginsdk.UIEvent) error {
-	var values map[string]any
-	if json.Unmarshal(ev.Value, &values) != nil {
-		return errBadEvent
-	}
-	path := textIn(values, fieldFile)
-	var file string
-	var fileErr error
-	if path != "" {
-		file, fileErr = readValueFile(path)
-	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	s := p.view.sheet
-	if s == nil || s.id != ev.NodeID || s.saving || s.imp != nil || s.profile != nil {
-		return errBadEvent
-	}
-	s.read(values)
-	value := textIn(values, fieldValue)
+func (p *plugin) formOf(ctx context.Context, name, request, env string) (*form, error) {
 	switch {
-	case s.fromEnv != "":
-		value = os.Getenv(s.fromEnv)
-	case s.draft.fromFile():
-		value = file
-	case s.draft.kind == kindSigner && s.draft.from == fromPhrase:
-		value = textIn(values, fieldPhrase)
+	case name != "":
+		s, err := p.stored(ctx, name)
+		return &form{edit: &s, draft: draftOf(s)}, err
+	case request != "":
+		return p.requestForm(ctx, request)
+	case env != "":
+		if !slices.Contains(foundInEnv(p.all()), env) {
+			return nil, pluginsdk.ErrGone
+		}
+		f := &form{fromEnv: env, draft: newDraft(kindEnv)}
+		f.draft.name, f.draft.env = env, env
+		return f, nil
 	}
-	in, errs := s.input(value)
-	if in.From == fromPhrase {
-		in.Passphrase, _ = values[fieldPass].(string)
+	return &form{draft: newDraft(kindHTTP)}, nil
+}
+
+func (p *plugin) editScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	f, err := p.formOf(ctx, r.Params[paramName], r.Params[paramRequest], r.Params[paramEnv])
+	if err != nil {
+		return sdui.Screen{}, err
 	}
-	s.checkKey(in, errs)
-	if s.draft.fromFile() && fileErr != nil {
+	f.facts = p.facts(ctx)
+	if f.has(kindReference) {
+		f.names, f.looked, err = p.view.names.get(p, struct{}{}, p.identities)
+		logError("list the signing identities", err)
+	}
+	title := "Add a secret"
+	if f.edit != nil {
+		title = f.edit.Name
+	}
+	state := map[string]sdui.StateDef{stateReplace: {Type: "bool", Default: false}, stateMode: {Type: "string", Default: fromNew}}
+	return sdui.Screen{Tree: sdui.Scroll(f.node()), State: state, Meta: sdui.ScreenMeta{Title: title}}, nil
+}
+
+func (p *plugin) pressSave(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveWait)
+	defer cancel()
+	var values map[string]any
+	in, err := pressed[submitted](ev)
+	if err != nil || json.Unmarshal(ev.Value, &values) != nil || in.Edit != "" && in.Seen == "" {
+		return sdui.Result{}, errNoObject
+	}
+	f, err := p.formOf(ctx, in.Edit, in.Request, in.FromEnv)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	f.replace = in.Replace
+	f.read(values, in.KeyMode)
+	value, fileErr := f.value(values)
+	set, errs := f.input(value)
+	if set.From == fromPhrase {
+		set.Passphrase, _ = values[fieldPass].(string)
+	}
+	f.checkKey(set, errs)
+	if fileErr != nil {
 		errs[fieldFile] = sentence(fileErr)
 	}
-	if _, taken, _ := p.secret(ctx, in.Name); taken && s.edit == nil {
-		errs[fieldName] = in.Name + " exists. Open it to replace its value."
+	if _, taken, _ := p.secret(ctx, set.Name); taken && f.edit == nil {
+		errs[fieldName] = set.Name + " exists. Open it to replace its value."
 	}
-	if s.errs = errs; len(errs) > 0 {
-		return nil
+	if err := formError(errs, formLabels); err != nil {
+		return sdui.Result{}, err
 	}
-	s.saving = true
-	go p.finishSave(s, in)
-	return nil
+	set.seen = in.Seen
+	if _, err := p.set(ctx, set); err != nil {
+		return sdui.Result{}, err
+	}
+	if in.Request != "" {
+		logError("drop a request", p.h.StorageDelete(ctx, requestPrefix+in.Request))
+	}
+	if set.Kind == kindSigner && set.create {
+		return replaced(routeEdit, sdui.Params{paramName: set.Name}), nil
+	}
+	return popped(), nil
 }
 
-func (p *plugin) finishSave(s *sheet, in setInput) {
-	ctx, cancel := context.WithTimeout(p.bg, saveWait)
-	defer cancel()
-	_, err := p.set(ctx, in)
-	p.view.mu.Lock()
-	open := p.view.sheet == s
+// value is the typed value of the picked kind only: what is typed under another kind is not used.
+func (f *form) value(values map[string]any) (string, error) {
 	switch {
-	case err == nil && open && in.Kind == kindSigner && in.create:
-		added, _, _ := p.secret(ctx, in.Name)
-		p.view.edit(added)
-	case err == nil && open:
-		p.view.sheet, p.view.focus = nil, in.Name
-	case err != nil && open:
-		s.saving, s.errs = false, map[string]string{fieldForm: sentence(err)}
-	case err != nil:
-		p.view.problem = in.Name + " was not saved. " + sentence(err)
+	case f.fromEnv != "":
+		return os.Getenv(f.fromEnv), nil
+	case f.draft.fromFile():
+		if f.draft.file == "" || f.edit != nil && !f.replace {
+			return "", nil
+		}
+		return readValueFile(f.draft.file)
+	case f.draft.kind == kindSigner && f.draft.from == fromPhrase:
+		return textIn(values, fieldPhrase), nil
+	case f.draft.kind == kindSigner:
+		return textIn(values, fieldKey), nil
 	}
-	p.view.mu.Unlock()
-	p.render(p.bg)
+	return textIn(values, fieldValue), nil
 }
 
-func (p *plugin) deleteFromPage(ctx context.Context, ev pluginsdk.UIEvent) error {
-	name := textOf(ev.Value)
-	p.view.mu.Lock()
-	if s := p.view.sheet; name == "" && s != nil && s.edit != nil && strings.HasPrefix(ev.NodeID, s.id) {
-		name = s.edit.Name
-	}
-	p.view.mu.Unlock()
-	if _, ok, err := p.secret(ctx, name); err != nil || !ok {
-		return cmp.Or(err, errBadEvent)
-	}
-	p.view.mu.Lock()
-	p.view.sheet = nil
-	p.view.mu.Unlock()
-	go func() {
-		ctx, cancel := context.WithTimeout(p.bg, saveWait)
-		defer cancel()
-		reply, err := p.remove(ctx, name)
-		p.view.mu.Lock()
-		if err != nil {
-			p.view.problem = name + " was not deleted. " + sentence(err)
+// formError is one line for the whole form, with the name of the field: a press has one answer.
+func formError(errs map[string]string, labels [][2]string) error {
+	for _, l := range labels {
+		if text := errs[l[0]]; text != "" {
+			return errors.New(l[1] + ": " + text)
 		}
-		p.view.note = reply.Note
-		p.view.mu.Unlock()
-		p.render(p.bg)
-	}()
+	}
+	for _, text := range errs {
+		return errors.New(text)
+	}
 	return nil
 }
 
-func (s *sheet) read(values map[string]any) {
-	d := &s.draft
-	for id, at := range map[string]*string{fieldName: &d.name, fieldEnv: &d.env, fieldPrograms: &d.programs, fieldHosts: &d.hosts, fieldFile: &d.file, fieldPolicy: &d.policy, fieldWorks: &d.works, fieldNote: &d.note, fieldTarget: &d.target, fieldBase: &d.base, fieldSent: &d.sent, fieldHeader: &d.header, fieldQuery: &d.query, fieldMethods: &d.methods, fieldPaths: &d.paths, fieldKeyPath: &d.path} {
+func (p *plugin) pressDelete(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	name, err := nameOf(ev)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	if _, err := p.stored(ctx, name); err != nil {
+		return sdui.Result{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveWait)
+	defer cancel()
+	reply, err := p.remove(ctx, name)
+	switch {
+	case err != nil:
+		return sdui.Result{}, err
+	case reply.Note != "":
+		return sdui.Result{}, errors.New(name + " is deleted. " + reply.Note)
+	case ev.Route == routeEdit:
+		return popped(), nil
+	}
+	return sdui.Result{}, nil
+}
+
+func (f *form) read(values map[string]any, mode string) {
+	d := &f.draft
+	for id, at := range map[string]*string{fieldName: &d.name, fieldEnv: &d.env, fieldPrograms: &d.programs, fieldHosts: &d.hosts, fieldFile: &d.file, fieldPolicy: &d.policy, fieldWorks: &d.works, fieldNote: &d.note, fieldTarget: &d.target, fieldBase: &d.base, fieldSent: &d.sent, fieldHeader: &d.header, fieldQuery: &d.query, fieldMethods: &d.methods, fieldPaths: &d.paths} {
 		if _, ok := values[id].(string); ok {
 			*at = textIn(values, id)
 		}
 	}
-	if s.edit == nil {
+	if kind := textIn(values, fieldKind); f.edit == nil {
 		d.name = strings.ReplaceAll(strings.ToUpper(d.name), "-", "_")
+		if slices.Contains(f.kinds(), kind) {
+			d.kind = kind
+		}
+		if d.kind == kindSigner && mode == keyImport {
+			d.from = textIn(values, fieldFrom)
+		}
+		d.alg = textIn(values, algorithmField(d.from))
+		d.path = textIn(values, fieldKeyPath+"/"+d.alg)
+	} else {
+		d.name = f.edit.Name
 	}
 	if on, ok := values[fieldMask].(bool); ok {
 		d.mask = on
@@ -336,9 +307,10 @@ func (s *sheet) read(values map[string]any) {
 			d.scope = append(d.scope, space)
 		}
 	}
+	slices.Sort(d.scope)
 }
 
-func (s *sheet) input(value string) (setInput, map[string]string) {
+func (s *form) input(value string) (setInput, map[string]string) {
 	d := s.draft
 	errs := map[string]string{}
 	in := setInput{Name: d.name, Kind: d.kind, Note: &d.note, AllWorkspaces: d.works != worksChosen, create: s.edit == nil}
@@ -457,7 +429,7 @@ func (d draft) fromFile() bool {
 	return d.kind == kindSSH || d.kind == kindFile || d.kind == kindSigner && d.from == fromPEM
 }
 
-func (s *sheet) fileInput(in *setInput, value string, errs map[string]string) {
+func (s *form) fileInput(in *setInput, value string, errs map[string]string) {
 	d := s.draft
 	in.Policy = d.policy
 	if d.kind == kindSSH {
@@ -500,214 +472,231 @@ func splitList(text string) []string {
 	return strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == '\n' })
 }
 
-func (pg page) sheetNode() sdui.Node {
+func availableKinds() []string {
+	kinds := []string{kindHTTP, kindEnv, kindSSH, kindFile}
+	if runtime.GOOS == "darwin" {
+		kinds = append(kinds, kindSigner, kindReference)
+	}
+	return kinds
+}
+
+func (f *form) kinds() []string {
 	switch {
-	case pg.sheet.imp != nil:
-		return pg.importNode()
-	case pg.sheet.profile != nil:
-		return pg.profileNode()
+	case f.edit != nil:
+		return []string{f.edit.Kind}
+	case f.fromEnv != "":
+		return []string{kindEnv, kindHTTP}
 	}
-	s, d := pg.sheet, pg.sheet.draft
-	rows := []sdui.Node{sheetTitle("Add a secret")}
-	if s.asked != "" {
-		rows = append(rows, sdui.MutedText(s.asked))
+	return kindOrder
+}
+
+func (f *form) has(kind string) bool { return slices.Contains(f.kinds(), kind) }
+
+// rows are shown for these kinds only: an edit knows its kind, a new secret has the rows of each kind and the client shows those of the picked one.
+func (f *form) rows(kinds []string, extra string, nodes ...sdui.Node) []sdui.Node {
+	mine := slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return !f.has(k) })
+	if len(mine) == 0 {
+		return nil
 	}
-	if s.edit != nil {
-		rows = []sdui.Node{sheetTitle(s.edit.Name), propertyRow("Kind", sdui.Text(kindWords[d.kind])), propertyRow("Name", sdui.Text(d.name))}
-	} else {
-		kinds := make([]sdui.Option, 0, len(kindOrder))
-		for _, k := range kindOrder {
-			kinds = append(kinds, sdui.Option{Value: k, Label: kindWords[k]})
+	var cond []string
+	if len(mine) < len(f.kinds()) {
+		either := make([]string, 0, len(mine))
+		for _, k := range mine {
+			either = append(either, is(fieldKind, k))
 		}
-		rows = append(rows, propertyRow("Kind", sdui.WithAction(sdui.Select(actKind, kinds, d.kind), actKind)), captionRow(kindCaptions[d.kind]))
-		rows = append(rows, s.field("Name", sdui.TextField(fieldName, d.name, "GH_TOKEN"))...)
+		cond = append(cond, "("+strings.Join(either, " || ")+")")
 	}
-	switch {
-	case d.kind == kindReference:
-		rows = append(rows, s.targetRows()...)
-	case d.kind == kindSigner && s.edit != nil:
-		rows = append(rows, s.storedKeyRows()...)
-	case d.kind == kindSigner:
-		rows = append(rows, s.newKeyRows()...)
-	case d.fromFile():
-		rows = append(rows, append(s.fileRows(), s.askRows()...)...)
-	default:
-		rows = append(rows, append(pg.valueRows(), s.askRows()...)...)
+	if extra != "" {
+		cond = append(cond, "("+extra+")")
 	}
-	rows = append(rows, pg.worksRows()...)
-	rows = append(rows, propertyRow("Note", sdui.TextField(fieldNote, d.note, "What it is for (optional)")))
-	if s.edit != nil {
-		rows = append(rows, pg.usedRow(*s.edit), propertyRow("", sdui.WithVariant(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(s.id+"/delete", "Delete secret", ""), actDelete), "Delete "+s.edit.Name+"?", s.edit.deleteWords()), sdui.VariantDanger)))
+	if len(cond) == 0 {
+		return nodes
 	}
-	if text := s.errs[fieldForm]; text != "" {
-		rows = append(rows, sdui.WithTone(sdui.Text(text), "danger"))
+	out := make([]sdui.Node, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, showIf(n, strings.Join(cond, " && ")))
 	}
-	form := sdui.WithAction(sdui.Form(s.id, append(rows, s.actions())...), actSave)
-	form.Props["sheet"] = true
-	return form
+	return out
 }
 
-func (s *sheet) actions() sdui.Node {
-	buttons := []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/cancel", "Cancel", ""), actCancel), sdui.VariantSecondary)}
-	if s.draft.kind == kindReference && s.looked && len(s.names) == 0 && s.edit == nil {
-		return sdui.HStack(buttons...)
+func (f *form) node() sdui.Node {
+	d := f.draft
+	submit := event(actSave, map[string]any{"replace": sdui.X(stateReplace), "keyMode": sdui.X(stateMode)})
+	submit.Secret = true
+	rows, label := []sdui.Node{sheetTitle("Add a secret")}, "Add"
+	if f.asked != "" {
+		rows = append(rows, sdui.MutedText(f.asked))
+		submit.Value.(map[string]any)["request"] = f.request
 	}
-	label := "Add"
-	if s.edit != nil {
+	if f.edit != nil {
 		label = "Save"
+		submit.Value.(map[string]any)["edit"], submit.Value.(map[string]any)[valueSeen] = f.edit.Name, f.edit.seen()
+		rows = []sdui.Node{sheetTitle(f.edit.Name), propertyRow("Kind", sdui.Text(kindWords[d.kind])), propertyRow("Name", sdui.Text(d.name))}
+	} else {
+		if f.fromEnv != "" {
+			submit.Value.(map[string]any)["fromEnv"] = f.fromEnv
+		}
+		var kinds []sdui.Option
+		var captions []sdui.Node
+		for _, k := range f.kinds() {
+			kinds = append(kinds, sdui.Option{Value: k, Label: kindWords[k]})
+			captions = append(captions, f.rows([]string{k}, "", captionRow(kindCaptions[k]))...)
+		}
+		rows = slices.Concat(rows, []sdui.Node{propertyRow("Kind", sdui.Select(fieldKind, kinds, d.kind))}, captions, []sdui.Node{propertyRow("Name", sdui.TextField(fieldName, d.name, "GH_TOKEN"))})
 	}
-	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button(s.id+"/save", label, ""), sdui.VariantPrimary), saveKey)
-	if s.saving {
-		save = sdui.WithLoading(save, "Saving")
+	rows = slices.Concat(rows, f.targetRows(), f.keyRows(), f.fileRows(), f.valueRows(), f.requestRows(), f.programRows(), f.askRows(), f.worksRows())
+	rows = append(rows, propertyRow("Note", sdui.TextField(fieldNote, d.note, "What it is for (optional)")))
+	if f.edit != nil {
+		drop := sdui.WithOn(sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("delete", "Delete secret", ""), "Delete "+f.edit.Name+"?", f.edit.deleteWords()), sdui.VariantDanger), sdui.OnTap, f.press(actDelete))
+		rows = append(rows, f.usedRow(), propertyRow("", drop))
 	}
-	return sdui.HStack(append(buttons, save)...)
+	save := submitButton(label)
+	if f.edit == nil && f.looked && len(f.names) == 0 {
+		save = showIf(save, field(fieldKind)+" != '"+kindReference+"'")
+	}
+	return sdui.WithOn(sdui.Form("secret", append(rows, sdui.HStack(closeButton("Cancel"), save))...), sdui.OnSubmit, submit)
 }
 
-func (s *sheet) field(label string, control sdui.Node, captions ...string) []sdui.Node {
-	if text := s.errs[control.ID]; text != "" {
-		control = sdui.WithError(control, text)
-	}
-	rows := []sdui.Node{propertyRow(label, control)}
-	for _, c := range captions {
-		rows = append(rows, captionRow(c))
-	}
-	return rows
+func (f *form) press(action string) sdui.Action {
+	return event(action, map[string]any{paramName: f.edit.Name})
 }
 
-func (s *sheet) targetRows() []sdui.Node {
-	names := s.names
-	if t := s.draft.target; t != "" && !slices.ContainsFunc(names, func(o sdui.Option) bool { return o.Value == t }) {
+func (f *form) targetRows() []sdui.Node {
+	names := f.names
+	if t := f.draft.target; t != "" && !slices.ContainsFunc(names, func(o sdui.Option) bool { return o.Value == t }) {
 		names = append([]sdui.Option{{Value: t, Label: t}}, names...)
 	}
+	row := propertyRow("Stands for", sdui.MutedText("Looking on this Mac"))
 	switch {
 	case len(names) > 0:
-		return s.field("Stands for", sdui.Select(fieldTarget, names, cmp.Or(s.draft.target, names[0].Value)))
-	case s.looked:
-		return []sdui.Node{propertyRow("Stands for", sdui.MutedText("No signing identity on this Mac."))}
+		row = propertyRow("Stands for", sdui.Select(fieldTarget, names, cmp.Or(f.draft.target, names[0].Value)))
+	case f.looked:
+		row = propertyRow("Stands for", sdui.MutedText("No signing identity on this Mac."))
 	}
-	return []sdui.Node{propertyRow("Stands for", sdui.MutedText("Looking on this Mac"))}
+	return f.rows([]string{kindReference}, "", row)
 }
 
-func (pg page) valueRows() []sdui.Node {
-	s, d := pg.sheet, pg.sheet.draft
-	var rows []sdui.Node
-	switch {
-	case s.fromEnv != "":
-		rows = []sdui.Node{propertyRow("Value", sdui.Text("from the environment"))}
-		if text := s.errs[fieldValue]; text != "" {
-			rows = append(rows, propertyRow("", sdui.WithTone(sdui.Text(text), "danger")))
+func (f *form) valueRows() []sdui.Node {
+	kinds := []string{kindHTTP, kindEnv}
+	secure := func(placeholder string) sdui.Node {
+		return sdui.WithSecure(sdui.TextField(fieldValue, "", placeholder))
+	}
+	if f.edit == nil {
+		if f.fromEnv != "" {
+			return f.rows(kinds, "", propertyRow("Value", sdui.Text("from the environment")))
 		}
-	case s.edit == nil:
-		rows = s.field("Value", sdui.WithSecure(sdui.TextField(fieldValue, "", "Paste the value")), "After you add it, Clubmate never shows it again.")
-	case s.replace:
-		rows = s.field("Value", sdui.WithSecure(sdui.TextField(fieldValue, "", "New value")))
-		rows[0].Children = append(rows[0].Children, s.keepButton())
-	default:
-		rows = []sdui.Node{s.storedRow("Value")}
+		return f.rows(kinds, "", propertyRow("Value", secure("Paste the value")), captionRow("After you add it, Clubmate never shows it again."))
 	}
-	if s.edit != nil && s.edit.short() {
-		rows = append(rows, propertyRow("", sdui.WithTone(sdui.Text("The value has under 8 characters, so transcripts do not mask it."), "warning")))
-	}
-	if d.kind == kindHTTP {
-		return append(rows, s.requestRows()...)
-	}
-	rows = append(rows, s.envRow()...)
-	rows = append(rows, s.field("Programs", sdui.TextField(fieldPrograms, d.programs, "any · or psql, npm"), "Shells and inline code (sh, python -c) are refused unless you name them.")...)
-	return append(rows, propertyRow("Mask", sdui.Toggle(fieldMask, d.mask)))
-}
-
-func (s *sheet) requestRows() []sdui.Node {
-	d := s.draft
-	rows := s.field("Base URL", sdui.TextField(fieldBase, d.base, "https://api.github.com"))
-	rows = append(rows, propertyRow("Sent as", sdui.WithAction(sdui.Select(fieldSent, sentOptions, cmp.Or(d.sent, sentBearer)), actSent)))
-	switch d.sent {
-	case sentHeader:
-		rows = append(rows, s.field("Header", sdui.TextField(fieldHeader, d.header, "X-Api-Key: "+valueMark))...)
-	case sentQuery:
-		rows = append(rows, s.field("Parameter", sdui.TextField(fieldQuery, d.query, "key"))...)
-	}
-	rows = append(rows, s.field("Methods", sdui.TextField(fieldMethods, d.methods, "all · or GET, POST"))...)
-	rows = append(rows, s.field("Paths", sdui.TextField(fieldPaths, d.paths, "all · or /repos/example"))...)
-	return append(rows, s.field("Env name", sdui.TextField(fieldEnv, d.env, "none · for tools that read it from the env"))...)
-}
-
-func (s *sheet) fileRows() []sdui.Node {
-	d := s.draft
-	label, what := "File", "content"
-	if d.kind == kindSSH {
-		label, what = "Key file", "key"
-	}
-	field := func(placeholder string) []sdui.Node {
-		return s.field(label, sdui.WithDrop(sdui.TextField(fieldFile, d.file, placeholder)), "Clubmate copies the "+what+" to the Keychain. The file stays where it is.")
-	}
-	var rows []sdui.Node
-	switch {
-	case s.edit == nil:
-		rows = field("Drop the file, or type its path")
-	case s.replace:
-		rows = field("Drop the new file, or type its path")
-		rows[0].Children = append(rows[0].Children, s.keepButton())
-	default:
-		rows = []sdui.Node{s.storedRow(label)}
-	}
-	if d.kind == kindSSH {
-		return append(rows, s.field("Hosts", sdui.TextField(fieldHosts, d.hosts, "github.com, 10.0.0.5"))...)
-	}
-	return append(rows, s.envRow()...)
-}
-
-func (s *sheet) storedRow(label string) sdui.Node {
-	return propertyRow(label, sdui.Text("set · "+s.edit.valueDate()), sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/replace", "Replace", ""), actReplace), sdui.VariantSecondary))
-}
-
-func (s *sheet) keepButton() sdui.Node {
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/keep", "Keep the old one", ""), actKeep), sdui.VariantGhost)
-}
-
-func (s *sheet) envRow() []sdui.Node {
-	env := s.draft.env
-	if s.edit == nil && s.fromEnv == "" && env == s.draft.name {
-		env = ""
-	}
-	return s.field("Env name", sdui.TextField(fieldEnv, env, "same as Name"))
-}
-
-func (s *sheet) askRows() []sdui.Node {
-	rows := []sdui.Node{propertyRow("Ask me", sdui.WithAction(sdui.Select(fieldPolicy, policyOptions, s.draft.policy), actAsk))}
-	if s.draft.policy == policySession {
-		rows = append(rows, captionRow("The answer also covers the sessions below that session."))
-	}
-	if s.edit != nil {
-		rows = append(rows, propertyRow("Hook may allow", sdui.Toggle(fieldHook, s.draft.hook)), captionRow("Your secret-requested hook can say yes without a card."))
+	rows := f.storedRows(kinds, "Value", secure("New value"))
+	if f.edit.short() {
+		rows = append(rows, f.rows(kinds, "", propertyRow("", sdui.WithTone(sdui.Text("The value has under 8 characters, so transcripts do not mask it."), "warning")))...)
 	}
 	return rows
 }
 
-func (pg page) worksRows() []sdui.Node {
-	s, d := pg.sheet, pg.sheet.draft
-	rows := s.field("Works in", sdui.WithAction(sdui.Select(fieldWorks, []sdui.Option{{Value: worksAll, Label: "All workspaces"}, {Value: worksChosen, Label: "Chosen workspaces"}}, d.works), actWorks))
-	if d.works != worksChosen {
+// storedRows shows that a value is set, and the field for a new one only after "Replace".
+func (f *form) storedRows(kinds []string, label string, control sdui.Node, captions ...sdui.Node) []sdui.Node {
+	turn := func(id, text, variant string) sdui.Node {
+		return sdui.WithOn(sdui.WithVariant(sdui.Button(id, text, ""), variant), sdui.OnTap, sdui.Action{Do: sdui.DoToggle, State: stateReplace})
+	}
+	set := propertyRow(label, sdui.Text("set · "+f.edit.valueDate()), turn("replace", "Replace", sdui.VariantSecondary))
+	typed := propertyRow(label, control, turn("keep", "Keep the old one", sdui.VariantGhost))
+	return append(f.rows(kinds, "!"+stateReplace, set), f.rows(kinds, stateReplace, append([]sdui.Node{typed}, captions...)...)...)
+}
+
+func (f *form) requestRows() []sdui.Node {
+	d := f.draft
+	row := func(extra, label, id, value, hint string) []sdui.Node {
+		return f.rows([]string{kindHTTP}, extra, propertyRow(label, sdui.TextField(id, value, hint)))
+	}
+	return slices.Concat(
+		row("", "Base URL", fieldBase, d.base, "https://api.github.com"),
+		f.rows([]string{kindHTTP}, "", propertyRow("Sent as", sdui.Select(fieldSent, sentOptions, cmp.Or(d.sent, sentBearer)))),
+		row(is(fieldSent, sentHeader), "Header", fieldHeader, d.header, "X-Api-Key: "+valueMark),
+		row(is(fieldSent, sentQuery), "Parameter", fieldQuery, d.query, "key"),
+		row("", "Methods", fieldMethods, d.methods, "all · or GET, POST"),
+		row("", "Paths", fieldPaths, d.paths, "all · or /repos/example"),
+	)
+}
+
+func (f *form) fileRows() []sdui.Node {
+	d := f.draft
+	drop := func(placeholder string) sdui.Node {
+		return sdui.WithDrop(sdui.TextField(fieldFile, d.file, placeholder))
+	}
+	caption := func(what string) sdui.Node {
+		if runtime.GOOS == "linux" {
+			return captionRow("Clubmate encrypts a copy of the " + what + ". The file stays where it is.")
+		}
+		return captionRow("Clubmate copies the " + what + " to the Keychain. The file stays where it is.")
+	}
+	var rows []sdui.Node
+	switch {
+	case f.edit != nil && d.kind == kindSSH:
+		rows = f.storedRows([]string{kindSSH}, "Key file", drop("Drop the new file, or type its path"), caption("key"))
+	case f.edit != nil:
+		rows = f.storedRows([]string{kindFile}, "File", drop("Drop the new file, or type its path"), caption("content"))
+	default:
+		label := bound(sdui.MutedText("File"), "text", is(fieldKind, kindSSH)+" ? 'Key file' : "+is(fieldKind, kindSigner)+" ? 'PEM file' : 'File'")
+		pem := is(fieldKind, kindSigner) + " && " + stateMode + " == '" + keyImport + "' && " + is(fieldFrom, fromPEM)
+		file := sdui.WithGap(sdui.HStack(label, drop("Drop the file, or type its path")), rowGap)
+		if f.has(kindSigner) {
+			rows = append(rows, showIf(file, is(fieldKind, kindSSH)+" || "+is(fieldKind, kindFile)+" || "+pem))
+		}
+		rows = slices.Concat(rows, f.rows([]string{kindSSH}, "", caption("key")), f.rows([]string{kindFile}, "", caption("content")), f.rows([]string{kindSigner}, stateMode+" == '"+keyImport+"' && "+is(fieldFrom, fromPEM), caption("key")))
+	}
+	return append(rows, f.rows([]string{kindSSH}, "", propertyRow("Hosts", sdui.TextField(fieldHosts, d.hosts, "github.com, 10.0.0.5")))...)
+}
+
+func (f *form) programRows() []sdui.Node {
+	const same, none = "same as Name", "none · for tools that read it from the env"
+	env := sdui.TextField(fieldEnv, f.draft.env, same)
+	switch {
+	case f.edit == nil:
+		env = bound(env, "placeholder", is(fieldKind, kindHTTP)+" ? '"+none+"' : '"+same+"'")
+	case f.edit.Kind == kindHTTP:
+		env = sdui.TextField(fieldEnv, f.draft.env, none)
+	}
+	return append(f.rows([]string{kindHTTP, kindEnv, kindFile}, "", propertyRow("Env name", env)),
+		f.rows([]string{kindEnv}, "", propertyRow("Programs", sdui.TextField(fieldPrograms, f.draft.programs, "any · or psql, npm")),
+			captionRow("Shells and inline code (sh, python -c) are refused unless you name them."),
+			propertyRow("Mask", sdui.Toggle(fieldMask, f.draft.mask)))...)
+}
+
+func (f *form) askRows() []sdui.Node {
+	kinds := []string{kindHTTP, kindEnv, kindSSH, kindFile}
+	rows := append(f.rows(kinds, "", propertyRow("Ask me", sdui.Select(fieldPolicy, policyOptions, f.draft.policy))),
+		f.rows(kinds, is(fieldPolicy, policySession), captionRow("The answer also covers the sessions below that session."))...)
+	if f.edit == nil {
 		return rows
 	}
-	known := map[string]bool{}
-	for _, w := range pg.workspaces {
-		known[w.ID] = true
-		rows = append(rows, propertyRow("", sdui.Checkbox(fieldSpace+w.ID, w.Name, slices.Contains(d.scope, w.ID))))
+	return append(rows, f.rows(kinds, "", propertyRow("Hook may allow", sdui.Toggle(fieldHook, f.draft.hook)), captionRow("Your secret-requested hook can say yes without a card."))...)
+}
+
+func (f *form) worksRows() []sdui.Node {
+	rows := []sdui.Node{propertyRow("Works in", sdui.Select(fieldWorks, []sdui.Option{{Value: worksAll, Label: "All workspaces"}, {Value: worksChosen, Label: "Chosen workspaces"}}, f.draft.works))}
+	tick := func(id, label string, on bool) {
+		rows = append(rows, showIf(propertyRow("", sdui.Checkbox(fieldSpace+id, label, on)), is(fieldWorks, worksChosen)))
 	}
-	for _, id := range d.scope {
+	known := map[string]bool{}
+	for _, w := range f.facts.workspaces {
+		known[w.ID] = true
+		tick(w.ID, w.Name, slices.Contains(f.draft.scope, w.ID))
+	}
+	for _, id := range f.draft.scope {
 		if !known[id] {
-			rows = append(rows, propertyRow("", sdui.Checkbox(fieldSpace+id, "a deleted workspace", true)))
+			tick(id, "a deleted workspace", true)
 		}
 	}
 	return rows
 }
 
-func (pg page) usedRow(s Secret) sdui.Node {
-	r, ok := pg.uses[s.Name]
-	if !ok || r.At.Before(s.Created) {
+func (f *form) usedRow() sdui.Node {
+	r, ok := f.facts.uses[f.edit.Name]
+	if !ok || r.At.Before(f.edit.Created) {
 		return propertyRow("Last used", sdui.Text("never"))
 	}
-	return propertyRow("Last used", sdui.Text(ago(r.At, pg.now)+" · "+r.who()), sdui.WithVariant(sdui.WithAction(sdui.Button(pg.sheet.id+"/show", "Show in Audit", ""), actShow), sdui.VariantGhost))
+	return propertyRow("Last used", sdui.Text(ago(r.At, f.facts.now)+" · "+r.who()), sdui.WithOn(sdui.WithVariant(sdui.Button("show", "Show in Audit", ""), sdui.VariantGhost), sdui.OnTap, f.press(actShow)))
 }
 
 func (s Secret) valueDate() string {

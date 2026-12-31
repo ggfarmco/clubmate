@@ -6,20 +6,22 @@ import CompanionKit
 struct StackNode: View {
     let node: SDUINode
     let context: SDUIContext
+    @Environment(\.pageNote) private var pageNote
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiPage) private var page
     @Environment(\.sectionLine) private var sectionLine
+    @Environment(\.documentReading) private var reading
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.readingView) private var readingView
     @Environment(\.sduiRowHeight) private var panelRows
     @Environment(\.sduiFlush) private var flush
     @Environment(\.sduiQuiet) private var quiet
-    @Environment(\.sduiPageSource) private var source
+    @Environment(\.livePage) private var livePage
     @Environment(\.pageScroll) private var framed
 
     private var frame: PageParts? {
-        quiet && framed == nil && source?.item != nil ? PageParts(node) : nil
+        quiet && framed == nil && livePage ? PageParts(node) : nil
     }
 
     static let footInsets = (top: CGFloat(12), sides: CGFloat(20), bottom: CGFloat(20))
@@ -74,7 +76,7 @@ struct StackNode: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     row
-                    FlowLayout(spacing: gap ?? 8) { SDUIChildren(node: node, context: context) }
+                    FlowLayout(spacing: gap ?? 8, centred: true) { SDUIChildren(node: node, context: context) }
                 }
             }
         }
@@ -85,37 +87,59 @@ struct StackNode: View {
         .padding(.horizontal, inset)
     }
 
-    private func pageHeader(_ header: SDUINode, document: SDUINode, page: SDUIPage) -> AnyView? {
-        if PadLayout.on(sizeClass) {
-            let title = header.string("title").flatMap { $0.isEmpty ? nil : $0 } ?? page.title
-            let aside = !readingView && PadLayout.hasAside(document.string("html"))
-            return AnyView(PageHeaderColumn(title: title, meta: PageHeaderColumn.meta(sectionLine, header.string("meta")), badges: header.headerBadges(), aside: aside))
+    private func noted(_ header: AnyView?) -> AnyView? {
+        guard header != nil || pageNote != nil else { return nil }
+        return AnyView(VStack(spacing: 0) {
+            if let pageNote {
+                if PadLayout.on(sizeClass) {
+                    PadProse(aside: aside) { pageNote.environment(\.noteInset, 0) }
+                } else {
+                    pageNote
+                }
+            }
+            header
         }
-        let inline = PageHeaderInline(node: header, page: page, sectionLine: sectionLine)
+        .coordinateSpace(.named(PageHeaderColumn.space)))
+    }
+
+    private var aside: Bool {
+        !readingView && PadLayout.hasAside(node.pageDocument?.document.string("html"))
+    }
+
+    private func pageHeader(_ header: SDUINode, document: SDUINode, page: SDUIPage) -> AnyView? {
+        let pad = PadLayout.on(sizeClass)
+        if pad || document.string("kind") != "artifact" {
+            return AnyView(PageHeaderColumn(title: page.title, meta: PageHeaderColumn.meta(sectionLine, header.string("meta")), badges: header.headerBadges(), aside: aside, pad: pad, reading: reading))
+        }
+        let inline = PageHeaderInline(node: header, page: page, sectionLine: sectionLine, titled: false)
         return inline.isEmpty ? nil : AnyView(inline)
     }
 
     var body: some View {
-        if panelRows != nil, Self.chromeBar(node) {
+        if node.children.first?.id == "decisions" {
+            ScrollNode(node: node, context: context)
+        } else if panelRows != nil, Self.chromeBar(node) {
             EmptyView()
         } else if let frame {
-            PageFrame(parts: frame, context: context)
+            if let decision = frame.decision {
+                SDUINodeView(node: decision, context: context).environment(\.pageParts, frame)
+            } else {
+                PageFrame(parts: frame, context: context)
+            }
         } else if flush || node.flushStack {
             FlushStack(node: node, context: context)
                 .scrollsUnlessNested(node)
         } else if let page, let parts = node.pageDocument {
-            DocumentNode(node: parts.document, context: context, header: pageHeader(parts.header, document: parts.document, page: page))
-                .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find))
+            DocumentNode(node: parts.document, context: context, header: noted(pageHeader(parts.header, document: parts.document, page: page)))
+                .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find, document: parts.document))
+        } else if let choice = node.inlineChoice {
+            InlineChoiceRow(label: choice.label, select: choice.select, notes: choice.notes, context: context)
+        } else if let fold = node.fold {
+            FoldRow(id: node.id ?? "", fold: fold, context: context)
+        } else if node.toggleColumns != nil || !node.children.isEmpty && node.children.allSatisfy({ $0.fold != nil }) {
+            RowsCard(rows: node.identifiedChildren, context: context)
         } else if let key = propertyKey {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(key.string("text") ?? "")
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                ForEach(node.identifiedChildren.dropFirst()) { child in
-                    SDUINodeView(node: child.node, context: context)
-                }
-            }
+            PropertyRow(node: node, key: key, context: context)
         } else if panelRows != nil, node.string("inset") == "bar" {
             VStack(spacing: 0) {
                 horizontal
@@ -139,11 +163,76 @@ struct StackNode: View {
     }
 }
 
+/// A key at the left and its control at the right, or under the key when the two do not fit in one line.
+private struct PropertyRow: View {
+    let node: SDUINode
+    let key: SDUINode
+    let context: SDUIContext
+    @State private var room = 0.0
+    @State private var wanted = 0.0
+    /// Fields under each other begin at one line.
+    @ScaledMetric private var fieldLabel: CGFloat = 80
+    @Environment(\.sduiForm) private var form
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var control: SDUINode? { node.children.last }
+    private var typed: Bool { control?.type == "textField" }
+
+    /// What the control has to show whole: the chosen option, or the hint of a one-line field, typed in or not.
+    private var words: String {
+        guard let control else { return "" }
+        if control.type == "select" {
+            let chosen = control.id.flatMap { form?.values[$0]?.stringValue } ?? control.string("value")
+            return control.options().first { $0.value == chosen }?.label ?? ""
+        }
+        guard control.type == "textField", (control.props["lines"]?.numberValue ?? 0) < 2 else { return "" }
+        return control.string("placeholder") ?? ""
+    }
+
+    private var stacked: Bool {
+        textSize.isAccessibilitySize && (typed || control?.type == "select") || room > 0 && wanted > room
+    }
+
+    var body: some View {
+        // AnyLayout keeps the control's own state when the row changes shape.
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            Text(key.string("text") ?? "")
+                .foregroundStyle(Color.captionInk)
+                .lineLimit(stacked ? nil : 1)
+                .frame(minWidth: typed ? fieldLabel : nil, alignment: .leading)
+            if !stacked, !typed { Spacer(minLength: 8) }
+            ForEach(node.identifiedChildren.dropFirst()) { child in
+                SDUINodeView(node: child.node, context: context)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
+        .background(alignment: .leading) {
+            if !words.isEmpty {
+                HStack(spacing: 12) {
+                    Text(key.string("text") ?? "")
+                        .frame(minWidth: typed ? fieldLabel : nil, alignment: .leading)
+                    if !typed { Spacer(minLength: 8) }
+                    HStack(spacing: 6) {
+                        Text(words)
+                        if control?.type == "select" { Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)) }
+                    }
+                }
+                .fixedSize()
+                .hidden()
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { wanted = $0 }
+            }
+        }
+    }
+}
+
 extension SDUINode {
     private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript", "decision", "board"]
 
     var scrollsItself: Bool {
-        if Self.scrolling.contains(newest.type) { return true }
+        if Self.scrolling.contains(type) { return true }
         if type == "document", string("size") != "fit" { return true }
         if type == "timedays" { return false }
         return children.contains(where: \.scrollsItself)
@@ -212,11 +301,16 @@ struct ScrollNode: View {
     let node: SDUINode
     let context: SDUIContext
     @Environment(\.sduiInScroll) private var inScroll
+    @Environment(\.sduiColumn) private var width
 
     var body: some View {
         let column = VStack(alignment: .leading, spacing: 12) { SDUIChildren(node: node, context: context) }
+            .frame(maxWidth: width, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-        if inScroll {
+        if context.layout == .home, let home = node.children.first,
+           home.children.contains(where: { $0.id == "boards/touch" }) {
+            FactoryHome(node: home, context: context)
+        } else if inScroll {
             column
         } else {
             ScrollView {
@@ -239,15 +333,19 @@ struct CardNode: View {
         if quiet, let tone = Color.toneFill(node.string("tone")) { barred(tone) } else { filled }
     }
 
+    private var question: Bool {
+        context.layout == .card && (node.firstNode(type: "ask") != nil || node.firstNode(type: "button")?.id?.hasSuffix("/toGate") == true)
+    }
+
     private func barred(_ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 10) { SDUIChildren(node: node, context: context) }
             .environment(\.sduiInset, 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .padding(.leading, 3)
-            .background(Color.surface1)
+            .background(question ? Color.clear : Color.surface1)
             .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 3) }
-            .clipShape(.rect(cornerRadius: 12))
+            .clipShape(.rect(cornerRadius: question ? 0 : 12))
             .padding(.horizontal, inset)
     }
 
@@ -279,6 +377,7 @@ struct FormNode: View {
     let node: SDUINode
     let context: SDUIContext
     var shared: SDUIFormState?
+    @Environment(\.chatSeat) private var seat
     @Environment(\.choiceTiles) private var tiles
     @State private var own = SDUIFormState()
     @Environment(\.sduiInset) private var inset
@@ -314,26 +413,28 @@ struct FormNode: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let header = node.props["headerAction"], let label = header["label"]?.stringValue,
+               let action = header["action"]?.stringValue {
+                Button(label) {
+                    let answers = state.collected
+                    context.run { await $0.fire(node, .named(action, answers)) }
+                }
+                .comboShortcut(header["key"]?.stringValue)
+                .disabled(seat?.drawn?.acting != nil || (seat != nil && seat?.screens.computer.line == nil))
+                .accessibilityIdentifier(header["id"]?.stringValue ?? action)
+                .padding(.horizontal, inset)
+                if seat != nil && seat?.screens.computer.line == nil {
+                    Text("Connect to send answers.").font(.footnote).padding(.horizontal, inset)
+                }
+            }
             ForEach(chunks) { chunk in
                 if chunk.grouped {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(chunk.rows.enumerated()), id: \.element.id) { index, row in
-                            if index > 0 { Divider().padding(.leading, 16) }
-                            SDUINodeView(node: row.node, context: context)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .environment(\.sduiInset, 0)
-                    .environment(\.sduiFormRow, true)
-                    .background(Color.surface1, in: .rect(cornerRadius: 22))
-                    .padding(.horizontal, inset)
+                    RowsCard(rows: chunk.rows, context: context)
                 } else {
                     ForEach(chunk.rows) { row in
                         SDUINodeView(node: row.node, context: context)
                             .padding(.horizontal, row.node.type == "button" ? inset : 0)
+                            .modifier(NameAway(row: row.id))
                     }
                 }
             }

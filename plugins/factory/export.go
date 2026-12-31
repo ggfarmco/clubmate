@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 )
@@ -182,7 +183,11 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 		return nil, err
 	}
 	refs := a.store.agents(ws)
-	res := resolver{refs: refs}
+	people, err := a.peopleFor(ctx, ws, file.Board.people())
+	if err != nil {
+		return nil, err
+	}
+	res := resolver{refs: refs, people: people, board: args.Board}
 	write, steps, err := res.write(file.Board)
 	if err != nil {
 		return nil, err
@@ -303,6 +308,8 @@ func encodeAddress(a Address, refs []Agent) string {
 
 type resolver struct {
 	refs    []Agent
+	people  []contract.Member
+	board   string
 	unknown []string
 }
 
@@ -377,7 +384,11 @@ func (r *resolver) steps(b fileBoard) ([]Step, error) {
 }
 
 func (r *resolver) gate(fg fileGate) (*Gate, error) {
-	g := &Gate{Decider: r.address(fg.Decider), When: slices.Clone(fg.When), Final: fg.Final, Committee: fg.Committee.clone()}
+	decider := r.address(fg.Decider)
+	if decider == "" && isPerson(Address(fg.Decider)) {
+		decider = userLocal
+	}
+	g := &Gate{Decider: decider, When: slices.Clone(fg.When), Final: fg.Final, Committee: fg.Committee.clone()}
 	if fg.Fallback == nil {
 		return g, nil
 	}
@@ -400,6 +411,9 @@ func (r *resolver) address(s string) Address {
 	case addrUserShort:
 		return userLocal
 	}
+	if isPerson(Address(s)) {
+		return r.person(Address(s))
+	}
 	kind, name, _ := strings.Cut(s, ":")
 	if kind != addrAgent {
 		return Address(s)
@@ -408,6 +422,36 @@ func (r *resolver) address(s string) Address {
 		return agentAddress(id)
 	}
 	return ""
+}
+
+// person leaves out who can't act on the board: a file of another workspace names people that are not here.
+func (r *resolver) person(addr Address) Address {
+	if actsOn(memberAt(r.people, addr), r.board) {
+		return addr
+	}
+	if !slices.Contains(r.unknown, string(addr)) {
+		r.unknown = append(r.unknown, string(addr))
+	}
+	return ""
+}
+
+func (b fileBoard) people() []Address {
+	var out []Address
+	add := func(s string) {
+		if isPerson(Address(s)) {
+			out = append(out, Address(s))
+		}
+	}
+	for _, r := range b.Roles {
+		add(r.Filler)
+	}
+	for _, g := range b.Gates {
+		add(g.Decider)
+		if g.Fallback != nil {
+			add(g.Fallback.To)
+		}
+	}
+	return out
 }
 
 func (r *resolver) agents(names *[]string) *[]string {

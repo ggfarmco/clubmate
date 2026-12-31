@@ -36,11 +36,6 @@ focus_plugin() {
   sleep "${3:-1.5}"
 }
 
-select_in() {
-  cm ui event --workspace "$(ws)" --slot "$1" --node "$2" --action "${4:-select}" --value "\"$3\"" >/dev/null
-  sleep 1.5
-}
-
 snap() {
   local board="$1" size="${2:-1280x800}" kind="${3:-window}" out="$DIR/raw/$1" png main
   rm -rf "$out"
@@ -154,13 +149,6 @@ agents_card() {
   sleep 1.5
 }
 
-terminal_pid() {
-  cm --json ui dump --workspace "$(ws)" | jq -r '
-    [.[] | select(.slot == "processes.main") | .. | objects | select(.id == "processes") | .props.rows[]] as $r
-    | ([range(0; $r | length) | select($r[.].group == true and ($r[.].cells[0].text // "" | test("^Terminal")))] | last) as $i
-    | if $i != null and $i + 1 < ($r | length) then $r[$i + 1].id else ([$r[] | select(.group != true) | .id] | last) end // empty'
-}
-
 present_snap() {
   local target="$1" board="$2" kind="$3"
   cm ui present "$target" --workspace "$(ws)" >/dev/null
@@ -241,7 +229,6 @@ pass_screens() {
 }
 
 pass_light() {
-  local pid
   any_wanted NT-Narrow-800 Agents-640 Backlog-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
   relaunch "Catppuccin Latte" -NSRequiresAquaSystemAppearance YES || return 1
   if wanted NT-Narrow-800; then
@@ -267,8 +254,8 @@ pass_light() {
   fi
   if wanted Processes-640; then
     focus_plugin processes "" 2.5
-    pid="$(terminal_pid)"
-    [[ -n "$pid" ]] && select_in processes.main processes "$pid" select-pid
+    cm ui click screen:processes.main --at 60,190 --workspace "$(ws)" >/dev/null
+    sleep 1.5
     snap Processes-640 640x800 settings
   fi
   if wanted x-Approval-Sheet; then

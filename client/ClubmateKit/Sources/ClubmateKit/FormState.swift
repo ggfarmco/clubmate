@@ -43,6 +43,8 @@ public final class FormState {
     public var folds = false
     public var actionless = false
     public var unfolded = false
+    /// The rows that the person opened in this form.
+    public var openRows: Set<String> = []
     public private(set) var focusedField: String?
     @ObservationIgnored public internal(set) var key: String?
     public private(set) var submissions = 0
@@ -123,6 +125,16 @@ public final class FormState {
 
     public func drafted(_ id: String) -> Bool {
         !autosave && touched.contains(id)
+    }
+
+    /// A closed row draws no fields, so what it had goes out of date: only what the person changed stays.
+    public func forget(_ ids: Set<String>) {
+        values = values.filter { !ids.contains($0.key) || typed($0.key) }
+    }
+
+    /// The person changed this field, and the core did not take it yet.
+    public func typed(_ id: String) -> Bool {
+        touched.contains(id) || sending.contains(id)
     }
 
     public func submit() {

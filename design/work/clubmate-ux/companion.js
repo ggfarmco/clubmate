@@ -191,7 +191,7 @@ function modal(v){
  return `<div class="veil"><section class="sheet" role="dialog" aria-modal="true" aria-label="${info[0]}"><div class="line"><h2>${info[0]}</h2>${flex}${tool('dismiss','close','Закрыть','round glass')}</div>${info[1]}</section></div>`
 }
 const frame=v=>$(v.pad?'pad':'phone').firstElementChild
-// Match CompanionKit.ReadingMode on continuous pages. The board has separate
+// The reading mode of the board: the app had it until card #78. The board has separate
 // scroll views in its columns and keeps its own navigation above all of them.
 const titleEnd=44,fold=52,enterBelowHeader=120,enterRun=40,leaveRun=24
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')

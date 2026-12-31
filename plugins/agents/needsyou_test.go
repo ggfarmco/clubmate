@@ -11,10 +11,11 @@ import (
 
 const judgeScript = `#!/bin/sh
 in=$(cat)
+say() { printf '{"type":"result","is_error":%s,"result":"%s"}\n' "$1" "$2"; }
 case "$in" in
-*"sign in"*) echo '{"state":"wait","ask":"Please sign in and tell me."}' ;;
-*broken*) exit 1 ;;
-*) echo '{"state":"none"}' ;;
+*"sign in"*) say false '{\"state\":\"wait\",\"ask\":\"Please sign in and tell me.\"}' ;;
+*broken*) say true broken ;;
+*) say false '{\"state\":\"none\"}' ;;
 esac
 `
 

@@ -28,7 +28,7 @@ struct SettingsView: View {
                     detail(groups, facts)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(theme.background)
-                        .eventBanner()
+                        .eventBanner(app.settingsBanner)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
@@ -49,6 +49,13 @@ struct SettingsView: View {
             if inset > 0, inset != titlebar { Task { @MainActor in titlebar = inset } }
         } onClose: { [navigator] in navigator.closed() })
         .background { WorkspaceSettingsWatch(navigator: navigator, workspace: workspace) }
+        .background { SectionSheet(screens: workspace?.screens, slot: ScreenSlot.settingsSheet).environment(\.focusRouter, navigator.router) }
+        .background { SectionSheet(screens: app.client.screens(""), slot: ScreenSlot.settingsSheet).environment(\.focusRouter, navigator.router) }
+        .onChange(of: drawnPlugins, initial: true) { _, drawn in
+            app.client.screens("")?.navigator = navigator
+            app.client.screens("")?.settings(of: drawn)
+        }
+        .onDisappear { app.client.screens("")?.settings(of: []) }
         .onAppear { navigator.opened(in: app.windows.activeWorkspace) }
         .onChange(of: app.workspaceStore?.workspaces.map(\.id)) { if workspace == nil { navigator.opened(in: app.windows.activeWorkspace) } }
         .keyMonitor(active: true, fallback: true, handle: handle)
@@ -63,8 +70,19 @@ struct SettingsView: View {
         }
     }
 
+    /// The plugins whose settings are open: all of them while the user searches.
+    private var drawnPlugins: Set<String> {
+        guard app.client.online || app.client.screens("") != nil else { return [] }
+        let running = plugins.sorted.filter { $0.isEnabled && $0.declaresSettings && $0.id != ThisMacIdentity.plugin }.map(\.id)
+        if navigator.searching { return Set(running) }
+        let page = navigator.page
+        return Set(running.filter { page == .plugins ? SettingsPage.topic(plugin: $0) == nil : page.plugins.contains($0) })
+    }
+
     private var workspace: SettingsWorkspace? {
-        navigator.workspace.flatMap(app.workspace).map { SettingsWorkspace(id: $0.id, name: $0.name, store: app.sessions.existing($0.id)?.store, open: app.windows.openWorkspaces.contains($0.id)) }
+        guard let id = navigator.workspace, let name = app.workspaceStore == nil ? app.launchCache.record(id)?.name : app.workspace(id)?.name else { return nil }
+        let session = app.sessions.existing(id)
+        return SettingsWorkspace(id: id, name: name, store: session?.store, screens: session?.screens, open: app.windows.openWorkspaces.contains(id), isGuest: app.hosts.host(id)?.isGuest == true)
     }
 
     private var thisMac: ThisMacIdentity {
@@ -89,7 +107,7 @@ struct SettingsView: View {
         case .privacy: TopicPage(page: .privacy, plugins: plugins) { EmptyView() }
         case .code: CodeSettings(plugins: plugins)
         case .text: TextSettings(settings: settings, facts: facts)
-        case .phone: DevicesSettings(model: app.remoteDevices, plugins: plugins)
+        case .phone: DevicesSettings(model: app.remoteDevices, connecting: app.connecting, plugins: plugins, blocked: app.client.connection.status.blocked("change these settings"))
         case .shortcuts: ShortcutsSettings(plugins: plugins)
         case .plugins: PluginsSettings(plugins: plugins)
         case .workspace: WorkspaceSettings(workspace: workspace, plugins: plugins, searching: searchFocused)
@@ -115,10 +133,15 @@ struct SettingsView: View {
             if searchFocused { return handleSearch(event, window: window) }
             guard navigator.fieldFocused, event.keyCode == 48 || event.keyCode == 53 else { return false }
             window?.makeFirstResponder(nil)
+            if event.keyCode == 53, navigator.page == .phone, app.connecting.isOpen { app.connecting.close() }
             if event.keyCode == 48 { navigator.stepControl(flags == .shift ? -1 : 1) }
             return true
         }
         if navigator.searching { return handleSearch(event, window: window) }
+        if event.keyCode == 53, navigator.page == .phone, app.connecting.isOpen {
+            app.connecting.close()
+            return true
+        }
         if navigator.showsPluginPage { return handlePlugin(event, flags, window) }
         switch event.keyCode {
         case 125: arrow(1)
@@ -432,17 +455,22 @@ private struct SettingsHitRow: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: theme.spacing.l) {
-                    marked(hit.entry.title)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: theme.spacing.l)
-                    Text(hit.entry.value)
-                        .foregroundStyle(theme.text2)
-                        .lineLimit(1)
-                        .truncationMode(.label)
-                    if selected { KeyCapLabel(label: "↩") }
+                Group {
+                    if hit.entry.page == .shortcuts {
+                        TrailingOrBelow(spacing: theme.spacing.l, head: { title }, tail: {
+                            HStack(spacing: theme.spacing.l) {
+                                value
+                                if selected { KeyCapLabel(label: "↩") }
+                            }
+                        })
+                    } else {
+                        HStack(spacing: theme.spacing.l) {
+                            title.layoutPriority(1)
+                            Spacer(minLength: theme.spacing.l)
+                            value.lineLimit(1).truncationMode(.label)
+                            if selected { KeyCapLabel(label: "↩") }
+                        }
+                    }
                 }
                 .frame(minHeight: theme.control)
                 if let option = hit.option {
@@ -466,6 +494,18 @@ private struct SettingsHitRow: View {
         .focusable(false)
         .onHover { hovering = $0 }
         .testNode("settings.hit.\(hit.id)", role: "row", label: selected ? "\(hit.entry.title) · selected" : hit.entry.title)
+    }
+
+    private var title: some View {
+        marked(hit.entry.title)
+            .foregroundStyle(theme.foreground)
+            .multilineTextAlignment(.leading)
+            .wholeText()
+    }
+
+    private var value: some View {
+        Text(hit.entry.value)
+            .foregroundStyle(theme.text2)
     }
 
     private func marked(_ text: String) -> Text {

@@ -5,7 +5,7 @@ import XCTest
 final class WorkspacePickerShotsUITests: XCTestCase {
     private static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
-    private static let pairLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
+    private static let pairLink = "mac-mock"
 
     override func setUpWithError() throws {
         continueAfterFailure = false

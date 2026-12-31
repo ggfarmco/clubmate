@@ -30,13 +30,7 @@ struct ButtonNodeView: View {
     @Environment(\.sduiReading) private var reading
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
-    @Environment(\.quietKeys) private var quietKeys
-    @Environment(\.formSheet) private var formSheet
-
-    private static func answers(_ shortcut: String?) -> Bool {
-        guard let shortcut, shortcut.hasPrefix("opt+") else { return false }
-        return Int(shortcut.dropFirst(4)) != nil
-    }
+    @Environment(\.formFramed) private var framed
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -45,7 +39,6 @@ struct ButtonNodeView: View {
         return KeysScope.owns(combo, inside: keysHandle != nil, focused: keysFocused)
     }
 
-    private var silent: Bool { quietKeys || popover == nil && !formSheet && desk == nil && !Self.answers(node.string("shortcut")) }
     private var unseen: Bool { node.bool("hidden") == true }
     private var leads: Bool { node.bool("next") == true }
     private var typing: Bool { form?.focusedField != nil }
@@ -81,7 +74,7 @@ struct ButtonNodeView: View {
         }
             .buttonStyle(.plain)
             .disabled(disabled && loading == nil)
-            .focusable(!disabled && !unseen, interactions: .activate)
+            .focusable(!disabled && !unseen, interactions: framed ? [.activate, .edit] : .activate)
             .focusEffectDisabled()
             .focused($focused)
             .onChange(of: focused) { _, now in
@@ -138,16 +131,13 @@ struct ButtonNodeView: View {
     private var confirms: Bool { popover != nil && node.string("action") == nil }
 
     private var iconOnly: Bool { node.bool("iconOnly") == true && node.string("icon") != nil }
-    private var keyCap: Bool { node.bool("keyCap") == true || fullWidth }
     private var fullWidth: Bool { node.bool("fill") == true }
     private var flat: Bool { flush && variant == "ghost" }
-    private var square: Bool { iconOnly && !(keyCap && keyLabel != nil) }
 
     private var height: CGFloat { variant == nil ? theme.rowHeight : theme.control }
 
     private var tooltip: String {
-        guard silent else { return node.string("help") ?? (iconOnly ? KeyEntryLabel.tooltip(node.string("label") ?? "", key: keyLabel) : "") }
-        return KeyEntryLabel.tooltip(node.string("help") ?? title, key: combo?.label ?? hintLabel)
+        KeyEntryLabel.tooltip(node.string("help") ?? title, key: combo?.label ?? hintLabel)
     }
 
     private var chrome: some View {
@@ -162,8 +152,8 @@ struct ButtonNodeView: View {
         }
         .font(theme.ui)
         .foregroundStyle(foreground)
-        .padding(.horizontal, square || flat ? 0 : iconOnly ? theme.spacing.s : (variant == nil ? theme : theme.withGutter()).gutter)
-        .frame(width: square ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
+        .padding(.horizontal, iconOnly || flat ? 0 : (variant == nil ? theme : theme.withGutter()).gutter)
+        .frame(width: iconOnly ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear).padding(.horizontal, flat ? -theme.spacing.s : 0))
@@ -186,7 +176,7 @@ struct ButtonNodeView: View {
     static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
 
     private var label: some View {
-        HStack(spacing: iconOnly ? theme.spacing.s : theme.spacing.m) {
+        HStack(spacing: theme.spacing.m) {
             if let icon = node.string("icon") {
                 Image(systemName: SymbolName.resolve(icon))
             }
@@ -206,13 +196,6 @@ struct ButtonNodeView: View {
             if fullWidth, !(row && underRow) {
                 Spacer(minLength: 0)
             }
-            if let keyLabel, keyCap {
-                KeyCapLabel(label: keyLabel, onAccent: variant == "primary")
-            } else if let keyLabel, !iconOnly {
-                Text(keyLabel)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(disabled ? theme.faint : variant == "primary" ? theme.onAccent : theme.muted)
-            }
         }
     }
 
@@ -220,13 +203,9 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { silent || quiet && form?.folds != true ? nil : keyWord }
-
     private var hintLabel: String? {
         ShortcutOverrides.shared.label(node.string("hint"), slot: dispatch.slot) ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint
     }
-
-    private var keyWord: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? hintLabel }
 
     private var foreground: Color {
         if loading != nil { return variant == "primary" ? theme.onAccent : theme.text2 }
@@ -349,7 +328,7 @@ enum Confirmation {
     private static let bodySize = NSSize(width: 560, height: 300)
 
     static func ask(_ request: ConfirmRequest, font: NSFont, window: NSWindow?, expiry: ConfirmExpiry?) async -> Bool {
-        await ask(request.message, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
+        await ask(request.question, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
     }
 
     static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, font: NSFont? = nil, action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
@@ -546,6 +525,7 @@ struct TextFieldNodeView: View {
     @State private var hovering = false
     @State private var caretAtEnd = false
     @State private var handed = false
+    @State private var mention = MentionPick()
     @FocusState private var focused: Bool
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -559,6 +539,7 @@ struct TextFieldNodeView: View {
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.treeHold) private var treeHold
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.chatScreen) private var screen
 
     static let liveDelay: Duration = .milliseconds(250)
 
@@ -571,6 +552,8 @@ struct TextFieldNodeView: View {
     private var secure: Bool { node.bool("secure") == true }
 
     private var searches: Bool { sidebarSlot != nil && node.id == sidebarField && live }
+
+    private var mentions: [SDUIMention] { secure ? [] : node.mentions }
 
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
@@ -600,6 +583,7 @@ struct TextFieldNodeView: View {
             .frame(minWidth: sidebarSlot == nil ? 160 : 0, idealWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
             .clipped()
             .fieldChrome(focused: focused || targeted, error: node.overLimit(text) ?? node.string("error"), dashed: drops, bare: plain && !focused && !targeted && !hovering)
+            .modifier(MentionPicker(mentions: mentions, id: node.id ?? "", focused: focused, text: text, pick: $mention))
             .onHover { hovering = $0 }
             .padding(.leading, plain ? -theme.spacing.m : 0)
             .overlay(alignment: .trailing) {
@@ -631,7 +615,7 @@ struct TextFieldNodeView: View {
             }
             .onChange(of: node.string("value"), initial: true) { _, value in
                 if value == text { typed = false }
-                if form?.autosave == true || live, focused, typed { return }
+                if !secure, form?.autosave == true || live, focused, typed { return }
                 sync(value)
                 if let id = node.id { form?.hold.check(id, text, in: node) }
             }
@@ -655,7 +639,7 @@ struct TextFieldNodeView: View {
             HStack(spacing: theme.spacing.m) {
                 Image(systemName: "paperclip")
                     .foregroundStyle(theme.muted)
-                TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
+                TextField("", text: binding).wrappingFieldHint(hint, shown: text.isEmpty) { focused = true }
             }
         } else if secure {
             SecureField("", text: binding).fieldHint(hint, shown: text.isEmpty)
@@ -666,20 +650,27 @@ struct TextFieldNodeView: View {
                 Image(systemName: "magnifyingglass")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
-                TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
+                TextField("", text: binding).searchHint(hint, taken: pillWidth, shown: text.isEmpty)
                 if !focused, text.isEmpty, (treeHold?.pending ?? 0) == 0 {
                     KeyCapLabel(label: SidebarField.key)
                 }
             }
         } else {
-            TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
+            TextField("", text: binding).wrappingFieldHint(hint, shown: text.isEmpty) { focused = true }
         }
     }
 
     private var hint: String { node.string("placeholder") ?? "" }
 
+    private var pillWidth: CGFloat {
+        guard let pending = treeHold?.pending, pending > 0 else { return 0 }
+        return TextLines.width(HoldPill.label(pending), font: theme.nsFont(size: theme.typeSize - 1, bold: false)) + theme.spacing.xl
+    }
+
     private func sync(_ value: String?) {
-        text = node.id.flatMap { form?.draft($0)?.stringValue } ?? value ?? ""
+        // A secure field is cleared when the line ends. Do not revive it from FormState.
+        let draft = secure ? nil : node.id.flatMap { form?.draft($0)?.stringValue }
+        text = draft ?? value ?? ""
         typed = false
     }
 
@@ -688,6 +679,7 @@ struct TextFieldNodeView: View {
             guard value != text else { return }
             if drops, text.isEmpty, value == "@", filePicker != nil { return pickFile() }
             typed = true
+            mention.typed(value, from: text, in: mentions)
             text = value
             if let id = node.id { form?.touch(id) }
             form?.edited(after: FormState.typingDelay)
@@ -695,12 +687,16 @@ struct TextFieldNodeView: View {
         })
     }
 
+    private func searchValue(_ text: String) -> JSONValue {
+        node.id == "search" && dispatch.slot == AgentsSection.sidebarSlot ? AgentSearch.request(text) : .string(text)
+    }
+
     private func schedule(_ value: String) {
         pending?.cancel()
         pending = Task { @MainActor in
             try? await Task.sleep(for: Self.liveDelay)
             guard !Task.isCancelled else { return }
-            dispatch(node, .submit(.string(value)))
+            dispatch(node, .submit(searchValue(value)))
         }
     }
 
@@ -708,7 +704,7 @@ struct TextFieldNodeView: View {
         pending?.cancel()
         guard !addsLine else { return }
         guard let form, node.string("action") == nil else {
-            dispatch(node, .submit(.string(text)))
+            dispatch(node, .submit(searchValue(text)))
             if secure { sync(nil) }
             return
         }
@@ -735,6 +731,11 @@ struct TextFieldNodeView: View {
     private func drop(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL).map { $0.standardizedFileURL.path }
         if !files.isEmpty {
+            // The field takes a path, and the other computer would read its own file under it.
+            guard screen?.isLocal != false else {
+                dispatch.banner?.show("This field takes files of the other computer. A file of this Mac can't be dropped here.")
+                return true
+            }
             dispatch(node, .named("drop", .array(files.map(JSONValue.string))))
             return true
         }
@@ -781,6 +782,7 @@ struct ToggleNodeView: View {
             .toggleStyle(.checkbox)
             .controlSize(.small)
             .fixedSize()
+            .modifier(FormStop(radius: theme.radius.s) { if !disabled { change(!isOn) } })
         } else if label.isEmpty {
             Toggle("", isOn: Binding(get: { isOn }, set: change))
                 .toggleStyle(.switch)
@@ -907,8 +909,6 @@ struct SelectNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysPane) private var keysPane
-    @Environment(\.sduiPopover) private var popover
-    @Environment(\.formSheet) private var formSheet
 
     private var plain: Bool { node.bool("plain") == true }
 
@@ -925,18 +925,45 @@ struct SelectNodeView: View {
     private var key: String? { ShortcutOverrides.shared.label(node.string("shortcut"), slot: dispatch.slot) }
 
     var body: some View {
-        HStack(spacing: theme.spacing.m) {
-            ViewThatFits(in: .horizontal) {
-                menu
-                    .fixedSize()
-                menu
+        Group {
+            if node.bool("inline") == true { choices } else { field }
+        }
+        .onChange(of: node.string("value"), initial: true) { _, current in
+            let draft = node.string("action") == nil ? node.id.flatMap { form?.draft($0)?.stringValue } : nil
+            value = draft ?? current ?? options.first?.value ?? ""
+        }
+        .onChange(of: value, initial: true) { _, current in
+            guard let id = node.id else { return }
+            form?.values[id] = .string(current)
+        }
+    }
+
+    private var choices: some View {
+        let segments = SegmentedChoice(title: node.id ?? "", selection: value, options: options.map { ($0.value, $0.label) }, set: choose)
+        return ViewThatFits(in: .horizontal) {
+            segments
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                ForEach(options) { option in
+                    Button { segments.set(option.value) } label: {
+                        Label(option.label, systemImage: "checkmark")
+                            .labelStyle(CheckedLabel(on: option.value == value))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .accessibilityAddTraits(option.value == value ? .isSelected : [])
+                }
             }
-            if let key, popover != nil || formSheet {
-                Text(key)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .fixedSize()
-            }
+        }
+        .modifier(FormStop(step: { segments.step($0) }))
+        .testNode("\(node.id ?? "select").choice", role: "segmented", label: label)
+    }
+
+    private var field: some View {
+        ViewThatFits(in: .horizontal) {
+            menu
+                .fixedSize()
+            menu
         }
         .background(SelectMenuAnchorView(anchor: anchor))
         .keyMonitor(active: combo != nil, handle: openFromKey)
@@ -956,14 +983,6 @@ struct SelectNodeView: View {
         }
         .onHover { hovering = $0 }
         .padding(.leading, plain ? -theme.spacing.m - theme.spacing.xs : 0)
-        .onChange(of: node.string("value"), initial: true) { _, current in
-            let draft = node.string("action") == nil ? node.id.flatMap { form?.draft($0)?.stringValue } : nil
-            value = draft ?? current ?? options.first?.value ?? ""
-        }
-        .onChange(of: value, initial: true) { _, current in
-            guard let id = node.id else { return }
-            form?.values[id] = .string(current)
-        }
     }
 
     private var menu: some View {
@@ -1024,6 +1043,18 @@ struct SelectNodeView: View {
         }
         form?.edited()
         if form == nil || node.string("action") != nil { dispatch(node, .change(option)) }
+    }
+}
+
+private struct CheckedLabel: LabelStyle {
+    let on: Bool
+    @Environment(\.theme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            configuration.icon.foregroundStyle(theme.accent).opacity(on ? 1 : 0)
+            configuration.title.font(theme.ui).foregroundStyle(on ? theme.foreground : theme.text2)
+        }
     }
 }
 
@@ -1154,6 +1185,21 @@ extension View {
             }
     }
 
+    /// The whole prompt of a sidebar search, else a shorter one that fits beside the pill of held changes.
+    func searchHint(_ text: String, taken: CGFloat, shown: Bool) -> some View {
+        accessibilityLabel(text)
+            .overlay(alignment: .leading) {
+                if shown, !text.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        FieldHint(text: text).fixedSize()
+                        if text.contains("#") { FieldHint(text: "Find or #123").fixedSize() }
+                        FieldHint(text: "Search").wholeText()
+                    }
+                    .padding(.trailing, taken)
+                }
+            }
+    }
+
     func wrappingFieldHint(_ text: String, shown: Bool, focus: @escaping () -> Void) -> some View {
         WrappingHintLayout {
             accessibilityLabel(text)
@@ -1217,6 +1263,10 @@ struct DecisionField: ViewModifier {
 enum FieldCaret {
     private static let tries = 25
     private static let pause = Duration.milliseconds(10)
+
+    static func editor(of text: String) -> NSTextView? {
+        NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isFieldEditor && $0.string == text }
+    }
 
     @discardableResult
     static func toEnd(of text: String) -> Bool {

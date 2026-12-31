@@ -16,6 +16,7 @@ import (
 
 var (
 	errNoPath     = errors.New("path is required")
+	errNoRoot     = errors.New("invalid_params: path must be absolute, or pass root")
 	errPathOnLine = errors.New("path must not contain line breaks")
 	errNotLinked  = errors.New("the editor is not connected")
 )
@@ -27,6 +28,16 @@ func (s *Service) Open(ctx context.Context, in Open) (Reply, error) {
 	if strings.ContainsAny(in.Path, "\n\r") {
 		return Reply{}, errPathOnLine
 	}
+	if in.Root != "" {
+		root, err := s.ports.Workspaces.Given(ctx, in.Workspace, in.Root)
+		if err != nil {
+			return Reply{}, err
+		}
+		in.Root = root
+		if !filepath.IsAbs(in.Path) {
+			in.Path = filepath.Join(root, in.Path)
+		}
+	}
 	t, err := s.target(ctx, ForFiles)
 	if err != nil {
 		return Reply{}, err
@@ -36,6 +47,8 @@ func (s *Service) Open(ctx context.Context, in Open) (Reply, error) {
 	}
 	may := mayLaunch(in.Who, in.From, t.Terminal)
 	switch {
+	case may != offer && !filepath.IsAbs(in.Path):
+		return Reply{}, errNoRoot
 	case t.Neovim && may != offer:
 		return Reply{}, s.ports.Hosted.Open(ctx, in)
 	case may == refuse:
@@ -59,15 +72,10 @@ func (s *Service) Open(ctx context.Context, in Open) (Reply, error) {
 }
 
 func (s *Service) spotOf(ctx context.Context, in Open) (spot, error) {
-	at := spot{File: in.Path, Line: max(in.Line, 0), Col: max(in.Col, 0)}
-	if !filepath.IsAbs(at.File) {
-		shown, err := s.ports.Workspaces.Shown(ctx, in.Workspace)
-		if err != nil {
-			return spot{}, err
-		}
-		at.File = filepath.Join(shown, at.File)
+	at := spot{File: filepath.Clean(in.Path), Root: in.Root, Line: max(in.Line, 0), Col: max(in.Col, 0)}
+	if at.Root != "" {
+		return at, nil
 	}
-	at.File = filepath.Clean(at.File)
 	var err error
 	at.Root, err = s.ports.Workspaces.Locate(ctx, in.Workspace, at.File)
 	return at, err

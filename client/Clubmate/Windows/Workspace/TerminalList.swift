@@ -4,7 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 struct TerminalListAnchor: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
@@ -26,7 +26,7 @@ struct TerminalListAnchor: View {
 }
 
 struct TerminalList: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let session: WorkspaceSession
     let root: String
 

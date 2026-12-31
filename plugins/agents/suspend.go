@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"clubmate/internal/proc"
-	"clubmate/plugins/agents/acp"
 )
 
 const (
@@ -72,7 +71,7 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 	s.mu.Lock()
 	p, idle, prompted := s.proc, s.idleLocked(after), s.prompted
 	s.mu.Unlock()
-	if p == nil || !idle || prompted && p.caps.SessionCapabilities.Resume == nil {
+	if p == nil || !idle || prompted && !p.caps.Resume {
 		return
 	}
 	if procs, err := table(); err != nil || backgroundWork(p.pgid, procs, proc.ReadArgs) {
@@ -92,13 +91,15 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 }
 
 func (a *app) closeAgentSession(p *agentProc, agentID string) {
-	if p.caps.SessionCapabilities.Close != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-		_ = p.conn.Call(ctx, acp.MethodSessionClose, acp.SessionRequest{SessionID: agentID}, nil)
-		cancel()
-	}
+	a.closeThread(p, agentID)
 	p.unregister(agentID)
 	a.release(p)
+}
+
+func (a *app) closeThread(p *agentProc, agentID string) {
+	ctx, cancel := context.WithTimeout(a.host.Own("close an agent session"), callTimeout)
+	defer cancel()
+	_ = p.conn.Close(ctx, agentID, false)
 }
 
 func (a *app) liveProc(s *session) (*agentProc, string, error) {
@@ -108,7 +109,7 @@ func (a *app) liveProc(s *session) (*agentProc, string, error) {
 	if p != nil {
 		return p, agentID, nil
 	}
-	p, err := a.attach(s)
+	p, err := a.attach(a.host.Own("start the agent of a session"), s)
 	if err != nil {
 		return nil, "", err
 	}

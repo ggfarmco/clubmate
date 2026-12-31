@@ -16,10 +16,11 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/parallel"
 )
@@ -60,6 +61,7 @@ const (
 var (
 	errNeedsSession  = errors.New("this needs an agent session of Clubmate")
 	errConnectUser   = errors.New("only the user answers a connect request")
+	errConnectRight  = errors.New("connecting a repo needs the right admin")
 	errConnectStale  = errors.New("this connect request was already answered")
 	errConnectSeen   = errors.New("this connect request changed since you saw it")
 	errConnectRepo   = errors.New("not a repo of this connect request")
@@ -129,7 +131,6 @@ type connectAnswerArgs struct {
 	Request string       `json:"request"`
 	Answers []repoAnswer `json:"answers"`
 	Seen    string       `json:"seen"`
-	Key     string       `json:"key"`
 }
 
 type repoAnswer struct {
@@ -201,12 +202,13 @@ func (a *app) connectAnswerCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if !a.userWord(cmd) {
 		return nil, errConnectUser
 	}
-	return a.once(ctx, cmd, args.Key, func() (any, error) {
-		return nil, a.answerConnect(ctx, cmd.WorkspaceID, args)
-	})
+	return nil, a.answerConnect(ctx, cmd.WorkspaceID, args)
 }
 
 func (a *app) answerConnect(ctx context.Context, workspaceID string, args connectAnswerArgs) error {
+	if !pluginsdk.May(ctx, contract.RightAdmin) {
+		return errConnectRight
+	}
 	answers, err := answersByRepo(args.Answers)
 	if err != nil {
 		return err
@@ -345,7 +347,7 @@ func (a *app) connectAway(ctx context.Context, w pluginsdk.Workspace, owner *ses
 	}
 	repo.State, repo.Folder = repoConnected, repo.Path
 	owner.noteAfkConnected(repo.Path)
-	owner.noticeUpdate(noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: title, Description: repo.Path, Repo: repo.Name, Path: repo.Path})
+	owner.noticeUpdate(noticeUpdate{SessionUpdate: harness.UpdateNotice, Title: title, Description: repo.Path, Repo: repo.Name, Path: repo.Path})
 	a.repoConnected(w.ID, *repo, repo.Path)
 	return next
 }
@@ -430,7 +432,7 @@ func (a *app) runClones(workspaceID string) {
 }
 
 func (a *app) nextClone(workspaceID string) (cloneRef, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("clone a connected repo"), callTimeout)
 	defer cancel()
 	a.connectMu.Lock()
 	defer a.connectMu.Unlock()
@@ -477,10 +479,10 @@ func (a *app) findCloning(workspaceID string) (connectRepo, bool) {
 }
 
 func (a *app) awaitClone(c cloneRef) {
-	waited, stop := context.WithTimeout(context.Background(), cloneLimit)
+	waited, stop := context.WithTimeout(a.host.Own("clone a connected repo"), cloneLimit)
 	defer stop()
 	_, err := a.awaitOp(waited, c.workspace, c.op)
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("clone a connected repo"), callTimeout)
 	defer cancel()
 	if err != nil && cloned(ctx, c.into) {
 		err = nil
@@ -824,4 +826,15 @@ func folderIn(w pluginsdk.Workspace, path string) (string, bool) {
 
 func validLandsBy(rule string) bool {
 	return rule == landsByPR || rule == landsByMerge || rule == landsByBranch
+}
+
+// endTasks takes the task and the repo requests out of a session that another one continues. Its record has them.
+func (t *taskLinksSection) endTasks() taskLinksSection {
+	had := *t
+	t.ConnectRequests, t.Task = nil, nil
+	return had
+}
+
+func (t *taskLinksSection) reopenTasks(had taskLinksSection) {
+	t.ConnectRequests, t.Task = had.ConnectRequests, had.Task
 }

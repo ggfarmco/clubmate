@@ -11,7 +11,7 @@ struct VoiceOverlay: View {
     static let panelWidth: CGFloat = 480
 
     var body: some View {
-        let target = navigation.floatingMic(model, listening: voice.active) ? navigation.voiceTarget(model) : nil
+        let target = navigation.floatingMic(model, listening: voice.active) ? navigation.assistantTarget(model) : nil
         GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
             let column = navigation.layout == .compact ? frame : navigation.voiceDock.map { $0.intersection(frame) } ?? frame
@@ -25,7 +25,7 @@ struct VoiceOverlay: View {
                     .padding(.leading, column.isNull ? 0 : column.minX - frame.minX)
                     .padding(.bottom, panel)
                 if let target {
-                    VoiceButton(size: VoiceButton.floating, online: model.connection(target.computer)?.state == .online)
+                    VoiceButton(size: VoiceButton.floating, online: model.connection(target.computer)?.link.state == .online)
                         .padding(.bottom, button)
                 }
             }
@@ -48,8 +48,8 @@ struct ComposerMic: View {
     @Environment(AppNavigation.self) private var navigation
 
     var body: some View {
-        if let target = navigation.voiceTarget(model) {
-            VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.state == .online, into: into)
+        if let target = into == nil ? navigation.assistantTarget(model) : navigation.voiceTarget(model) {
+            VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.link.state == .online, into: into)
         }
     }
 }
@@ -172,22 +172,34 @@ private struct VoicePressStyle: ButtonStyle {
 
 extension AppNavigation {
     func floatingMic(_ model: CompanionModel, listening: Bool) -> Bool {
-        (listening || !typing) && path.last?.destination.floatsMic == true && voiceTarget(model) != nil
+        (listening || !typing) && path.last?.destination.floatsMic == true && assistantTarget(model) != nil
+    }
+
+    /// The target of a mic outside a text field; none while the Mac has Dictation only on.
+    func assistantTarget(_ model: CompanionModel) -> VoiceTarget? {
+        guard let target = voiceTarget(model), model.connection(target.computer)?.assistantAvailable == true else { return nil }
+        return target
     }
 
     func voiceTarget(_ model: CompanionModel) -> VoiceTarget? {
         let item = shownPlugin
         let single = model.computers.count == 1 ? model.computers.first?.id : nil
-        guard let computer = item?.computer ?? single,
+        let opened = path.last?.workspace
+        guard let computer = opened?.computer ?? item?.computer ?? single,
               let connection = model.connection(computer), connection.voiceAvailable else { return nil }
-        let workspace = workspace(for: connection)?.id
-        guard workspace != nil || connection.state != .online else { return nil }
+        let workspace = opened?.workspace ?? workspace(for: connection)?.id
+        guard workspace != nil || connection.link.state != .online else { return nil }
         let detailShown = layout != .compact || !path.isEmpty
-        return .phone(computer: computer, workspace: workspace ?? "", plugin: item?.plugin, detail: item != nil && detailShown && !GraphRun.isRun(shownDetail ?? "") ? shownDetail : nil)
+        return .phone(computer: computer, workspace: workspace ?? "", plugin: item?.plugin, detail: item != nil && detailShown && !GraphRun.isRun(shownDetail ?? "") ? shownDetail : nil, page: shownPage)
     }
 
     private var shownPlugin: SidebarItem? {
         computer.map { SidebarItem(computer: $0, plugin: CompanionPlugins.plugin(for: tab)?.id ?? AgentsPluginInfo.id) }
+    }
+
+    private var shownPage: ScreenPlace? {
+        guard let top = path.last else { return listTab.route.map { ScreenPlace(route: $0, params: [:]) } }
+        return turned(top, tab: listTab) ?? top.destination.place
     }
 
     private var shownDetail: String? {

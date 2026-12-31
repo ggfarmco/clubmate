@@ -33,10 +33,15 @@ struct PageParts {
         return String(title.dropFirst(number.count + 1))
     }
 
+    /// A page that asks for one decision: its header is the header of the decision.
+    var decision: SDUINode? {
+        guard content.count == 1, let node = content.first?.node, node.type == "decision", node.bool("page") == true else { return nil }
+        return node
+    }
+
     var ask: SDUINode? { content.lazy.compactMap { Self.ask(in: $0.node) }.first }
 
     private static func ask(in node: SDUINode) -> SDUINode? {
-        let node = node.newest
         return node.type == "ask" ? node : node.children.lazy.compactMap(ask).first
     }
 
@@ -51,26 +56,14 @@ struct PageParts {
 @MainActor
 @Observable
 final class PageScroll {
-    static let slack = 24.0
-
     private(set) var titled = false
-    private(set) var away = false
     @ObservationIgnored var titleEnd = Double.infinity
+    /// The state line of the header is wider than the bar, so it stands under the bar.
+    var stateBelow = false
 
     func moved(_ offset: Double, past end: Double? = nil) {
-        set(\.titled, offset > end ?? titleEnd)
-    }
-
-    func roams(_ offset: Double, room: Double) {
-        if offset > Self.slack, room > 2 * PageTabs.height {
-            set(\.away, true)
-        } else if offset <= 0 {
-            set(\.away, false)
-        }
-    }
-
-    private func set(_ key: ReferenceWritableKeyPath<PageScroll, Bool>, _ value: Bool) {
-        if self[keyPath: key] != value { self[keyPath: key] = value }
+        let now = offset > end ?? titleEnd
+        if titled != now { titled = now }
     }
 }
 
@@ -91,29 +84,27 @@ struct PageFrame: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.stackEntry) private var entry
+    @Environment(\.sduiInset) private var inset
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     private var pad: Bool { PadLayout.on(sizeClass) }
-    private var ask: SDUINode? { pad ? nil : parts.ask }
+    private var ask: SDUINode? { parts.ask }
     private var tabsBelow: SDUINode? { pad && PageFrameBar.fitsTabs(width, typeSize, badges: parts.header.headerBadges()) ? nil : parts.tabs }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if roams, let tabs = tabsBelow {
+            if drawsItself, let tabs = tabsBelow {
                 PageTabs(node: tabs, context: context)
-                    .frame(height: scroll.away ? 0 : PageTabs.height, alignment: .bottom)
-                    .clipped()
-                    .opacity(scroll.away ? 0 : 1)
-                    .accessibilityHidden(scroll.away)
-                    .animation(.easeOut(duration: 0.2), value: scroll.away)
             }
             content
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .modifier(PageFrameBar(parts: parts, scroll: scroll, context: context, width: width))
         .environment(\.pageScroll, scroll)
+        .environment(\.sduiInset, pad ? PadLayout.margin : inset)
         .environment(\.askForm, ask == nil ? nil : asked)
         .onChange(of: ask != nil, initial: true) { _, asks in
             if let entry { navigation?.answering(asks, entry) }
@@ -122,34 +113,70 @@ struct PageFrame: View {
 
     private var scrollAt: Int? { parts.content.firstIndex { $0.node.type == "scroll" } }
 
-    private var roams: Bool { scrollAt == nil && parts.content.contains { $0.node.scrollsItself } }
+    /// The content scrolls by itself. The columns of a board move one by one, so the header and the tabs of a board stay.
+    private var drawsItself: Bool { scrollAt == nil && parts.content.contains { $0.node.scrollsItself } }
+    private var isBoard: Bool { parts.content.contains { $0.node.type == "board" } }
 
     @ViewBuilder
     private var content: some View {
-        if roams {
-            title
-            ForEach(parts.content) { SDUINodeView(node: $0.node, context: context) }
-                .environment(\.sduiFramed, true)
+        if drawsItself {
+            heading
+            rows
         } else {
             let index = scrollAt
             let above = index.map { Array(parts.content[..<$0]) } ?? parts.content
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let tabs = tabsBelow { PageTabs(node: tabs, context: context) }
-                    title
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(above) { SDUINodeView(node: $0.node, context: context) }
-                        if let index { SDUIChildren(node: parts.content[index].node, context: context) }
-                    }
-                    .padding(.vertical, 12)
+            let body = index.map { parts.content[$0].node }
+            let columns = pad && width >= 1116 && !typeSize.isAccessibilitySize && parts.number != nil && context.layout == .card
+                ? body.flatMap(FactoryColumns.init) : nil
+            HStack(alignment: .top, spacing: 0) {
+                mainScroll(above, body: columns?.main ?? body)
+                if let columns {
+                    Divider()
+                    ScrollNode(node: SDUINode(type: "scroll", children: [columns.side]), context: context)
+                        .frame(width: 320)
+                        .accessibilityIdentifier("factory.card.side")
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in scroll.moved(now) }
-            .scrollDismissesKeyboard(.interactively)
-            .dismissesLiveField()
-            .environment(\.sduiInScroll, true)
             if let index { ForEach(parts.content[(index + 1)...]) { PageRest(node: $0.node, context: context) } }
+        }
+    }
+
+    private func mainScroll(_ above: [SDUIChild], body: SDUINode?) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let tabs = tabsBelow { PageTabs(node: tabs, context: context) }
+                heading
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(above) { SDUINodeView(node: $0.node, context: context) }
+                    if let body { SDUIChildren(node: body, context: context) }
+                }
+                .padding(.vertical, 12)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .modifier(FactoryPageScroll())
+        .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in scroll.moved(now) }
+        .scrollDismissesKeyboard(.interactively)
+        .dismissesLiveField()
+        .environment(\.sduiInScroll, true)
+    }
+
+    private var rows: some View {
+        ForEach(parts.content) { SDUINodeView(node: $0.node, context: context) }
+            .environment(\.sduiFramed, true)
+    }
+
+    @ViewBuilder
+    private var heading: some View {
+        title
+        if scroll.stateBelow, let words = parts.header.headerStateLine {
+            words
+                .font(.footnote)
+                .wholeText()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, pad ? PadLayout.margin : 16)
+                .padding(.top, 4)
+                .accessibilityIdentifier("page.state")
         }
     }
 
@@ -160,7 +187,7 @@ struct PageFrame: View {
                 .font(.title2.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pad ? PadLayout.margin : 16)
                 .padding(.top, 8)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("page.title")
@@ -171,8 +198,17 @@ struct PageFrame: View {
     @ViewBuilder
     private var foot: some View {
         if let ask {
-            PageActionBar { ActionRow(buttons: ask.footSplit.buttons, context: context, spread: false) }
+            let actions = ActionRow(buttons: ask.footSplit.buttons, context: context, spread: false)
                 .environment(\.sduiForm, asked)
+            if pad, let post = parts.post {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    FloatingPost(form: post, context: context)
+                    actions.padding(.trailing, 16).padding(.vertical, 8)
+                }
+            } else {
+                PageActionBar { actions }
+            }
         } else if let post = parts.post {
             FloatingPost(form: post, context: context)
         }
@@ -224,6 +260,8 @@ struct PageFrameBar: ViewModifier {
     let width: Double
 
     @State private var confirming: SDUINode?
+    @State private var stateWidth = 0.0
+    @State private var barRoom = 0.0
     @Environment(\.sduiForm) private var form
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -231,26 +269,39 @@ struct PageFrameBar: ViewModifier {
     private static let tabs = 380.0
     private static let controls = 330.0
 
-    private static let widest = 420.0
-
     static func fitsTabs(_ width: Double, _ type: DynamicTypeSize, badges: [SDUIHeaderBadge]) -> Bool {
         width >= tabs + controls + (type > .xLarge ? 190 : 100) + (badges.isEmpty ? 0 : 60)
     }
 
     private var tabs: SDUINode? { Self.fitsTabs(width, typeSize, badges: header.headerBadges()) ? parts.tabs : nil }
 
-    private var room: Double { min(Self.widest, max(0, width - Self.controls)) }
+    private var room: Double { max(0, width - Self.controls) }
+
+    /// A Backlog task draws its state itself.
+    private var stateOverflows: Bool {
+        let space = !pad ? barRoom : tabs == nil ? room : width - Self.tabs - Self.controls
+        return context.layout != .task && space > 0 && stateWidth > space
+    }
 
     private var header: SDUINode { parts.header }
     private var pad: Bool { PadLayout.on(sizeClass) }
 
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
+
+    private var visibleButtons: [SDUIChild] {
+        guard context.layout == .card, navigation?.listTab == .factory, navigation?.listShown == true else { return header.headerButtons }
+        return header.headerButtons.filter { $0.node.id?.hasSuffix("/new") != true }
+    }
+
     private var bar: [SDUIChild] {
-        Array(header.headerBar.filter { pad || $0.node.bool("iconOnly") == true }.prefix(2))
+        guard !typeSize.isAccessibilitySize else { return [] }
+        let shown = Set(visibleButtons.map(\.id))
+        return Array(header.headerBar.filter { shown.contains($0.id) && (pad || $0.node.bool("iconOnly") == true) }.prefix(2))
     }
 
     private var more: [SDUIChild] {
         let ids = Set(bar.map(\.id))
-        return header.headerButtons.filter { !ids.contains($0.id) }
+        return visibleButtons.filter { !ids.contains($0.id) }
     }
 
     private var line: String {
@@ -270,7 +321,10 @@ struct PageFrameBar: ViewModifier {
                     ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                         .sharedBackgroundVisibility(.hidden)
                 } else {
-                    ToolbarItem(placement: .principal) { title.frame(idealWidth: width, maxWidth: .infinity, alignment: .leading) }
+                    ToolbarItem(placement: .principal) {
+                        title.frame(idealWidth: width, maxWidth: .infinity)
+                            .onGeometryChange(for: Double.self) { $0.size.width } action: { barRoom = $0 }
+                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     ForEach(bar) { child in
@@ -284,22 +338,33 @@ struct PageFrameBar: ViewModifier {
                 }
             }
             .modifier(HeaderConfirm(button: $confirming, context: context, form: form))
+            .onChange(of: stateOverflows, initial: true) { _, wide in scroll.stateBelow = wide }
     }
 
     private var title: some View {
         HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: pad ? .leading : .center, spacing: 1) {
                 Text(line)
                     .font(.headline)
                     .lineLimit(1)
                     .contentTransition(.opacity)
                     .animation(.easeOut(duration: 0.2), value: scroll.titled)
                     .accessibilityIdentifier("page.barTitle")
-                if let words = below {
+                if !scroll.stateBelow, let words = header.headerStateLine {
                     words
                         .font(.caption)
                         .lineLimit(1)
                         .accessibilityIdentifier("page.state")
+                }
+            }
+            .background(alignment: .leading) {
+                if let words = header.headerStateLine {
+                    words
+                        .font(.caption)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .hidden()
+                        .onGeometryChange(for: Double.self) { $0.size.width } action: { stateWidth = $0 }
                 }
             }
             .frame(width: pad && tabs == nil ? room : nil, alignment: .leading)
@@ -315,16 +380,19 @@ struct PageFrameBar: ViewModifier {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    private var below: Text? {
-        let state = header.headerState.map { state in Text([state.place, state.text].compactMap(\.self).joined(separator: " · ")).foregroundStyle(Color.tone(state.tone) ?? Color.captionInk) }
-        let meta = header.string("meta").flatMap { $0.isEmpty ? nil : Text($0).foregroundStyle(Color.captionInk) }
-        let badges = header.headerBadges().map { Text($0.text).foregroundStyle(Color.tone($0.tone) ?? Color.captionInk) }
-        let words = [state, meta].compactMap(\.self) + badges
-        return words.dropFirst().reduce(words.first) { line, word in line.map { Text("\($0)\(Text(" · ").foregroundStyle(Color.captionInk))\(word)") } }
-    }
-
     private func press(_ button: SDUINode) {
         if button.confirmation() != nil { confirming = button } else { SDUIPress.run(button, context: context, form: form) }
+    }
+}
+
+private extension SDUINode {
+    /// State, meta and badges of a page header, as one line.
+    var headerStateLine: Text? {
+        let state = headerState.map { state in Text([state.place, state.text].compactMap(\.self).joined(separator: " · ")).foregroundStyle(Color.tone(state.tone) ?? Color.captionInk) }
+        let meta = string("meta").flatMap { $0.isEmpty ? nil : Text($0).foregroundStyle(Color.captionInk) }
+        let badges = headerBadges().map { Text($0.text).foregroundStyle(Color.tone($0.tone) ?? Color.captionInk) }
+        let words = [state, meta].compactMap(\.self) + badges
+        return words.dropFirst().reduce(words.first) { line, word in line.map { Text("\($0)\(Text(" · ").foregroundStyle(Color.captionInk))\(word)") } }
     }
 }
 

@@ -30,7 +30,6 @@ struct SectionLineModifier: ViewModifier {
     let tab: CompanionTab
     @Environment(AppNavigation.self) private var navigation
     @Environment(CompanionModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
         if !entry.destination.lives(in: tab), let line = entry.destination.sectionLine(workspace: navigation.workspaceName(entry.workspace)) {
@@ -44,7 +43,7 @@ struct SectionLineModifier: ViewModifier {
 
     @ViewBuilder
     private func subtitled(_ content: Content, _ line: String) -> some View {
-        if PadLayout.on(sizeClass) && entry.destination.readsInPlace {
+        if entry.destination.reads {
             content
         } else {
             content.navigationSubtitle(line)

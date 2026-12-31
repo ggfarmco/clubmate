@@ -139,6 +139,7 @@ extension NSMenu {
     }
 
     @MainActor @objc class func test_popUpContextMenu(_ menu: NSMenu, with event: NSEvent, for view: NSView) {
+        view.willOpenMenu(menu, with: event)
         _ = TestMenus.shown(menu)
     }
 }
@@ -185,7 +186,7 @@ enum TestMenus {
                 prepare(submenu)
                 return items(submenu)
             }
-            return LayoutMenuItem(title: item.title, enabled: item.isEnabled, checked: item.state == .on, children: children, key: key(of: item))
+            return LayoutMenuItem(title: [item.title, item.subtitle].compactMap(\.self).joined(separator: " · "), enabled: item.isEnabled, checked: item.state == .on, children: children, key: key(of: item))
         }
     }
 

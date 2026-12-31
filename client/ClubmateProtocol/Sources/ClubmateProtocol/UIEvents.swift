@@ -120,7 +120,15 @@ public enum UIForm {
 
     public static func collect(_ values: [String: JSONValue], in form: SDUINode) -> JSONValue {
         let ids = fieldIDs(in: form)
-        return .object(values.filter { ids.contains($0.key) })
+        return .object(values.filter { ids.contains($0.key) }.merging(folded(in: form)) { typed, _ in typed })
+    }
+
+    /// The fields under rows that open. A closed row draws none of them, so they are sent as the tree has them.
+    private static func folded(in form: SDUINode, under fold: Bool = false) -> [String: JSONValue] {
+        form.children.reduce(into: [:]) { out, child in
+            if fold, child.type == "toggle", let id = child.id { out[id] = .bool(child.bool("value") ?? false) }
+            if child.type != "form" { out.merge(folded(in: child, under: fold || child.fold != nil)) { $1 } }
+        }
     }
 }
 

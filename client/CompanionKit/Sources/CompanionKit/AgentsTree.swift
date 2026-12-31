@@ -1,6 +1,8 @@
 import Foundation
 
+import ClubmateClient
 import ClubmateProtocol
+import ClubmateShared
 
 public struct ListSection: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
@@ -82,7 +84,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
 
     public func title(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String? {
         guard case .paused(let until) = kind, let until else { return title }
-        return "Paused until \(LimitWindow.clock(until, now: now, calendar: calendar))"
+        return "Paused until \(UsageWords.clock(until, now: now, calendar: calendar))"
     }
 
     public func rows(_ folds: ListFolds) -> [ListRow] {
@@ -309,5 +311,252 @@ public struct ListHold: Sendable, Equatable {
         let moved = Set(Set(before.entries).symmetricDifference(after.entries).compactMap(\.session)).subtracting(needs).subtracting(fresh)
         let parts = [(needs.count, "needs you"), (fresh.count, "new"), (moved.count, "moved")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         return parts.isEmpty ? "Show changes" : parts.joined(separator: " · ")
+    }
+}
+
+/// IDs in phoneGroups refer to the unfiltered sessions tree. A source
+/// can have a different newest run on each update without changing key.
+public struct PhoneSessions {
+    public struct Group: Decodable, Identifiable {
+        public let key, label: String
+        public let count: Int
+        public let words, tone: String?
+        /// The part of the list with the rows, and what is known about it: `loading`, `missing`.
+        public let part, state: String?
+        public let rows: [String]?
+        public let sources: [Source]?
+        /// The words of each request of Needs you, by row. An older computer sends none.
+        public let cards: [String: JSONValue]?
+        public var id: String { key }
+
+        public func request(_ row: String) -> WaitingRow.Card? { WaitingRow.Card(cards?[row]) }
+
+        /// Only a group that is a row of the shared card has one. A group that this app does not know gets a header.
+        public var icon: String? {
+            switch key {
+            case "closed", "older": "archivebox"
+            case "scheduled": "clock"
+            case "cards": "square.grid.3x2"
+            case "otherRuns": "point.3.connected.trianglepath.dotted"
+            case "service": "gearshape.2"
+            default: nil
+            }
+        }
+    }
+
+    public struct Source: Decodable, Identifiable {
+        public let key, label, words, time: String
+        public let tone: String?
+        public let count: Int?
+        public let part, state: String?
+        public let runs: [Run]?
+        public var id: String { key }
+    }
+
+    public struct Run: Decodable, Identifiable {
+        public let id, time: String
+        public let failed: Bool?
+    }
+
+    public enum Section: Identifiable {
+        case sessions(Group)
+        case openItems(AgentDockRow)
+
+        public var id: String {
+            switch self {
+            case .sessions(let group): group.key
+            case .openItems(let entry): entry.id
+            }
+        }
+    }
+
+    public let sections: [Section]
+    public let groups: [Group]
+    public let waiting: Set<String>
+    public let items: [String: SDUITreeItem]
+    public let dock: [AgentDockRow]
+    public let menus: [String: [SDUIMenuEntry]]
+
+    public init(_ node: SDUINode) {
+        groups = (node.props["phoneGroups"]?.arrayValue ?? []).compactMap { try? $0.decode(Group.self) }.filter { $0.count > 0 }
+        waiting = Set(groups.first { $0.key == "needsYou" }?.rows ?? [])
+        let links = (node.props["phoneDock"]?.arrayValue ?? []).compactMap { try? $0.decode(AgentDockRow.self) }.filter { Self.destination($0.id) != nil }
+        dock = links.filter { $0.id != "open" }
+        var ordered = groups.map(Section.sessions)
+        if let open = links.first(where: { $0.id == "open" }) {
+            ordered.insert(.openItems(open), at: groups.first?.key == "needsYou" ? 1 : 0)
+        }
+        sections = ordered
+        var index: [String: SDUITreeItem] = [:]
+        func visit(_ rows: [SDUITreeItem]) {
+            for row in rows {
+                index[row.id] = row
+                visit(row.children)
+            }
+        }
+        visit(node.treeItems())
+        items = index
+        var shared: [String: [SDUIMenuEntry]] = [:]
+        for group in node.props["historyMenus"]?.arrayValue ?? [] {
+            let menu = group["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
+            for key in group["items"]?.arrayValue?.compactMap(\.stringValue) ?? [] { shared[key] = menu }
+        }
+        menus = shared
+    }
+
+    public var order: [String] {
+        sections.flatMap { section -> [String] in
+            guard case .sessions(let group) = section else { return [section.id] }
+            return [group.key] + roots(group).map(\.id) + (group.sources ?? []).map(\.id)
+        }
+    }
+
+    public func roots(_ group: Group) -> [SDUITreeItem] {
+        if group.key == "cards" { return (items["wt:mac:cards"]?.children ?? []).filter { SDUITreeMore.key($0.id) == nil } }
+        return (group.rows ?? []).compactMap { items[$0] }
+    }
+
+    /// True when the rows on the screen stay where they are: a part has come or has closed.
+    public func continues(_ old: PhoneSessions) -> Bool {
+        guard sections.map(\.id) == old.sections.map(\.id) else { return false }
+        return zip(groups, old.groups).allSatisfy { now, before in
+            let ids = [roots(now).map(\.id) + (now.sources ?? []).map(\.id), old.roots(before).map(\.id) + (before.sources ?? []).map(\.id)]
+            return ids[0].starts(with: ids[1]) || now.part != nil && ids[0].isEmpty
+        }
+    }
+
+    /// The groups, sources and rows whose next rows have not come yet.
+    public var loading: Set<String> {
+        let states = groups.map { ($0.key, $0.state) } + groups.flatMap { $0.sources ?? [] }.map { ($0.key, $0.state) }
+        let rows = items.values.filter { SDUITreeMore.key($0.id) != nil && !$0.action }
+        return Set(states.filter { $0.1 == "loading" }.map(\.0)).union(rows.map(\.id))
+    }
+
+    /// How many rows of a group or a source the screen shows, and how many it adds.
+    public static func page(_ key: String, _ limits: [String: Int]) -> (limit: Int, step: Int) {
+        let step = ["closed", "older", "service"].contains(key) || key.hasPrefix("src:") ? 10 : SDUITreeMore.step
+        return (limits[key] ?? step, step)
+    }
+
+    /// The length of the part that holds this many rows.
+    public static func asked(_ limit: Int) -> Int {
+        min(SDUITreeMore.most, (max(limit, 1) + SDUITreeMore.step - 1) / SDUITreeMore.step * SDUITreeMore.step)
+    }
+
+    /// The parts that the unfolded groups and rows need. `open` has those of the last time: a row keeps its part when the part shows that it has more.
+    public func wishes(expanded: Set<String>, limits: [String: Int], open: Set<String>) -> [PartWish] {
+        var out: [PartWish] = []
+        func visit(_ row: SDUITreeItem, _ above: [String]) {
+            guard expanded.contains(row.id) else { return }
+            var above = above
+            if let key = row.part, row.left == 0 || open.contains(key) {
+                out.append(PartWish(key: key, row: row.id, above: above))
+                above.append(key)
+            }
+            for child in row.children { visit(child, above) }
+        }
+        for group in groups where expanded.contains(group.key) {
+            var above: [String] = []
+            let limit = Self.page(group.key, limits).limit
+            // The first hundred open sessions are in the list itself.
+            if let part = group.part, group.key != "mine" || limit > SDUITreeMore.step {
+                out.append(PartWish(key: part, count: Self.asked(limit), row: group.key))
+                above = [part]
+            }
+            for row in roots(group).prefix(limit) { visit(row, above) }
+            for source in group.sources ?? [] where expanded.contains(source.key) {
+                let limit = Self.page(source.key, limits).limit
+                if let part = source.part { out.append(PartWish(key: part, count: Self.asked(limit), row: source.key, above: above)) }
+                for run in (source.runs ?? []).prefix(limit) { if let row = items[run.id] { visit(row, above + [source.part].compactMap(\.self)) } }
+            }
+        }
+        return out
+    }
+
+    public static func destination(_ key: String) -> Destination? {
+        switch key {
+        case "open": return .section(id: AgentsPluginInfo.openQueue, item: nil)
+        case "graphs": return .screen(route: "agents.graphs.list", params: [:])
+        case "gates": return .screen(route: ScreenRoute.gates, params: [:])
+        case "times": return .screen(route: ScreenRoute.times, params: [:])
+        case "away": return .screen(route: ScreenRoute.away, params: [:])
+        default:
+            let card = String(key.trimmingPrefix(CardEntry.page))
+            if CardEntry.matches(card) { return .of(entry: card) }
+            if key.hasPrefix("run:") { return .run(String(key.dropFirst(4))) }
+            if key.hasPrefix("gate:") { return .screen(route: ScreenRoute.gate, params: ["gate": String(key.dropFirst(5))]) }
+            return key.hasPrefix("agt_") ? .session(key) : nil
+        }
+    }
+}
+
+/// Where a new session starts, as New Session names it. A folder that is gone has a reason.
+public struct SessionStartPlace: Equatable, Sendable {
+    public let label: String
+    /// The key of the agents that can work here.
+    public let repo: String
+    public let reason: String?
+}
+
+/// The checkout and agent options are part of the same draft as the first prompt.
+public struct SessionStartChoice: Equatable, Sendable {
+    private var values: [String: JSONValue]
+
+    public init(_ node: SDUINode) {
+        values = node.props["draftStart"]?.objectValue ?? [:]
+        for key in ["root", "agent"] where values[key] == nil {
+            values[key] = node.props[key]
+        }
+    }
+
+    public subscript(_ key: String) -> String {
+        get { values[key]?.stringValue ?? "" }
+        set {
+            guard self[key] != newValue else { return }
+            if key == "root" { values["branch"] = nil }
+            if key == "agent" || key == "root" {
+                for option in ["model", "effort", "mode"] { values[option] = nil }
+            }
+            values[key] = .string(newValue)
+        }
+    }
+
+    public var draft: JSONValue { .object(values) }
+
+    public func submit(session: String, text: String, attachments: [JSONValue]) -> JSONValue {
+        var fields = ["root", "branch", "agent", "model", "effort", "mode"].reduce(into: [String: JSONValue]()) {
+            $0[$1] = .string(self[$1])
+        }
+        fields["branch"] = .string(self["branch"].trimmingCharacters(in: .whitespacesAndNewlines))
+        fields["session"] = .string(session)
+        fields["text"] = .string(text)
+        fields["attachments"] = .array(attachments)
+        return .object(fields)
+    }
+
+    public func place(in places: SessionPlaces?, folders: [String]) -> SessionStartPlace {
+        let root = self["root"]
+        let tree = places?.worktrees.first { $0.path == root }
+        // A worktree that git removed is in no list.
+        let gone = tree?.missing ?? (places != nil && !root.isEmpty && !folders.contains(root))
+        let home = tree?.repo ?? places?.repos.first { root.hasPrefix($0.repo + "/") }?.repo
+        let name = home.flatMap { root.hasPrefix($0 + "/") ? String(root.dropFirst($0.count + 1)) : nil } ?? (root as NSString).lastPathComponent
+        return SessionStartPlace(
+            label: self["branch"].nilIfEmpty ?? tree?.label ?? (root as NSString).lastPathComponent,
+            repo: home ?? (gone ? folders.first ?? root : root),
+            reason: gone ? "The folder \(name) is gone." : nil
+        )
+    }
+
+    public func selected(in agents: [JSONValue]) -> JSONValue? {
+        agents.first { $0["agent"]?.stringValue == self["agent"] }
+    }
+
+    public func restriction(in agents: [JSONValue]) -> String? {
+        guard let choice = selected(in: agents) else { return "Choose an available agent." }
+        for key in ["blocked", "failure"] {
+            if let reason = choice[key]?.stringValue, !reason.isEmpty { return reason }
+        }
+        return nil
     }
 }

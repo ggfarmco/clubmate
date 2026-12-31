@@ -13,11 +13,6 @@ struct FactoryPlugin: CompanionPluginUI {
     let needsUI = true
 
     @MainActor
-    func makeRoot(context: PluginContext) -> AnyView {
-        AnyView(FactoryRoot(context: context))
-    }
-
-    @MainActor
     func makeEmptyDetail(context: PluginContext) -> AnyView {
         if context.connection.state == .unauthorized {
             return AnyView(ConnectionUnavailableView(connection: context.connection))
@@ -26,30 +21,88 @@ struct FactoryPlugin: CompanionPluginUI {
     }
 
     @MainActor
-    func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? { nil }
+    func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
+        let place = destination.place
+        if place.route == ScreenRoute.factoryPage, place.params["id"] == Self.newCard {
+            return AnyView(ScreenDestination(context: context, route: "factory.idea", params: [:]))
+        }
+        return nil
+    }
 
     @MainActor
     func badge(context: PluginContext) -> Int { 0 }
 }
 
-private struct FactoryRoot: View {
-    let context: PluginContext
+/// Each list has a different destination. Keep the source node when filtering across boards.
+struct FactoryHome: View {
+    let node: SDUINode
+    let context: SDUIContext
+    @State private var query = ""
+    @Environment(AppNavigation.self) private var navigation
+
+    private var selected: String? {
+        guard navigation.layout != .compact else { return nil }
+        let place = navigation.path(.factory).first?.destination.place
+        switch place?.route {
+        case ScreenRoute.needs: return "needs"
+        case "factory.day": return "day"
+        default: return place?.params["board"]
+        }
+    }
 
     var body: some View {
-        let workspace = context.navigation.workspace(for: context.connection)
-        Group {
-            if let workspace {
-                SectionScreen(connection: context.connection, workspace: workspace.id, section: FactoryPluginInfo.id, tabRoot: true)
-                    .id(workspace.id)
-            } else {
-                ConnectionUnavailableView(connection: context.connection)
+        List {
+            ForEach(node.identifiedChildren) { child in
+                let list = child.node
+                if list.type == "list" {
+                    let items = list.items()
+                    let rows = items.filter { !$0.section && (query.isEmpty || SDUIListFilter.matches($0, query)) }
+                    if !rows.isEmpty {
+                        Section {
+                            ForEach(rows, id: \.id) { item in
+                                Button { context.run { await $0.select(list, item.id) } } label: {
+                                    HStack(spacing: 12) {
+                                        RowIcon(systemImage: item.icon ?? "circle")
+                                        VStack(alignment: .leading) {
+                                            Text(item.label)
+                                            if let caption = item.caption {
+                                                Text(caption).font(.footnote).foregroundStyle(Color.captionInk)
+                                            }
+                                        }
+                                        Spacer(minLength: 0)
+                                        if let detail = item.detail {
+                                            Text(detail).font(.subheadline).foregroundStyle(Color.tone(item.tone) ?? Color.captionInk)
+                                        }
+                                        RowChevron()
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(item.disabled)
+                                .columnRow(selected: selected == item.id)
+                                .accessibilityIdentifier("factory.row." + item.id)
+                            }
+                        } header: {
+                            if let header = items.first(where: \.section) { Text(header.label) }
+                        }
+                    }
+                } else if list.id != "new" {
+                    SDUINodeView(node: list, context: context)
+                }
             }
         }
-        .tabRootChrome(context, title: "Factory") {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("New Card", systemImage: "plus") { context.navigation.openFactoryPage(FactoryPlugin.newCard) }
-                    .disabled(workspace == nil || !context.connection.canWrite)
+        .columnList()
+        .tabSearch(.factory, text: $query, prompt: node.children.compactMap { $0.listFilter()?.placeholder }.first ?? "Filter cards")
+        .toolbar {
+            if let add = node.children.first(where: { $0.id == "new" }) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(add.string("label") ?? "New Card", systemImage: "plus") {
+                        context.run { await $0.fire(add, .click) }
+                    }
+                    .disabled(add.bool("disabled") == true)
                     .accessibilityIdentifier("factory.new")
+                }
             }
         }
     }

@@ -65,7 +65,7 @@ func (a *app) shape(workspace string, t *Trigger) *graphShape {
 	a.shapes[t.Run] = nil
 	run := t.Run
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), shapeTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("read the graph of a trigger"), shapeTimeout)
 		defer cancel()
 		var s graphShape
 		err := a.host.RunCommand(ctx, graphsShow, workspace, automation.IDArgs{ID: run}, &s)

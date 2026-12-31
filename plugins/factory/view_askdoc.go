@@ -138,7 +138,7 @@ func (a *app) docView(ws, id string, mac bool) sdui.Node {
 		return sdui.VStack(sdui.Header(docCrumb, sdui.HeaderProps{Back: &back}), sdui.Empty(cmp.Or(seen.err, textGone)))
 	}
 	doc := sdui.Document(id, sdui.DocumentProps{HTML: seen.page.HTML, Path: cmp.Or(seen.page.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(seen.page.State), Action: actionAsk})
-	return pageKeys(id, docPageActions(), sdui.VStack(head, doc))
+	return pageKeys(id, docPageActions(), sdui.VStack(head, agentsapi.AskDocument(doc)))
 }
 
 func (a *app) prepareDoc(ctx context.Context, ws, id string) {
@@ -165,11 +165,10 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	if !ok || !mac {
 		return nil, errUnknownRun
 	}
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return nil, errUserOnlyAnswerCard
 	}
-	c, found := a.store.card(ev.WorkspaceID, card)
-	if !found {
+	if _, found := a.store.card(ev.WorkspaceID, card); !found {
 		return nil, errCardNotFound
 	}
 	value, err := stringValue(ev.Value)
@@ -179,7 +178,7 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	switch ev.Action {
 	case actionOpenFile:
 		return a.openCardFile(ctx, ev, card, value)
-	case actionAsk:
+	case actionAsk, "comment", "note":
 	default:
 		return nil, errAskOp
 	}
@@ -189,14 +188,14 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	if err := json.Unmarshal([]byte(value), &event); err != nil {
 		return nil, errAskOp
 	}
+	if ev.Action != agentsapi.AskAction(event.Op) || ev.NodeID != id || ev.Action != actionAsk && ev.RequestID == "" {
+		return nil, errAskOp
+	}
 	after := afterAskOp(event.Op)
 	if after == askThenNeeds {
 		return a.show(ctx, ev.WorkspaceID, pageNeeds, mac)
 	}
 	if event.Op != askOpBack {
-		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-			return nil, err
-		}
 		reply, err := a.exec.AskEvent(ctx, ev, card, run, request, value)
 		if err != nil {
 			return nil, err
@@ -206,39 +205,13 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 		}
 		moved := reply.Request
 		if after == askThenMoved && moved != "" && moved != request {
-			return nil, a.swapPage(ctx, ev.WorkspaceID, id, agentsapi.AskDocPage(card, run, moved))
+			return nil, a.visit.open(a, ev.WorkspaceID, agentsapi.AskDocPage(card, run, moved), true)
 		}
 	}
 	if after == askThenCard {
-		return nil, a.toCard(ctx, ev.WorkspaceID, card)
+		return nil, a.visit.open(a, ev.WorkspaceID, cardPage(card), true)
 	}
 	return nil, nil
-}
-
-func (a *app) toCard(ctx context.Context, ws, card string) error {
-	target := cardPage(card)
-	a.push(ws, target, target)
-	return a.display(ctx, ws, target)
-}
-
-func (a *app) swapPage(ctx context.Context, ws, old, next string) error {
-	a.ui.mu.Lock()
-	h := &a.here(ws).hist
-	if i := h.index(old); i >= 0 {
-		h.pages = append(h.pages[:i], next)
-	}
-	a.ui.mu.Unlock()
-	return a.display(ctx, ws, next)
-}
-
-func (a *app) openDocPage(ctx context.Context, ws, card, run, request string) error {
-	from, _ := ctx.Value(originKey{}).(string)
-	target := agentsapi.AskDocPage(card, run, request)
-	if from != cardPage(card) {
-		a.push(ws, from, cardPage(card))
-	}
-	a.push(ws, cardPage(card), target)
-	return a.display(ctx, ws, target)
 }
 
 func (a *app) openCardFile(ctx context.Context, ev pluginsdk.UIEvent, card, path string) (any, error) {
@@ -259,7 +232,7 @@ func (a *app) openCardFile(ctx context.Context, ev pluginsdk.UIEvent, card, path
 }
 
 func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) (any, error) {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return nil, errUserOnlyAnswerCard
 	}
 	rest, ok := strings.CutPrefix(ev.NodeID, id+docPart)
@@ -272,15 +245,9 @@ func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 		return nil, errAskedInDocGone
 	}
 	press := func(action string) error {
-		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-			return err
-		}
 		return a.exec.AskPress(ctx, ev, c.ID, AskPress{Run: run, Request: request, Action: action})
 	}
 	send := func(op string) error {
-		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-			return err
-		}
 		_, err := a.exec.AskEvent(ctx, ev, c.ID, run, request, `{"op":"`+op+`"}`)
 		return err
 	}
@@ -306,7 +273,7 @@ func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 	if !mac {
 		return a.openRun(run, map[string]any{"askDoc": map[string]string{"request": request}})
 	}
-	return nil, a.openDocPage(ctx, ev.WorkspaceID, c.ID, run, request)
+	return nil, a.visit.open(a, ev.WorkspaceID, agentsapi.AskDocPage(c.ID, run, request), false)
 }
 
 func (a *app) openRun(run string, more map[string]any) (any, error) {
@@ -378,7 +345,7 @@ func (a *app) docOnCard(ws string, c Card) (w agentsapi.AskWait, run string, ok 
 }
 
 func (a *app) askInDoc(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card) error {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return errUserOnlyAnswerCard
 	}
 	q, err := a.askedOn(ev.WorkspaceID, id, ev.NodeID, c)
@@ -389,9 +356,6 @@ func (a *app) askInDoc(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 		return errStaleAnswer
 	}
 	answers := q.Form.formAnswers(answerForm(id, q.asked()), ev.Value)
-	if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-		return err
-	}
 	return a.exec.AskPress(ctx, ev, c.ID, AskPress{Run: q.Run, Request: q.ExecRequest, Action: askPressDoc, Answers: answers})
 }
 

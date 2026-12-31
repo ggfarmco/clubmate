@@ -1,43 +1,34 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
-	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
 )
 
-func BenchmarkTickDelta(b *testing.B) {
+func BenchmarkTickFrame(b *testing.B) {
 	before, after := tickTrees(b)
-	base, err := sdui.IndexTree(before)
+	base, err := sdui.ReadLive(before)
 	if err != nil {
 		b.Fatal(err)
 	}
-	var delta []byte
+	shown := base.Show(base.Tree, nil)
+	var frame []byte
 	b.ReportAllocs()
 	for b.Loop() {
-		next, err := sdui.IndexTree(after)
+		next, err := sdui.ReadLive(after)
 		if err != nil {
 			b.Fatal(err)
 		}
-		delta, _ = next.DeltaFrom(base, sdui.DeltaOptions{Appends: true, Keeps: true})
-	}
-	b.ReportMetric(float64(len(after)), "tree-B")
-	b.ReportMetric(float64(len(delta)), "delta-B")
-}
-
-func BenchmarkRenderJSON(b *testing.B) {
-	_, tree := tickTrees(b)
-	store := internalsdui.NewStore()
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := store.RenderJSON(context.Background(), "p", "processes.main", "", "processes", tree); err != nil {
+		ops, _ := next.Show(next.Tree, shown).Since(shown)
+		if frame, err = json.Marshal(ops); err != nil {
 			b.Fatal(err)
 		}
 	}
+	b.ReportMetric(float64(len(after)), "screen-B")
+	b.ReportMetric(float64(len(frame)), "frame-B")
 }
 
 func tickTrees(b *testing.B) ([]byte, []byte) {
@@ -53,10 +44,9 @@ func tickTrees(b *testing.B) ([]byte, []byte) {
 		hist.record(sessions, nodes, nil, nil, start.Add(time.Duration(i)*time.Second))
 	}
 	render := func(now time.Time) []byte {
-		m := benchModel(colCPU)
+		m := benchModel()
 		m.nodes, m.hist, m.now = nodes, hist, now
-		view, _ := mainView(m)
-		raw, err := json.Marshal(view)
+		raw, err := sdui.CompileScreen(m.screen(m.page(m.rows())), sdui.AnyRoute, nil)
 		if err != nil {
 			b.Fatal(err)
 		}

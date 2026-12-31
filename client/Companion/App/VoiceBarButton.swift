@@ -7,7 +7,7 @@ struct VoiceBarButton: View {
     @Environment(AppNavigation.self) private var navigation
 
     var body: some View {
-        if let target = navigation.voiceTarget(model) {
+        if let target = navigation.assistantTarget(model) {
             VoiceButton(size: VoiceButton.inBar, online: model.connection(target.computer)?.state == .online, bar: true)
         }
     }

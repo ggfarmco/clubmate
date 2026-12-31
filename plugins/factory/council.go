@@ -260,7 +260,7 @@ func checkSeatRoles(b Board, s Step, field string, roles []string) error {
 			return fmt.Errorf("invalid_params: step %s: %s names the role %s twice", s.ID, field, name)
 		case name == s.Role:
 			return fmt.Errorf("invalid_params: step %s: %s names the step's own role %s", s.ID, field, name)
-		case isUserAddress(r.Filler):
+		case isHuman(r.Filler):
 			return fmt.Errorf("invalid_params: step %s: %s names the role %s, which the user fills: the user decides at a gate", s.ID, field, name)
 		}
 		seen[name] = true

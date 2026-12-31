@@ -20,6 +20,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/provenance"
@@ -85,10 +86,11 @@ type askDocRead struct {
 }
 
 type askEventArgs struct {
-	Session string       `json:"session"`
-	Request string       `json:"request"`
-	Event   askEventText `json:"event"`
-	From    string       `json:"from"`
+	Session   string       `json:"session"`
+	Request   string       `json:"request"`
+	Event     askEventText `json:"event"`
+	RequestID string       `json:"requestId"`
+	From      string       `json:"from"`
 }
 
 type askEventResult struct {
@@ -203,11 +205,6 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, err
 	}
 	request, replaced := a.askNew(s, askdoc.Payload{Title: cmp.Or(strings.TrimSpace(args.Title), doc.Title, filepath.Base(read.Path)), Path: read.Path, Source: read.HTML, Doc: doc})
-	for _, old := range replaced {
-		if a.selectedIs(cmd.WorkspaceID, askNodeID(rec.ID, old)) {
-			_ = a.openAskPage(ctx, cmd.WorkspaceID, rec.ID, request, "")
-		}
-	}
 	return askDocResult{Request: request, Status: askStatusPending, Next: askNextText, Warnings: doc.Warnings, Replaced: replaced}, nil
 }
 
@@ -244,16 +241,6 @@ func (a *app) askNew(s *session, p askdoc.Payload) (string, []string) {
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return p.Request, replaced
-}
-
-func (a *app) selectedIs(workspace, id string) bool {
-	if ui := a.shownScreen(workspace); ui.HasViews() {
-		return slices.Contains(ui.ViewLocals(sectionID), pageLocal+id)
-	}
-	p := a.workspaceState(workspace)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return p.selected == id
 }
 
 func askRealRoots(folders []string, worktree string) []string {
@@ -419,6 +406,10 @@ func (a *app) askEventCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 			return nil, err
 		}
 	}
+	args.Event.Key, args.Event.Device = cmd.RequestID, cmd.By.Device
+	if cmd.Via == factoryPlugin && args.RequestID != "" {
+		args.Event.Key = "factory/" + args.RequestID
+	}
 	res, err := a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askdoc.Event(args.Event))
 	res.Opened = opened
 	if err == nil && cmd.Via == factoryPlugin && (args.Event.Op == askdoc.OpAside || args.Event.Op == askdoc.OpAsideOpen) {
@@ -447,6 +438,7 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if err := json.Unmarshal(ev.Value, &ae); err != nil {
 		return err
 	}
+	ae.Key, ae.Device = ev.RequestID, ev.By.Device
 	if _, err := a.askHandle(ctx, ev.WorkspaceID, session, request, askdoc.Event(ae)); err != nil {
 		return err
 	}
@@ -473,7 +465,7 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if err := a.render(ctx, ev.WorkspaceID); err != nil {
 			return err
 		}
-		return a.focusComposer(ctx, ev.WorkspaceID, selected)
+		return a.focusChat(ctx, ev.WorkspaceID, selected, composerNode)
 	}
 	return nil
 }
@@ -485,7 +477,7 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 	}
 	moved := ""
 	if ev.Op == askdoc.OpChange {
-		moved, err = a.askChange(s, request)
+		moved, err = a.askChange(ctx, s, request)
 	} else {
 		err = a.askDispatch(ctx, s, request, ev)
 	}
@@ -502,17 +494,17 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askdoc.Event) error {
 	switch ev.Op {
 	case askdoc.OpSend:
-		return a.askSend(s, request)
+		return a.holdAnswers(ctx, s, request, ev.Key)
 	case askdoc.OpSendNow:
-		return a.askSendNow(s, request)
+		return a.askRelease(s, request, ev.Key, nil)
 	case askdoc.OpUndo:
-		return a.askUndo(s, request)
+		return a.askUndo(ctx, s, request, ev.Device, ev.Key)
 	case askdoc.OpReject:
 		return a.askReject(s, request)
 	case askdoc.OpReopen:
 		return a.askReopen(s, request)
 	case askdoc.OpChange:
-		_, err := a.askChange(s, request)
+		_, err := a.askChange(ctx, s, request)
 		return err
 	case askdoc.OpCancelChange:
 		return a.askCancelChange(s, request)
@@ -520,11 +512,11 @@ func (a *app) askDispatch(ctx context.Context, s *session, request string, ev as
 		s.askSentSeen(request)
 		return nil
 	case askdoc.OpDismiss:
-		return a.askDismiss(s, request, ev.Reason)
+		return a.askDismiss(ctx, s, request, ev.Reason)
 	case askdoc.OpAside:
 		return a.askStartAside(ctx, s, request, ev)
 	case askdoc.OpAsideOpen:
-		return a.askShowAside(s, request, ev.Session)
+		return a.askShowAside(ctx, s, request, ev.Session)
 	case askdoc.OpNext:
 		return a.askNext(ctx, s, request)
 	case askdoc.OpBack:
@@ -543,12 +535,22 @@ func (s *session) askLog(request string, ev askdoc.Event) error {
 		s.mu.Unlock()
 		return errAskNoDoc
 	}
+	if d.Applied[ev.Key] {
+		s.mu.Unlock()
+		return nil
+	}
+	if ev.Key != "" || ev.Previous != "" {
+		if err := d.PrepareEdit(&ev); err != nil {
+			s.mu.Unlock()
+			return err
+		}
+	}
 	if err := d.Check(ev); err != nil {
 		s.mu.Unlock()
 		return err
 	}
 	kind, before := changeUpdate, askDocCount(d)
-	s.recordLocked(actorUser, kindAskPicked, askdoc.Picked{Request: request, Event: ev})
+	s.recordLocked(actorUser, kindAskPicked, askdoc.Picked{ID: ev.Key, Request: request, Event: ev})
 	if s.rec.Card != nil && askDocCount(d) != before {
 		kind = changeStatus
 	}
@@ -593,7 +595,7 @@ func (s *session) askWaiting() []*askDocState {
 	return out
 }
 
-func (a *app) askDismiss(s *session, request, reason string) error {
+func (a *app) askDismiss(ctx context.Context, s *session, request, reason string) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return errAskReason
@@ -613,11 +615,17 @@ func (a *app) askDismiss(s *session, request, reason string) error {
 		s.mu.Unlock()
 		return errClosed
 	}
+	if d.ChangeOf != "" {
+		if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingChange); err != nil {
+			s.mu.Unlock()
+			return err
+		}
+	}
 	prompt := askDismissPrompt(d, reason)
 	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Dismissed, Prompt: prompt, Reason: reason})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
-	return a.askDeliver(s, request, prompt)
+	return a.askDeliver(ctx, s, request, prompt)
 }
 
 func (s *session) askWithdraw(request string) error {
@@ -637,8 +645,12 @@ func (s *session) askWithdraw(request string) error {
 	return nil
 }
 
-func (a *app) askDeliver(s *session, request, prompt string) error {
-	err := a.submit(s, &promptArgs{Text: prompt, Queued: true, User: true})
+func (a *app) askDeliver(ctx context.Context, s *session, request, prompt string) error {
+	answer := promptArgs{Text: prompt, Queued: true, User: true, Keyless: true}
+	if err := answer.sign(ctx); err != nil {
+		return err
+	}
+	err := a.submit(s, &answer)
 	if err == nil {
 		return nil
 	}
@@ -664,7 +676,7 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 		return err
 	}
 	rec := s.snapshot()
-	next := askNextOf(rec, a.infos(rec.Workspace))
+	next := askNextOf(rec, a.infos(rec.Workspace, false))
 	if next == nil || d.State != askdoc.Answered {
 		return errAskNoNext
 	}
@@ -674,7 +686,8 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 	for _, i := range needsOrder(infos) {
 		info := infos[i]
-		if info.ID == rec.ID {
+		// Everyone with the session reads this, so it names no card and no run that waits for the owner.
+		if info.ID == rec.ID || info.Kind != "" {
 			continue
 		}
 		line := info.AskDocLine
@@ -692,13 +705,13 @@ func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 }
 
 func pressOf(cmd pluginsdk.CommandRun, from string) pluginsdk.UIEvent {
-	ev := pluginsdk.UIEvent{WorkspaceID: cmd.WorkspaceID, Caller: cmd.Caller, Via: cmd.Via}
+	ev := pluginsdk.UIEvent{WorkspaceID: cmd.WorkspaceID, Caller: cmd.Caller, Via: cmd.Via, By: cmd.By, Through: cmd.Through}
 	switch {
 	case cmd.Via != factoryPlugin:
 	case from == editorapi.FromMac:
-		ev.Via = ""
+		ev.Via, ev.Through = "", ""
 	case from == editorapi.FromPhone:
-		ev.Via = pluginsdk.ViaRemote
+		ev.Via, ev.Through = pluginsdk.ViaRemote, pluginsdk.ViaRemote
 	}
 	return ev
 }
@@ -728,7 +741,7 @@ func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos 
 	}
 	if d.State == askdoc.Answered {
 		if infos == nil {
-			infos = a.infos(rec.Workspace)
+			infos = a.infos(rec.Workspace, false)
 		}
 		c.Next = askNextOf(rec, infos)
 	}
@@ -800,11 +813,14 @@ func (s *session) cancelAskDocsLocked() {
 	}
 }
 
-func (a *app) askShowAside(s *session, request, aside string) error {
+func (a *app) askShowAside(ctx context.Context, s *session, request, aside string) error {
 	rec := s.snapshot()
 	i := slices.IndexFunc(a.askAsides(rec.ID, request), func(x askAside) bool { return x.ID == aside })
 	if i < 0 {
 		return errAskAnchor
+	}
+	if goesTo(ctx, routeAside, sdui.Params{paramSession: rec.ID, "aside": aside}) {
+		return nil
 	}
 	a.setBeside(rec.Workspace, rec.ID, aside)
 	return nil

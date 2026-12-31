@@ -14,6 +14,11 @@ final class SDUISends {
         failed = nil
     }
 
+    /// The answer said nothing for this press: the form itself shows why, or the thing went on.
+    func follow(_ acting: String?) {
+        if let acting { start(acting) } else { node = nil }
+    }
+
     func end(_ node: String, failed: String? = nil) {
         guard self.node == node else { return }
         self.node = nil
@@ -47,7 +52,7 @@ struct DecisionOwnPage: View {
             .onChange(of: sends?.answered) { _, answered in
                 if let id = answered?.first, decision.button(id)?.bool("withForm") == true { form.clear() }
             }
-            .task {
+            .task(id: decision.key) {
                 try? await Task.sleep(for: DecisionGuard.hold)
                 guard !Task.isCancelled else { return }
                 desk.settle(decision.key)

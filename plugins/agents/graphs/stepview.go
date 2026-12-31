@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
@@ -20,6 +20,9 @@ import (
 )
 
 const (
+	// summaryBy names no agent, since the role picks it.
+	summaryBy = "written by an agent"
+
 	actApprove    = "approve"
 	actContinue   = "continue"
 	actFullOutput = "fullOutput"
@@ -30,8 +33,6 @@ const (
 	optAlways     = "always"
 	tailLines     = 12
 )
-
-var userOnly = []string{actApprove, actContinue, actResume, actTrust, actTrustConfirm}
 
 type runExtras struct {
 	pending     map[string]*pendingInfo
@@ -107,10 +108,10 @@ func approvalCard(r *Run, n *runNeed, p *pendingInfo, home string) sdui.Node {
 	role := roleOf(r, n.Node)
 	options := []sdui.PermissionOption{{ID: optOnce, Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1"}}
 	if p != nil && p.Rule != "" {
-		options = append(options, sdui.PermissionOption{ID: optAlways, Label: "Always allow", Kind: "allow_always", Shortcut: "opt+2", Rule: p.Rule, Scope: mainScope(p.Main)})
+		options = append(options, sdui.PermissionOption{ID: optAlways, Label: "Always allow", Kind: "allow_always", Shortcut: "opt+2", Rule: p.Rule, Scope: mainScope(p.Main), Right: contract.RightAdmin})
 	}
 	options = append(options, sdui.PermissionOption{ID: reasonRejectDecision, Label: "Reject", Kind: "reject_once", Shortcut: "opt+3"})
-	card := sdui.WithAction(sdui.PermissionCard(r.ID+"/"+actApprove, n.Node, sdui.PermissionCardProps{
+	card := sdui.WithAction(sdui.PermissionCard(needTarget(r.ID, n)+"/"+actApprove, n.Node, sdui.PermissionCardProps{
 		Text:    "Run " + n.Command + "?",
 		Title:   "Run a command?",
 		Command: n.Command,
@@ -201,7 +202,7 @@ func agentPanel(r *Run, node string, move int, summarizing bool) sdui.Node {
 	var notes []sdui.Node
 	switch {
 	case m.Summary != "":
-		text, notes = sdui.Text(m.Summary), []sdui.Node{sdui.MutedText("summary by Haiku")}
+		text, notes = sdui.Text(m.Summary), []sdui.Node{sdui.MutedText(summaryBy)}
 	case summarizing:
 		text = sdui.MutedText("Summarizing")
 	case m.Reply != "":
@@ -273,7 +274,7 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 		body = append(body, sdui.BlockText(strings.Join(shown, "\n")), sdui.HStack(append(buttons, copyButton)...))
 		var notes []string
 		if r.Moves[move].Summary != "" {
-			notes = append(notes, "summary by Haiku")
+			notes = append(notes, summaryBy)
 		}
 		if all := max(lines, len(split)); len(shown) < all {
 			notes = append(notes, fmt.Sprintf("last %d of %d lines", len(shown), all))
@@ -320,9 +321,9 @@ func stepGlyph(status string) string {
 	return "fail"
 }
 
-func (a *app) extras(r *Run) runExtras {
+func (a *app) extras(r *Run, selected pick) runExtras {
 	a.mu.Lock()
-	x := runExtras{pending: map[string]*pendingInfo{}, selected: a.stepSel[r.ID], now: a.now(), home: a.home, editors: a.editors()}
+	x := runExtras{pending: map[string]*pendingInfo{}, selected: selected, now: a.now(), home: a.home, editors: a.editors()}
 	for k, p := range a.pending {
 		if node, ok := strings.CutPrefix(k, r.ID+"/"); ok {
 			x.pending[node] = pendingOf(p)
@@ -344,33 +345,40 @@ type permissionValue struct {
 	Option  string `json:"option"`
 }
 
-func (a *app) approveFromSection(ctx context.Context, ev pluginsdk.UIEvent, runID string) error {
-	var v permissionValue
-	if err := json.Unmarshal(ev.Value, &v); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	args, err := json.Marshal(approveArgs{ID: runID, Node: v.Request, Decision: v.Option})
-	if err != nil {
-		return err
-	}
-	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "agents.graph-approve", WorkspaceID: ev.WorkspaceID, Args: args})
-	return err
+// A node or edge can wait more than once. Keep the displayed move in the
+// control identity, then check it again under the engine lock.
+func needTarget(id string, n *runNeed) string {
+	return id + "/" + strconv.Itoa(n.Move) + "/" + strconv.Itoa(n.Edge)
 }
 
-func (a *app) continueFromSection(ctx context.Context, workspace, runID string) error {
-	r, err := a.lookup(workspace, runID)
+func (a *app) answerNeed(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
+	r, err := a.lookup(ev.WorkspaceID, id)
 	if err != nil {
 		return err
 	}
 	n := r.need()
-	if n == nil || n.Kind != needCap {
-		return errors.New("the run is not waiting at a round cap")
+	if n == nil || ev.NodeID != needTarget(id, n)+"/"+ev.Action {
+		return ErrStepAnswered
 	}
-	args, err := json.Marshal(continueArgs{ID: runID, Edge: n.Edge})
+	cmd := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID, By: ev.By, Via: ev.Via, Through: ev.Through, RequestID: ev.RequestID}
+	switch {
+	case ev.Action == actApprove && n.Kind == needStep:
+		var v permissionValue
+		if json.Unmarshal(ev.Value, &v) != nil || v.Request == "" || v.Request != n.Node {
+			return pluginsdk.ErrGone
+		}
+		cmd.ID = "agents.graph-approve"
+		cmd.Args, err = json.Marshal(approveArgs{ID: id, Node: v.Request, Decision: v.Option, Move: &n.Move})
+	case ev.Action == actContinue && n.Kind == needCap:
+		cmd.ID = "agents.graph-continue"
+		cmd.Args, err = json.Marshal(continueArgs{ID: id, Edge: n.Edge, Move: &n.Move})
+	default:
+		return pluginsdk.ErrGone
+	}
 	if err != nil {
 		return err
 	}
-	_, err = a.command(ctx, nil, pluginsdk.CommandRun{ID: "agents.graph-continue", WorkspaceID: workspace, Args: args})
+	_, err = a.command(ctx, nil, cmd)
 	return err
 }
 
@@ -396,23 +404,6 @@ func (a *app) fullOutput(ctx context.Context, ev pluginsdk.UIEvent, runID, node 
 		err = json.Unmarshal(raw, &opened)
 	}
 	return editorcall.Answer(from, opened.Note, err)
-}
-
-func (a *app) stepOutput(ctx context.Context, ev pluginsdk.UIEvent, runID string) (any, error) {
-	r, err := a.lookup(ev.WorkspaceID, runID)
-	if err != nil {
-		return nil, err
-	}
-	node := r.runningStep()
-	if node == "" {
-		return nil, fmt.Errorf("graph run %q has no running step", runID)
-	}
-	a.mu.Lock()
-	a.stepSel[runID] = pick{node: node}
-	a.touch(ev.WorkspaceID)
-	a.mu.Unlock()
-	a.flush(ctx)
-	return a.fullOutput(ctx, ev, runID, node)
 }
 
 func needDetail(r *Run, n *runNeed) string {

@@ -12,6 +12,8 @@ struct MessageNodeView: View, Equatable {
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.asideQuote) private var asideQuote
+    @Environment(\.personQuote) private var personQuote
+    @Environment(\.chatScreen) private var screen
 
     static func lead(_ theme: Theme) -> CGFloat {
         theme.gutter * 6
@@ -67,7 +69,8 @@ struct MessageNodeView: View, Equatable {
 
     @ViewBuilder private func agent(_ text: String, inset: CGFloat = 0) -> some View {
         let open = { [node, dispatch] (target: String) in dispatch(node, .named("openDoc", .string(target))) }
-        let message = node.id ?? ""
+        // Two computers can have a session with the same id.
+        let message = node.id.map { id in screen.flatMap { $0.isLocal ? nil : $0.key(id) } ?? id } ?? ""
         let images = node.images
         let openImage = { (path: String) in ImageViewer.shared.open(message: message, path: path) }
         let openCode = { [node, dispatch] (link: CodeLink) in
@@ -88,6 +91,7 @@ struct MessageNodeView: View, Equatable {
             }
         }
         .environment(\.askAside, asideQuote.map { quote in { [node] passage in quote.ask(node, passage ?? text) } })
+        .environment(\.askPerson, personQuote.map { transcript in { [dispatch] passage in dispatch.askPerson(transcript, quote: passage ?? text) } })
         .imageViewer(message: message, images: images)
     }
 

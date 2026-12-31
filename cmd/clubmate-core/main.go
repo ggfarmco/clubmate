@@ -40,19 +40,24 @@ const (
 	logTrimEvery      = time.Minute
 )
 
-const usage = `usage: clubmate-core [-version]
+const usage = `usage: clubmate-core [-version] [-service]
 
 Runs the Clubmate core. The app and "clubmate core start" launch it.
+With -service (systemd, launchd) a core that runs already is no failure.
 `
 
 func main() {
-	if code, run := parseArgs(os.Args[1:], os.Stdout, os.Stderr); !run {
+	service, code, start := parseArgs(os.Args[1:], os.Stdout, os.Stderr)
+	if !start {
 		os.Exit(code)
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	err := run(logger)
 	if errors.Is(err, paths.ErrCoreRunning) {
 		fmt.Fprintln(os.Stderr, "clubmate-core already running")
+		if service {
+			return // A failure would make the service manager try again and again.
+		}
 		os.Exit(1)
 	}
 	if err != nil {
@@ -61,26 +66,27 @@ func main() {
 	}
 }
 
-func parseArgs(args []string, stdout, stderr io.Writer) (int, bool) {
+func parseArgs(args []string, stdout, stderr io.Writer) (service bool, code int, start bool) {
 	fs := flag.NewFlagSet("clubmate-core", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	version := fs.Bool("version", false, "print the version and exit")
+	fs.BoolVar(&service, "service", false, "a service manager runs the core")
 	err := fs.Parse(args)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stdout, usage)
-		return 0, false
+		return service, 0, false
 	case err != nil:
 		fmt.Fprintf(stderr, "clubmate-core: %v\n%s", err, usage)
-		return 2, false
+		return service, 2, false
 	case fs.NArg() > 0:
 		fmt.Fprintf(stderr, "clubmate-core: unexpected argument %q\n%s", fs.Arg(0), usage)
-		return 2, false
+		return service, 2, false
 	case *version:
 		fmt.Fprintln(stdout, buildinfo.String())
-		return 0, false
+		return service, 0, false
 	}
-	return 0, true
+	return service, 0, true
 }
 
 func run(logger *slog.Logger) error {
@@ -124,6 +130,10 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("open plugin storage: %w", err)
 	}
 	defer pluginKV.Close()
+	computer, err := core.OpenComputer(context.Background(), pluginKV)
+	if err != nil {
+		return err
+	}
 
 	listener, err := listen(dirs.CoreSocket())
 	if err != nil {
@@ -144,10 +154,8 @@ func run(logger *slog.Logger) error {
 	if home, err := os.UserHomeDir(); err == nil {
 		crashDirs = diagnostics.CrashDirs(home)
 	}
-	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs), rpc.WithCrashDirs(crashDirs))
-	if err := srv.MigrateUIState(context.Background()); err != nil {
-		logger.Error("migrate ui state", "err", err)
-	}
+	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs), rpc.WithCrashDirs(crashDirs),
+		rpc.WithComputer(computer), rpc.WithPluginPIDs(func() []int { return sup.PIDs() }))
 	if err := srv.RemoveStaleReports(); err != nil {
 		logger.Error("remove stale reports", "err", err)
 	}
@@ -158,23 +166,17 @@ func run(logger *slog.Logger) error {
 	if _, err := svc.EnsureHome(context.Background()); err != nil {
 		logger.Error("ensure home workspace", "err", err)
 	}
-	uiStore := sdui.NewStore()
-	uiStore.PerViewer(plugin.ViewerSlots(manifests)...)
-	screens := sdui.NewScreenStore()
-	onStop := func(id string) {
-		uiStore.ClearOwner(id)
-		screens.ClearOwner(id)
-	}
-	sup = plugin.NewSupervisor(srv, dirs, logger, plugin.WithOnStop(onStop), plugin.WithOnRunning(screens.MarkRunning), plugin.WithBus(eventBus), plugin.WithResourcesDir(filepath.Dir(filepath.Dir(exe))), plugin.WithEnabled(control.StartEnabled))
+	sup = plugin.NewSupervisor(srv, dirs, logger, plugin.WithBus(eventBus), plugin.WithResourcesDir(filepath.Dir(filepath.Dir(exe))), plugin.WithEnabled(control.StartEnabled))
 	router := plugin.NewRouter(sup)
 	if err := control.Attach(sup, router); err != nil {
 		return err
 	}
 	srv.SetPluginList(func() any { return sup.Statuses() })
+	srv.SetPluginStates(sup.States)
 	srv.SetPluginRestart(sup.Restart)
 	srv.SetPluginControl(control)
-	srv.SetUI(uiStore, sdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, logger)...),
-		sdui.NewRoutes(plugin.ScreenDefs(manifests)), screens, router)
+	srv.SetUI(sdui.NewSections(plugin.SectionDefs(manifests)),
+		sdui.NewRoutes(plugin.ScreenDefs(manifests)), router)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -186,6 +188,11 @@ func run(logger *slog.Logger) error {
 		defer close(loopDone)
 		svc.RefreshLoop(ctx, refreshEvery)
 	}()
+	if auto, err := core.NewAutostart(exe, dirs); err == nil {
+		go auto.Follow(ctx, eventBus, pluginKV, logger)
+	} else if !errors.Is(err, core.ErrNoAutostart) {
+		logger.Error("start of the core with no app", "err", err)
+	}
 	go trimLogs(ctx, logger, func() []string { return logPaths(dirs, manifests) })
 
 	sup.Start(ctx, manifests)

@@ -22,9 +22,9 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
@@ -200,6 +200,8 @@ type gateFor struct {
 	Verdict bool   `json:"verdict,omitempty"`
 	Done    bool   `json:"done,omitempty"`
 	Nudged  bool   `json:"nudged,omitempty"`
+	// NudgedTurn is the turn after which the reviewer was asked for its verdict.
+	NudgedTurn int `json:"nudgedTurn,omitempty"`
 }
 
 type landReview struct {
@@ -284,8 +286,10 @@ type landGateArgs struct {
 
 	SourceTree string `json:"sourceTree"`
 	Tested     bool   `json:"tested"`
-	Note       string `json:"note"`
-	Default    bool   `json:"default"`
+
+	by      string
+	Note    string `json:"note"`
+	Default bool   `json:"default"`
 
 	ahead bool
 }
@@ -368,7 +372,7 @@ func (a *app) saveGates(ctx context.Context, gates []gateConfig) error {
 	if err != nil {
 		return err
 	}
-	logError("write the tool hooks", a.writeToolHooks(gates))
+	logError("write the tool hooks", a.writeToolHooks(ctx, gates))
 	a.keepGates(gates)
 	for _, primary := range newlyToolGated(old, gates) {
 		go a.rehook(context.WithoutCancel(ctx), primary)
@@ -411,7 +415,7 @@ func liveOf(gates []gateConfig) map[string]bool {
 func (a *app) gateFlag(id string) (bool, bool) {
 	live := a.liveGates.Load()
 	if live == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+		ctx, cancel := context.WithTimeout(a.host.Own("show the gate of a landing"), checkpointLimit)
 		defer cancel()
 		if _, err := a.gates(ctx); err != nil {
 			last := a.lastGatesRead()
@@ -646,15 +650,17 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 	maps.Copy(in.Env, a.gateEnv(ctx, rec))
 	maps.Copy(in.Env, a.secretsEnv(ctx, rec))
 	in.NoAutoMemory = a.memory.memoryOn(rec.Workspace)
+	var gitDirs []string
 	if rec.Night == "" {
-		if _, common, err := gitrepo.Dirs(ctx, rec.Worktree); err == nil {
-			in.GitCommonDir = common
+		if own, common, err := gitrepo.Dirs(ctx, rec.Worktree); err == nil {
+			in.GitCommonDir, gitDirs = common, slices.Compact([]string{own, common})
 		}
 	}
-	params := ag.Session(in)
-	params.McpEnv = rec.mcpEnv(params.McpEnv)
 	dir := ""
-	if can.CallGates {
+	switch {
+	case checksCalls(rec):
+		return withGitDirs(ag.Session(in), gitDirs, rec), policyPart(a).dir(rec)
+	case can.CallGates:
 		dir = a.sessionHookDir(ctx, rec)
 	}
 	if dir != "" && rec.Discuss != nil {
@@ -663,15 +669,20 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 			dir = ""
 		}
 	}
-	if dir != "" && params.Meta != nil {
-		withHookPlugin(params.Meta, dir, toolHookPluginID)
+	if dir != "" {
+		in.Hooks = append(in.Hooks, agent.HookPlugin{Dir: dir, ID: toolHookPluginID})
 	}
-	if _, ok := ag.(agent.EnvFile); ok && params.Meta != nil {
+	if _, ok := ag.(agent.EnvFile); ok {
 		if drop := a.envDrop.readyEnvDrop(ag); drop != "" {
-			withHookPlugin(params.Meta, drop, envDropPluginID)
+			in.Hooks = append(in.Hooks, agent.HookPlugin{Dir: drop, ID: envDropPluginID})
 		}
 	}
-	return params, dir
+	return withGitDirs(ag.Session(in), gitDirs, rec), dir
+}
+
+func withGitDirs(params agent.SessionParams, gitDirs []string, rec record) agent.SessionParams {
+	params.GitDirs, params.McpEnv = gitDirs, rec.mcpEnv(params.McpEnv)
+	return params
 }
 
 func (a *app) gatesCommand(ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
@@ -713,9 +724,9 @@ func (a *app) addGate(ctx context.Context, args gateAddArgs) (gateConfig, error)
 		return gateConfig{}, errNotGit
 	}
 	graph := cmp.Or(strings.TrimSpace(args.Graph), gateGraphDefault)
-	pin, builtin, err := a.gatePin(ctx, primary, graph, cmp.Or(args.Point, gatePointLand))
-	if err != nil {
-		return gateConfig{}, err
+	pin := gatePin(ctx, a.graphs, primary, graph, cmp.Or(args.Point, gatePointLand))
+	if pin.err != nil {
+		return gateConfig{}, pin.err
 	}
 	if g.Test, err = gateTest(g.Point, args.Test); err != nil {
 		return gateConfig{}, err
@@ -729,7 +740,7 @@ func (a *app) addGate(ctx context.Context, args gateAddArgs) (gateConfig, error)
 	if err != nil {
 		return gateConfig{}, err
 	}
-	g.ID, g.Repo, g.Graph, g.Pin, g.PinBuiltin = id.New(gateIDPrefix), primary, graph, pin, builtin
+	g.ID, g.Repo, g.Graph, g.Pin, g.PinBuiltin = id.New(gateIDPrefix), primary, graph, pin.hash, pin.builtin
 	g.Rounds, g.CreatedAt = cmp.Or(args.Rounds, gateRoundsDefault), time.Now().UTC()
 	if err := sameMatch(gates, g); err != nil {
 		return gateConfig{}, err
@@ -748,135 +759,6 @@ func (a *app) gateUpdateCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	return nil, a.updateGate(ctx, args)
 }
 
-func (a *app) updateGate(ctx context.Context, args gateUpdateArgs) error {
-	var saved []gateConfig
-	var pinned *gateConfig
-	var pausing bool
-	err := a.changeGate(ctx, args.ID, func(gates []gateConfig, i int) ([]gateConfig, error) {
-		if args.Rounds != nil {
-			if *args.Rounds < 1 {
-				return nil, errGateRounds
-			}
-			gates[i].Rounds = *args.Rounds
-		}
-		if args.Paused != nil {
-			pausing = *args.Paused && !gates[i].Paused
-			gates[i].Paused = *args.Paused
-		}
-		if args.Into != nil {
-			if gates[i].Point == gatePointTool {
-				return nil, errGateToolMatch
-			}
-			if gates[i].Point != gatePointLand {
-				return nil, errGateTurnInto
-			}
-			if err := validInto(*args.Into); err != nil {
-				return nil, err
-			}
-			gates[i].Into = *args.Into
-			if err := sameMatch(gates, gates[i]); err != nil {
-				return nil, err
-			}
-		}
-		if args.Tool != nil || args.How != nil || args.Text != nil {
-			if gates[i].Point != gatePointTool {
-				return nil, errGateToolOnly
-			}
-			if args.Tool != nil && strings.TrimSpace(*args.Tool) == "" {
-				return nil, errGateTool
-			}
-			tool, how := *cmp.Or(args.Tool, &gates[i].Tool), *cmp.Or(args.How, &gates[i].How)
-			if args.How == nil {
-				how = toolHowAfter(strings.TrimSpace(tool), how)
-			}
-			g, err := toolMatch(tool, how, *cmp.Or(args.Text, &gates[i].Text))
-			if err != nil {
-				return nil, err
-			}
-			gates[i].Tool, gates[i].How, gates[i].Text = g.Tool, g.How, g.Text
-			if err := sameMatch(gates, gates[i]); err != nil {
-				return nil, err
-			}
-		}
-		if args.Sessions != nil || args.Wrote != nil {
-			if gates[i].Point == gatePointTool {
-				return nil, errGateToolMatch
-			}
-			if gates[i].Point != gatePointTurn {
-				return nil, errGateLandOnly
-			}
-			kinds, globs, err := doneMatch(*cmp.Or(args.Sessions, &gates[i].Sessions), *cmp.Or(args.Wrote, &gates[i].Wrote))
-			if err != nil {
-				return nil, err
-			}
-			gates[i].Sessions, gates[i].Wrote = kinds, globs
-			if err := sameMatch(gates, gates[i]); err != nil {
-				return nil, err
-			}
-		}
-		if args.Graph != nil {
-			graph := strings.TrimSpace(*args.Graph)
-			if graph == "" {
-				return nil, errGateGraph
-			}
-			if graph != gates[i].Graph {
-				pin, builtin, err := a.gatePin(ctx, gates[i].Repo, graph, gates[i].Point)
-				if err != nil {
-					return nil, err
-				}
-				gates[i].Graph, gates[i].Pin, gates[i].PinBuiltin = graph, pin, builtin
-				pinned = &gates[i]
-			}
-		}
-		if args.Test != nil {
-			test, err := gateTest(gates[i].Point, *args.Test)
-			if err != nil {
-				return nil, err
-			}
-			gates[i].Test = test
-		}
-		if (args.Test != nil || args.Graph != nil) && gates[i].Test == "" && a.graphs.GateUsesTest(ctx, gates[i].Repo, gates[i].Graph) {
-			return nil, graphs.ErrGateNoTest
-		}
-		if args.Trust != nil {
-			hash, _, err := a.graphs.GateGraph(ctx, gates[i].Repo, gates[i].Graph)
-			if err != nil {
-				return nil, err
-			}
-			if *args.Trust != hash {
-				return nil, errTrustStale
-			}
-			if heldPoint(gates[i].Point) && a.graphs.LandOnly(ctx, gates[i].Repo, gates[i].Graph) {
-				return nil, graphs.LandOnlyGraph(gates[i].Graph)
-			}
-			gates[i].Pin, gates[i].PinBuiltin = hash, hash == graphs.BuiltinHash(gates[i].Graph)
-			pinned = &gates[i]
-		}
-		saved = gates
-		return gates, nil
-	})
-	if err != nil {
-		return err
-	}
-	if pinned != nil {
-		a.keepPinned(ctx, *pinned)
-		logError("forget the gate's test passes", a.graphs.DropGateChecks(ctx, pinned.ID))
-	}
-	if args.Paused != nil && *args.Paused {
-		if pausing {
-			a.dropCarriedGates(args.ID)
-		}
-		a.regateHolds(ctx, saved, args.ID, byGatePaused)
-	}
-	if args.Sessions != nil || args.Wrote != nil || args.Tool != nil || args.How != nil || args.Text != nil {
-		a.regateHolds(ctx, saved, args.ID, byGateChanged)
-	}
-	if args.Trust != nil || args.Graph != nil {
-		a.trustedHolds(args.ID)
-	}
-	return nil
-}
-
 func gateTest(point, test string) (string, error) {
 	test = strings.TrimSpace(test)
 	switch {
@@ -888,20 +770,6 @@ func gateTest(point, test string) (string, error) {
 		return "", errGateTestLand
 	}
 	return test, nil
-}
-
-func (a *app) gatePin(ctx context.Context, repo, graph, point string) (string, bool, error) {
-	hash, valid, err := a.graphs.GateGraph(ctx, repo, graph)
-	if err != nil {
-		return "", false, err
-	}
-	if !valid {
-		return "", false, graphs.GateUndecided(graph)
-	}
-	if heldPoint(point) && a.graphs.LandOnly(ctx, repo, graph) {
-		return "", false, graphs.LandOnlyGraph(graph)
-	}
-	return hash, hash == graphs.BuiltinHash(graph), nil
 }
 
 func (a *app) gateGraphTrust(ctx context.Context, g gateConfig) gateGraphCheck {
@@ -1019,6 +887,9 @@ func (a *app) changeGate(ctx context.Context, gateID string, change func([]gateC
 	if i < 0 {
 		return errGateUnknown
 	}
+	if seen, ok := ctx.Value(gateRevision{}).(string); ok && seen != gateSeen(gates[i]) {
+		return errGateChanged
+	}
 	if gates, err = change(gates, i); err != nil {
 		return err
 	}
@@ -1037,6 +908,11 @@ func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if err := s.snapshot().discussRefusal(); err != nil {
 			return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
 		}
+		// An agent session calls this, so the author of the landing is the person who started the session.
+		args.by = cmp.Or(pluginsdk.AskedBy(ctx), s.snapshot().StartedByPerson)
+	}
+	if err := pluginsdk.NeedsKey(args.by, doingLand); err != nil {
+		return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
 	}
 	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args); !ok {
 		a.leaveQueues(ctx, args.Session, "")
@@ -1488,7 +1364,7 @@ func (a *app) dropClosedGateTrees() {
 		if !rec.closed() || !slices.ContainsFunc(rec.LandReviews, func(st landReview) bool { return st.TreeKey != "" }) {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+		ctx, cancel := context.WithTimeout(a.host.Own("clear the review worktrees after a start"), cleanupLimit)
 		a.clearGateTrees(ctx, s, rec.LandReviews)
 		cancel()
 	}
@@ -1526,7 +1402,7 @@ func (a *app) seedGateRuns() {
 				continue
 			}
 			a.gateRuns.Store(st.Run, struct{}{})
-			ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+			ctx, cancel := context.WithTimeout(a.host.Own("read the review runs after a start"), cleanupLimit)
 			running, err := a.graphs.GateRunState(ctx, st.Run)
 			cancel()
 			if err == nil && !running {
@@ -1544,11 +1420,16 @@ func (a *app) gateNode(workspaceID, name, cwd string, gf gateFor) func(context.C
 		if !n.Verdict {
 			title += " · " + n.Title
 		}
+		runs, asked, err := rolesPart(a).reviewer(n)
+		if err != nil {
+			return "", err
+		}
 		res, err := a.newSession(ctx, a.host, workspaceID, "", newArgs{
-			Agent:     cmp.Or(n.Agent, agentClaude),
+			Agent:     runs.Agent,
 			Title:     title,
-			Model:     n.Model,
-			Effort:    n.Effort,
+			Model:     runs.Model,
+			Effort:    runs.Effort,
+			StepModel: asked,
 			Notify:    notifyNeedsInput,
 			Worktree:  cwd,
 			gate:      &node,
@@ -1686,7 +1567,7 @@ func (s *session) firstPromptText() string {
 		return ""
 	}
 	for _, raw := range en.Content {
-		var b acp.ContentBlock
+		var b harness.ContentBlock
 		if json.Unmarshal(raw, &b) == nil && b.Type == "text" {
 			if strings.HasPrefix(b.Text, clubmatePromptPrefix) {
 				return ""
@@ -1985,12 +1866,13 @@ func (a *app) gateTurnEnded(s *session, nudge bool) {
 	if nudge && gf.Run != "" && !gf.Verdict {
 		return
 	}
-	ctx := context.Background()
-	if nudge && !gf.Nudged && !rec.closed() {
-		gf.Nudged = true
+	ctx := a.host.Own("end the turn of a reviewer")
+	if nudge && (!gf.Nudged || gf.NudgedTurn == rec.Turns) && !rec.closed() {
+		// A repeat after a restart sends the same id, and submit takes one id once.
+		gf.Nudged, gf.NudgedTurn = true, rec.Turns
 		s.setGateFor(&gf)
 		a.saveNow(ctx, s)
-		logError("land review nudge", a.submit(s, &promptArgs{Text: gf.nudgeText()}))
+		logError("land review nudge", a.submit(s, &promptArgs{ID: fmt.Sprintf("nudge/%s/%d", rec.ID, rec.Turns), Text: gf.nudgeText()}))
 		return
 	}
 	if gf.Run != "" {
@@ -2009,7 +1891,7 @@ func (a *app) gateRunEnded(workspaceID, run string) {
 }
 
 func (a *app) endGateRound(workspaceID string, also *session, match func(landReview) bool) {
-	ctx := context.Background()
+	ctx := a.host.Own("end a round of a review")
 	a.gateMu.Lock()
 	var lander *session
 	var st landReview
@@ -2215,7 +2097,7 @@ func (a *app) logUngatedMain(rec record, commits []string) {
 	if len(commits) == 0 || rec.GateFor != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("log commits with no review"), checkpointLimit)
 	defer cancel()
 	if !a.repoGated(ctx, rec.Worktree) {
 		return

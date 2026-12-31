@@ -39,7 +39,7 @@ func (a *app) dossierRun(ctx context.Context, ws string) {
 			if ctx.Err() != nil {
 				return
 			}
-			more, err := step.run(noWait(ctx), ws)
+			more, err := step.run(ctx, ws)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "factory: %s in %s: %v\n", step.name, ws, err)
 				continue

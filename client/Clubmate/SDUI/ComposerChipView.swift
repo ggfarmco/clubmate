@@ -49,18 +49,7 @@ struct ComposerChip: View {
     }
 
     private func label(_ part: ComposerChipPart, open: Bool = false) -> some View {
-        HStack(spacing: theme.spacing.xs) {
-            Text(part.text)
-                .foregroundStyle(part.nonDefault ? theme.warningInk : theme.muted)
-                .truncationMode(.tail)
-            if open {
-                Image(systemName: "chevron.down")
-                    .foregroundStyle(theme.muted)
-            }
-        }
-        .padding(.horizontal, theme.spacing.xs)
-        .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(open ? theme.hover : .clear))
-        .contentShape(Rectangle())
+        ChipLabel(text: part.text, nonDefault: part.nonDefault, arrow: open, open: open)
     }
 
     private func menuID(_ part: ComposerChipPart) -> String {
@@ -79,7 +68,7 @@ struct ComposerChip: View {
         } label: {
             label(part)
         }
-        .chipMenu(part)
+        .chipMenu(title: part.title, text: part.text, help: part.help)
         .testMenu(menuID(part), modes.map { LayoutMenuItem(title: $0.label, checked: $0.value == current) })
     }
 
@@ -90,7 +79,7 @@ struct ComposerChip: View {
         } label: {
             label(part)
         }
-        .chipMenu(part)
+        .chipMenu(title: part.title, text: part.text, help: part.help)
         .testMenu(menuID(part), items.map(Self.menuItem))
     }
 
@@ -140,14 +129,38 @@ struct ComposerChip: View {
     }
 }
 
-private extension View {
-    func chipMenu(_ part: ComposerChipPart) -> some View {
+struct ChipLabel: View {
+    let text: String
+    var nonDefault = false
+    var arrow = false
+    var open = false
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.xs) {
+            Text(text)
+                .foregroundStyle(nonDefault ? theme.warningInk : theme.muted)
+                .truncationMode(.tail)
+            if arrow {
+                Image(systemName: "chevron.down")
+                    .foregroundStyle(theme.muted)
+            }
+        }
+        .padding(.horizontal, theme.spacing.xs)
+        .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(open ? theme.hover : .clear))
+        .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func chipMenu(title: String, text: String, help: String? = nil) -> some View {
         menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize(horizontal: false, vertical: true)
-            .help("\(part.text)\n\(part.help ?? part.title)")
-            .accessibilityLabel("\(part.title): \(part.text)")
+            .help("\(text)\n\(help ?? title)")
+            .accessibilityLabel("\(title): \(text)")
     }
 }
 

@@ -33,3 +33,10 @@ next_version() {
   }
   echo "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
 }
+
+# A beta tag never starts with v: next_version and deltas.sh read the v tags.
+next_beta() {
+  local latest
+  latest="$(git tag -l "beta-$1-*" --sort=-v:refname | head -1)"
+  echo $((${latest##*-} + 1))
+}

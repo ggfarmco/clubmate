@@ -48,6 +48,7 @@ type objectFacts struct {
 	Forked      string
 	Chain       []chainEntry
 	Asides      []*record
+	Subagents   int
 }
 
 type menuSources struct {
@@ -113,6 +114,9 @@ func (a *app) objectFacts(m menuSources, row sessionRow) *objectFacts {
 		Review:      row.Review,
 		Parent:      title(rec.ParentSession),
 		Forked:      title(rec.ForkedFrom),
+	}
+	if s := a.session(rec.ID); s != nil {
+		_, _, _, f.Subagents = s.handoffState()
 	}
 	if title(rec.HandoffFrom) == "" {
 		f.Rec.HandoffFrom = ""
@@ -180,9 +184,9 @@ func objectMenu(f objectFacts) []sdui.MenuEntry {
 	}
 	switch noReplyWay(f.Rec) {
 	case noReplyClear:
-		group(sdui.MenuEntry{Action: actNoReply, Label: noReplyLabel})
+		group(sdui.MenuEntry{Action: actNoReply, Label: noReplyLabel, Swipe: &sdui.Swipe{Edge: sdui.SwipeTrailing, Icon: noReplyIcon, Tone: toneAccent, Tap: true}})
 	case noReplyBack:
-		group(sdui.MenuEntry{Action: actNoReplyBack, Label: needBackLabel})
+		group(sdui.MenuEntry{Action: actNoReplyBack, Label: needBackLabel, Swipe: &sdui.Swipe{Edge: sdui.SwipeTrailing, Icon: needBackIcon, Tone: toneAccent, Tap: true}})
 	}
 	group(f.workEntries()...)
 	if len(f.Folder) > 0 {
@@ -204,9 +208,8 @@ func objectMenu(f objectFacts) []sdui.MenuEntry {
 
 func (f objectFacts) workEntries() []sdui.MenuEntry {
 	var out []sdui.MenuEntry
-	if handoffRefused(f.Rec) == nil {
-		out = append(out, sdui.MenuEntry{Action: actHandoff, Label: "Hand Off to New Session"})
-	}
+	why := handoffReason(f.Rec, f.Subagents)
+	out = append(out, sdui.MenuEntry{Action: actHandoff, Label: handoffLabel, Disabled: why != "", Detail: why})
 	if f.Review != nil {
 		out = append(out,
 			sdui.MenuEntry{Action: actOpenReview, Label: openReviewLabel, Key: openReviewKey},

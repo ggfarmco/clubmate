@@ -65,6 +65,7 @@ func (a *app) stepWho(ws string, b Board, s Step) (names, full string, vacant bo
 
 func (a *app) deciderSentence(ws string, b Board, s Step) string {
 	g := s.Gate
+	a = a.forGate(ws, b, s)
 	var line string
 	switch {
 	case opensPR(b, s):
@@ -154,7 +155,11 @@ func (a *app) routePicture(ws, id string, live, b Board) (graph sdui.Node, assum
 		props.Path = &path
 		props.Overview = w.overview(gates, "only "+a.whom(), a.voice("Only you decide at", "Only %s decides at"), vacant)
 	}
-	return sdui.Graph(id+routeSuffix, props), assumed
+	graph = sdui.Graph(id+routeSuffix, props)
+	if !props.Static {
+		graph = sdui.WithOn(graph, sdui.OnSelect, sdui.Event(actionOpen))
+	}
+	return graph, assumed
 }
 
 func opensPR(b Board, s Step) bool {

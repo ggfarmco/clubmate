@@ -1,6 +1,7 @@
 import SwiftUI
 
 import CompanionKit
+import ClubmateClient
 
 struct InboxPlugin: CompanionPluginUI {
     let id = InboxPluginInfo.id
@@ -49,6 +50,7 @@ struct InboxPlugin: CompanionPluginUI {
 struct InboxListView: View {
     let context: PluginContext
 
+    @Environment(ClientHost.self) private var host
     @State private var unfolded: Set<String> = []
 
     var body: some View {
@@ -56,21 +58,34 @@ struct InboxListView: View {
         let all = model.needsYou()
         let needs = all.filter { !$0.offline }
         let away = model.awayPages()
-        let trail = context.navigation.trail
+        let trail = context.navigation.trail.resolving { item in
+            guard let row = item.row, let connection = model.connection(item.computer),
+                  connection.word(for: row, workspace: item.workspace.id) == WaitingAnswer.here else { return nil }
+            return WaitingAnswer.here
+        }
         let rows = needs.isEmpty ? [] : trail.rows(needs)
         let split = model.inboxSplit(answered: trail.gone)
         let days = InboxDay.list(split.past, now: Date())
-        let stores = Set(model.inbox.items.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
         List {
             if !rows.isEmpty || !split.asks.isEmpty {
-                Section {
-                    ForEach(rows) { row in
-                        NeedsYouRow(item: row.item, current: context.navigation.workspaceKey, word: row.word) { open(row.item) }
-                            .columnRow(selected: picked(row.item.destination, in: row.item.place))
+                let requests = rows.map(Request.row) + split.asks.map(Request.note)
+                ForEach(requests) { request in
+                    Section {
+                        switch request {
+                        case .row(let row):
+                            NeedsYouRow(item: row.item, current: context.navigation.workspaceKey, word: row.word) { open(row.item) }
+                                .listRowInsets(RequestCards.insets)
+                                .columnRow(selected: picked(row.item.destination, in: row.item.place))
+                        case .note(let note):
+                            noteRow(note, point: note.point, times: 1, tone: .waiting)
+                                .listRowInsets(RequestCards.insets)
+                        }
+                    } header: {
+                        if request.id == requests.first?.id {
+                            CountHeader(title: "Needs you", count: String(needs.count + split.asks.count))
+                        }
                     }
-                    noteRows(split.asks, tone: .waiting)
-                } header: {
-                    CountHeader(title: "Needs you", count: String(needs.count + split.asks.count))
+                    .requestCard(last: request.id == requests.last?.id)
                 }
             } else if let last = trail.last {
                 Section {
@@ -81,20 +96,26 @@ struct InboxListView: View {
                 }
             }
             ForEach(offline(all)) { mac in
-                Section {
-                    ForEach(mac.items) { item in
+                ForEach(mac.items) { item in
+                    Section {
                         NeedsYouRow(item: item, current: context.navigation.workspaceKey) { open(item) }
+                            .listRowInsets(RequestCards.insets)
                             .columnRow(selected: picked(item.destination, in: item.place))
+                    } header: {
+                        if item.id == mac.items.first?.id {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(mac.computer.tag.color)
+                                    .frame(width: 9, height: 9)
+                                Text("\(mac.computer.name) is offline")
+                            }
+                        }
+                    } footer: {
+                        if item.id == mac.items.last?.id {
+                            Text("Answer when it's back.")
+                        }
                     }
-                } header: {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(mac.computer.tag.color)
-                            .frame(width: 9, height: 9)
-                        Text("\(mac.computer.name) is offline")
-                    }
-                } footer: {
-                    Text("Answer when it's back.")
+                    .requestCard(last: item.id == mac.items.last?.id)
                 }
             }
             if !split.stuck.isEmpty {
@@ -105,7 +126,7 @@ struct InboxListView: View {
                         Text("Stuck")
                         Text(String(split.stuck.count)).monospacedDigit()
                         Spacer()
-                        Button("Mark read") { model.inbox.markStuckRead() }
+                        Button("Mark read") { read(model.inbox.items.filter { $0.kind == .stuck }) }
                             .font(.subheadline)
                             .accessibilityIdentifier("inbox.stuck.read")
                     }
@@ -132,12 +153,6 @@ struct InboxListView: View {
                 ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your Macs land here while the app is open."))
             }
         }
-        .task(id: stores) {
-            for key in stores {
-                guard let store = model.agents(computer: key.computer, workspace: key.workspace, settled: false), !store.fetched else { continue }
-                await store.refresh()
-            }
-        }
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
         .navigationSubtitle(model.computers.count > 1 ? "All Macs" : "")
@@ -145,7 +160,8 @@ struct InboxListView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Clear", systemImage: "trash", role: .destructive) {
-                        model.inbox.clear()
+                        read(model.inbox.items)
+                        model.inbox.clear(in: .standard)
                         context.navigation.setPath(context.navigation.path.filter { !InboxPlugin.isEntry($0.destination) }, tab: context.navigation.tab)
                     }
                 }
@@ -198,15 +214,32 @@ struct InboxListView: View {
             Button {
                 open(item)
             } label: {
-                InboxRow(note: note, point: point, times: times, tone: tone, place: place(item) == context.navigation.workspaceKey ? "" : words(item))
+                let space = place(item) == context.navigation.workspaceKey ? "" : words(item)
+                if tone == .waiting {
+                    RequestLabel(facts: RequestFacts(symbol: InboxGlyph.symbol(note.kind), question: Text(point.isEmpty ? note.name : point), title: point.isEmpty || point == note.name ? nil : note.name, place: space.isEmpty ? nil : space, since: note.date, arrow: false))
+                } else {
+                    InboxRow(note: note, point: point, times: times, tone: tone, place: space)
+                }
             }
             .buttonStyle(.plain)
             .columnRow(selected: picked(destination(item), in: place(item)))
             .swipeActions(edge: .leading) {
                 if tone == .stuck {
-                    Button("Mark as Read", systemImage: "envelope.open") { context.model.inbox.markRead(item) }
+                    Button("Mark as Read", systemImage: "envelope.open") { read([item]) }
                         .tint(Color.accent)
                 }
+            }
+        }
+    }
+
+    private enum Request: Identifiable {
+        case row(WaitingTrail<NeedsYouItem>.Row)
+        case note(InboxNote)
+
+        var id: String {
+            switch self {
+            case .row(let row): "row " + row.id
+            case .note(let note): "note " + note.id
             }
         }
     }
@@ -244,12 +277,26 @@ struct InboxListView: View {
     }
 
     private func open(_ item: NeedsYouItem) {
+        read(context.model.inbox.items.filter { $0.computerID == item.computer && $0.workspace == item.workspace.id && $0.session == item.session.id && $0.kind.asks })
         context.model.read(item)
         context.navigation.pushFromInbox(item.destination, in: item.place)
     }
 
+    private func read(_ items: [InboxItem]) {
+        let unread = items.filter(context.model.inbox.isUnread)
+        for (mac, rows) in Dictionary(grouping: unread, by: \.computerID) {
+            guard let screens = host.computers[mac]?.screens(for: CompanionKit.ScreenRoute.inbox, in: nil) else { continue }
+            let ref = ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.inbox)
+            let page = screens.client.open(ref)
+            defer { screens.client.close(ref) }
+            guard let id = page.tree?.id else { continue }
+            page.send(node: id, action: "select", value: .object(["ids": .array(rows.map { .string($0.notificationID) })]))
+            for row in rows { context.model.inbox.markRead(row) }
+        }
+    }
+
     private func open(_ item: InboxItem) {
-        context.model.inbox.markRead(item)
+        read([item])
         context.navigation.pushFromInbox(destination(item), in: place(item))
     }
 }
@@ -372,11 +419,11 @@ struct InboxGlyph: View {
     let tone: InboxRow.Tone
 
     var body: some View {
-        RowIcon(systemImage: symbol, tint: ink, fill: fill)
+        RowIcon(systemImage: Self.symbol(kind), tint: ink, fill: fill)
             .accessibilityHidden(true)
     }
 
-    private var symbol: String {
+    static func symbol(_ kind: NotificationKind) -> String {
         switch kind {
         case .needsInput, .question: "questionmark.bubble"
         case .permission: "hand.raised"

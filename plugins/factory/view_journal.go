@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -35,7 +36,6 @@ const (
 
 	viewHistory   = "history"
 	formFilter    = "filter"
-	formFiltered  = "filtered"
 	filterSuffix  = "/filter"
 	historySuffix = "/history"
 	rowsSuffix    = "/rows"
@@ -69,6 +69,7 @@ type journalFilter struct {
 	Agent  string
 	Card   string
 	Events []string
+	Period string
 	View   string
 	Open   bool
 	More   int
@@ -79,22 +80,38 @@ type journalRow struct {
 	e    Entry
 }
 
-func journalPage(board string, f journalFilter) string {
-	q := url.Values{}
+// place is the page that shows this filter. What is as usual stays out of its params.
+func (f journalFilter) place(board string) place {
 	events := strings.Join(f.shown(), ",")
 	if events == strings.Join(usualEvents, ",") {
 		events = ""
 	}
-	for key, value := range map[string]string{"agent": f.Agent, "card": f.Card, "events": events, "view": f.View} {
-		if value != "" {
-			q.Set(key, value)
+	at := place{screenJournal, sdui.Params{paramBoard: board, paramAgent: f.Agent, paramCard: f.Card, paramEvents: events}}
+	if period := periodOf(f.Period); period.id != periodMonth {
+		at.Params[paramPeriod] = period.id
+	}
+	switch f.View {
+	case viewHistory:
+		at.Route = screenHistory
+	case viewSpend:
+		at.Route, at.Params[paramView] = screenHistory, viewSpend
+	default:
+		if f.More > 0 {
+			at.Params[paramMore] = strconv.Itoa(f.More)
 		}
 	}
 	if f.Open {
-		q.Set("filter", "1")
+		at.Params[formFilter] = "1"
 	}
-	if f.More > 0 {
-		q.Set("more", strconv.Itoa(f.More))
+	return at.trim()
+}
+
+func journalPage(board string, f journalFilter) string {
+	q := url.Values{}
+	for key, value := range f.place(board).Params {
+		if key != paramBoard {
+			q.Set(key, value)
+		}
 	}
 	id := kindJournal + ":" + board
 	if enc := q.Encode(); enc != "" {
@@ -103,19 +120,28 @@ func journalPage(board string, f journalFilter) string {
 	return id
 }
 
-func journalFilterOf(q url.Values) journalFilter {
-	f := journalFilter{Agent: q.Get("agent"), Card: q.Get("card"), View: q.Get("view"), Open: q.Get("filter") == "1"}
+// journalFilterOf reads the filter from the params of a page or from the query of an old address.
+func journalFilterOf(get func(key string) string) journalFilter {
+	f := journalFilter{Agent: get(paramAgent), Card: get(paramCard), Period: get(paramPeriod), View: get(paramView), Open: get(formFilter) == "1"}
 	if f.View == formFilter {
 		f.View, f.Open = "", true
 	}
-	if kind := q.Get("kind"); kind != "" {
+	if kind := get("kind"); kind != "" {
 		f = f.with(actionJournalKind, kind)
 	}
-	if list := q.Get("events"); list != "" {
+	if list := get(paramEvents); list != "" {
 		f.Events = strings.Split(list, ",")
 	}
-	more, _ := strconv.Atoi(q.Get("more"))
+	more, _ := strconv.Atoi(get(paramMore))
 	f.More = max(more, 0)
+	return f
+}
+
+func (s scene) filter() journalFilter {
+	f := journalFilterOf(func(key string) string { return s.params[key] })
+	if s.route == screenHistory && f.View != viewSpend {
+		f.View = viewHistory
+	}
 	return f
 }
 
@@ -190,7 +216,7 @@ func (f journalFilter) scope() journalFilter {
 }
 
 func (f journalFilter) cleared() journalFilter {
-	out := journalFilter{View: f.View}
+	out := journalFilter{View: f.View, Period: f.Period, Open: f.Open}
 	if f.View == viewHistory {
 		out.Events = f.Events
 	}
@@ -228,6 +254,8 @@ func (f journalFilter) with(field, value string) journalFilter {
 		f.Agent = value
 	case actionJournalCard:
 		f.Card = value
+	case actionJournalPeriod:
+		f.Period = value
 	case actionJournalKind:
 		event, toggle := strings.CutPrefix(value, showEvent)
 		switch {
@@ -254,94 +282,40 @@ func (f journalFilter) with(field, value string) journalFilter {
 	return f
 }
 
-func (a *app) journalAt(ws, id string, q url.Values, mac bool) (journalFilter, bool) {
-	f := journalFilterOf(q)
-	if !mac {
-		return f, f.Open
-	}
-	kept := a.form(ws, id)
-	if kept.Kind == formFilter || kept.Kind == formFiltered {
-		_, ref := pageOf(kept.Note)
-		_, q = pageQuery(ref)
-		f = journalFilterOf(q)
-	}
-	return f, kept.Kind == formFilter
+func (f journalFilter) seen(view string) journalFilter {
+	f.View, f.Open, f.More = view, false, 0
+	return f
 }
 
-func (a *app) turnJournal(ws, id, board string, f journalFilter, open, mac bool) (any, error) {
-	f.Open = open && !mac
-	target := journalPage(board, f)
-	if len(target) > maxPageIDBytes {
-		return nil, fmt.Errorf("invalid_params: the filter is longer than %d bytes", maxPageIDBytes)
-	}
-	if !mac {
-		return replacePage(target), nil
-	}
-	kind := formFiltered
-	if open {
-		kind = formFilter
-	}
-	a.setForm(ws, id, pageForm{Kind: kind, Note: target})
-	return nil, nil
-}
-
-func (a *app) turnHistory(ws, id, board string, f journalFilter, on, mac bool) (any, error) {
-	f.View = ""
-	if on {
-		f.View = viewHistory
-	}
-	return a.turnJournal(ws, id, board, f, false, mac)
-}
-
-func (a *app) prepareJournal(ctx context.Context, ws, board string) {
-	if _, ok := a.store.board(ws, board); !ok {
+func (s scene) loadJournal(ctx context.Context) {
+	if s.watches() {
 		return
 	}
-	cards := a.store.cards(ws, board)
+	cards := s.store.cards(s.ws, s.b.ID)
 	ids := make([]string, 0, len(cards))
 	for _, c := range cards {
 		ids = append(ids, c.ID)
 	}
-	logUI("load the journal of "+board, a.tl.loadJournal(ctx, ws, board, ids))
+	logUI("load the journal of "+s.b.ID, s.tl.loadJournal(ctx, s.ws, s.b.ID, ids))
 }
 
-func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
-	base, q := pageQuery(ref)
-	b, ok := a.store.board(ws, base)
-	if !ok || len(id) > maxPageIDBytes {
-		return sdui.Empty(textGone)
-	}
-	f, open := a.journalAt(ws, id, q, mac)
-	all := a.journalRows(ws, b)
-	period := a.period(ws)
-	lines, cards := f.lines(all, a.periodCut(period, f))
+func (s scene) journalView(ctx context.Context) sdui.Node {
+	s.loadJournal(ctx)
+	b, f := s.b, s.filter()
+	all := s.journalRows(s.ws, b)
+	period := periodOf(f.Period)
+	lines, cards := f.lines(all, s.periodCut(period, f))
 	drawn := sdui.Node{}
 	if f.View == viewHistory {
-		drawn, cards = a.cardPaths(ws, id, b, f, all)
+		drawn, cards = s.cardPaths(s.ws, s.id, b, f, all)
 	}
 	counts := []string{countNoun(cards, "card")}
-	if f.Card == "" && !a.watches() {
+	if f.Card == "" && !s.watches() {
 		counts = append(counts, lowerFirst(period.label))
 	}
-	counts = append(counts, a.filterWords(ws, f.scope())...)
+	counts = append(counts, s.filterWords(s.ws, f.scope())...)
 
-	filter := func() sdui.Node { return a.filterNode(ws, b.ID, id, f, all) }
-	narrow := sdui.WithVariant(sdui.WithAction(sdui.Button(id+filterSuffix, "Filter", "line.3.horizontal.decrease"), actionEntry), sdui.VariantSecondary)
-	narrow = dialogButton(narrow, mac, open, func() sdui.Node { return sdui.Form(id+"/form/filter", filter()) })
-	history := sdui.WithAction(sdui.Button(id+historySuffix, "History", "clock"), actionEntry)
-	if f.View == viewHistory {
-		history = sdui.WithAction(sdui.Button(id+rowsSuffix, "Show the cards", "list.bullet"), actionEntry)
-	}
-	buttons := []sdui.Node{history, narrow}
-	spends := f.View == viewHistory && !a.watches()
-	if spends {
-		buttons = append([]sdui.Node{sdui.WithAction(sdui.Button(id+spendButton, nameSpend, "dollarsign.circle"), actionEntry)}, buttons...)
-	}
-	body := []sdui.Node{pageHeading(nameJournal, joinRow(counts...), mac, buttons...)}
-	if open && !mac {
-		body = append(body, filter())
-	}
-	pressed := mac && f.View != viewHistory
+	body := bothInputs(s.id, func(id string, touch bool) sdui.Node { return s.journalHead(id, joinRow(counts...), f, all, touch) })
 	switch {
 	case f.View == viewHistory && cards > 0:
 		body = append(body, drawn)
@@ -352,14 +326,42 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 	case len(lines) == 0:
 		body = append(body, sdui.Empty("No card has moved yet"))
 	default:
-		list := sdui.WithAction(sdui.List(id+"/lines", a.journalItems(ws, b, f, lines, mac), ""), actionEntry)
-		if pressed {
-			list = list.WithFocus(a.cursor(ws, id)).WithKeyCursor()
-		}
-		body = append(body, list)
+		body = append(body, bothInputs(s.id+"/lines", func(id string, touch bool) sdui.Node {
+			return sdui.WithAction(sdui.List(id, s.journalItems(s.ws, b, f, lines, !touch), ""), actionEntry).WithFocus("none")
+		})...)
 	}
-	keys := journalActions(journalKeyFacts{Board: b.ID, Mac: mac, Rows: pressed && len(lines) > 0, Posts: f.showsPosts(), OnlyPosts: f.onlyPosts(), History: f.View == viewHistory, Spend: spends})
-	return pageKeys(id, keys, sdui.VStack(append(a.boardHeader(ws, id, b, sdui.HeaderProps{}), asideBody(body...))...))
+	keys := journalActions(journalKeyFacts{Board: b.ID, Posts: f.showsPosts(), OnlyPosts: f.onlyPosts(), History: f.View == viewHistory, Spend: s.showsSpend(f)})
+	return pageKeys(s.id, keys, sdui.VStack(append(s.pageHeader(sdui.HeaderProps{}), asideBody(body...))...))
+}
+
+func (s scene) showsSpend(f journalFilter) bool { return f.View == viewHistory && !s.watches() }
+
+// journalHead is the title of the page with its buttons. The filter is a popover with a pointer and a part of the page with touch.
+func (s scene) journalHead(id, counts string, f journalFilter, rows []journalRow, touch bool) sdui.Node {
+	opens := func(node, label, icon, do string, to journalFilter) sdui.Node {
+		return onTap(sdui.Button(id+node, label, icon), to.place(s.b.ID).act(do))
+	}
+	var buttons []sdui.Node
+	if s.showsSpend(f) {
+		buttons = append(buttons, opens(spendButton, nameSpend, "dollarsign.circle", sdui.DoPush, f.seen(viewSpend)))
+	}
+	if f.View == viewHistory {
+		buttons = append(buttons, opens(rowsSuffix, "Show the cards", "list.bullet", sdui.DoReplace, f.seen("")))
+	} else {
+		buttons = append(buttons, opens(historySuffix, "History", "clock", sdui.DoReplace, f.seen(viewHistory)))
+	}
+	turned := f
+	turned.Open = !f.Open
+	filter := sdui.WithVariant(opens(filterSuffix, "Filter", "line.3.horizontal.decrease", sdui.DoReplace, turned), sdui.VariantSecondary)
+	if !touch {
+		filter.On = nil
+		filter = sdui.WithPopover(filter, sdui.Form(id+"/form/filter", s.filterNode(id, f, rows)))
+	}
+	head := pageHeading(nameJournal, counts, !touch, append(buttons, filter)...)
+	if touch && f.Open {
+		return sdui.WithGap(sdui.VStack(head, s.filterNode(id, f, rows)), sectionGap)
+	}
+	return sdui.VStack(head)
 }
 
 func (a *app) periodCut(p historyPeriod, f journalFilter) time.Time {
@@ -507,18 +509,18 @@ func (a *app) journalQuestions(ws string, cards map[string]Card) []journalRow {
 	return rows
 }
 
-func (a *app) filterNode(ws, board, id string, f journalFilter, rows []journalRow) sdui.Node {
-	agents := []sdui.Option{{Value: filterAll, Label: "All agents"}, {Value: agentUser, Label: titleCase(a.waiter().name())}}
+func (s scene) filterNode(id string, f journalFilter, rows []journalRow) sdui.Node {
+	agents := []sdui.Option{{Value: filterAll, Label: "All agents"}, {Value: agentUser, Label: titleCase(s.waiter().name())}}
 	seen := map[string]bool{}
 	var named []sdui.Option
 	for _, r := range rows {
 		if kind, ref, err := ParseAddress(string(r.e.By)); err == nil && kind == addrAgent && !seen[ref] {
 			seen[ref] = true
-			named = append(named, sdui.Option{Value: ref, Label: a.whoName(ws, r.e.By)})
+			named = append(named, sdui.Option{Value: ref, Label: s.whoName(s.ws, r.e.By)})
 		}
 	}
 	if f.Agent != "" && f.Agent != agentUser && !seen[f.Agent] {
-		named = append(named, sdui.Option{Value: f.Agent, Label: a.whoName(ws, agentAddress(f.Agent))})
+		named = append(named, sdui.Option{Value: f.Agent, Label: s.whoName(s.ws, agentAddress(f.Agent))})
 	}
 	slices.SortFunc(named, func(x, y sdui.Option) int {
 		return cmp.Or(strings.Compare(x.Label, y.Label), strings.Compare(x.Value, y.Value))
@@ -526,7 +528,7 @@ func (a *app) filterNode(ws, board, id string, f journalFilter, rows []journalRo
 	agents = append(agents, named...)
 
 	cards := []sdui.Option{{Value: filterAll, Label: "All cards"}}
-	list := a.store.cards(ws, board)
+	list := s.store.cards(s.ws, s.b.ID)
 	slices.SortFunc(list, func(x, y Card) int { return cmp.Compare(y.Number, x.Number) })
 	for i, c := range list {
 		if i < maxCardOptions || c.ID == f.Card {
@@ -554,145 +556,94 @@ func (a *app) filterNode(ws, board, id string, f journalFilter, rows []journalRo
 		pick("Agent", "agent", agents, cmp.Or(f.Agent, filterAll), actionJournalAgent),
 		pick("Card", "card", cards, cmp.Or(f.Card, filterAll), actionJournalCard),
 	)
-	if !a.watches() && f.Card == "" {
-		nodes = append(nodes, a.periodPick(ws, id))
+	if !s.watches() && f.Card == "" {
+		nodes = append(nodes, periodPick(id, f))
 	}
 	if f.scope().narrowed() {
-		nodes = append(nodes, sdui.WithAction(sdui.Button(id+clearSuffix, "Clear the filter", ""), actionEntry))
+		nodes = append(nodes, onTap(sdui.Button(id+clearSuffix, "Clear the filter", ""), f.cleared().place(s.b.ID).act(sdui.DoReplace)))
 	}
 	return sdui.WithGap(sdui.VStack(nodes...), formGap)
 }
 
-func (a *app) periodPick(ws, id string) sdui.Node {
+func periodPick(id string, f journalFilter) sdui.Node {
 	options := make([]sdui.Option, 0, len(historyPeriods))
 	for _, p := range historyPeriods {
 		options = append(options, sdui.Option{Value: p.id, Label: p.label})
 	}
-	return section(sdui.StrongText("Period"), sdui.WithAction(sdui.Select(id+"/period", options, a.period(ws).id), actionJournalPeriod))
+	return section(sdui.StrongText("Period"), sdui.WithAction(sdui.Select(id+"/period", options, periodOf(f.Period).id), actionJournalPeriod))
 }
 
-func (a *app) journalAct(ctx context.Context, ev pluginsdk.UIEvent, ref string, mac bool) (any, error) {
-	ws, id := ev.WorkspaceID, kindJournal+":"+ref
-	base, q := pageQuery(ref)
-	f, open := a.journalAt(ws, id, q, mac)
-	turn := func(next journalFilter, open bool) (any, error) { return a.turnJournal(ws, id, base, next, open, mac) }
+var journalActs = map[string]sceneAct{
+	actionJournalAgent: scene.pickFilter, actionJournalCard: scene.pickFilter, actionJournalKind: scene.pickFilter, actionJournalPeriod: scene.pickFilter,
+	actionEntry: scene.openLine,
+	actionKey:   scene.journalKey,
+}
+
+func (s scene) turnTo(f journalFilter) *sdui.Nav { return navInstead(f.place(s.b.ID)) }
+
+func (s scene) pickFilter(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
 	value, err := stringValue(ev.Value)
-	switch ev.Action {
-	case actionKey:
-		return a.journalKey(ctx, ev, id, base, value, f, open, mac)
-	case actionJournalPeriod:
-		if err != nil {
-			return nil, err
-		}
-		return nil, a.setPeriod(ctx, ws, value)
-	case actionJournalAgent, actionJournalCard, actionJournalKind:
-		if err != nil {
-			return nil, err
-		}
-		return turn(f.with(ev.Action, value), open)
-	case actionEntry:
-		switch ev.NodeID {
-		case id + filterSuffix:
-			if shutsDialog(ev) {
-				out, err := turn(f, false)
-				if err != nil || !mac {
-					return out, err
-				}
-				return nil, a.focusKeys(ctx, ws, id)
-			}
-			return turn(f, mac || !open)
-		case id + clearSuffix:
-			return turn(f.cleared(), open)
-		case id + historySuffix, id + rowsSuffix:
-			return a.turnHistory(ws, id, base, f, ev.NodeID == id+historySuffix, mac)
-		case id + spendButton:
-			return a.show(ctx, ws, spendPage(base, f.Card), mac)
-		}
-		if err != nil {
-			return nil, err
-		}
-		return a.openJournalRow(ctx, ev, id, base, value, f, open, mac)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("unknown action %q", ev.Action)
+	if ev.Action == actionJournalPeriod && !knownPeriod(value) {
+		return nil, errPeriod
+	}
+	return s.turnTo(s.filter().with(ev.Action, value)), nil
 }
 
-func (a *app) openJournalRow(ctx context.Context, ev pluginsdk.UIEvent, id, board, row string, f journalFilter, open, mac bool) (any, error) {
-	if row == olderSuffix {
+func (s scene) journalKey(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
+	combo, err := stringValue(ev.Value)
+	if err != nil {
+		return nil, err
+	}
+	f := s.filter()
+	history := f.View == viewHistory
+	switch {
+	case combo == "f" && !history && !f.onlyPosts():
+		return s.turnTo(f.turnPosts()), nil
+	case combo == "h" && !history:
+		return s.turnTo(f.seen(viewHistory)), nil
+	case combo == "p" && !s.watches():
+		return s.turnTo(f.with(actionJournalPeriod, periodOf(f.Period).next())), nil
+	case combo == "t" && s.showsSpend(f):
+		return navTo(f.seen(viewSpend).place(s.b.ID)), nil
+	case combo == sdui.KeyEsc && !history:
+		return s.viewNav(boardPage(s.b.ID))
+	case history && (combo == "h" || combo == sdui.KeyEsc):
+		return s.turnTo(f.seen("")), nil
+	}
+	return s.viewKey(combo)
+}
+
+// openLine opens the card of a row, or the session of a retro. The last row shows older cards.
+func (s scene) openLine(ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
+	entry, err := stringValue(ev.Value)
+	if err != nil {
+		return nil, err
+	}
+	if entry == olderSuffix {
+		f := s.filter()
 		f.More++
-		return a.turnJournal(ev.WorkspaceID, id, board, f, open, mac)
+		return s.turnTo(f), nil
 	}
-	if mac {
-		a.moveCursor(ev.WorkspaceID, id, func(string) string { return row })
-	}
-	return a.openJournalLine(ctx, ev, board, row, mac)
-}
-
-func (a *app) journalKey(ctx context.Context, ev pluginsdk.UIEvent, id, board, combo string, f journalFilter, open, mac bool) (any, error) {
-	ws := ev.WorkspaceID
-	stops := func() []string {
-		b, ok := a.store.board(ws, board)
-		if !ok || f.View == viewHistory {
-			return nil
-		}
-		lines, _ := f.lines(a.journalRows(ws, b), a.periodCut(a.period(ws), f))
-		most := journalLines * (f.More + 1)
-		var out []string
-		for _, r := range lines[:min(len(lines), most)] {
-			out = append(out, r.e.ID)
-		}
-		if len(lines) > most {
-			out = append(out, olderSuffix)
-		}
-		return out
-	}
-	if down, ok := stepsDown(combo); ok {
-		rows := stops()
-		a.moveCursor(ws, id, func(at string) string { return nextStop(rows, at, down) })
-		return nil, nil
-	}
-	switch combo {
-	case keyReturn:
-		if at := a.cursor(ws, id); slices.Contains(stops(), at) {
-			return a.openJournalRow(ctx, ev, id, board, at, f, open, mac)
-		}
-	case "f":
-		if f.View == viewHistory || f.onlyPosts() {
-			return nil, nil
-		}
-		return a.turnJournal(ws, id, board, f.turnPosts(), open, mac)
-	case "h":
-		return a.turnHistory(ws, id, board, f, f.View != viewHistory, mac)
-	case "p":
-		return nil, a.setPeriod(ctx, ws, a.period(ws).next())
-	case "t":
-		if f.View == viewHistory && !a.watches() {
-			return a.show(ctx, ws, spendPage(board, f.Card), mac)
-		}
-	case "esc":
-		if f.View == viewHistory {
-			return a.turnHistory(ws, id, board, f, false, mac)
-		}
-		if mac {
-			return a.show(ctx, ws, boardPage(board), mac)
-		}
-	}
-	return nil, nil
-}
-
-func (a *app) openJournalLine(ctx context.Context, ev pluginsdk.UIEvent, board, entry string, mac bool) (any, error) {
-	ws := ev.WorkspaceID
-	b, ok := a.store.board(ws, board)
-	if !ok {
-		return nil, errBoardNotFound
-	}
-	rows := a.journalRows(ws, b)
+	s.loadJournal(ctx)
+	rows := s.journalRows(s.ws, s.b)
 	i := slices.IndexFunc(rows, func(r journalRow) bool { return r.e.ID == entry })
 	if i < 0 {
-		return nil, nil
+		return nil, pluginsdk.ErrGone
 	}
 	r := rows[i]
-	if r.e.Kind == entryRetro && r.e.Run != "" {
-		return a.openEntry(ctx, ev, r.card, entry, mac)
+	if r.e.Kind != entryRetro || r.e.Run == "" || s.watches() {
+		return s.goTo(cardPage(r.card.ID))
 	}
-	return a.show(ctx, ws, cardPage(r.card.ID), mac)
+	return s.sessionOf(r.e.Run)
+}
+
+func (a *app) sessionOf(run string) (*sdui.Nav, error) {
+	link, ok := a.exec.TranscriptLink(run)
+	if !ok || link.Session == "" {
+		return nil, errors.New(transcriptGone)
+	}
+	return navTo(place{screenSession, sdui.Params{"session": link.Session}}), nil
 }

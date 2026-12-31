@@ -16,7 +16,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/agents/internal/turntimes"
 )
@@ -86,7 +86,7 @@ func (a *app) loadSlots(ctx context.Context) {
 		Tick:     envDelay(slotTickEnv, slotTickEvery),
 		Limit:    envDelay(slotMaxWaitEnv, 0),
 		Changed:  a.slotsChanged,
-		Moved:    func() { a.refreshSettings(context.Background()) },
+		Moved:    func() { a.refreshSettings(a.host.Own("redraw the slots")) },
 		Left:     a.noteSlotWait,
 		Report:   logError,
 	})
@@ -153,7 +153,7 @@ func (ss slotSessions) Waited(id string, d time.Duration) {
 	s.mu.Lock()
 	s.rec.SlotSeconds += d.Seconds()
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), slotStoreWait)
+	ctx, cancel := context.WithTimeout(ss.a.host.Own("save the wait for a slot"), slotStoreWait)
 	defer cancel()
 	ss.a.notes.persist(ctx, s)
 }
@@ -268,7 +268,7 @@ func holderShell(root int, h resources.Holder, procs []proc.Process, claimed map
 }
 
 func (a *app) slotsChanged() {
-	a.refreshSettings(context.Background())
+	a.refreshSettings(a.host.Own("redraw the slots"))
 	seen := map[string]bool{}
 	for _, s := range a.allSessions() {
 		if ws := s.snapshot().Workspace; !seen[ws] {
@@ -294,7 +294,7 @@ type slotCall struct {
 }
 
 func slotCallOf(kind string, payload json.RawMessage) *slotCall {
-	if kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate {
+	if kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate {
 		return nil
 	}
 	var u struct {
@@ -428,6 +428,7 @@ func slotCard(n sdui.Node, en *entry, w *slotWaitView, workspace string, now tim
 		held := map[string]any{"title": h.Title, "rest": h.Rest}
 		if h.Session != "" {
 			held["session"] = h.Session
+			n = onEvent(n, sdui.OnSelect, sdui.Event(actOpenSlotHolder))
 		}
 		n.Props["slotHeld"] = held
 	}

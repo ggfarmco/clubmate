@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	TopicPluginChanged    = "plugin.changed"
 	TopicWorkspaceCreated = "workspace.created"
 	TopicWorkspaceUpdated = "workspace.updated"
 	TopicWorkspaceDeleted = "workspace.deleted"
@@ -21,6 +22,7 @@ const (
 	TopicUIScreen         = "ui.screen"
 	TopicUINeeds          = "ui.needs"
 	TopicRemoteWatching   = "remote.watching"
+	TopicClientState      = "client.state"
 	TopicFolderAdded      = "workspace.folder.added"
 )
 

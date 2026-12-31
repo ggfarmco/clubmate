@@ -58,26 +58,15 @@ static int short_info(int pid, int *parent, char *name) {
 import "C"
 
 import (
-	"errors"
 	"os"
-	"slices"
 	"unsafe"
 )
 
 const (
-	maxDepth   = 256
 	minPIDs    = 1024
 	maxPIDs    = 1 << 20
 	nameLength = 16
 )
-
-var errLookup = errors.New("the processes that read the file were not found out")
-
-type proc struct {
-	pid     int
-	name    string
-	parents []int
-}
 
 func readers(dev, ino uint64) ([]proc, error) {
 	self := os.Getpid()
@@ -122,22 +111,6 @@ func listPIDs(kind, arg C.uint32_t) ([]int, error) {
 		return pids, nil
 	}
 	return nil, errLookup
-}
-
-func describe(pid int) (proc, error) {
-	p := proc{pid: pid}
-	for at := pid; at > 1; {
-		parent, name, err := parentOf(at)
-		if err != nil || len(p.parents) == maxDepth || slices.Contains(p.parents, parent) {
-			return p, errLookup
-		}
-		if at == pid {
-			p.name = name
-		}
-		p.parents = append(p.parents, parent)
-		at = parent
-	}
-	return p, nil
 }
 
 func parentOf(pid int) (int, string, error) {

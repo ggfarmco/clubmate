@@ -54,6 +54,10 @@ type setDefaultParams struct {
 	Plugin string `json:"plugin"`
 }
 
+func (s *Server) SetPluginStates(fn func() []contract.PluginState) {
+	s.pluginStates.Store(&fn)
+}
+
 func (s *Server) SetPluginList(fn func() any) {
 	s.pluginList.Store(&fn)
 }

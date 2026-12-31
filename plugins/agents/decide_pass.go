@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"hash/fnv"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,14 +14,14 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/internal/agentpick"
 )
 
 const (
 	decidePage = "decide"
-	decideSlot = "agents.decide"
 	decideLead = "decide/"
 
 	flowMac   = "mac"
@@ -31,7 +33,8 @@ const (
 )
 
 var (
-	errFlowUser = errors.New("only the user answers here")
+	errFlowUser  = errors.New("only the user answers here")
+	errFlowOwner = errors.New("only the owner sees what waits in other workspaces")
 
 	flowCallLead = regexp.MustCompile(`^plugin \S+ command\.run: `)
 )
@@ -40,6 +43,18 @@ type flowLists struct {
 	infos []sessionInfo
 	steps []flowStep
 	items []flowStep
+	later []string
+}
+
+// ofSessions is the part that a guest sees: the questions of the sessions. The cards, the runs and the new gates wait for the owner,
+// and what waits for the guest is in their Inbox.
+func (l flowLists) ofSessions() flowLists {
+	l.infos = slices.DeleteFunc(l.infos, func(info sessionInfo) bool { return info.Kind != "" })
+	l.steps = slices.DeleteFunc(l.steps, func(st flowStep) bool { return st.Row.Kind != "" })
+	for i := range l.steps {
+		l.steps[i].Entry = nil
+	}
+	return l
 }
 
 type decideArgs struct {
@@ -54,27 +69,7 @@ func (a *app) decideCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if cmd.Agent || cmd.Caller != "" || cmd.Via != "" && cmd.Via != coreCaller {
 		return nil, errFlowUser
 	}
-	id := asking.FlowID{Workspace: cmd.WorkspaceID, Client: flowMac}
-	if err := a.flows.Load(ctx, a.saved(), id); err != nil {
-		return nil, err
-	}
-	if !flowOnScreen(a.shownScreen(cmd.WorkspaceID)) {
-		a.flows.Start(id, args.From)
-		a.kick(cmd.WorkspaceID)
-	}
 	return decideResult{Page: decidePage}, nil
-}
-
-func flowUser(ev pluginsdk.UIEvent) bool {
-	return !ev.Agent && ev.Caller == "" && (ev.Via == "" || ev.Via == remotePlugin || ev.Via == coreCaller)
-}
-
-func flowOnScreen(ui contract.UIScreen) bool {
-	return slices.Contains(ui.ViewLocals(sectionID), pageLocal+decidePage)
-}
-
-func flowKept(ui contract.UIScreen) bool {
-	return flowOnScreen(ui) || slices.Contains(ui.ViewLocalsBehind(sectionID), pageLocal+decidePage)
 }
 
 func flowHash(key string) string {
@@ -88,84 +83,19 @@ func flowNode(key string) string {
 }
 
 func (a *app) flowNeedsMoved(workspace string) {
-	for _, ws := range a.flows.OpenElsewhere(workspace) {
-		a.workspaceState(ws).kick()
+	if a.host == nil {
+		return
 	}
-}
-
-func (a *app) flowNow(id asking.FlowID) (asking.Pass, flowStep, flowLists) {
-	for {
-		turn, current := a.flows.Turn(id)
-		infos := a.infos(id.Workspace)
-		l := flowLists{infos: infos, steps: flowSteps(infos, current), items: openSteps(infos)}
-		if p, fresh := a.flows.Settle(id, turn, stepKeys(l.steps), stepKeys(l.items), stepMarks(l.steps)); fresh {
-			return p, l.step(p), l
-		}
-	}
-}
-
-func stepKeys(steps []flowStep) []string {
-	keys := make([]string, 0, len(steps))
-	for _, st := range steps {
-		keys = append(keys, st.Key)
-	}
-	return keys
-}
-
-func stepMarks(steps []flowStep) asking.Marks {
-	marks := asking.Marks{}
-	for _, st := range steps {
-		if mark := st.mark(); !mark.IsZero() {
-			marks[st.Key] = mark
-		}
-	}
-	return marks
-}
-
-func (st flowStep) mark() time.Time {
-	if st.Entry == nil {
-		return time.Time{}
-	}
-	return st.Entry.Answered
-}
-
-func (l flowLists) step(p asking.Pass) flowStep {
-	list := l.steps
-	if p.Items {
-		list = l.items
-	}
-	i := slices.IndexFunc(list, func(st flowStep) bool { return st.Key == p.Current })
-	if i < 0 {
-		return flowStep{}
-	}
-	return list[i]
+	ctx := a.host.Own("redraw the questions")
+	logError("refresh inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
+	logError("draw questions", a.host.Invalidate(ctx, workspace, routeOpen, nil))
+	logError("draw decisions", a.host.Invalidate(ctx, workspace, routeDecide, nil))
 }
 
 type flowOutcome struct {
-	Done  string
-	Later bool
-	Stay  bool
-}
-
-func (out flowOutcome) result(err error) asking.Result {
-	switch {
-	case err == nil:
-		return asking.Result{Done: out.Done, Later: out.Later, Stay: out.Stay}
-	case flowElsewhere(err):
-		return asking.Result{Elsewhere: true}
-	}
-	return asking.Result{Err: flowReason(err)}
-}
-
-func flowReason(err error) string {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "no reply in 10 s, so it is not clear if your answer arrived."
-	}
-	text := callText(err)
-	if text == "" {
-		return "Clubmate did not say why."
-	}
-	return strings.TrimSuffix(text, ".") + "."
+	Done  string `json:"done,omitempty"`
+	Later bool   `json:"later,omitempty"`
+	Stay  bool   `json:"stay,omitempty"`
 }
 
 func callText(err error) string {
@@ -174,4 +104,296 @@ func callText(err error) string {
 		text = flowCallLead.ReplaceAllString(rpcErr.Message, "")
 	}
 	return strings.TrimSpace(text)
+}
+
+func returnedFields(rec record, form string) []sdui.Returned {
+	return slices.DeleteFunc(returnedAt(rec.Returned, time.Now()), func(it sdui.Returned) bool {
+		if form == "" {
+			return it.Field != ""
+		}
+		return !strings.HasPrefix(it.Field, form+"/")
+	})
+}
+
+func (q questionRoutes) ready(ctx context.Context) error {
+	select {
+	case <-q.a.chatRoutes.loaded:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (q questionRoutes) add(h *pluginsdk.Host) {
+	h.Route(routeOpen, q.open)
+	h.Route(routeDecide, q.decide)
+	for _, route := range []string{routeOpen, routeDecide} {
+		for _, act := range append(slices.Clone(openActions), actTook) {
+			h.On(route, act, q.act)
+		}
+	}
+	h.On(routeOpen, actOpenSendAll, q.act)
+	for _, act := range []string{actFlowAnswer, actFlowPick, actFlowOption, actFlowReject, actFlowLater, actFlowOpen, actFlowNext, actFlowForm, actFlowDoc, actFlowReview, actFlowView, actFlowCard, actFlowRead, actFlowAgain, actFlowItems, actFlowOther, actFlowWhole, actFlowTalk, agentpick.DraftAction, actAsk, sendComment, sendNote, actOpenDoc} {
+		h.On(routeDecide, act, q.act)
+	}
+}
+
+func (q questionRoutes) steps(ctx context.Context, ws string, params sdui.Params) (flowLists, flowStep, error) {
+	sid, item := params[paramSession], params[paramItem]
+	infos := q.a.infos(ws, pluginsdk.AskedBy(ctx) == "")
+	l := flowLists{infos: infos, steps: flowSteps(infos, item), items: openSteps(infos)}
+	if pluginsdk.AskedBy(ctx) != "" {
+		l = l.ofSessions()
+	} else {
+		keys := make([]string, 0, len(l.steps))
+		for _, st := range l.steps {
+			keys = append(keys, st.Key)
+		}
+		q.a.flows.KeepReads(ws, keys)
+	}
+	// The client carries the deferred requests. A newer reply makes the request visible again.
+	deferred := strings.Split(params["later"], ",")
+	for _, step := range l.steps {
+		if slices.Contains(deferred, step.deferredID()) {
+			l.later = append(l.later, step.Key)
+		}
+	}
+	if item == "" && sid == "" {
+		for _, step := range l.steps {
+			if !slices.Contains(l.later, step.Key) {
+				return l, step, nil
+			}
+		}
+		return l, flowStep{}, nil
+	}
+	if key := cardStepKey(l.steps, item); key != "" {
+		item = key
+	}
+	for _, st := range slices.Concat(l.steps, l.items) {
+		if sid != "" && sid != st.Session {
+			continue
+		}
+		if item == "" || item == st.Key || item == st.Request && sid != "" {
+			return l, st, nil
+		}
+	}
+	// An explicit question can still be read after another device answered it.
+	if sid != "" && item != "" {
+		request := strings.TrimPrefix(item, sid+"/")
+		if asksInTurn(request) {
+			if s, err := q.a.lookup(ws, sid); err == nil {
+				rec := s.snapshot()
+				st := flowStep{Session: sid, Request: request, Key: sid + "/" + request, Kind: flowKindOf(rec, request), Row: sessionInfo{record: &rec}}
+				if en := s.flowSession(st).Entry; en != nil && (en.Outcome != nil || en.Response != nil) {
+					st.Answered = true
+					return l, st, nil
+				}
+			}
+		}
+	}
+	return l, flowStep{}, pluginsdk.ErrGone
+}
+
+func (st flowStep) deferredID() string {
+	key := st.Key
+	if st.Entry != nil && !st.Entry.Answered.IsZero() {
+		key += "/" + st.Entry.Answered.UTC().Format(time.RFC3339Nano)
+	}
+	return flowHash(key)
+}
+
+func decisionPass(params sdui.Params, st flowStep, l flowLists) (asking.FlowID, asking.Pass) {
+	client := flowMac
+	if params["client"] == flowPhone {
+		client = flowPhone
+	}
+	p := asking.Pass{Current: st.Key, Items: st.Kind == flowOpenItems, Form: params["form"], Whole: params["whole"] == "1", Back: params["back"], Pick: params["pick"]}
+	p.Later = l.later
+	if st.Answered {
+		p.Gone = true
+		p.Shown = asking.Shown{Session: st.Session, Request: st.Request, Kind: st.Kind}
+	}
+	p.More, _ = strconv.Atoi(params["more"])
+	p.Rev, _ = strconv.Atoi(params["rev"])
+	return asking.FlowID{Client: client}, p
+}
+
+func (q questionRoutes) decide(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if err := q.ready(ctx); err != nil {
+		return sdui.Screen{}, err
+	}
+	l, st, err := q.steps(ctx, r.WorkspaceID, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	ws, err := q.a.host.GetWorkspace(ctx, r.WorkspaceID)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	id, p := decisionPass(r.Params, st, l)
+	id.Workspace = ws.ID
+	facts := q.a.flowFacts(ctx, id, p, st, l.infos)
+	if draft := backDraft(facts.Decision); p.Form == flowFormBack && p.Rev == draft.Rev {
+		p.Note = draft.Note
+	}
+	v := flowView{flowFacts: facts, id: id, ws: ws, pass: p, step: st, lead: flowNode(p.Page()), now: time.Now(), may: func(right string) bool { return pluginsdk.May(ctx, right) }}
+	v.page(l.steps, l.items)
+	tree := v.node()
+	if !p.Gone && st.Kind == flowQuestion && facts.Session != nil {
+		form := elicitationNode(st.Session, st.Request)
+		items := returnedFields(facts.Session.Rec, form)
+		for i := range items {
+			items[i].Field = v.lead + strings.TrimPrefix(items[i].Field, form)
+		}
+		tree = sdui.GiveBack(tree, items)
+	}
+	return sdui.Screen{Tree: withEvents(tree)}, nil
+}
+
+func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !namedPerson(ev.By, ev.IsPerson()) {
+		return sdui.Result{}, errFlowUser
+	}
+	if err := q.ready(ctx); err != nil {
+		return sdui.Result{}, err
+	}
+	defer q.a.host.Invalidate(ctx, ev.WorkspaceID, ev.Route, nil)
+	to := &navTo{}
+	ctx = context.WithValue(ctx, navKey{}, to)
+	if ev.Action == actOpenSendAll {
+		return sdui.Result{}, q.sendAll(ctx, ev)
+	}
+	if ev.Route == routeOpen && ev.Action == actOpenKey && ev.NodeID == openQueueNode {
+		var target openTarget
+		if err := decode(ev.Value, &target); err != nil {
+			return sdui.Result{}, err
+		}
+		s, err := q.a.lookup(ev.WorkspaceID, target.Session)
+		if target.Session == "" || err != nil {
+			return sdui.Result{}, pluginsdk.ErrGone
+		}
+		err = q.openTarget(ctx, ev, s, target)
+		return sdui.Result{Nav: to.nav}, err
+	}
+	if slices.Contains(openActions, ev.Action) || ev.Action == actTook {
+		sid, _, _ := strings.Cut(ev.NodeID, "/")
+		if ev.Route == routeDecide {
+			_, st, err := q.steps(ctx, ev.WorkspaceID, ev.Params)
+			if err != nil {
+				return sdui.Result{}, err
+			}
+			if ev.Action == actTook && ev.NodeID == flowNode(st.Key) {
+				sid = st.Session
+			}
+			if sid != st.Session {
+				return sdui.Result{}, pluginsdk.ErrGone
+			}
+		}
+		if sid == "" {
+			return sdui.Result{}, pluginsdk.ErrGone
+		}
+		s, err := q.a.lookup(ev.WorkspaceID, sid)
+		if err != nil {
+			return sdui.Result{}, pluginsdk.ErrGone
+		}
+		if ev.Action == actTook {
+			return q.a.chatRoutes.took(ctx, chatAct{UIEvent: ev, s: s})
+		}
+		err = q.openAct(ctx, ev, s)
+		return sdui.Result{Nav: to.nav}, err
+	}
+	l, st, err := q.steps(ctx, ev.WorkspaceID, ev.Params)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	id, p := decisionPass(ev.Params, st, l)
+	id.Workspace = ev.WorkspaceID
+	if strings.HasPrefix(ev.NodeID, flowOtherNode) && ev.Action == actFlowOther {
+		if pluginsdk.AskedBy(ctx) != "" {
+			return sdui.Result{}, errFlowOwner
+		}
+		return sdui.Result{Value: flowReply{Open: flowOpens{Workspace: strings.TrimPrefix(ev.NodeID, flowOtherNode), Page: decidePage}}}, nil
+	}
+	if ev.Action == actFlowItems {
+		return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: routeOpen}}}, nil
+	}
+	if strings.HasPrefix(ev.NodeID, flowNode(p.Page())+"/") {
+		if nav, err := q.move(ev, l, st, p); nav != nil || err != nil {
+			return sdui.Result{Nav: nav}, err
+		}
+	}
+	if p.Gone && ev.Action != actFlowOpen {
+		return sdui.Result{}, pluginsdk.ErrGone
+	}
+	reply, err := q.a.flowAct(ctx, id, ev, p, st)
+	return sdui.Result{Nav: to.nav, Value: reply}, err
+}
+
+func (q questionRoutes) move(ev pluginsdk.UIEvent, l flowLists, st flowStep, p asking.Pass) (*sdui.Nav, error) {
+	params := maps.Clone(ev.Params)
+	if params == nil {
+		params = sdui.Params{}
+	}
+	params[paramItem] = st.Key
+	switch ev.Action {
+	case actFlowLater, actFlowNext, actFlowAgain:
+		params = sdui.Params{"client": params["client"]}
+		if ev.Action != actFlowAgain {
+			var later []string
+			for _, step := range l.steps {
+				if slices.Contains(l.later, step.Key) || ev.Action == actFlowLater && step.Key == st.Key {
+					later = append(later, step.deferredID())
+				}
+			}
+			if len(later) > 0 {
+				params["later"] = strings.Join(later, ",")
+			}
+		}
+	case actFlowForm:
+		params["form"], _ = strings.CutPrefix(ev.NodeID, flowNode(st.Key)+flowFormNode)
+		if ev.NodeID == flowNode(st.Key)+flowPageNode {
+			delete(params, "form")
+		}
+		if params["form"] == flowFormBack && st.Entry != nil {
+			d, ok, err := q.a.readDecision(ev.WorkspaceID, st)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, errFlowAnswer
+			}
+			b := backDraft(d)
+			params["rev"] = strconv.Itoa(b.Rev)
+			params["back"] = b.Step
+			params["more"] = strconv.Itoa(b.Level)
+		}
+	case actFlowWhole:
+		params["whole"] = "1"
+	case agentpick.DraftAction:
+		pick, err := agentpick.Picked(ev.NodeID, ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(pick)
+		if err != nil {
+			return nil, err
+		}
+		params["pick"] = string(raw)
+	case actFlowReview:
+		if st.Kind != flowGate || st.Entry == nil || ev.Device != "" {
+			return nil, nil
+		}
+		d, _, _ := q.a.readDecision(ev.WorkspaceID, st)
+		if d.Reviews == nil {
+			return nil, nil
+		}
+		if p.Form == flowFormList {
+			delete(params, "form")
+		} else {
+			params["form"] = flowFormList
+		}
+	default:
+		return nil, nil
+	}
+	return &sdui.Nav{Replace: &sdui.NavTarget{Route: routeDecide, Params: params}}, nil
 }

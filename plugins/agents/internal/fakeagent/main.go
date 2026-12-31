@@ -18,34 +18,37 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent/claude"
+	"clubmate/plugins/agents/harness"
 )
 
 type script struct {
-	AuthFile              string                    `json:"authFile"`
-	Resume                bool                      `json:"resume"`
-	Fork                  bool                      `json:"fork"`
-	Linger                bool                      `json:"linger"`
-	Embedded              bool                      `json:"embedded"`
-	Image                 bool                      `json:"image"`
-	CloseSleep            int                       `json:"closeSleep"`
-	NewSleep              int                       `json:"newSleep"`
-	AdditionalDirectories bool                      `json:"additionalDirectories"`
-	Steering              bool                      `json:"steering"`
-	Steer                 []step                    `json:"steer"`
-	Idle                  bool                      `json:"idle"`
-	FailSetMode           bool                      `json:"failSetMode"`
-	StopOnReject          bool                      `json:"stopOnReject"`
-	Modes                 *acp.SessionModeState     `json:"modes"`
-	Configs               []acp.SessionConfigOption `json:"configs"`
-	Commands              []acp.AvailableCommand    `json:"commands"`
-	Prompt                []step                    `json:"prompt"`
-	After                 []step                    `json:"after"`
-	AfterFail             bool                      `json:"afterFail"`
-	Profile               string                    `json:"profile"`
-	AuthWait              string                    `json:"authWait"`
-	Rollouts              string                    `json:"rollouts"`
-	HoldStderr            int                       `json:"holdStderr"`
-	ResumeDelay           int                       `json:"resumeDelay"`
+	AuthFile              string                     `json:"authFile"`
+	Resume                bool                       `json:"resume"`
+	Fork                  bool                       `json:"fork"`
+	Linger                bool                       `json:"linger"`
+	Embedded              bool                       `json:"embedded"`
+	Image                 bool                       `json:"image"`
+	CloseSleep            int                        `json:"closeSleep"`
+	NewSleep              int                        `json:"newSleep"`
+	AdditionalDirectories bool                       `json:"additionalDirectories"`
+	Steering              bool                       `json:"steering"`
+	Steer                 []step                     `json:"steer"`
+	Idle                  bool                       `json:"idle"`
+	FailSetMode           bool                       `json:"failSetMode"`
+	StopOnReject          bool                       `json:"stopOnReject"`
+	Modes                 *harness.ModeState         `json:"modes"`
+	Configs               []harness.ConfigOption     `json:"configs"`
+	Commands              []harness.AvailableCommand `json:"commands"`
+	Prompt                []step                     `json:"prompt"`
+	After                 []step                     `json:"after"`
+	AfterFail             bool                       `json:"afterFail"`
+	Profile               string                     `json:"profile"`
+	AuthWait              string                     `json:"authWait"`
+	Rollouts              string                     `json:"rollouts"`
+	HoldStderr            int                        `json:"holdStderr"`
+	ResumeDelay           int                        `json:"resumeDelay"`
+	ResumeWait            string                     `json:"resumeWait"`
 }
 
 type step struct {
@@ -129,6 +132,13 @@ func main() {
 			os.Exit(2)
 		}
 	}
+	if slices.Contains(os.Args[1:], probeArg) {
+		a.script = script{}
+		if err := json.Unmarshal([]byte(probeScript), &a.script); err != nil {
+			fmt.Fprintln(os.Stderr, "fakeagent:", err)
+			os.Exit(2)
+		}
+	}
 	if path := os.Getenv("FAKEAGENT_LOG"); path != "" {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
@@ -204,67 +214,70 @@ func (a *agent) Notify(method string, params json.RawMessage) {
 	}
 }
 
+func (a *agent) initialize() acp.InitializeResponse {
+	caps := acp.AgentCapabilities{PromptCapabilities: acp.PromptCapabilities{EmbeddedContext: a.script.Embedded, Image: a.script.Image}, SessionCapabilities: acp.SessionCapabilities{Close: &harness.Capability{}, Delete: &harness.Capability{}}}
+	if a.script.Resume {
+		caps.SessionCapabilities.Resume = &harness.Capability{}
+	}
+	if a.script.Fork {
+		caps.SessionCapabilities.Fork = &harness.Capability{}
+	}
+	if a.script.AdditionalDirectories {
+		caps.SessionCapabilities.AdditionalDirectories = &harness.Capability{}
+	}
+	res := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersion, AgentCapabilities: caps, AgentInfo: &acp.Implementation{Name: "fakeagent", Version: "0"}}
+	if a.script.Steering {
+		res.Meta = &acp.InitializeMeta{Steering: acp.SteeringMeta{Supported: true}}
+	}
+	if a.script.Profile == profileCodex {
+		res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"api-key","name":"API Key"}`), json.RawMessage(`{"id":"` + chatGPT + `","name":"ChatGPT"}`)}
+	} else if a.script.AuthFile != "" {
+		res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"login","name":"Fake login","type":"terminal","args":["` + loginArg + `"],"env":{"FAKEAGENT_SCRIPT":` + strconv.Quote(os.Getenv("FAKEAGENT_SCRIPT")) + `}}`)}
+	}
+	return res
+}
+
 func (a *agent) Request(ctx context.Context, id, method string, params json.RawMessage) (any, error) {
 	a.record(method, params)
 	var req acp.SessionRequest
 	_ = json.Unmarshal(params, &req)
+	if a.lacks(method) {
+		return nil, acp.MethodNotFound(method)
+	}
 	switch method {
 	case acp.MethodInitialize:
-		caps := acp.AgentCapabilities{PromptCapabilities: acp.PromptCapabilities{EmbeddedContext: a.script.Embedded, Image: a.script.Image}, SessionCapabilities: acp.SessionCapabilities{Close: &acp.Capability{}, Delete: &acp.Capability{}}}
-		if a.script.Resume {
-			caps.SessionCapabilities.Resume = &acp.Capability{}
-		}
-		if a.script.Fork {
-			caps.SessionCapabilities.Fork = &acp.Capability{}
-		}
-		if a.script.AdditionalDirectories {
-			caps.SessionCapabilities.AdditionalDirectories = &acp.Capability{}
-		}
-		res := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersion, AgentCapabilities: caps, AgentInfo: &acp.Implementation{Name: "fakeagent", Version: "0"}}
-		if a.script.Steering {
-			res.Meta = &acp.InitializeMeta{Steering: acp.SteeringMeta{Supported: true}}
-		}
-		if a.script.Profile == profileCodex {
-			res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"api-key","name":"API Key"}`), json.RawMessage(`{"id":"` + chatGPT + `","name":"ChatGPT"}`)}
-		} else if a.script.AuthFile != "" {
-			res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"login","name":"Fake login","type":"terminal","args":["` + loginArg + `"],"env":{"FAKEAGENT_SCRIPT":` + strconv.Quote(os.Getenv("FAKEAGENT_SCRIPT")) + `}}`)}
-		}
-		return res, nil
+		return a.initialize(), nil
 	case acp.MethodAuthenticate:
 		return a.authenticate(id, params)
 	case acp.MethodSessionNew:
 		if a.script.AuthFile != "" {
 			if _, err := os.Stat(a.script.AuthFile); err != nil {
-				return nil, &acp.Error{Code: acp.CodeAuthRequired, Message: "Authentication required"}
+				return nil, &harness.Error{Code: harness.CodeAuthRequired, Message: "Authentication required"}
 			}
 		}
 		time.Sleep(time.Duration(a.script.NewSleep) * time.Millisecond)
 		id := cmp.Or(os.Getenv("FAKEAGENT_SESSION_ID"), "fake-"+strconv.Itoa(os.Getpid())+"-"+strconv.FormatInt(a.sessions.Add(1), 10))
-		var start acp.NewSessionRequest
-		_ = json.Unmarshal(params, &start)
-		a.remember(id, start.Cwd, start.Meta)
+		a.remember(id, params)
 		go a.announce(id)
 		return acp.NewSessionResponse{SessionID: id, Modes: a.script.Modes, ConfigOptions: a.script.Configs}, nil
 	case acp.MethodSessionFork:
-		if !a.script.Fork {
-			return nil, acp.MethodNotFound(method)
-		}
 		var fork acp.ForkSessionRequest
 		_ = json.Unmarshal(params, &fork)
 		id := "fork-" + fork.SessionID + "-" + strconv.FormatInt(a.sessions.Add(1), 10)
-		a.remember(id, fork.Cwd, fork.Meta)
+		a.remember(id, params)
 		go a.announce(id)
 		return acp.ForkSessionResponse{SessionID: id, Modes: a.script.Modes, ConfigOptions: a.script.Configs}, nil
 	case acp.MethodSessionResume:
-		var resume acp.ResumeSessionRequest
-		_ = json.Unmarshal(params, &resume)
 		if a.script.Rollouts != "" {
 			if _, err := os.Stat(filepath.Join(a.script.Rollouts, req.SessionID)); err != nil {
-				return nil, &acp.Error{Code: acp.CodeInternal, Message: "no rollout found for thread id " + req.SessionID}
+				return nil, &harness.Error{Code: harness.CodeInternal, Message: "no rollout found for thread id " + req.SessionID}
 			}
 		}
 		time.Sleep(time.Duration(a.script.ResumeDelay) * time.Millisecond)
-		a.remember(req.SessionID, resume.Cwd, resume.Meta)
+		if a.script.ResumeWait != "" {
+			awaitFile(a.script.ResumeWait)
+		}
+		a.remember(req.SessionID, params)
 		go a.announce(req.SessionID)
 		return acp.ResumeSessionResponse{Modes: a.script.Modes, ConfigOptions: a.script.Configs}, nil
 	case acp.MethodSessionPrompt:
@@ -284,9 +297,9 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 			return nil, err
 		}
 		go a.run(context.Background(), prompt, a.script.After)
-		res := acp.PromptResponse{StopReason: acp.StopEndTurn}
+		res := acp.PromptResponse{StopReason: harness.StopEndTurn}
 		if a.isCancelled(prompt.SessionID) {
-			res.StopReason = acp.StopCancelled
+			res.StopReason = harness.StopCancelled
 		}
 		a.record("prompt_end", res)
 		return res, nil
@@ -294,7 +307,7 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 		var steer acp.SteerRequest
 		_ = json.Unmarshal(params, &steer)
 		if steer.Meta.Steering.IdleBehavior != acp.SteerPromptRequired {
-			return nil, &acp.Error{Code: -32602, Message: "steering without promptRequired"}
+			return nil, &harness.Error{Code: -32602, Message: "steering without promptRequired"}
 		}
 		if a.script.Idle || a.turns.Load() == 0 {
 			return acp.SteerResponse{Outcome: acp.SteerPromptRequired}, nil
@@ -305,11 +318,11 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 		return acp.SteerResponse{Outcome: acp.SteerInjected}, nil
 	case acp.MethodSessionSetMode:
 		if a.script.FailSetMode {
-			return nil, &acp.Error{Code: acp.CodeInternal, Message: "set_mode failed"}
+			return nil, &harness.Error{Code: harness.CodeInternal, Message: "set_mode failed"}
 		}
 		var set acp.SetSessionModeRequest
 		_ = json.Unmarshal(params, &set)
-		a.update(set.SessionID, map[string]any{"sessionUpdate": acp.UpdateCurrentMode, "currentModeId": set.ModeID})
+		a.update(set.SessionID, map[string]any{"sessionUpdate": harness.UpdateCurrentMode, "currentModeId": set.ModeID})
 		return struct{}{}, nil
 	case acp.MethodSessionSetConfig:
 		var set acp.SetSessionConfigOptionRequest
@@ -318,7 +331,7 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 	case acp.MethodSessionRewind:
 		var rewind acp.RewindRequest
 		_ = json.Unmarshal(params, &rewind)
-		a.update(rewind.SessionID, map[string]any{"sessionUpdate": acp.UpdateSessionRewound, "cursorId": rewind.CursorID})
+		a.update(rewind.SessionID, map[string]any{"sessionUpdate": harness.UpdateSessionRewound, "cursorId": rewind.CursorID})
 		return struct{}{}, nil
 	case acp.MethodSessionClose, acp.MethodSessionDelete:
 		time.Sleep(time.Duration(a.script.CloseSleep) * time.Millisecond)
@@ -327,10 +340,15 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 	return nil, acp.MethodNotFound(method)
 }
 
+func (a *agent) lacks(method string) bool {
+	has, optional := map[string]bool{acp.MethodSessionFork: a.script.Fork, acp.MethodSessionResume: a.script.Resume, acp.MethodSessionSteering: a.script.Steering}[method]
+	return optional && !has
+}
+
 func (a *agent) permission(ctx context.Context, target string, s step) {
 	var p struct {
-		ToolCall json.RawMessage        `json:"toolCall"`
-		Options  []acp.PermissionOption `json:"options"`
+		ToolCall json.RawMessage            `json:"toolCall"`
+		Options  []harness.PermissionOption `json:"options"`
 	}
 	_ = json.Unmarshal(s.Permission, &p)
 	if s.Withdraw != "" {
@@ -342,7 +360,7 @@ func (a *agent) permission(ctx context.Context, target string, s step) {
 		})
 	}
 	var res json.RawMessage
-	if err := a.conn.Call(ctx, acp.MethodRequestPermission, acp.RequestPermissionRequest{SessionID: target, ToolCall: p.ToolCall, Options: p.Options}, &res); err != nil {
+	if err := a.conn.Call(ctx, acp.MethodRequestPermission, harness.PermissionRequest{SessionID: target, ToolCall: p.ToolCall, Options: p.Options}, &res); err != nil {
 		a.record("permission_error", err.Error())
 		return
 	}
@@ -352,9 +370,9 @@ func (a *agent) permission(ctx context.Context, target string, s step) {
 	}
 }
 
-func rejected(options []acp.PermissionOption, res json.RawMessage) bool {
+func rejected(options []harness.PermissionOption, res json.RawMessage) bool {
 	var out acp.RequestPermissionResponse
-	return json.Unmarshal(res, &out) == nil && slices.ContainsFunc(options, func(o acp.PermissionOption) bool {
+	return json.Unmarshal(res, &out) == nil && slices.ContainsFunc(options, func(o harness.PermissionOption) bool {
 		return o.OptionID == out.Outcome.OptionID && strings.HasPrefix(o.Kind, "reject")
 	})
 }
@@ -365,7 +383,7 @@ func awaitFile(path string) {
 	}
 }
 
-func (a *agent) setConfig(id string, value any) []acp.SessionConfigOption {
+func (a *agent) setConfig(id string, value any) []harness.ConfigOption {
 	out := slices.Clone(a.script.Configs)
 	raw, _ := json.Marshal(value)
 	for i, o := range out {
@@ -376,9 +394,14 @@ func (a *agent) setConfig(id string, value any) []acp.SessionConfigOption {
 	return out
 }
 
-func (a *agent) remember(session, cwd string, meta *acp.SessionMeta) {
-	p := place{cwd: cwd}
-	if meta != nil {
+func (a *agent) remember(session string, params json.RawMessage) {
+	var req struct {
+		Cwd  string              `json:"cwd"`
+		Meta *claude.SessionMeta `json:"_meta"`
+	}
+	_ = json.Unmarshal(params, &req)
+	p := place{cwd: req.Cwd}
+	if meta := req.Meta; meta != nil {
 		p.env = meta.ClaudeCode.Options.Env
 		for _, pl := range meta.ClaudeCode.Options.Plugins {
 			p.plugins = append(p.plugins, pl.Path)
@@ -442,7 +465,7 @@ func (a *agent) batchHook(session string, ids []string) {
 
 func (a *agent) announce(session string) {
 	if len(a.script.Commands) > 0 {
-		a.update(session, map[string]any{"sessionUpdate": acp.UpdateAvailableCommands, "availableCommands": a.script.Commands})
+		a.update(session, map[string]any{"sessionUpdate": harness.UpdateAvailableCommands, "availableCommands": a.script.Commands})
 	}
 }
 
@@ -483,7 +506,7 @@ func (a *agent) run(ctx context.Context, prompt acp.PromptRequest, steps []step)
 			a.update(target, s.Update)
 		case s.Burst > 0:
 			for i := range s.Burst {
-				a.update(session, map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": "b" + strconv.Itoa(i), "title": "step " + strconv.Itoa(i), "kind": "read", "status": "completed"})
+				a.update(session, map[string]any{"sessionUpdate": harness.UpdateToolCall, "toolCallId": "b" + strconv.Itoa(i), "title": "step " + strconv.Itoa(i), "kind": "read", "status": "completed"})
 			}
 		case s.Permission != nil && s.Async:
 			go a.permission(ctx, target, s)
@@ -532,13 +555,13 @@ func (a *agent) run(ctx context.Context, prompt acp.PromptRequest, steps []step)
 		case s.Exit != nil:
 			os.Exit(*s.Exit)
 		case s.Echo && len(prompt.Prompt) > 0:
-			a.update(session, map[string]any{"sessionUpdate": acp.UpdateAgentMessageChunk, "content": prompt.Prompt[0]})
+			a.update(session, map[string]any{"sessionUpdate": harness.UpdateAgentMessageChunk, "content": prompt.Prompt[0]})
 		case s.Sleep > 0:
 			time.Sleep(time.Duration(s.Sleep) * time.Millisecond)
 		case s.Fail != "":
-			rpcErr := &acp.Error{Code: cmp.Or(s.Code, acp.CodeInternal), Message: s.Fail, Data: s.Data}
+			rpcErr := &harness.Error{Code: cmp.Or(s.Code, harness.CodeInternal), Message: s.Fail, Data: s.Data}
 			if s.ErrorKind != "" {
-				rpcErr.Data, _ = json.Marshal(acp.ErrorData{ErrorKind: s.ErrorKind})
+				rpcErr.Data, _ = json.Marshal(harness.ErrorData{ErrorKind: s.ErrorKind})
 			}
 			return rpcErr
 		}
@@ -550,18 +573,18 @@ func (a *agent) authenticate(id string, params json.RawMessage) (any, error) {
 	var req acp.AuthenticateRequest
 	_ = json.Unmarshal(params, &req)
 	if a.script.Profile != profileCodex || req.MethodID != chatGPT {
-		return nil, &acp.Error{Code: -32602, Message: "unknown auth method " + req.MethodID}
+		return nil, &harness.Error{Code: -32602, Message: "unknown auth method " + req.MethodID}
 	}
 	if a.script.AuthWait != "" {
 		for _, err := os.Stat(a.script.AuthWait); err != nil; _, err = os.Stat(a.script.AuthWait) {
 			if _, gone := a.withdrawn.Load(id); gone {
-				return nil, &acp.Error{Code: acp.CodeInternal, Message: "Account login has ended"}
+				return nil, &harness.Error{Code: harness.CodeInternal, Message: "Account login has ended"}
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	if err := os.WriteFile(a.script.AuthFile, []byte("ok"), 0o600); err != nil {
-		return nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()}
+		return nil, &harness.Error{Code: harness.CodeInternal, Message: err.Error()}
 	}
 	return struct{}{}, nil
 }

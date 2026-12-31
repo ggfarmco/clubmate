@@ -17,13 +17,13 @@ import (
 )
 
 const (
-	settingsSlot = "metrics.settings"
-	actionShare  = "share"
-	actionOpen   = "open-report"
-	previewLines = 400
-	previewShown = 10
-	policyURL    = "https://github.com/ggfarmco/clubmate/blob/main/docs/privacy-mac.md"
-	shareWords   = "telemetry analytics tracking usage diagnostics statistics privacy"
+	routeSettings = "metrics.settings"
+	actionShare   = "share"
+	openReport    = "open-report"
+	previewLines  = 400
+	previewShown  = 10
+	policyURL     = "https://github.com/ggfarmco/clubmate/blob/main/docs/privacy-mac.md"
+	shareWords    = "telemetry analytics tracking usage diagnostics statistics privacy"
 
 	shareCaption = "Share daily counts and timings for app starts, screens, clicks and keystrokes with Clubmate’s developers. No text or key names. Sent data stays on the server for up to 90 days. You can’t delete it sooner."
 	devCaption   = "Measurements stay on this Mac. Only release builds can send them."
@@ -46,21 +46,22 @@ type settingsView struct {
 	Now     time.Time
 }
 
-func (a *app) uiEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Slot == settingsSlot && ev.Action == actionOpen {
-		return nil, nil
+func (a *app) addRoutes(h *pluginsdk.Host) {
+	h.Route(routeSettings, func(context.Context, pluginsdk.ScreenRequest) (sdui.Screen, error) { return a.settings(), nil })
+	h.On(routeSettings, actionShare, a.pressShare)
+}
+
+func (a *app) pressShare(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !ev.IsOwnerHere() {
+		return sdui.Result{}, errUserOnly
 	}
-	if ev.Slot != settingsSlot || ev.Action != actionShare {
-		return nil, fmt.Errorf("unknown action %q", ev.Action)
+	var in struct {
+		On *bool `json:"on"`
 	}
-	if !ev.ByUser() || ev.Device != "" {
-		return nil, errUserOnly
+	if err := json.Unmarshal(ev.Value, &in); err != nil || in.On == nil {
+		return sdui.Result{}, fmt.Errorf("%s: want {on}", ev.Action)
 	}
-	var on bool
-	if err := json.Unmarshal(ev.Value, &on); err != nil {
-		return nil, fmt.Errorf("%s: %w", ev.Action, err)
-	}
-	return nil, a.setConsent(ctx, consentArgs{Kind: metrics.KindSpeed, On: on})
+	return sdui.Result{}, a.setConsent(ctx, consentArgs{Kind: metrics.KindSpeed, On: *in.On})
 }
 
 func (a *app) refreshPreview() {
@@ -91,8 +92,12 @@ func (a *app) refreshPreview() {
 }
 
 func (a *app) changed() {
-	a.renderMu.Lock()
-	defer a.renderMu.Unlock()
+	ctx, cancel := context.WithTimeout(a.bg, callTimeout)
+	defer cancel()
+	logError("draw the settings", a.h.Invalidate(ctx, "", routeSettings, nil))
+}
+
+func (a *app) settings() sdui.Screen {
 	a.mu.Lock()
 	preview := a.shown
 	a.mu.Unlock()
@@ -104,10 +109,7 @@ func (a *app) changed() {
 	if u, err := url.Parse(base); err == nil {
 		v.Host = u.Host
 	}
-	ctx, cancel := context.WithTimeout(a.bg, callTimeout)
-	defer cancel()
-	_, err = a.h.Render(ctx, "", settingsSlot, settingsPage(v))
-	logError("draw the settings", err)
+	return sdui.Screen{Tree: settingsPage(v), Meta: sdui.ScreenMeta{Title: "Speed data"}}
 }
 
 func settingsPage(v settingsView) sdui.Node {
@@ -127,7 +129,8 @@ func (v settingsView) shareRow() sdui.Node {
 	if tone != "" {
 		mark, line = sdui.WithTone(mark, tone), sdui.WithTone(line, tone)
 	}
-	toggle := sdui.WithAction(sdui.Toggle(actionShare, v.Share.consent != nil), actionShare)
+	toggle := sdui.Toggle(actionShare, v.Share.consent != nil)
+	toggle.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoEvent, Action: actionShare, Value: map[string]any{"on": sdui.X("field('" + actionShare + "')")}}}
 	return sdui.WithKeywords(sdui.SettingRowUnder("Send speed data", toggle, sdui.MutedText(shareCaption), sdui.WithGap(sdui.HStack(mark, line), 6)), shareWords)
 }
 
@@ -286,7 +289,7 @@ func (v settingsView) openReport() sdui.Node {
 	if v.Report.PageID == "" {
 		return sdui.Spacer()
 	}
-	return sdui.WithOpenPage(sdui.Button(actionOpen, "Open", ""), v.Report.Workspace, "wiki", v.Report.PageID)
+	return sdui.WithOpenPage(sdui.Button(openReport, "Open", ""), v.Report.Workspace, "wiki", v.Report.PageID)
 }
 
 func dayAfter(day string, days int) string {

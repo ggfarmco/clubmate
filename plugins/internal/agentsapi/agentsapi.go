@@ -25,6 +25,8 @@ const (
 	TopicSessionStarted = "agents.session.started"
 
 	TopicSetup = "agents.setup.changed"
+	// TopicRoles says that agents.roles gives something else now.
+	TopicRoles = "agents.roles.changed"
 
 	ModelsForJob = "job"
 
@@ -49,23 +51,14 @@ const (
 	RequestEnd        = "end"
 
 	StatusClosed = "closed"
+
+	// LegacyAgent is the agent of a stored record that names none. A new record always names its agent.
+	LegacyAgent = "claude"
 )
 
 type SetupClaude struct {
 	CLI     []string `json:"cli,omitempty"`
 	Blocked string   `json:"blocked,omitempty"`
-}
-
-type Mode struct {
-	ID    string
-	Label string
-}
-
-var ClaudeModes = []Mode{
-	{ID: "default", Label: "Ask before edits"},
-	{ID: "acceptEdits", Label: "Accept edits"},
-	{ID: "plan", Label: "Plan"},
-	{ID: "bypassPermissions", Label: "Bypass permissions"},
 }
 
 type Session struct {
@@ -91,6 +84,8 @@ type Session struct {
 	CardDiscussion *CardDiscussion `json:"cardDiscussion,omitempty"`
 
 	Agent           string      `json:"agent,omitempty"`
+	StartModel      string      `json:"startModel,omitempty"`
+	StartEffort     string      `json:"startEffort,omitempty"`
 	Kind            string      `json:"kind,omitempty"`
 	Run             *Run        `json:"run,omitempty"`
 	Turns           int         `json:"turns,omitempty"`
@@ -107,6 +102,7 @@ type Session struct {
 	Pending         []string    `json:"pending,omitempty"`
 	PendingSummary  *Pending    `json:"pendingSummary,omitempty"`
 	AskWait         *AskWait    `json:"askWait,omitempty"`
+	AskedPeople     []PersonAsk `json:"askedPeople,omitempty"`
 	Failure         *Failure    `json:"failure,omitempty"`
 	LandQueue       *QueuePlace `json:"landQueue,omitempty"`
 	Landing         *Landing    `json:"landing,omitempty"`
@@ -188,6 +184,7 @@ type LimitWait struct {
 	Reset time.Time `json:"reset,omitzero"`
 	Name  string    `json:"name,omitempty"`
 	Since time.Time `json:"since,omitzero"`
+	LimitOf
 }
 
 type Card struct {
@@ -231,7 +228,9 @@ func (c Card) WorksOn(card string) bool {
 }
 
 type NeedEntry struct {
-	ID       string    `json:"id"`
+	ID string `json:"id"`
+	// To is the person whom the entry waits for; empty means the owner. One id may wait for several people.
+	To       string    `json:"to,omitempty"`
 	Title    string    `json:"title"`
 	Label    string    `json:"label,omitempty"`
 	Text     string    `json:"text"`
@@ -517,6 +516,26 @@ type Can struct {
 	Aside     bool `json:"aside"`
 	Discuss   bool `json:"discuss,omitempty"`
 	Finish    bool `json:"finish"`
+	// Actions says why the session may not do an action. An action that is missing here is allowed.
+	Actions map[string]Refusal `json:"actions,omitempty"`
+}
+
+// The keys of Can.Actions.
+const (
+	ActionHandoff   = "handoff"
+	ActionReview    = "review"
+	ActionAside     = "aside"
+	ActionDiscuss   = "discuss"
+	ActionNight     = "night"
+	ActionCallGates = "callGates"
+	ActionSlots     = "slots"
+	ActionVoice     = "voice"
+)
+
+// Refusal is why an action is not possible. A client shows Text and decides nothing by it.
+type Refusal struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
 }
 
 type Run struct {
@@ -636,6 +655,8 @@ type Served struct {
 	Runtime string    `json:"runtime"`
 	Model   string    `json:"model,omitempty"`
 	Since   time.Time `json:"since"`
+	// Account is the hash of the provider and the account that served the turn, empty when it is not known.
+	Account string `json:"account,omitempty"`
 }
 
 type SessionStarted struct {
@@ -661,6 +682,8 @@ type Changed struct {
 	Status      string `json:"status,omitempty"`
 	Request     string `json:"request,omitempty"`
 	RequestKind string `json:"requestKind,omitempty"`
+	// To is the person whose request ended; empty means the owner.
+	To string `json:"to,omitempty"`
 }
 
 type Successor struct {
@@ -705,10 +728,6 @@ func Valid(s string) bool {
 
 func FullID(s string) bool {
 	return Valid(s) && len(s) == len(IDPrefix)+17
-}
-
-func AgentIDs() []string {
-	return []string{"claude", "codex"}
 }
 
 func AgentName(id string) string {

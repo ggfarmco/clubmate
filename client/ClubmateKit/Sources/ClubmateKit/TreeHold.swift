@@ -20,6 +20,11 @@ public enum TreeHoldMerge {
         (node.treeItems() + node.treeDock().filter(\.expanded).flatMap(\.rows)).flatMap(rows).contains { $0.id == id || $0.mirrorOf == id }
     }
 
+    /// The rows that stand for a part of the list which has not come yet.
+    static func loading(_ node: SDUINode) -> Set<String> {
+        Set(node.treeItems().flatMap(rows).filter { SDUITreeMore.key($0.id) != nil && !$0.action }.map(\.id))
+    }
+
     private static func index(_ items: [JSONValue], into out: inout [String: [String: JSONValue]]) {
         for item in items {
             guard let fields = item.objectValue, let id = fields["id"]?.stringValue else { continue }
@@ -80,6 +85,8 @@ public struct TreeGate: Sendable, Equatable {
             pending = 0
             return false
         }
+        // The person opened a row and waits for what is in it.
+        if !TreeHoldMerge.loading(base).isSubset(of: TreeHoldMerge.loading(node)) { return true }
         let held = TreeHoldMerge.merge(shown: base, incoming: node)
         if let selected = node.string("selected"), !selected.isEmpty, selected != before, ![selected, node.string("selectedIn") ?? ""].contains(where: { TreeHoldMerge.shows($0, in: held.node) }) {
             return true

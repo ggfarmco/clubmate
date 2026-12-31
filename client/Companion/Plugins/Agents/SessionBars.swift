@@ -235,21 +235,6 @@ struct HeldRoundLine: View {
     }
 }
 
-struct PaneBar: View {
-    let label: String
-    let id: String
-
-    var body: some View {
-        Capsule()
-            .fill(Color.accentColor)
-            .frame(width: 2)
-            .padding(.vertical, 8)
-            .accessibilityElement()
-            .accessibilityLabel(label)
-            .accessibilityIdentifier(id)
-    }
-}
-
 struct StopHintBanner: View {
     var body: some View {
         Text(StopHint.text)

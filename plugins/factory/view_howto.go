@@ -596,6 +596,10 @@ func (a *app) openWriter(ctx context.Context, ws, id string, out any, mac bool) 
 	if !ok {
 		return nil, nil
 	}
+	if a.visit != nil {
+		a.visit.nav = navTo(place{screenSession, sdui.Params{"session": r.Run}})
+		return nil, nil
+	}
 	reply, err := a.exec.OpenSession(ctx, r.Run, !mac)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: open the Board writer %s: %v\n", r.Run, err)
@@ -634,4 +638,8 @@ func switchOnLines(b Board, reply boardOnReply) []string {
 		lines = append(lines, fmt.Sprintf("#%s: %s", i.no(), impactText(b, i)))
 	}
 	return lines
+}
+
+func primary(n sdui.Node) sdui.Node {
+	return sdui.WithShortcut(sdui.WithVariant(n, sdui.VariantPrimary), "cmd+return")
 }

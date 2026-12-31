@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,28 +14,37 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/graphs"
-	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/editorapi"
 )
 
 const (
 	graphCommandPrefix = "agents.graph-"
 	graphStartCommand  = "agents.graph-start"
-	graphsSlotPrefix   = "agents.graphs."
-	graphPrefix        = "graph:"
-	gatePrefix         = "gate:"
-	openGraph          = "graph"
-	openGate           = "gate"
+
+	graphPrefix = "graph:"
+	gatePrefix  = "gate:"
+	openGraph   = "graph"
+	openGate    = "gate"
 )
 
 func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 	return graphs.New(graphs.Deps{
-		Host:       h,
-		Ask:        a.askClaude,
+		Host: h,
+		Ask: func(ctx context.Context, session, system, input string) (string, error) {
+			by := ""
+			if session != "" {
+				s := a.session(session)
+				if s == nil {
+					return "", harness.ErrAbsent
+				}
+				by = agentOf(s.snapshot()).ID()
+			}
+			return rolesPart(a).summarize(ctx, by, system, input)
+		},
+		StepAgent:  rolesPart(a).graphStep,
 		StateDir:   filepath.Join(a.stateDir, "graphs"),
 		Sessions:   a.graphSessions,
 		Needs:      a.setRunNeeds,
@@ -51,10 +59,6 @@ func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 			return a.resources.AcquireStep(ctx, resources.KindTest, "", label, note)
 		},
 	})
-}
-
-func (a *app) askClaude(ctx context.Context, system, input string) (string, error) {
-	return a.setupChecks.claude.Ask(ctx, claudecli.Haiku, system, input)
 }
 
 func (a *app) startGraphs(ctx context.Context, after int64) {
@@ -78,7 +82,7 @@ func (a *app) graphSessions(_ context.Context, workspace string) ([]agentsapi.Se
 }
 
 func graphSession(rec *record) agentsapi.Session {
-	return agentsapi.Session{ID: rec.ID, Workspace: rec.Workspace, Worktree: rec.Worktree, Title: rec.Title, ParentSession: rec.ParentSession, HandoffFrom: rec.HandoffFrom, Status: rec.Status, Reminding: rec.Reminding, Mode: rec.Mode, CronJob: rec.CronJob, Trigger: rec.Trigger}
+	return agentsapi.Session{ID: rec.ID, Agent: rec.Agent, Workspace: rec.Workspace, Worktree: rec.Worktree, Title: rec.Title, ParentSession: rec.ParentSession, HandoffFrom: rec.HandoffFrom, Status: rec.Status, Reminding: rec.Reminding, Mode: rec.Mode, CronJob: rec.CronJob, Trigger: rec.Trigger}
 }
 
 func graphCommand(id string) bool {
@@ -87,12 +91,9 @@ func graphCommand(id string) bool {
 
 func openPageCommand(page string) func(*app, context.Context, pluginsdk.CommandRun, struct{}) (any, error) {
 	return func(a *app, ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
-		return nil, a.host.Focus(ctx, cmd.WorkspaceID, sectionID, pageViewSlot(page))
+		route, params := linkPlace(page)
+		return nil, a.host.ShowPlace(ctx, cmd.WorkspaceID, route, params)
 	}
-}
-
-func graphsSlot(slot string) bool {
-	return strings.HasPrefix(slot, graphsSlotPrefix)
 }
 
 type graphState struct {
@@ -175,7 +176,7 @@ func (a *app) shownPage(workspace string) (string, bool) {
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	return p.selected, pageID(p.selected) && !p.queue
+	return p.selected, pageID(p.selected)
 }
 
 func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
@@ -198,16 +199,15 @@ func pageID(id string) bool {
 }
 
 func (a *app) selectPage(ctx context.Context, workspace, id string) error {
+	if goesToPage(ctx, id) {
+		return nil
+	}
 	if strings.HasPrefix(id, runPrefix) {
 		id = runPrefix + runOf(id)
 	}
 	row := id
 	if run, ok := strings.CutPrefix(id, runPrefix); ok {
-		if gate, pick, ok := a.gateRunLanding(workspace, run); ok {
-			p := a.workspaceState(workspace)
-			a.uiMu.Lock()
-			p.gate, p.gatePick = gate, pick
-			a.uiMu.Unlock()
+		if gate, _, ok := a.gateRunLanding(workspace, run); ok {
 			id = gatePrefix + gate
 		}
 	}
@@ -235,123 +235,28 @@ func (a *app) selectPage(ctx context.Context, workspace, id string) error {
 }
 
 const (
-	actBack       = "back"
-	backNode      = "back"
-	graphsMainOld = graphsSlotPrefix + "main"
+	actBack  = "back"
+	backNode = "back"
 )
 
 func (a *app) showRun(ctx context.Context, workspace, run string) error {
-	if pluginsdk.ViewerFrom(ctx) != "" {
-		return nil
-	}
-	if err := a.selectPage(ctx, workspace, runPrefix+run); err != nil {
-		return err
-	}
-	a.kick(workspace)
-	return a.host.Focus(ctx, workspace, sectionID, pageViewSlot(runPrefix+run))
-}
-
-func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo, crumbRow func(...sdui.Node) sdui.Node) sdui.Node {
-	if strings.HasPrefix(id, askPrefix) {
-		return a.askPage(ctx, workspace, id, infos)
-	}
-	if id == startPage {
-		return a.startPageView(ctx, workspace)
-	}
-	if id == awayPageID {
-		return a.awayPageOf(workspace, false, back, infos).view()
-	}
-	var page sdui.Node
-	crumb := "Agents"
-	switch {
-	case strings.HasPrefix(id, gatePrefix), id == dockGateHelp:
-		p := a.workspaceState(workspace)
-		a.uiMu.Lock()
-		picked := p.gatePick
-		a.uiMu.Unlock()
-		node, err := a.gatePage(ctx, workspace, strings.TrimPrefix(id, gatePrefix), picked)
-		if err != nil {
-			return sdui.Empty(err.Error())
+	for _, r := range a.graphs.Runs(workspace) {
+		if r.ID == run {
+			return a.host.ShowPlace(ctx, workspace, routeGraphsPage, sdui.Params{"graph": r.Graph, "run": run})
 		}
-		page, crumb = node, crumb+" / Gates"+a.gateCrumb(ctx, strings.TrimPrefix(id, gatePrefix))
-	default:
-		engineID := id
-		if run, ok := strings.CutPrefix(id, runPrefix); ok {
-			engineID = run
-			for _, r := range a.graphs.Runs(workspace) {
-				if r.ID == run {
-					if branch := a.runBranch(ctx, workspace, r); branch != "" {
-						crumb += " / " + branch
-					}
-					crumb += " / " + cmp.Or(r.Title, r.Graph)
-					if r.Number > 0 {
-						crumb += " · #" + strconv.Itoa(r.Number)
-					}
-				}
-			}
-		} else {
-			crumb += " / Graphs"
-		}
-		if id == dockGraphHelp {
-			engineID = automation.HelpID
-		}
-		page = a.graphs.Page(ctx, workspace, engineID)
 	}
-	bar := []sdui.Node{sdui.MutedText(crumb)}
-	if back != "" {
-		bar = append([]sdui.Node{sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, "Back to the session", "chevron.left"), actBack), "cmd+[")}, bar...)
-	}
-	if page.Type == "stack" && page.Props["direction"] == "vertical" {
-		return sdui.VStack(append([]sdui.Node{crumbRow(bar...)}, page.Children...)...)
-	}
-	return sdui.VStack(crumbRow(bar...), page)
+	return pluginsdk.ErrGone
 }
 
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {
-	if selected == decidePage {
-		return a.flowEvent(ctx, ev, flowMac)
-	}
 	if strings.HasPrefix(selected, askPrefix) {
 		return a.askPageEvent(ctx, ev)
 	}
-	if selected == awayPageID {
-		return a.awayEvent(ctx, ev, false)
-	}
-	if timesPageOf(selected) {
-		return a.timesEvent(ctx, ev, timesPlace{page: selected})
-	}
-	if strings.HasPrefix(selected, gatePrefix) || selected == dockGateHelp {
-		ev.Slot = gatesMainSlot
-		if ev.Agent || a.session(ev.Caller) != nil {
-			return nil, errUserAction
-		}
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.gate = strings.TrimPrefix(selected, gatePrefix)
-		a.uiMu.Unlock()
-		err := a.gatesAct(ctx, ev)
-		a.kick(ev.WorkspaceID)
-		return nil, err
-	}
-	ev.Slot = graphsMainOld
-	return a.graphs.PageEvent(ctx, ev)
-}
-
-func (a *app) runBranch(ctx context.Context, workspace string, r graphs.RunSnapshot) string {
-	worktree := r.Dir
-	for _, n := range r.Nodes {
-		if s := a.session(n.Session); n.Session != "" && s != nil && !s.snapshot().closed() {
-			worktree = s.snapshot().Worktree
-			break
-		}
-	}
-	if worktree == "" {
-		return ""
-	}
-	return cmp.Or(repocache.Label(a.branches.Name(ctx, workspace, worktree)), filepath.Base(worktree))
+	return nil, pluginsdk.ErrGone
 }
 
 func (a *app) graphsChanged(workspace string) {
+	go agentPages{a}.refreshGates(workspace)
 	a.kick(workspace)
 	a.news.RunsChanged(workspace)
 	sigs := map[string]string{dockGraphs: strconv.Itoa(a.graphs.Refused(workspace))}
@@ -383,7 +288,7 @@ func (a *app) graphsChanged(workspace string) {
 		}
 	}
 	for _, id := range changed {
-		_, err := a.host.Publish(context.Background(), agentsapi.TopicChanged, agentsapi.Changed{Workspace: workspace, Session: id, Kind: agentsapi.ChangeStatus})
+		_, err := a.host.Publish(a.host.Own("tell that a run changed"), agentsapi.TopicChanged, agentsapi.Changed{Workspace: workspace, Session: id, Kind: agentsapi.ChangeStatus})
 		logError("publish run change", err)
 	}
 }

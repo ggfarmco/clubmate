@@ -53,11 +53,15 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open kv db: %w", err)
 	}
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + clearOldScreens); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate kv db: %w", err)
 	}
 	return &Store{db: db}, nil
+}
+
+func (s *Store) DB() *sql.DB {
+	return s.db
 }
 
 func (s *Store) Close() error {
@@ -160,3 +164,17 @@ func validateKey(key string) error {
 	}
 	return nil
 }
+
+// The marker and the deletion commit together. Only the former screen owners
+// and their exact namespaces are eligible, including on an interrupted upgrade.
+const clearOldScreens = `
+BEGIN IMMEDIATE;
+DELETE FROM kv WHERE NOT EXISTS (SELECT 1 FROM kv WHERE plugin='@core' AND key='migration/client-screens') AND (
+ plugin='@client' OR (plugin='@core' AND key GLOB 'legacy/*') OR
+ (plugin='factory' AND (key GLOB 'lastboard/*' OR key GLOB 'historyperiod/*')) OR
+ (plugin='agents' AND (key GLOB 'selected/*' OR key GLOB 'previous/*' OR key GLOB 'askleft/*' OR
+ key GLOB 'collapsed/*' OR key GLOB 'chat/*' OR key GLOB 'code/*' OR key GLOB 'shownSessions/*' OR
+ key GLOB 'flow/mac/*' OR key GLOB 'flow/phone/*' OR key GLOB 'once/*' OR key GLOB 'graph/selected/*'))
+);
+INSERT OR IGNORE INTO kv VALUES ('@core','migration/client-screens','true');
+COMMIT;`

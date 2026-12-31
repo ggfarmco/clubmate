@@ -6,4 +6,5 @@ A passport lists what one screen has today: each element, action and state that 
 - Write it from the code, not from a mockup or from memory. Read also what replaces a part in another state: closed, empty, offline, failed, waiting for the user. When the code and the passport differ, the code is right: fix the passport.
 - A screen gets its passport when a design first touches it. There is no need to write one for a screen that nobody changes.
 - A change that adds, removes or moves something on a screen that has a passport updates the passport in the same commit.
+- A key in brackets, as in Cancel (⎋), is the key of the action. It is not text on the button: on the Mac no button prints its key, its tooltip names it.
 - Placeholder names only, as everywhere in the repo.

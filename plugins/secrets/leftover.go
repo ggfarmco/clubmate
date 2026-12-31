@@ -157,6 +157,9 @@ func (l leftover) made() (fifoenv.ID, bool) {
 	if l.Ino != 0 {
 		return id, id == fifoenv.ID{Dev: l.Dev, Ino: l.Ino}
 	}
-	born := time.Unix(st.Birthtimespec.Unix())
+	born, known := birthTime(st)
+	if !known {
+		return id, false
+	}
 	return id, !born.Before(l.At.Truncate(time.Second)) && st.Mode&0o777 == dotenvPerm && st.Size == 0 && int(st.Uid) == os.Getuid()
 }

@@ -21,6 +21,8 @@ import (
 	"clubmate/internal/kv"
 	"clubmate/internal/notify"
 	"clubmate/internal/paths"
+	"clubmate/internal/people"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -48,14 +50,9 @@ type Server struct {
 	pluginRestart     atomic.Pointer[func(id string) error]
 	pluginControl     atomic.Pointer[PluginControl]
 	ui                atomic.Pointer[uiState]
-	presence          presence
-	uiStateMu         sync.Mutex
-	screenMu          sync.Mutex
-	screens           map[string]shownScreen
 	needsMu           sync.Mutex
-	needs             map[string]map[string]sectionNeeds
-	openedFor         map[string]openedFor
-	openedSeq         uint64
+	needs             map[needsKey]sectionNeeds
+	presence          presence
 	logger            *slog.Logger
 	shutdown          atomic.Pointer[func()]
 	clientsMu         sync.Mutex
@@ -75,14 +72,21 @@ type Server struct {
 	fsOverflow        int
 	reportTimeout     time.Duration
 	activities        activityBoard
-}
-
-type boundedConn struct {
-	net.Conn
-	timeout time.Duration
+	isApp             func(pid int) bool
+	inTerminal        func(pid int) bool
+	pluginPIDs        func() []int
+	pluginStates      atomic.Pointer[func() []contract.PluginState]
+	computer          *core.Computer
+	people            *people.People
+	journal           *journal
+	grants            func(person string) []contract.Grant
+	rechecks          rechecks
+	remote            remoteAccess
+	uploads           uploads
 }
 
 type client struct {
+	line      *line
 	handles   map[string]struct{}
 	seq       uint64
 	approving bool
@@ -109,24 +113,51 @@ func WithLogger(l *slog.Logger) ServerOption {
 	return func(s *Server) { s.logger = l }
 }
 
+func WithComputer(c *core.Computer) ServerOption {
+	return func(s *Server) { s.computer = c }
+}
+
+func WithAppLookup(isApp func(pid int) bool) ServerOption {
+	return func(s *Server) { s.isApp = isApp }
+}
+
+func WithTerminalLookup(inTerminal func(pid int) bool) ServerOption {
+	return func(s *Server) { s.inTerminal = inTerminal }
+}
+
+func WithPluginPIDs(pids func() []int) ServerOption {
+	return func(s *Server) { s.pluginPIDs = pids }
+}
+
 func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
-	s := &Server{svc: svc, bus: b, clients: map[*jsonrpc2.Conn]*client{}, started: time.Now(), logger: slog.New(slog.DiscardHandler), notifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), pluginNotifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), testAppRoot: "/tmp", writeTimeout: clientWriteTimeout, fsOverflow: fswatch.OverflowOver, reportTimeout: reportTimeout, browserResolve: systemResolver}
+	s := &Server{svc: svc, bus: b, clients: map[*jsonrpc2.Conn]*client{}, started: time.Now(), logger: slog.New(slog.DiscardHandler), notifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), pluginNotifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), testAppRoot: "/tmp", writeTimeout: clientWriteTimeout, fsOverflow: fswatch.OverflowOver, reportTimeout: reportTimeout, browserResolve: systemResolver, isApp: appLookup(), inTerminal: svc.InTerminal, pluginPIDs: func() []int { return nil }}
 	s.browserGuard = s.guardBrowserURL
-	s.presence.idle = s.clearScreen
 	for _, opt := range opts {
 		opt(s)
 	}
+	if s.kv != nil {
+		s.people = people.New(s.kv)
+		s.grants = s.people.Grants
+		s.endLostAccess(context.Background())
+		journal, err := openJournal(s.kv, s.logger)
+		if err != nil {
+			s.logger.Error("requests are not recorded", "err", err)
+		}
+		s.journal = journal
+	}
 	s.methods = s.coreMethods()
+	maps.Copy(s.methods, s.clientMethods())
+	maps.Copy(s.methods, s.peopleMethods())
+	maps.Copy(s.methods, s.inviteMethods())
 	maps.Copy(s.methods, s.busMethods())
 	maps.Copy(s.methods, s.storageMethods())
-	maps.Copy(s.methods, s.viewerMethods())
-	maps.Copy(s.methods, s.uiStateMethods())
 	maps.Copy(s.methods, s.pluginMethods())
 	maps.Copy(s.methods, s.uiMethods())
+	maps.Copy(s.methods, s.needsMethods())
 	maps.Copy(s.methods, s.screenMethods())
-	maps.Copy(s.methods, s.legacyMethods())
+	maps.Copy(s.methods, s.rowMethods())
+	maps.Copy(s.methods, s.blobMethods())
 	maps.Copy(s.methods, s.actMethods())
-	maps.Copy(s.methods, s.windowMethods())
 	maps.Copy(s.methods, s.fsMethods())
 	maps.Copy(s.methods, s.diagnosticsMethods())
 	maps.Copy(s.methods, s.reportMethods())
@@ -176,37 +207,67 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		}
 		wg.Go(func() {
 			connCtx := ctx
-			if pid := peerPID(nc); pid > 0 {
-				connCtx = withPeerPID(connCtx, pid)
-				if roots, ok := s.svc.FromAgentProcess(pid); ok {
-					connCtx = withSessionConn(connCtx, roots)
-				}
+			pid := PeerPID(nc)
+			peer := s.svc.ClassifyPeer(pid)
+			if peer.Kind != core.PeerOutside && (peer.Kind != core.PeerAgent || len(peer.Roots) == 0) {
+				nc.Close()
+				return
 			}
-			_, done := s.open(connCtx, jsonrpc2.NewPlainObjectStream(boundedConn{Conn: nc, timeout: s.writeTimeout}), Caller{})
+			if pid > 0 {
+				connCtx = withPeerPID(connCtx, pid)
+			}
+			if peer.Kind == core.PeerAgent {
+				connCtx = withSessionConn(connCtx, peer.Roots)
+			}
+			queue := newOutqueue(nc, s.writeTimeout)
+			l := &line{queue: queue, here: s.computer}
+			l.by, l.unclear = s.principal(pid, fromSessionConn(connCtx))
+			_, done := s.open(connCtx, jsonrpc2.NewPlainObjectStream(queue), Caller{}, l)
 			<-done
+			<-queue.done
 		})
 	}
 }
 
 func (s *Server) ServeConn(ctx context.Context, stream jsonrpc2.ObjectStream, caller Caller) *jsonrpc2.Conn {
-	conn, _ := s.open(ctx, stream, caller)
+	var l *line
+	if !caller.IsPlugin() {
+		l = &line{here: s.computer}
+		l.by, l.unclear = s.principal(0, fromSessionConn(ctx))
+	}
+	conn, _ := s.open(ctx, stream, caller, l)
 	return conn
 }
 
-func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller Caller) (*jsonrpc2.Conn, <-chan struct{}) {
+func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller Caller, l *line) (*jsonrpc2.Conn, <-chan struct{}) {
 	subs := newSubscriptions()
 	ctx = withSubscriptions(WithCaller(ctx, caller), subs)
-	conn := jsonrpc2.NewConn(ctx, stream, jsonrpc2.AsyncHandler(s.handler()))
-	if !caller.IsPlugin() {
-		s.trackClient(conn)
+	if l != nil {
+		ctx, l.cancel = context.WithCancel(ctx)
+		l.pid = peerPIDFrom(ctx)
+		l.subs = subs
+		ctx = withLine(ctx, l)
 	}
+	if u := s.ui.Load(); u != nil && caller.IsPlugin() {
+		u.live.Restarted(caller.PluginID)
+	}
+	registered := make(chan struct{})
+	conn := jsonrpc2.NewConn(ctx, stream, inOrder{next: s.handler(), registered: registered})
+	s.attachRemote(ctx, conn, caller)
+	if l != nil {
+		s.trackClient(conn, l)
+	}
+	close(registered)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		<-conn.DisconnectNotify()
+		if l != nil {
+			l.cancel()
+		}
 		s.untrackClient(conn)
+		s.dropNeeds(conn)
 		subs.closeAll()
-		s.dropScreens(conn)
 		if caller.IsPlugin() {
 			s.svc.DropProcesses(caller.rootOwner())
 		}
@@ -214,14 +275,14 @@ func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller 
 	return conn, done
 }
 
-func (s *Server) trackClient(conn *jsonrpc2.Conn) {
+func (s *Server) trackClient(conn *jsonrpc2.Conn, l *line) {
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
 	if _, ok := s.clients[conn]; ok {
 		return
 	}
 	s.clientSeq++
-	s.clients[conn] = &client{handles: map[string]struct{}{}, seq: s.clientSeq}
+	s.clients[conn] = &client{line: l, handles: map[string]struct{}{}, seq: s.clientSeq}
 }
 
 func (s *Server) untrackClient(conn *jsonrpc2.Conn) {
@@ -248,25 +309,16 @@ func (s *Server) markApp(conn *jsonrpc2.Conn, pid int) {
 }
 
 func (s *Server) registerClient(conn *jsonrpc2.Conn, handle string) {
-	select {
-	case <-conn.DisconnectNotify():
-		return
-	default:
-	}
 	s.clientsMu.Lock()
-	c, ok := s.clients[conn]
-	if !ok {
-		s.clientSeq++
-		c = &client{handles: map[string]struct{}{}, seq: s.clientSeq}
-		s.clients[conn] = c
+	if c, ok := s.clients[conn]; ok {
+		if handle == handleUIConfirm {
+			for _, other := range s.clients {
+				delete(other.handles, handle)
+			}
+		}
+		c.handles[handle] = struct{}{}
 	}
-	c.handles[handle] = struct{}{}
 	s.clientsMu.Unlock()
-	select {
-	case <-conn.DisconnectNotify():
-		s.untrackClient(conn)
-	default:
-	}
 }
 
 func (s *Server) notifyClients(method string, params any, except *jsonrpc2.Conn, handle string) int {
@@ -304,9 +356,21 @@ func (s *Server) notifyClients(method string, params any, except *jsonrpc2.Conn,
 
 func (s *Server) handler() jsonrpc2.Handler {
 	return jsonrpc2.HandlerWithError(func(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
+		ctx = withConn(ctx, conn)
 		fn, ok := s.methods[req.Method]
 		if !ok {
 			return nil, &jsonrpc2.Error{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
+		}
+		if l := lineFrom(ctx); l != nil {
+			if ctx.Err() != nil {
+				return nil, toRPCError(ErrDenied)
+			}
+			if fromFar(ctx) && s.checkLine(ctx) != nil {
+				return nil, toRPCError(ErrDenied)
+			}
+			if err := s.admit(l, req.Method); err != nil {
+				return nil, toRPCError(err)
+			}
 		}
 		if fromSessionConn(ctx) {
 			if !sessionMethods[req.Method] {
@@ -314,23 +378,12 @@ func (s *Server) handler() jsonrpc2.Handler {
 			}
 			ctx = withAgentCall(ctx)
 		}
-		result, err := fn(withConn(ctx, conn), req.Params)
+		result, err := fn(ctx, req.Params)
 		if err != nil {
 			return nil, toRPCError(err)
 		}
 		return result, nil
 	}).SuppressErrClosed()
-}
-
-func (c boundedConn) Write(p []byte) (int, error) {
-	if err := c.SetWriteDeadline(time.Now().Add(c.timeout)); err != nil {
-		return 0, err
-	}
-	n, err := c.Conn.Write(p)
-	if err != nil {
-		c.Conn.Close()
-	}
-	return n, err
 }
 
 func retryableAccept(err error) bool {

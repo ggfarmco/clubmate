@@ -41,7 +41,7 @@ func instructionsSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRu
 	if err != nil {
 		return nil, err
 	}
-	return a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, a.editorOf(cmd), func(b *Board) error {
+	return a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, a.editorOf(ctx, cmd), func(b *Board) error {
 		was, err := textsOf(*b, args.Role, next)
 		switch {
 		case err != nil:

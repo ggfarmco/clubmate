@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/files"
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
@@ -34,6 +35,11 @@ const (
 	builtinPrefix   = "builtin:"
 	maxText         = 64 << 10
 )
+
+// errHookMoved is gone and not stale: the hook at this place can be another one, and a stale answer would let the client save the text over it.
+var errHookMoved = pluginsdk.WithReason(contract.ReasonGone, errors.New("this hook changed or was removed in another place, so nothing was changed: cancel and open it again"))
+
+var errHookChanged = pluginsdk.WithReason(contract.ReasonStale, errors.New("this hook changed: look at it before you change it"))
 
 type Row struct {
 	ID         string          `json:"id"`
@@ -99,9 +105,7 @@ func (a *app) projects(ctx context.Context, workspace string) ([]string, error) 
 	}
 	out := []string{}
 	for _, f := range ws.Folders {
-		if !f.Missing {
-			out = append(out, f.Path)
-		}
+		out = append(out, f.Path)
 	}
 	return out, nil
 }
@@ -119,7 +123,7 @@ func (a *app) pickProject(ctx context.Context, workspace, want string) (string, 
 	case slices.Contains(projects, want):
 		return want, projects, nil
 	}
-	return "", nil, fmt.Errorf("project: %s is not a folder of this workspace", want)
+	return "", nil, pluginsdk.WithReason(contract.ReasonGone, fmt.Errorf("project: %s is not a folder of this workspace", want))
 }
 
 func (a *app) paths(project string) claudehooks.Paths {
@@ -132,18 +136,22 @@ func (a *app) list(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	if err := decode(cmd, &args); err != nil {
 		return nil, err
 	}
-	project, projects, err := a.pickProject(ctx, cmd.WorkspaceID, args.Project)
+	return a.readList(ctx, cmd.WorkspaceID, args.Project)
+}
+
+func (a *app) readList(ctx context.Context, workspace, want string) (ListReply, error) {
+	project, projects, err := a.pickProject(ctx, workspace, want)
 	if err != nil {
-		return nil, err
+		return ListReply{}, err
 	}
 	reply := ListReply{Project: project, Projects: projects, NeedsTrust: []TrustRow{}, Disabled: []string{}, Errors: []string{}}
 	byEvent := map[string][]Row{}
 	add := func(event string, row Row) { byEvent[event] = append(byEvent[event], row) }
 	reply.Errors = append(reply.Errors, a.agentRows(ctx, project, add, &reply)...)
-	a.builtinRows(ctx, cmd.WorkspaceID, add, &reply)
-	a.repoRows(ctx, cmd.WorkspaceID, project, projects, add, &reply)
-	a.localRows(ctx, cmd.WorkspaceID, add, &reply)
-	a.actionRows(ctx, cmd.WorkspaceID, add, &reply)
+	a.builtinRows(ctx, workspace, add, &reply)
+	a.repoRows(ctx, workspace, project, projects, add, &reply)
+	a.localRows(ctx, workspace, add, &reply)
+	a.actionRows(ctx, workspace, add, &reply)
 	reply.Events = eventRows(byEvent)
 	return reply, nil
 }
@@ -199,8 +207,7 @@ func (a *app) agentRows(ctx context.Context, project string, add func(string, Ro
 		errs = strings.Split(err.Error(), "\n")
 	}
 	for _, h := range res.Hooks {
-		add(h.Event, Row{ID: h.ID, Source: string(h.Source), Path: h.Path, Editable: h.Editable, Manageable: manageable(h.Source),
-			On: true, Kind: h.Kind, Matcher: h.Matcher, Text: h.Text, Timeout: h.Timeout, SameAs: string(h.SameAs)})
+		add(h.Event, settingsRow(h))
 	}
 	for src, off := range res.Disabled {
 		if off {
@@ -325,12 +332,7 @@ func (a *app) localRows(ctx context.Context, workspace string, add func(string, 
 			continue
 		}
 		path, _ := a.localFile(workspace, ev.ID)
-		text := st.rec.Script
-		if !st.missing && st.changed {
-			text = string(st.data)
-		}
-		row := Row{ID: macIDPrefix + ev.ID, Source: sourceMac, Path: path, Editable: true, Manageable: true, On: !st.rec.Off,
-			Kind: kindScript, Text: text, NeedsTrust: st.changed}
+		row := macRow(ev.ID, path, st)
 		var last gitapi.HookRun
 		if ok, err := a.h.StorageGet(ctx, runKey(workspace, ev.ID), &last); err == nil && ok {
 			row.LastRun = &last
@@ -343,6 +345,40 @@ func (a *app) localRows(ctx context.Context, workspace string, add func(string, 
 	if len(changed) > 0 {
 		reply.NeedsTrust = append(reply.NeedsTrust, TrustRow{Changed: changed, Mac: true})
 	}
+}
+
+func macRow(event, path string, st localState) Row {
+	text := st.rec.Script
+	if !st.missing && st.changed {
+		text = string(st.data)
+	}
+	return Row{ID: macIDPrefix + event, Source: sourceMac, Path: path, Editable: true, Manageable: true, On: !st.rec.Off,
+		Kind: kindScript, Text: text, NeedsTrust: st.changed}
+}
+
+func (t trigger) row() Row {
+	kind, text, session := t.action()
+	return Row{ID: t.ID, Source: sourceWorkspace, Editable: t.ours() && kind != actionOther, Manageable: t.ours(), On: t.Enabled,
+		Kind: kindAction, Text: text, Action: kind, Session: session, Trigger: t.ID}
+}
+
+func settingsRow(h claudehooks.Hook) Row {
+	return Row{ID: h.ID, Source: string(h.Source), Path: h.Path, Editable: h.Editable, Manageable: manageable(h.Source),
+		On: true, Kind: h.Kind, Matcher: h.Matcher, Text: h.Text, Timeout: h.Timeout, SameAs: string(h.SameAs)}
+}
+
+// seenOf is the version of a hook that a press was made on: the id of a settings hook is its place in the file, so after a delete the next hook has it.
+func seenOf(r Row) string {
+	seen, err := pluginsdk.Seen(r.On, r.Kind, r.Matcher, r.Text, r.Timeout, r.Action, r.Session)
+	logError("mark a hook", err)
+	return seen
+}
+
+func checkSeen(r Row, seen string) error {
+	if seen != "" && seen != seenOf(r) {
+		return errHookChanged
+	}
+	return nil
 }
 
 func (a *app) actionRows(ctx context.Context, workspace string, add func(string, Row), reply *ListReply) {
@@ -358,8 +394,6 @@ func (a *app) actionRows(ctx context.Context, workspace string, add func(string,
 			continue
 		}
 		ev, _ := t.hookEvent()
-		kind, text, session := t.action()
-		add(ev.ID, Row{ID: t.ID, Source: sourceWorkspace, Editable: t.ours() && kind != actionOther, Manageable: t.ours(), On: t.Enabled,
-			Kind: kindAction, Text: text, Action: kind, Session: session, Trigger: t.ID})
+		add(ev.ID, t.row())
 	}
 }

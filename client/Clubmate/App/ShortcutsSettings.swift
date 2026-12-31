@@ -96,7 +96,7 @@ struct ShortcutsSettings: View {
             let entries = section.entries.filter { entry in
                 if changedOnly, !overrides.isChanged(entry) { return false }
                 if let keyed, !keyed.contains(entry.id) { return false }
-                let text = ([entry.action, entry.place, entry.detail] + overrides.keys(entry).map(ShortcutCatalog.label)).joined(separator: "\n").lowercased()
+                let text = ([entry.action, entry.shown, entry.place, entry.detail] + overrides.keys(entry).map(ShortcutCatalog.label)).joined(separator: "\n").lowercased()
                 return terms.allSatisfy(text.contains)
             }
             return entries.isEmpty ? nil : ShortcutSection(id: section.id, title: section.title, entries: entries, locked: section.locked)
@@ -420,18 +420,16 @@ private struct ShortcutEditorRow: View {
     }
 
     private var row: some View {
-        HStack(spacing: theme.spacing.l) {
-            Text(entry.action)
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+            Text(entry.shown)
                 .foregroundStyle(entry.editable ? theme.foreground : theme.text2)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .wholeText()
                 .help(entry.detail.isEmpty ? entry.action : "\(entry.action)\n\(entry.detail)")
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(entry.place)
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .wholeText()
                 .help(entry.detail.isEmpty ? entry.place : entry.detail)
                 .frame(width: ShortcutColumns.place(theme), alignment: .leading)
             keysView
@@ -439,7 +437,8 @@ private struct ShortcutEditorRow: View {
                 .frame(minWidth: ShortcutColumns.keys(theme), alignment: .trailing)
         }
         .padding(.horizontal, theme.spacing.l)
-        .frame(height: ShortcutColumns.row(theme))
+        .padding(.vertical, theme.spacing.s)
+        .frame(minHeight: ShortcutColumns.row(theme))
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(cursor && edit == nil ? theme.selectedIdle : hovering && entry.editable && edit == nil ? theme.hover : .clear))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(edit != nil ? theme.accent : cursor ? theme.toneBorder(theme.accent) : .clear, lineWidth: theme.focusRing))
         .contentShape(Rectangle())

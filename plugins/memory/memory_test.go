@@ -185,6 +185,7 @@ func newTestApp(t *testing.T) *testApp {
 func startTestApp(t *testing.T, h *fakeHost, path string) *testApp {
 	t.Helper()
 	a := newApp()
+	a.startOwn(context.WithoutCancel(t.Context()))
 	a.claudeDir = filepath.Join(filepath.Dir(path), "claude")
 	a.repoOf = func(_ context.Context, wt string) (string, error) { return wt, nil }
 	st, err := OpenStore(t.Context(), path)
@@ -198,7 +199,7 @@ func startTestApp(t *testing.T, h *fakeHost, path string) *testApp {
 }
 
 func (ta *testApp) run(id, caller string, args any, out any) error {
-	return ta.runCmd(pluginsdk.CommandRun{ID: id, WorkspaceID: testWS, Agent: caller != "", Caller: caller}, args, out)
+	return ta.runCmd(pluginsdk.CommandRun{By: testutil.Owner, ID: id, WorkspaceID: testWS, Agent: caller != "", Caller: caller}, args, out)
 }
 
 func (ta *testApp) runCmd(cmd pluginsdk.CommandRun, args any, out any) error {

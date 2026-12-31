@@ -153,11 +153,23 @@ struct SettingsWideSummaryKey: PreferenceKey {
     }
 }
 
+struct SettingsFoldAction {
+    let label: String
+    /// Nil: the action opens the fold.
+    var run: (() -> Void)?
+}
+
 struct SettingsFold<Content: View>: View {
     let page: SettingsPage
     let title: String
     let summary: String
     var forced = false
+    /// The name under which the fold keeps its state, when the title is a value.
+    var name: String?
+    /// The summary comes straight after the title.
+    var leads = false
+    var openSummary: String?
+    var action: ((_ open: Bool) -> SettingsFoldAction?)?
     @ViewBuilder let content: Content
 
     @State private var hovering = false
@@ -165,13 +177,18 @@ struct SettingsFold<Content: View>: View {
     @Environment(\.settingsSummaryBelow) private var below
     @Environment(\.theme) private var theme
 
-    private var key: String { SettingsNavigator.fold(page, title) }
+    private var key: String { SettingsNavigator.fold(page, name ?? title) }
     private var open: Bool { forced || navigator.open.contains(key) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .settingsControl("fold", radius: theme.radius.m, run: toggle)
+            HStack(spacing: 0) {
+                header.settingsControl("fold", radius: theme.radius.m, run: toggle)
+                if let action = action?(open) {
+                    SettingsButton(label: action.label, kind: .ghost, last: true, action: action.run ?? toggle)
+                        .padding(.trailing, SettingsMetrics.inset)
+                }
+            }
                 .environment(\.settingsRow, "fold/\(key)")
                 .transformPreference(SettingsPageRowsKey.self) { $0.rows.insert("fold/\(key)", at: 0) }
                 .id("fold/\(key)")
@@ -187,23 +204,27 @@ struct SettingsFold<Content: View>: View {
 
     private var header: some View {
         Button(action: toggle) {
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                HStack(spacing: SettingsMetrics.inset) {
-                    Text(title)
-                        .font(open ? theme.strong : theme.ui)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if !open, !below { summaryText }
+            Group {
+                if open {
+                    HStack(spacing: SettingsMetrics.inset) {
+                        heading
+                        if !leads { Spacer(minLength: 0) }
+                        if let openSummary { summaryText(openSummary).fixedSize() }
+                        if leads { Spacer(minLength: 0) }
+                    }
+                } else if below {
+                    stackedHeading
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: SettingsMetrics.inset) {
+                            heading.fixedSize()
+                            if !leads { Spacer(minLength: 0) }
+                            summaryText(summary).fixedSize()
+                            if leads { Spacer(minLength: 0) }
+                        }
+                        stackedHeading
+                    }
                 }
-                .overlay(alignment: .leading) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
-                        .foregroundStyle(hovering ? theme.foreground : theme.muted)
-                        .frame(width: SettingsMetrics.inset)
-                        .offset(x: -SettingsMetrics.inset - theme.spacing.s)
-                }
-                if !open, below { summaryText }
             }
             .padding(.horizontal, SettingsMetrics.inset)
             .padding(.vertical, below && !open ? theme.spacing.m : 0)
@@ -218,12 +239,34 @@ struct SettingsFold<Content: View>: View {
         .testNode("settings.fold.\(key)", role: "button", label: open ? "\(title) · open" : "\(title) · \(summary)")
     }
 
-    private var summaryText: some View {
+    /// A title that is a device name (`name` stands for it) may shorten; Clubmate's own titles are whole.
+    private var heading: some View {
+        Text(title)
+            .font(open ? theme.strong : theme.ui)
+            .foregroundStyle(theme.foreground)
+            .lineLimit(1)
+            .fixedSize(horizontal: name == nil, vertical: false)
+            .overlay(alignment: .leading) {
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
+                    .foregroundStyle(hovering ? theme.foreground : theme.muted)
+                    .frame(width: SettingsMetrics.inset)
+                    .offset(x: -SettingsMetrics.inset - theme.spacing.s)
+            }
+    }
+
+    private var stackedHeading: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            heading
+            summaryText(summary).wholeText()
+        }
+    }
+
+    private func summaryText(_ summary: String) -> some View {
         Text(summary)
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .truncationMode(.label)
+            .multilineTextAlignment(.leading)
             .help(summary)
     }
 
@@ -435,6 +478,7 @@ struct SettingsButton: View {
     var kind = SettingsButtonStyle.Kind.secondary
     var safe = true
     var last = false
+    var titled = true
     let action: () -> Void
 
     @Environment(\.theme) private var theme
@@ -443,7 +487,7 @@ struct SettingsButton: View {
         Button(action: action) {
             HStack(spacing: theme.spacing.m) {
                 if let icon { Image(systemName: SymbolName.resolve(icon)) }
-                Text(label).lineLimit(1)
+                if titled { Text(label).lineLimit(1) }
             }
         }
         .buttonStyle(SettingsButtonStyle(kind: kind))
@@ -691,6 +735,15 @@ struct SegmentedChoice<Value: Hashable>: View {
     }
 }
 
+extension SegmentedChoice {
+    /// The option that many places after the picked one.
+    func step(_ delta: Int, wraps: Bool = false) {
+        guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
+        let next = wraps ? (index + delta) % options.count : index + delta
+        if options.indices.contains(next), options[next].value != selection { set(options[next].value) }
+    }
+}
+
 struct SettingsSegmented<Value: Hashable>: View {
     let title: String
     let selection: Value
@@ -698,19 +751,10 @@ struct SettingsSegmented<Value: Hashable>: View {
     let set: (Value) -> Void
 
     var body: some View {
-        SegmentedChoice(title: title, selection: selection, options: options, set: set)
-            .settingsControl(title, adjust: { step($0) }, run: { step(1, wraps: true) })
+        let choice = SegmentedChoice(title: title, selection: selection, options: options, set: set)
+        choice
+            .settingsControl(title, adjust: { choice.step($0) }, run: { choice.step(1, wraps: true) })
             .testNode("settings.segmented.\(title)", role: "segmented", label: options.first { $0.value == selection }?.label ?? "")
-    }
-
-    private func choose(_ value: Value) {
-        if value != selection { set(value) }
-    }
-
-    private func step(_ delta: Int, wraps: Bool = false) {
-        guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
-        let next = wraps ? (index + delta) % options.count : index + delta
-        if options.indices.contains(next) { choose(options[next].value) }
     }
 }
 
@@ -720,6 +764,7 @@ struct SettingsTextField: View {
     var prompt = ""
     var secure = false
     var width: CGFloat = 240
+    var takesFocus = false
     var submit: () -> Void = {}
     var left: () -> Void = {}
 
@@ -747,6 +792,7 @@ struct SettingsTextField: View {
                     left()
                 }
             }
+            .onAppear { if takesFocus { focused = true } }
             .onDisappear { if focused { navigator.fieldFocused = false } }
             .settingsControl(title) { focused = true }
             .testNode("settings.field.\(title)", role: "field", label: secure ? "\(text.count) characters" : text)

@@ -2,6 +2,7 @@ package launch
 
 import (
 	"context"
+	"sync/atomic"
 
 	"clubmate/pkg/contract"
 	"clubmate/plugins/internal/coalesce"
@@ -12,7 +13,7 @@ type Service struct {
 	ports  Ports
 	starts coalesce.Keyed
 	turns  coalesce.Keyed
-	drawn  *Settings
+	drawn  atomic.Pointer[Settings]
 }
 
 func New(ports Ports) *Service {

@@ -3,35 +3,31 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+
 	"errors"
 	"fmt"
-	"maps"
+
+	"slices"
 	"strings"
 	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/news"
+	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/editorcall"
 )
 
 const (
-	cronSection     = "cron"
-	cronSidebarSlot = "cron.sidebar"
-	corePlugin      = "core"
-	stuckPage       = "needs"
+	cronSection = "cron"
+	corePlugin  = "core"
+	stuckPage   = "needs"
 )
 
 var (
-	errAwayGone  = errors.New("this row is no longer on the page")
-	errAwayWaits = errors.New("nothing waits for you now")
+	errAwayGone = errors.New("this row is no longer on the page")
 )
-
-type awayUI struct {
-	pick  string
-	folds map[string]bool
-}
 
 type awayEntry struct {
 	Words  string `json:"words"`
@@ -51,99 +47,6 @@ func phoneOpens(to phoneTarget) any {
 	return map[string]any{"open": to}
 }
 
-func (p *workspaceUI) awayFor(phone bool) *awayUI {
-	if phone {
-		return &p.awayPhone
-	}
-	return &p.away
-}
-
-func (a *app) awayPageOf(workspace string, phone bool, back string, infos []sessionInfo) awayPage {
-	view := a.news.View(workspace)
-	names, _ := a.news.Spaces()
-	waits := waitingEntries(infos)
-	page := awayPage{View: view, Phone: phone, Now: time.Now(), Waits: len(waits), Others: awayOthers(a.news, a.presentSpaces(names), workspace), Back: back != "", Editors: a.editors.State()}
-	if len(waits) > 0 {
-		page.First = waits[0].Label
-	}
-	p := a.workspaceState(workspace)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	st := p.awayFor(phone)
-	page.Pick, page.Folds = st.pick, maps.Clone(st.folds)
-	return page
-}
-
-func awayUser(ev pluginsdk.UIEvent) bool {
-	return !ev.Agent && ev.Caller == "" && (ev.Via == "" || ev.Via == corePlugin || ev.Via == remotePlugin)
-}
-
-func (a *app) awayEvent(ctx context.Context, ev pluginsdk.UIEvent, phone bool) (any, error) {
-	if !awayUser(ev) {
-		return nil, errUserAction
-	}
-	ws := ev.WorkspaceID
-	defer a.kick(ws)
-	switch ev.Action {
-	case actAwayMark:
-		if err := markAway(ctx, a.news, ws, ev.NodeID); err != nil {
-			return nil, err
-		}
-		a.newsChanged(ctx, map[string]bool{ws: true, news.AppKey: true})
-		return nil, nil
-	case actAwayWaits:
-		return a.openWaits(ctx, ws, phone)
-	}
-	move, err := awayMoveOf(ev, a.awayPageOf(ws, phone, "", nil))
-	p := a.workspaceState(ws)
-	a.uiMu.Lock()
-	p.awayFor(phone).apply(move)
-	a.uiMu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	return move.reply, a.awayGo(ctx, ws, editorcall.From(ev), move)
-}
-
-func awayMoveOf(ev pluginsdk.UIEvent, page awayPage) (awayMove, error) {
-	items := page.items()
-	switch ev.Action {
-	case actAwayOpen:
-		return page.goes(items, strings.TrimPrefix(ev.NodeID, awayOpenID))
-	case actAwayAct:
-		return page.acts(ev.NodeID)
-	case actAwayKey:
-		var combo string
-		if err := json.Unmarshal(ev.Value, &combo); err != nil {
-			return awayMove{}, fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		return page.presses(items, combo)
-	case actSelect, actExpand, actCollapse:
-		id, err := treeItemID(ev)
-		if err != nil {
-			return awayMove{}, err
-		}
-		if ev.Action == actSelect {
-			return page.selects(items, id)
-		}
-		return awayMove{pick: id, fold: page.foldKey(id), open: ev.Action == actExpand}, nil
-	}
-	return awayMove{}, fmt.Errorf("%w: %s", errUnknownAction, ev.Action)
-}
-
-func (st *awayUI) apply(m awayMove) {
-	if m.pick != "" {
-		st.pick = m.pick
-	}
-	if m.fold == "" {
-		return
-	}
-	if st.folds == nil {
-		st.folds = map[string]bool{}
-	}
-	st.folds[m.fold] = m.open
-}
-
 func markAway(ctx context.Context, wire *newsWire, ws, node string) error {
 	seq, homes, app, ok := parseAwayMark(node)
 	if !ok || wire == nil {
@@ -159,73 +62,181 @@ func markAway(ctx context.Context, wire *newsWire, ws, node string) error {
 	return nil
 }
 
-func (a *app) awayGo(ctx context.Context, ws, from string, move awayMove) error {
-	switch {
-	case move.act != nil:
-		return a.host.RunCommand(ctx, cmdid.FactoryAwayAct, ws, *move.act, nil)
-	case move.stuck != "":
-		return a.host.RunCommand(ctx, cmdid.FactoryReveal, ws, map[string]string{"page": move.stuck}, nil)
-	case move.other != "":
-		if err := a.host.OpenWorkspace(ctx, move.other); err != nil {
-			return err
-		}
-		return a.open(ctx, move.other, awayPageID)
-	case move.row == nil:
-		return nil
-	}
-	it := *move.row
-	switch it.Open.Kind {
-	case news.OpenCard:
-		return a.revealCard(ctx, ws, it.Open.Ref)
-	case news.OpenRun:
-		return a.showRun(ctx, ws, it.Open.Ref)
-	case news.OpenCron:
-		return a.host.FocusNode(ctx, ws, cronSection, cronSidebarSlot, it.Open.Ref)
-	case news.OpenDiff:
-		if awayOpens(it, a.editors.State()) == "" {
-			return nil
-		}
-		return a.host.RunCommand(ctx, cmdid.EditorsReview, ws, map[string]string{"cwd": it.Repo, "base": it.Commit + "^", "head": it.Commit, "from": from}, nil)
-	case news.OpenReport:
-		if it.Open.Workspace != ws {
-			if err := a.host.OpenWorkspace(ctx, it.Open.Workspace); err != nil {
-				return err
-			}
-			ws = it.Open.Workspace
-		}
-	}
-	if _, err := a.lookup(ws, it.Open.Ref); err != nil {
-		return err
-	}
-	return a.reveal(ctx, ws, it.Open.Ref, a.openSession)
-}
-
-func (a *app) openWaits(ctx context.Context, ws string, phone bool) (any, error) {
-	if phone {
-		return phoneOpens(phoneTarget{Inbox: true}), nil
-	}
-	waits := waitingEntries(a.infos(ws))
-	if len(waits) == 0 {
-		return nil, errAwayWaits
-	}
-	first := waits[0]
-	switch {
-	case first.Card:
-		if page := a.cardNeeds.settings(ws, first.ID); page != "" {
-			return map[string]any{"open": map[string]string{"settings": page}}, nil
-		}
-		return nil, a.revealCard(ctx, ws, first.ID)
-	case first.Gate:
-		return nil, a.open(ctx, ws, gatePrefix+first.ID)
-	case first.Run:
-		return nil, a.showRun(ctx, ws, first.ID)
-	}
-	return nil, a.reveal(ctx, ws, cmp.Or(first.Target, first.ID), a.selectSession)
-}
-
 func (a *app) awayOpenCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	if cmd.Agent || cmd.Caller != "" || cmd.Via != "" && cmd.Via != corePlugin {
 		return nil, errUserAction
 	}
-	return nil, a.open(ctx, cmd.WorkspaceID, awayPageID)
+	return nil, a.host.ShowPlace(ctx, cmd.WorkspaceID, routeAwayPage, nil)
+}
+
+func (p agentPages) awayData(workspace string, phone bool, back string, infos []sessionInfo) awayPage {
+	a := p.a
+	view := a.news.View(workspace)
+	names, _ := a.news.Spaces()
+	waits := waitingEntries(infos)
+	page := awayPage{View: view, Phone: phone, Now: time.Now(), Waits: len(waits), Others: awayOthers(a.news, a.presentSpaces(names), workspace), Back: back != "", Editors: a.editors.State()}
+	if len(waits) > 0 {
+		page.First = waits[0].Label
+	}
+	return page
+}
+
+func (p agentPages) registerReports(h *pluginsdk.Host) {
+	h.Route(routeAwayPage, p.away)
+	h.Route(routeTimesPage, p.times)
+	h.Route(routeSettings, p.settings)
+	for _, name := range []string{actAwayMark, actAwayOpen, actAwayAct, actAwayWaits, actAwayKey, actSelect} {
+		h.On(routeAwayPage, name, p.awayPress)
+	}
+	for _, name := range []string{actTimesPick, actTimesAll, actTimesLongest, actTimesStop} {
+		h.On(routeTimesPage, name, p.timesPress)
+	}
+	for _, name := range []string{agentPickID, agentFixID, actSetupFix, finishID, closeAfterID, handoffLimitID, selfEnabledID, plainID, aheadID, selfResetID, actSlotsOn, actSlotsWait, actSlotSave, actSlotRemove, actSlotRelease} {
+		h.On(routeSettings, name, p.settingsPress)
+	}
+}
+
+func (p agentPages) away(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	ws := r.WorkspaceID
+	page := p.awayData(ws, true, "", p.a.infos(ws, false))
+	phone := page.phoneView()
+	phone.When = &sdui.When{Input: "touch"}
+	prefixTouchIDs(&phone)
+	page.Phone = false
+	page.Pick = r.Params["report"]
+	mac := page.macView()
+	mac.When = &sdui.When{Input: "pointer"}
+	tree := sdui.VStack(mac, phone)
+	pageNodes(&tree, func(n *sdui.Node, name string) {
+		switch {
+		case n.Type == "tree":
+			n.On = map[string]sdui.Action{sdui.OnSelect: pageEventAction(actSelect, nil)}
+		case name == actAwayMark:
+			a := pageEventAction(name, nil)
+			a.Offline = sdui.OfflineRead
+			n.On = map[string]sdui.Action{sdui.OnTap: a}
+		case name == actAwayWaits:
+			delete(n.Props, "action")
+			event := sdui.OnSelect
+			if n.Type == "button" {
+				event = sdui.OnTap
+			}
+			n.On = map[string]sdui.Action{event: sdui.Push(routeInbox, nil, nil)}
+		}
+	})
+	return sdui.Screen{Tree: tree}, nil
+}
+
+func (p agentPages) awayPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+	var res sdui.Result
+	if !e.IsPerson() {
+		return res, errUserAction
+	}
+	ws := e.WorkspaceID
+	phone := strings.HasPrefix(e.NodeID, "touch/")
+	e.NodeID = strings.TrimPrefix(e.NodeID, "touch/")
+	page := p.awayData(ws, phone, "", nil)
+	page.Pick = e.Params["report"]
+	if e.Action == actAwayMark {
+		if err := markAway(ctx, p.a.news, ws, e.NodeID); err != nil {
+			return res, err
+		}
+		p.a.newsChanged(ctx, map[string]bool{ws: true, news.AppKey: true})
+		return res, nil
+	}
+	if e.Action == actAwayWaits {
+		return pushPage(routeInbox, nil), nil
+	}
+	id := e.NodeID
+	selectRow := func(row string) (sdui.Result, error) {
+		res.Nav = &sdui.Nav{Replace: &sdui.NavTarget{Route: routeAwayPage, Params: sdui.Params{"report": row}}}
+		return res, nil
+	}
+	if e.Action == actAwayKey {
+		key, err := itemID(e)
+		if err != nil {
+			return res, err
+		}
+		items := page.items()
+		if key == "return" {
+			id = page.picked(items)
+		} else {
+			move, err := page.presses(items, key)
+			if err != nil || move.pick == "" {
+				return res, err
+			}
+			return selectRow(move.pick)
+		}
+	}
+	if e.Action == actSelect {
+		var err error
+		id, err = itemID(e)
+		if err != nil {
+			return res, err
+		}
+	}
+	if !phone && e.Action == actSelect && page.hasBar() && page.picked(page.items()) != id {
+		if _, ok := page.item(id); ok {
+			return selectRow(id)
+		}
+	}
+	if awayQuiet(id) {
+		return res, nil
+	}
+	id = strings.TrimPrefix(id, awayOpenID)
+	if strings.HasPrefix(id, awayActID) {
+		move, err := page.acts(id)
+		if err != nil {
+			return res, err
+		}
+		return res, p.a.host.RunCommand(ctx, cmdid.FactoryAwayAct, ws, *move.act, nil)
+	}
+	if id == awayStuckID {
+		return pushPage("factory.needs", nil), nil
+	}
+	if other, ok := strings.CutPrefix(id, awayOtherID); ok {
+		if other == "" || !slices.ContainsFunc(page.Others, func(row awayOther) bool { return row.Workspace == other }) {
+			return res, pluginsdk.ErrGone
+		}
+		return res, p.a.host.ShowPlace(ctx, other, routeAwayPage, nil)
+	}
+	it, ok := page.item(strings.TrimPrefix(id, awayOpenID))
+	if !ok {
+		return res, pluginsdk.ErrGone
+	}
+	return p.openNews(ctx, e, it)
+}
+
+func (p agentPages) openNews(ctx context.Context, e pluginsdk.UIEvent, it news.Item) (sdui.Result, error) {
+	var res sdui.Result
+	ws := e.WorkspaceID
+	switch it.Open.Kind {
+	case news.OpenCard:
+		return pushPage(cmdid.FactoryCard, sdui.Params{"card": it.Open.Ref}), nil
+	case news.OpenRun:
+		return pushPage(routeGraphsPage, sdui.Params{"run": it.Open.Ref}), nil
+	case news.OpenCron:
+		return res, automation.OpenPage(ctx, p.a.host, ws, automation.RouteJob, it.Open.Ref)
+	case news.OpenDiff:
+		if !e.IsOwnerHere() {
+			return res, errUserAction
+		}
+		if awayOpens(it, p.a.editors.State()) == "" {
+			return res, pluginsdk.ErrGone
+		}
+		return res, p.a.host.RunCommand(ctx, cmdid.EditorsReview, ws, map[string]string{"cwd": it.Repo, "base": it.Commit + "^", "head": it.Commit, "from": editorcall.From(e)}, nil)
+	}
+	target := cmp.Or(it.Open.Workspace, ws)
+	if _, err := p.a.lookup(target, it.Open.Ref); err != nil {
+		return res, pluginsdk.ErrGone
+	}
+	params := sdui.Params{"session": it.Open.Ref}
+	if target != ws {
+		return res, p.a.host.ShowPlace(ctx, target, routeSession, params)
+	}
+	return pushPage(routeSession, params), nil
+}
+
+func pushPage(route string, params sdui.Params) sdui.Result {
+	return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: route, Params: params}}}
 }

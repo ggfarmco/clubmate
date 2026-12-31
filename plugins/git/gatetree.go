@@ -206,7 +206,7 @@ func (a *app) firstOpen(workspaceID string) bool {
 }
 
 func (a *app) sweepStartTrees(h *pluginsdk.Host, workspaceID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+	ctx, cancel := context.WithTimeout(h.Own("sweep the worktrees of gates"), cleanupTimeout)
 	defer cancel()
 	logError("sweep gate worktrees of "+workspaceID, eachFolder(ctx, h, workspaceID, func(f *folder) error {
 		primary := f.Trees[0].Real

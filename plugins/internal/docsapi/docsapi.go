@@ -16,3 +16,9 @@ type GateArgs struct {
 	Mode    string `json:"mode"`
 	Title   string `json:"title,omitempty"`
 }
+
+type OpenReply struct {
+	Path      string `json:"path"`
+	Note      string `json:"note,omitempty"`
+	Delivered *bool  `json:"delivered,omitempty"`
+}

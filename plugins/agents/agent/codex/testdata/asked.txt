@@ -1,0 +1,3 @@
+ASKS {"sessionId":"THREAD","toolCallId":"id-2","mode":"form","message":"Which color do you like?","requestedSchema":{"type":"object","properties":{"color":{"type":"string","title":"Color","description":"Which color do you like?","oneOf":[{"const":"Red","title":"Red","description":"Choose red."},{"const":"Blue","title":"Blue","description":"Choose blue."}]},"color_custom":{"type":"string","title":"Your answer"}},"required":[]}}
+   -> {"answers":{"color":{"answers":["None of the above","user_note: Green"]}}}
+THREAD {"content":{"type":"text","text":"Blue"},"messageId":"id-3","sessionUpdate":"agent_message_chunk"}

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	settingsSlot = "editors.settings"
+	routeSettings = "editors.settings"
 
 	actPick   = "pick-"
 	actType   = "type-"
@@ -25,45 +25,76 @@ const (
 )
 
 var (
-	errSettingsUser  = errors.New("only the user changes the editor settings")
-	errSettingsEvent = errors.New("unknown settings event")
+	errSettingsUser = errors.New("only the user changes the editor settings")
+	errWhichAsk     = errors.New("Show one workspace in Clubmate first: the agent works in it.")
 )
 
-func renderSettings(ctx context.Context, h *pluginsdk.Host, now launch.Settings) error {
-	_, err := h.Render(ctx, "", settingsSlot, settingsView(now))
-	return err
+func (a *app) addRoutes(h *pluginsdk.Host) {
+	h.Route(routeSettings, func(ctx context.Context, _ pluginsdk.ScreenRequest) (sdui.Screen, error) { return a.settings(ctx) })
+	for _, what := range []string{launch.ForFiles, launch.ForReviews} {
+		h.On(routeSettings, actPick+what, pressed(func(ctx context.Context, value string) error { return a.launch.Pick(ctx, what, value) }))
+		h.On(routeSettings, actType+what, pressed(func(ctx context.Context, value string) error { return a.launch.Type(ctx, what, value) }))
+		h.On(routeSettings, actAsk+what, func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+			return sdui.Result{}, a.ask(ctx, h, ev, what)
+		})
+	}
+	h.On(routeSettings, actRunsIn, pressed(func(ctx context.Context, value string) error { return a.launch.RunsIn(ctx, value == inTerminal) }))
 }
 
-func (a *app) settingsEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Slot != settingsSlot {
-		return nil, errSettingsEvent
+func (a *app) settings(ctx context.Context) (sdui.Screen, error) {
+	now, err := a.launch.Drawn(ctx)
+	if err != nil {
+		return sdui.Screen{}, err
 	}
-	if !ev.ByUser() {
-		return nil, errSettingsUser
+	return sdui.Screen{Tree: settingsView(now), Meta: sdui.ScreenMeta{Title: "Editors"}}, nil
+}
+
+func pressed(run func(ctx context.Context, value string) error) pluginsdk.ActionFunc {
+	return func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+		if !ev.IsOwnerHere() {
+			return sdui.Result{}, errSettingsUser
+		}
+		var in struct {
+			Value *string `json:"value"`
+		}
+		if err := json.Unmarshal(ev.Value, &in); err != nil || in.Value == nil {
+			return sdui.Result{}, fmt.Errorf("%s: want {value}", ev.Action)
+		}
+		return sdui.Result{}, run(ctx, *in.Value)
 	}
-	switch ev.Action {
-	case actAsk + launch.ForFiles:
-		return nil, a.launch.AskAgentAt(ctx, ev.Front, launch.ForFiles)
-	case actAsk + launch.ForReviews:
-		return nil, a.launch.AskAgentAt(ctx, ev.Front, launch.ForReviews)
+}
+
+// ask starts the chat in the workspace that the pressing device shows: the settings page itself belongs to none.
+func (a *app) ask(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent, what string) error {
+	if !ev.IsOwnerHere() {
+		return errSettingsUser
 	}
-	var value string
-	if err := json.Unmarshal(ev.Value, &value); err != nil {
-		return nil, fmt.Errorf("%s: %w", ev.Action, err)
+	if ev.By.Device == "" {
+		return errWhichAsk
 	}
-	switch ev.Action {
-	case actPick + launch.ForFiles:
-		return nil, a.launch.Pick(ctx, launch.ForFiles, value)
-	case actPick + launch.ForReviews:
-		return nil, a.launch.Pick(ctx, launch.ForReviews, value)
-	case actType + launch.ForFiles:
-		return nil, a.launch.Type(ctx, launch.ForFiles, value)
-	case actType + launch.ForReviews:
-		return nil, a.launch.Type(ctx, launch.ForReviews, value)
-	case actRunsIn:
-		return nil, a.launch.RunsIn(ctx, value == inTerminal)
+	screens, err := h.ClientScreens(ctx, ev.By.Device)
+	if err != nil {
+		return err
 	}
-	return nil, errSettingsEvent
+	front := ""
+	for _, s := range screens {
+		if s.Workspace == "" || s.Workspace == front {
+			continue
+		}
+		if front != "" {
+			return errWhichAsk
+		}
+		front = s.Workspace
+	}
+	if front == "" {
+		return errWhichAsk
+	}
+	return a.launch.AskAgentAt(ctx, front, what)
+}
+
+func changes(n sdui.Node) sdui.Node {
+	n.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoEvent, Action: n.ID, Value: map[string]any{"value": sdui.X("field('" + n.ID + "')")}}}
+	return n
 }
 
 func settingsView(now launch.Settings) sdui.Node {
@@ -82,7 +113,7 @@ func filesCard(s launch.Setting) []sdui.Node {
 	}
 	rows = append(rows,
 		commandRow(launch.ForFiles, "File command", "vi +{line} {file}", s.Field, sdui.MutedText("Clubmate fills in {file}, {line}, {col} and {root}, the worktree folder.")),
-		sdui.SettingRowUnder("Runs in", sdui.WithAction(runs, actRunsIn), warning...),
+		sdui.SettingRowUnder("Runs in", changes(runs), warning...),
 	)
 	return append(rows, askRow(launch.ForFiles, "editor", s.Field)...)
 }
@@ -113,7 +144,7 @@ func pickRow(what, label, none, keywords string, s launch.Setting, caption []sdu
 		custom = "Custom command"
 	}
 	options = append(options, sdui.Option{Value: launch.CommandID, Label: custom})
-	control := sdui.WithAction(sdui.Select(actPick+what, options, s.Picked), actPick+what)
+	control := changes(sdui.Select(actPick+what, options, s.Picked))
 	return sdui.WithKeywords(sdui.SettingRowUnder(label, control, caption...), keywords)
 }
 
@@ -121,7 +152,7 @@ func commandRow(what, label, example string, f *launch.Field, hint ...sdui.Node)
 	if f.Refusal != nil && f.Command != "" {
 		hint = toned(sdui.ToneDanger, f.Refusal.Lead, f.Refusal.Rest)
 	}
-	return sdui.SettingRowUnder(label, sdui.WithAction(sdui.TextField(actType+what, f.Command, example), actType+what), hint...)
+	return sdui.SettingRowUnder(label, changes(sdui.TextField(actType+what, f.Command, example)), hint...)
 }
 
 func askRow(what, noun string, f *launch.Field) []sdui.Node {
@@ -129,7 +160,9 @@ func askRow(what, noun string, f *launch.Field) []sdui.Node {
 		return nil
 	}
 	caption := "Name your " + noun + " in the chat. The agent finds the command, and you turn it on."
-	return []sdui.Node{sdui.SettingRow("Command from an agent", caption, sdui.WithAction(sdui.Button(actAsk+what, "Ask an agent", ""), actAsk+what))}
+	button := sdui.Button(actAsk+what, "Ask an agent", "")
+	button.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(actAsk + what)}
+	return []sdui.Node{sdui.SettingRow("Command from an agent", caption, button)}
 }
 
 func filesCaption(s launch.Setting) []sdui.Node {

@@ -63,6 +63,7 @@ func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun
 		}
 		entries, out.Count, out.Next = row.page(cmd, after, limit)
 		skip := index.skipQuiet()
+		skip.guest = pluginsdk.AskedBy(ctx) != ""
 		for _, e := range entries {
 			for _, u := range e.Units {
 				skip.keep(u.Root.ID)
@@ -73,7 +74,7 @@ func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if args.Row != "" {
 		setClosedRows(l.infos, index)
 	}
-	infos := visibleInfos(cmd, l.infos)
+	infos := hideAccounts(cmd, visibleInfos(cmd, l.infos))
 	at := infoIndex(infos)
 	for _, e := range entries {
 		for _, u := range e.Units {

@@ -20,9 +20,9 @@ import (
 )
 
 const (
-	voiceTitle       = "Voice"
-	voiceMode        = "bypassPermissions"
-	voiceModel       = "sonnet"
+	voiceTitle = "Voice"
+	// sessionSetup changes with the way the session is started, so that one from before is not used again.
+	sessionSetup     = "2: the agents plugin sets the mode\n"
 	notifyMuted      = "muted"
 	sessionKeyPrefix = "voice.session."
 	promptKeyPrefix  = "voice.prompt."
@@ -80,15 +80,11 @@ type commandDef struct {
 type newSessionArgs struct {
 	Title           string   `json:"title"`
 	Notify          string   `json:"notify"`
-	Mode            string   `json:"mode"`
-	Model           string   `json:"model"`
+	Agent           string   `json:"agent"`
+	Model           string   `json:"model,omitempty"`
+	Effort          string   `json:"effort,omitempty"`
 	SystemPrompt    string   `json:"systemPrompt"`
 	DisallowedTools []string `json:"disallowedTools"`
-}
-
-type voiceSessionInfo struct {
-	agentsapi.Session
-	StartModel string `json:"startModel"`
 }
 
 type newSessionResult struct {
@@ -293,7 +289,13 @@ func (v *voice) promptSession(ctx context.Context, u *utterance, text, stale str
 		return sid, errUtteranceOver
 	}
 	v.armTurn(u)
-	return sid, v.h.RunCommand(ctx, cmdid.AgentsPrompt, u.workspace, promptArgs{Session: sid, Text: text}, nil)
+	err = v.h.RunCommand(ctx, cmdid.AgentsPrompt, u.workspace, promptArgs{Session: sid, Text: text}, nil)
+	if v.cancelled(u) {
+		// The stop of the cancel can reach the session before this prompt does.
+		v.stopTurn(u)
+		return sid, errUtteranceOver
+	}
+	return sid, err
 }
 
 func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (string, error) {
@@ -307,12 +309,19 @@ func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (stri
 	if _, err := v.h.StorageGet(ctx, promptKeyPrefix+workspace, &version); err != nil {
 		return "", err
 	}
+	by, err := v.roleOf(ctx, roleVoice)
+	if err != nil {
+		return "", err
+	}
+	if by.Why != "" {
+		return "", errors.New(by.Why)
+	}
 	if sid != "" && sid != stale && version == promptVersion() {
-		var sessions []voiceSessionInfo
+		var sessions []agentsapi.Session
 		if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, map[string]string{"session": sid}, &sessions); err != nil {
 			return "", err
 		}
-		if slices.ContainsFunc(sessions, func(s voiceSessionInfo) bool { return s.ID == sid && s.StartModel == voiceModel }) {
+		if slices.ContainsFunc(sessions, func(s agentsapi.Session) bool { return s.ID == sid && by.runs(s) }) {
 			return sid, nil
 		}
 	}
@@ -323,8 +332,9 @@ func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (stri
 	args := newSessionArgs{
 		Title:           voiceTitle,
 		Notify:          notifyMuted,
-		Mode:            voiceMode,
-		Model:           voiceModel,
+		Agent:           by.Agent,
+		Model:           by.Model,
+		Effort:          by.Effort,
 		SystemPrompt:    systemPrompt,
 		DisallowedTools: append(slices.Clone(builtinTools), tools...),
 	}
@@ -338,8 +348,13 @@ func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (stri
 	return res.Session, v.h.StorageSet(ctx, promptKeyPrefix+workspace, promptVersion())
 }
 
+// runs says that a session was started for this role as it is now. A session from before Codex names no agent.
+func (r roleNow) runs(s agentsapi.Session) bool {
+	return cmp.Or(s.Agent, agentsapi.LegacyAgent) == r.Agent && s.StartModel == r.Model && s.StartEffort == r.Effort
+}
+
 func promptVersion() string {
-	sum := sha256.Sum256([]byte(systemPrompt))
+	sum := sha256.Sum256([]byte(sessionSetup + systemPrompt))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -447,6 +462,12 @@ func (v *voice) live(u *utterance) error {
 		return errUtteranceOver
 	}
 	return nil
+}
+
+func (v *voice) cancelled(u *utterance) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return u.state.Phase == phaseCancelled
 }
 
 func (v *voice) stopTurn(u *utterance) {

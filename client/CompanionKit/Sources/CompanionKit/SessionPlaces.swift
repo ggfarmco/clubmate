@@ -63,7 +63,6 @@ public struct PlaceRepo: Decodable, Sendable, Equatable, Identifiable {
     public let repo: String
     public let name: String
     public let label: String
-    public let phoneLabel: String
     public let gated: Bool
     public let reason: String?
     public let use: String?
@@ -71,18 +70,17 @@ public struct PlaceRepo: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { repo }
 
-    public init(repo: String, name: String, label: String, phoneLabel: String, gated: Bool = false, reason: String? = nil, use: String? = nil, useLabel: String? = nil) {
+    public init(repo: String, name: String, label: String, gated: Bool = false, reason: String? = nil, use: String? = nil, useLabel: String? = nil) {
         self.repo = repo
         self.name = name
         self.label = label
-        self.phoneLabel = phoneLabel
         self.gated = gated
         self.reason = reason
         self.use = use
         self.useLabel = useLabel
     }
 
-    enum CodingKeys: String, CodingKey { case repo, name, label, phoneLabel, gated, reason, use, useLabel }
+    enum CodingKeys: String, CodingKey { case repo, name, label, gated, reason, use, useLabel }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -90,7 +88,6 @@ public struct PlaceRepo: Decodable, Sendable, Equatable, Identifiable {
             repo: try c.decode(String.self, forKey: .repo),
             name: try c.decodeIfPresent(String.self, forKey: .name) ?? "",
             label: try c.decodeIfPresent(String.self, forKey: .label) ?? "",
-            phoneLabel: try c.decodeIfPresent(String.self, forKey: .phoneLabel) ?? "",
             gated: try c.decodeIfPresent(Bool.self, forKey: .gated) ?? false,
             reason: try c.decodeIfPresent(String.self, forKey: .reason)?.nilIfEmpty,
             use: try c.decodeIfPresent(String.self, forKey: .use)?.nilIfEmpty,

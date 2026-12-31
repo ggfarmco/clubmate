@@ -86,15 +86,15 @@ func (r *Router) Providers(capability string) rpc.CapabilityProviders {
 }
 
 func (r *Router) UIEvent(ctx context.Context, pluginID string, ev json.RawMessage) (json.RawMessage, error) {
-	return r.route(ctx, pluginID, "ui.event", ev, r.scale(routeTimeout))
+	return r.route(ctx, pluginID, "ui.act", ev, r.scale(routeTimeout))
 }
 
-func (r *Router) ScreenOpened(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error {
-	return r.notify(ctx, pluginID, "ui.screen.opened", ev)
+func (r *Router) ScreenCall(ctx context.Context, pluginID, method string, params json.RawMessage) (json.RawMessage, error) {
+	return r.route(ctx, pluginID, method, params, r.scale(routeTimeout))
 }
 
-func (r *Router) ScreenClosed(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error {
-	return r.notify(ctx, pluginID, "ui.screen.closed", ev)
+func (r *Router) ScreenLeft(ctx context.Context, pluginID, view string) error {
+	return r.notify(ctx, pluginID, pubsdui.MethodViewClose, pubsdui.ViewRef{View: view})
 }
 
 func (r *Router) notify(ctx context.Context, pluginID, method string, params any) error {
@@ -304,11 +304,18 @@ func callConn(ctx context.Context, conn *jsonrpc2.Conn, pluginID, method string,
 
 func callLate(ctx, late context.Context, conn *jsonrpc2.Conn, pluginID, method string, params json.RawMessage, done func(replied bool)) (json.RawMessage, error) {
 	type reply struct {
-		out json.RawMessage
-		err error
+		out     json.RawMessage
+		err     error
+		refused error
 	}
 	replies := make(chan reply, 1)
 	go func() {
+		// Do not classify a refusal before dispatch as an unknown outcome.
+		if err := rpc.CheckDispatch(ctx); err != nil {
+			done(false)
+			replies <- reply{refused: err}
+			return
+		}
 		var out json.RawMessage
 		err := conn.Call(late, method, params, &out)
 		var rpcErr *jsonrpc2.Error
@@ -317,6 +324,9 @@ func callLate(ctx, late context.Context, conn *jsonrpc2.Conn, pluginID, method s
 	}()
 	select {
 	case r := <-replies:
+		if r.refused != nil {
+			return nil, r.refused
+		}
 		if r.err != nil {
 			return nil, callError(pluginID, method, r.err)
 		}
@@ -330,7 +340,8 @@ func callError(pluginID, method string, err error) error {
 	var rpcErr *jsonrpc2.Error
 	switch {
 	case errors.As(err, &rpcErr):
-		return &rpc.PluginError{PluginID: pluginID, Method: method, Message: rpcErr.Message, Reason: contract.ReasonIn(rpcErr.Data)}
+		refused := contract.RefusalIn(rpcErr.Data)
+		return &rpc.PluginError{PluginID: pluginID, Method: method, Message: rpcErr.Message, Reason: refused.Reason, Current: refused.Current}
 	case errors.Is(err, jsonrpc2.ErrClosed), errors.Is(err, context.DeadlineExceeded):
 		return rpc.OutcomeUnknown(fmt.Errorf("%w: plugin %s %s: %w", ErrPluginUnavailable, pluginID, method, err))
 	}

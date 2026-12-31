@@ -17,6 +17,7 @@ type Node struct {
 	On       map[string]Action `json:"on,omitempty"`
 	Bind     map[string]Expr   `json:"bind,omitempty"`
 	ShowIf   Expr              `json:"showIf,omitempty"`
+	Right    string            `json:"right,omitempty"`
 }
 
 type When struct {
@@ -128,7 +129,25 @@ type MenuEntry struct {
 	Plain        bool        `json:"plain,omitempty"`
 	Children     []MenuEntry `json:"children,omitempty"`
 	Now          string      `json:"now,omitempty"`
+	Offline      string      `json:"offline,omitempty"`
+	Swipe        *Swipe      `json:"swipe,omitempty"`
+	When         *When       `json:"when,omitempty"`
+	// Detail is a second line, for example why the entry is off.
+	Detail string `json:"detail,omitempty"`
 }
+
+type Swipe struct {
+	Edge string `json:"edge"`
+	Icon string `json:"icon,omitempty"`
+	Tone string `json:"tone,omitempty"`
+	// Tap says that a full swipe does nothing: the button needs its own tap.
+	Tap bool `json:"tap,omitempty"`
+}
+
+const (
+	SwipeLeading  = "leading"
+	SwipeTrailing = "trailing"
+)
 
 type Changes struct {
 	Added   int `json:"added"`
@@ -168,6 +187,8 @@ type TreeItem struct {
 	Add         *TreeAdd      `json:"add,omitempty"`
 	Caption     string        `json:"caption,omitempty"`
 	Block       *TreeBlock    `json:"block,omitempty"`
+	Part        string        `json:"part,omitempty"`
+	Left        int           `json:"left,omitempty"`
 	Offer       string        `json:"offer,omitempty"`
 	Thin        bool          `json:"thin,omitempty"`
 	Activity    string        `json:"activity,omitempty"`
@@ -176,8 +197,14 @@ type TreeItem struct {
 	Count       int           `json:"count,omitempty"`
 	OpensList   bool          `json:"opensList,omitempty"`
 	Lines       int           `json:"lines,omitempty"`
+	Wrap        bool          `json:"wrap,omitempty"`
+	Keep        string        `json:"keep,omitempty"`
 	MenuOff     []string      `json:"menuOff,omitempty"`
 	PhoneTone   bool          `json:"phoneTone,omitempty"`
+	Tags        []string      `json:"tags,omitempty"`
+	Seen        string        `json:"seen,omitempty"`
+	TouchIcon   string        `json:"touchIcon,omitempty"`
+	TouchDetail string        `json:"touchDetail,omitempty"`
 }
 
 type TreeRoot struct {
@@ -242,6 +269,7 @@ type TableRow struct {
 	Group       bool   `json:"group,omitempty"`
 	Cells       []Cell `json:"cells"`
 	Was         []Cell `json:"was,omitempty"`
+	Closed      []Cell `json:"closed,omitempty"`
 }
 
 type Cell struct {
@@ -254,6 +282,7 @@ type Cell struct {
 	Action string   `json:"action,omitempty"`
 	Label  string   `json:"label,omitempty"`
 	Link   bool     `json:"link,omitempty"`
+	Wrap   bool     `json:"wrap,omitempty"`
 }
 
 type Spark struct {
@@ -344,6 +373,8 @@ type PermissionOption struct {
 	Rule      string `json:"rule,omitempty"`
 	Scope     string `json:"scope,omitempty"`
 	Workspace string `json:"workspace,omitempty"`
+	// Right leaves the option out for a person without it.
+	Right string `json:"right,omitempty"`
 
 	ConfirmTitle string `json:"confirmTitle,omitempty"`
 	ConfirmText  string `json:"confirmText,omitempty"`
@@ -449,6 +480,7 @@ type ComposerProps struct {
 	Placeholder string
 	Agent       string
 	Modes       []Option
+	ModesRight  string
 	Mode        string
 	Pickers     []Picker
 	Chip        []ComposerChipPart
@@ -486,6 +518,20 @@ func VStack(children ...Node) Node {
 
 const AlignCenter = "center"
 
+// WithColumns puts the toggles of a vertical stack in columns, filled from the top. The phone shows them as one card of rows.
+func WithColumns(stack Node, columns int) Node {
+	return withProp(stack, "columns", columns)
+}
+
+// FoldRow is a row that opens its body. Closed it says in words which toggles of the body are on, or none.
+func FoldRow(row, body Node, none string) Node {
+	return withProp(VStack(row, body), "folds", StackFolds{None: none})
+}
+
+type StackFolds struct {
+	None string `json:"none"`
+}
+
 func StackWideFrom(width int, children ...Node) Node {
 	return withProp(VStack(children...), "wideFrom", width)
 }
@@ -496,6 +542,16 @@ func WithAlign(n Node, align string) Node {
 
 func WithID(n Node, id string) Node {
 	n.ID = id
+	return n
+}
+
+// WithOn adds the action of an event and keeps the ones that the node has.
+func WithOn(n Node, event string, a Action) Node {
+	on := map[string]Action{event: a}
+	for name, other := range n.On {
+		on[name] = other
+	}
+	n.On = on
 	return n
 }
 
@@ -515,6 +571,18 @@ const (
 
 func WithInset(n Node, inset string) Node {
 	return withProp(n, "inset", inset)
+}
+
+// WithAskPerson offers to put a question to a person about this session, this document or both. The client opens the form itself.
+func WithAskPerson(n Node, session, doc string) Node {
+	about := map[string]string{}
+	if session != "" {
+		about["session"] = session
+	}
+	if doc != "" {
+		about["doc"] = doc
+	}
+	return withProp(n, "askPerson", about)
 }
 
 func WithNotes(n Node) Node {
@@ -779,6 +847,34 @@ func TitleText(text string) Node {
 func StrongText(text string) Node {
 	return Node{Type: "text", Props: map[string]any{"text": text, "style": "strong"}}
 }
+
+// WithTally makes a text say how many of the fields are ticked. Some has {0} for the number.
+func WithTally(text Node, t TextTally) Node {
+	return withProp(text, "tally", t)
+}
+
+type TextTally struct {
+	Fields []string `json:"fields"`
+	Some   string   `json:"some"`
+	None   string   `json:"none"`
+}
+
+// WithChange makes a sentence about a change a part of the list of changes, which has one entry for each place.
+func WithChange(text Node, c TextChange) Node {
+	return withProp(text, "change", c)
+}
+
+// TextChange with no Turn keeps the sentence as it is.
+type TextChange struct {
+	Place string `json:"place"`
+	Turn  string `json:"turn,omitempty"`
+	Right string `json:"right,omitempty"`
+}
+
+const (
+	TurnOn  = "on"
+	TurnOff = "off"
+)
 
 func BlockText(text string) Node {
 	return Node{Type: "text", Props: map[string]any{"text": text, "style": "block"}}
@@ -1219,6 +1315,11 @@ func TextField(id, value, placeholder string) Node {
 	return Node{Type: "textField", ID: id, Props: withOptional(props, "placeholder", placeholder)}
 }
 
+// WithFieldLabel names a text field in a few words for a place that shows only its name, such as the send queue.
+func WithFieldLabel(n Node, label string) Node {
+	return withProp(n, "label", label)
+}
+
 func Toggle(id string, value bool) Node {
 	return Node{Type: "toggle", ID: id, Props: map[string]any{"value": value}}
 }
@@ -1333,6 +1434,16 @@ func WithShowsWith(button Node, field string) Node {
 
 func WithNext(button Node) Node {
 	return withProp(button, "next", true)
+}
+
+// WithFrame keeps the title row and the foot of a form in sight. The last of the fields that the form draws names it beside the title
+// once that field scrolled away.
+func WithFrame(form Node, name ...string) Node {
+	return withProp(form, "frame", FormFrame{Name: name})
+}
+
+type FormFrame struct {
+	Name []string `json:"name"`
 }
 
 func WithPinned(form Node) Node {
@@ -1526,6 +1637,8 @@ type HeaderBack struct {
 type HeaderProps struct {
 	Icon           string
 	Meta           string
+	Time           string
+	Facts          *string // the client falls back to Meta without it, so an empty one is sent too
 	Badges         []HeaderBadge
 	Status         string
 	StatusTone     string
@@ -1565,13 +1678,15 @@ type HeaderState struct {
 	Place string `json:"place"`
 	Text  string `json:"text,omitempty"`
 	Tone  string `json:"tone,omitempty"`
+	Idle  bool   `json:"idle,omitempty"`
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
 	props := withOptional(withOptional(map[string]any{"title": title}, "icon", p.Icon), "meta", p.Meta)
-	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}, {"number", p.Number}} {
+	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}, {"number", p.Number}, {"time", p.Time}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
+	withSet(props, "facts", p.Facts)
 	if len(p.Badges) > 0 {
 		props["badges"] = p.Badges
 	}
@@ -1581,43 +1696,37 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	if len(p.Segments) > 0 {
 		props["segments"] = p.Segments
 	}
-	if p.Context != nil {
-		props["context"] = *p.Context
-	}
+	withSet(props, "context", p.Context)
 	if p.Compact {
 		props["compact"] = true
 	}
 	if len(p.Sessions) > 0 {
 		props["sessions"] = p.Sessions
 	}
-	if p.Back != nil {
-		props["back"] = *p.Back
-	}
+	withSet(props, "back", p.Back)
 	if p.Large {
 		props["large"] = true
 	}
-	if p.State != nil {
-		props["state"] = *p.State
-	}
-	if p.Pick != nil {
-		props["pick"] = *p.Pick
-	}
+	withSet(props, "state", p.State)
+	withSet(props, "pick", p.Pick)
 	if p.TitleLines > 0 {
 		props["titleLines"] = p.TitleLines
 	}
-	if p.KeysIn != nil {
-		props["keysIn"] = *p.KeysIn
-	}
+	withSet(props, "keysIn", p.KeysIn)
 	if len(p.Menu) > 0 {
 		props["menu"] = p.Menu
 	}
-	if p.Materials != nil {
-		props["materials"] = *p.Materials
-	}
+	withSet(props, "materials", p.Materials)
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
 	props = withOptional(props, "sessionsNew", p.SessionsNew)
 	return Node{Type: "header", Props: props, Children: actions}
+}
+
+func withSet[T any](props map[string]any, key string, value *T) {
+	if value != nil {
+		props[key] = *value
+	}
 }
 
 type CrumbProps struct {
@@ -1847,6 +1956,7 @@ func Composer(id string, p ComposerProps) Node {
 	props = withOptional(props, "mode", p.Mode)
 	if len(p.Modes) > 0 {
 		props["modes"] = p.Modes
+		props = withOptional(props, "modesRight", p.ModesRight)
 	}
 	if len(p.Pickers) > 0 {
 		props["pickers"] = p.Pickers
@@ -1890,6 +2000,21 @@ func Composer(id string, p ComposerProps) Node {
 		props["draft"] = *p.Draft
 	}
 	return Node{Type: "composer", ID: id, Props: props}
+}
+
+// Mention is a name that a text field offers after @. Kind is person, agent or role.
+type Mention struct {
+	Name   string `json:"name"`
+	Handle string `json:"handle"`
+	About  string `json:"about,omitempty"`
+	Kind   string `json:"kind"`
+}
+
+func WithMentions(field Node, names []Mention) Node {
+	if len(names) == 0 {
+		return field
+	}
+	return withProp(field, "mentions", names)
 }
 
 func WithLines(n Node, lines int) Node {
@@ -2083,6 +2208,8 @@ type ToolOfferProps struct {
 	Word    string `json:"word,omitempty"`
 	Until   string `json:"until,omitempty"`
 	Browser bool   `json:"browser,omitempty"`
+	// Quiet is what was offered, for a client that cannot take the offer: it draws one quiet line in place of the card.
+	Quiet string `json:"quiet,omitempty"`
 }
 
 func ToolOffer(id string, p ToolOfferProps) Node {
@@ -2180,6 +2307,7 @@ func WithTwoRows(n Node) Node {
 	return withProp(n, "twoRows", true)
 }
 
+// WithInline puts the actions of a header beside its title, and shows every option of a select without a menu.
 func WithInline(n Node) Node {
 	return withProp(n, "inline", true)
 }
@@ -2205,7 +2333,7 @@ func WithDrop(n Node) Node {
 }
 
 func WithSecure(textField Node) Node {
-	return withProp(textField, "secure", true)
+	return withProp(textField, propSecure, true)
 }
 
 func WithAnchor(n Node, id string) Node {
