@@ -515,20 +515,35 @@ struct ComposerNodeView: View {
         .testRow(command.name, label: "/" + command.name, selected: highlighted)
     }
 
-    private var controls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: theme.gutter) {
-                settings.fixedSize()
-                tools
-                Spacer(minLength: theme.gutter)
-                actions
-            }
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                settings
-                HStack(spacing: theme.gutter) {
-                    tools
-                    Spacer(minLength: theme.gutter)
-                    actions
+    @ViewBuilder private var controls: some View {
+        Group {
+            if startKey != nil {
+                // The options wrap beside Send, so Attach never stands alone in a row.
+                HStack(alignment: .bottom, spacing: theme.gutter) {
+                    settings
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, theme.spacing.chip.bottom)
+                    HStack(spacing: theme.gutter) {
+                        tools
+                        actions
+                    }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: theme.gutter) {
+                        settings.fixedSize()
+                        tools
+                        Spacer(minLength: theme.gutter)
+                        actions
+                    }
+                    VStack(alignment: .leading, spacing: theme.spacing.s) {
+                        settings
+                        HStack(spacing: theme.gutter) {
+                            tools
+                            Spacer(minLength: theme.gutter)
+                            actions
+                        }
+                    }
                 }
             }
         }
