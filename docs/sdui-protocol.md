@@ -1281,7 +1281,7 @@ The tree has the limits of `CompileScreen`. A frame is at most 256 KB, and never
 - `Host.Rows(route, fn)` answers the rows that the screen does not draw: `RowsRequest{ScreenRequest, List, Before, After, IDs, Count}` → `Rows{Rows, Start, End}`.
 - `Host.RowsChanged(ctx, workspaceID, route, params, list, changed, gone)` draws the screen again and names rows above the last ones that changed or went away.
 - `Host.Blob(route, fn)` finds the file of a `blob:` ref; `Host.Uploaded` the file that a client sent.
-- `Host.OnOpen` runs each time a client opens the screen, with its view (`sdui.View`: the env and the rights), also when another client has the screen open and nothing is drawn.
+- `Host.OnOpen` runs each time a client opens the screen, also when another client has the screen open and nothing is drawn.
 - `Host.OnClose` runs when the last client leaves the screen, and after a `ui.read` of a screen that nobody has open.
 
 Between the core and the SDK: requests `ui.screen.open`, `ui.screen.rows`, `ui.screen.read`, `ui.screen.action`, `ui.screen.blob`, the notification `ui.screen.close` to the plugin, and the notification `ui.screen.frame` from it. Clients with the same workspace, route, params, `env`, `caps` and rights share one view, so the plugin sends a change once for all of them.

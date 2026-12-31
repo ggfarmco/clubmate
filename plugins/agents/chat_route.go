@@ -119,7 +119,7 @@ type chatWatch struct {
 	session string
 	branch  string
 	drawn   bool
-	mobile  bool // a phone or a tablet opened it
+	shown   bool // a client has it on screen, not only read it
 	folded  int
 	rows    []rowRef
 }
@@ -324,22 +324,26 @@ func (c *chatRoutes) rows(ctx context.Context, r pluginsdk.RowsRequest) (plugins
 	return logOf(sc).page(r.RowsAsk), nil
 }
 
-// opened marks the chat that a phone or a tablet reads. The Mac tells by its screen what stands in front (sessionsInFront).
-func (c *chatRoutes) opened(_ context.Context, r pluginsdk.ScreenRequest, by sdui.View) {
-	if by.Env.Idiom == "desktop" {
+// opened marks the chat that a client shows. The Mac, a phone and a tablet each keep a chat open only while it is on their screen.
+func (c *chatRoutes) opened(_ context.Context, r pluginsdk.ScreenRequest) {
+	c.ui.uiMu.Lock()
+	var w *chatWatch
+	if f := c.frames[r.WorkspaceID]; f != nil {
+		w = f.open[r.Gen]
+	}
+	if w == nil {
+		c.ui.uiMu.Unlock()
 		return
 	}
-	c.ui.uiMu.Lock()
-	if f := c.frames[r.WorkspaceID]; f != nil && f.open[r.Gen] != nil {
-		f.open[r.Gen].mobile = true
-	}
+	w.shown = true
+	sid := w.session
 	c.ui.uiMu.Unlock()
-	if s := c.core.session(r.Params[paramSession]); s != nil {
+	if s := c.core.session(sid); s != nil {
 		go s.wordsRead()
 	}
 }
 
-func (c *chatRoutes) onMobile(workspaceID, sid string) bool {
+func (c *chatRoutes) onScreen(workspaceID, sid string) bool {
 	c.ui.uiMu.Lock()
 	defer c.ui.uiMu.Unlock()
 	f := c.frames[workspaceID]
@@ -347,7 +351,7 @@ func (c *chatRoutes) onMobile(workspaceID, sid string) bool {
 		return false
 	}
 	for _, w := range f.open {
-		if w.mobile && w.session == sid {
+		if w.shown && w.session == sid {
 			return true
 		}
 	}

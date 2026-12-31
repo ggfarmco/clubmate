@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentsapi"
@@ -207,29 +206,6 @@ func (s *session) wordsRead() {
 	}
 }
 
-func (a *app) onScreen(workspaceID, sid string) bool {
-	return slices.Contains(a.sessionsInFront(workspaceID), sid) || a.chatRoutes.onMobile(workspaceID, sid)
-}
-
-func (u *uiState) sessionsInFront(workspaceID string) []string {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	if !u.present[workspaceID] {
-		return nil
-	}
-	return openSessions(u.screens[workspaceID])
-}
-
-func openSessions(ui contract.UIScreen) []string {
-	var ids []string
-	for _, local := range ui.ViewLocals(sectionID) {
-		if id, ok := strings.CutPrefix(local, sessionLocal); ok && id != "" && id != ui.ScratchSession {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
 func turnEndOf(rec record, turn int, entries, opens []*entry) asking.TurnEnd {
 	e := asking.TurnEnd{Turn: turn, Verdict: rec.AskVerdict}
 	e.Posted = slices.ContainsFunc(opens, func(en *entry) bool { return en.Turn == turn })
@@ -302,7 +278,7 @@ func (s *session) takeVerdict(turn int, ask string, err error) (asks, still bool
 // notifyEnd posts the end of a turn after the model said if it waits for the user. Until then the mark of the end stays, so a
 // stop of the plugin does not lose the notification.
 func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
-	text, ok := s.toJudge(t, a.onScreen(t.Workspace, t.Session))
+	text, ok := s.toJudge(t, a.chatRoutes.onScreen(t.Workspace, t.Session))
 	by := s.snapshot().Agent
 	if !ok || !rolesPart(a).summarizes(by) {
 		a.postEnd(s, t)

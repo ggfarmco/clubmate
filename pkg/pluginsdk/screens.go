@@ -39,8 +39,8 @@ type ScreenFunc func(ctx context.Context, r ScreenRequest) (sdui.Screen, error)
 
 type ScreenCloseFunc func(ctx context.Context, r ScreenRequest)
 
-// ScreenOpenFunc gets the view that opened the screen. It must not wait for a draw of that screen.
-type ScreenOpenFunc func(ctx context.Context, r ScreenRequest, by sdui.View)
+// ScreenOpenFunc must not wait for a draw of that screen.
+type ScreenOpenFunc func(ctx context.Context, r ScreenRequest)
 
 type screens struct {
 	ctx     context.Context
@@ -85,12 +85,12 @@ func (h *Host) OnOpen(route string, fn ScreenOpenFunc) {
 	s.openers[route] = fn
 }
 
-func (s *screens) opened(ctx context.Context, r ScreenRequest, by sdui.View) {
+func (s *screens) opened(ctx context.Context, r ScreenRequest) {
 	s.mu.Lock()
 	fn := s.openers[r.Route]
 	s.mu.Unlock()
 	if fn != nil {
-		fn(r.as(ctx), r, by)
+		fn(r.as(ctx), r)
 	}
 }
 
