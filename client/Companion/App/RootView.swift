@@ -36,6 +36,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in navigation.typing = false }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onChange(of: size.width, initial: true) { _, width in navigation.windowWidth = width }
+        // The keyboard takes from the height and gives the same to the safe area.
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { navigation.windowIsLandscape = $0 }
         .onChange(of: CompanionLayout(width: size.width, compactClass: sizeClass == .compact), initial: true) { _, layout in
             navigation.layout = layout
         }

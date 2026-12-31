@@ -10,6 +10,7 @@ struct SessionStartForm: View {
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.objectQueue) private var queue
+    @Environment(AppNavigation.self) private var navigation
     @Environment(ClientHost.self) private var host
     @Environment(CompanionModel.self) private var companion
     @State private var attachments: [ComposerAttachment] = []
@@ -19,6 +20,10 @@ struct SessionStartForm: View {
     @State private var upload: Task<Void, Never>?
     @State private var failure: String?
     @State private var changed = false
+    @State private var visibleHeight: CGFloat = 0
+    @State private var titleHeight: CGFloat = 0
+    /// Where the title stands while its settings are open: they close when it moves.
+    @State private var titleHeld: Bool?
     @State private var last: (draft: Draft, session: String)?
 
     private struct Draft: Equatable {
@@ -49,6 +54,16 @@ struct SessionStartForm: View {
         } == true
     }
 
+    /// A title in the bar cannot wrap, so large text puts it above the field. In landscape the keyboard leaves no space for it there.
+    private var titleInText: Bool { titleHeld ?? titleFitsText }
+    private var titleFitsText: Bool { typeSize.isAccessibilitySize && height != .compact && !navigation.windowIsLandscape }
+
+    /// The height left for the field: up to the title, or up to the bar that holds it.
+    private var fieldHeight: CGFloat? {
+        guard typeSize.isAccessibilitySize else { return nil }
+        return visibleHeight - (titleInText ? titleHeight + 16 : 8)
+    }
+
     var body: some View {
         let places = places
         let place = selection.place(in: places, folders: folders)
@@ -57,8 +72,11 @@ struct SessionStartForm: View {
         let title = SessionStartTitle(
             agent: selection.selected(in: agents)?["label"]?.stringValue, place: place.label,
             computer: companion.connection(model.ref.workspace.computer)?.computer.name ?? "",
-            wraps: typeSize.isAccessibilitySize
-        ) { choosing = true }
+            wraps: titleInText
+        ) {
+            titleHeld = titleInText
+            choosing = true
+        }
         .disabled(sending)
         .popover(isPresented: $choosing, arrowEdge: .top) {
             SessionStartOptions(
@@ -68,8 +86,7 @@ struct SessionStartForm: View {
         }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                // A title in the bar cannot wrap.
-                if typeSize.isAccessibilitySize { title }
+                if titleInText { title.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 } }
                 QueueRows(entries: queue)
                 if let report = node.string("report") { Label(report, systemImage: "doc.text") }
                 if let note = selection.selected(in: agents)?["note"]?.stringValue {
@@ -81,11 +98,11 @@ struct SessionStartForm: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .defaultScrollAnchor(typeSize.isAccessibilitySize ? .top : .bottom)
+        .defaultScrollAnchor(titleInText ? .top : .bottom)
         .toolbar {
-            if !typeSize.isAccessibilitySize { ToolbarItem(placement: .principal) { title } }
+            if !titleInText { ToolbarItem(placement: .principal) { title } }
         }
-        .onChange(of: choosing) { _, open in if !open { focused = true } }
+        .onChange(of: choosing) { _, open in if !open { (focused, titleHeld) = (true, nil) } }
         .onDisappear { upload?.cancel() }
         .onChange(of: node.props["draftFiles"], initial: true) { _, value in
             attachments = (try? value?.decode([ComposerAttachment].self)) ?? []
@@ -102,9 +119,12 @@ struct SessionStartForm: View {
                          dictation: AgentsPluginInfo.newSession, attachments: $attachments, focused: $focused,
                          session: nil, enabled: true, blocked: blocked,
                          note: changed ? "Message not sent. Send the updated draft." : node.string("note"), canSend: blocked == nil,
-                         sending: sending, send: submit)
+                         sending: sending, maxHeight: fieldHeight, send: submit)
                 .voiceDock()
         }
+        // Without the frame a tall field makes this area taller, and the field would never get its limit.
+        .frame(minHeight: height == .compact ? nil : 0, maxHeight: .infinity, alignment: .bottom)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
     }
 
     private func submit() {

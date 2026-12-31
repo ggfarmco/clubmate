@@ -19,7 +19,7 @@ Source: `plugins/agents/picker.go`, `firststart.go`, `firstrun.go`, `client/Comp
 | Today | Place |
 |---|---|
 | Close (×), and Card, Task or Session. A start from a report has neither: a swipe closes it | top |
-| "New session with ‹agent› ⌄" over "in ⑂ ‹worktree or branch› · ‹Mac›". A long branch is cut in its middle. A tap opens the settings; it is off while a message goes out. At accessibility text sizes the title stands above the text and wraps | title |
+| "New session with ‹agent› ⌄" over "in ⑂ ‹worktree or branch› · ‹Mac›". A long branch is cut in its middle. A tap opens the settings; it is off while a message goes out. At accessibility text sizes on an upright iPhone or iPad the title stands above the field and wraps; in landscape it stays in the bar, one line for the agent and one for the place | title |
 | Queued starts with Undo, a refused start with its reason, Copy and Dismiss; the name of the source report; the note of the agent ("Codex installs when you send"); an upload error | above the field |
 | Photos, videos and files with remove, dictation, the field with the keyboard open, Send | bottom |
 | One line: why Send is off (the folder is gone, the agent cannot run here, no connection for an upload), "Message not sent. Send the updated draft.", or "The new session includes this report." | under the field |
@@ -32,6 +32,8 @@ After Done and after the pick of a place the cursor is in the field again. The f
 Send closes the sheet and opens the page of the new session as soon as the queue has the message, before the Mac has made the session. When the Mac refuses the start, the page from before comes back with the reason, and the message stays in the queue. A form that continues a report, and a form with no connection, stay open and wait.
 
 New opens the session, task or card form for the workspace where the user tapped New. Session and task forms use the local copy after a disconnect. The first message and the new task use the shared queue. Cancel returns the draft. Opening a closed report online saves its New Session form for that run. Disconnect before tapping New Session for the first time. The form shows the source folder and accepts a first text message in the same queue. Undo restores the draft to that run, even if another run has the same source. Uploading new files and creating a card need a connection.
+
+At accessibility text sizes the field grows only up to the title, or up to the bar in landscape, and then its text scrolls. It keeps two lines (one on a phone in landscape). When the hint "What should the agent do?" does not fit there, the empty field says "Describe the task". When a long place does not fit above two lines, it goes under the field and a scroll shows it; "New session with ‹agent› ⌄" stays in view. The title takes its other place after a rotation; while the settings are open it waits until they close.
 
 On a phone in landscape the New sheet uses less vertical space around the tabs. The new session editor shows one line and scrolls longer drafts. Attach and Send align with the centre of the text line. At maximum text size, rotate the phone, reopen the draft and edit it. Check that both 44 pt buttons stay entirely above the keyboard suggestions after each change. Rotating back restores the taller editor and keeps the text.
 

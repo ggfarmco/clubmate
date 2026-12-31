@@ -13,6 +13,19 @@ extension Color {
     static var hint: Color { Color(uiColor: .placeholderText) }
 }
 
+/// Offers its content at most this height and keeps the size that the content takes.
+private struct HeightCap: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(.init(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: height))
+    }
+}
+
 struct ComposerView: View {
     @Binding var draft: String
     let dictation: String
@@ -29,6 +42,8 @@ struct ComposerView: View {
     var canSend = true
     let sending: Bool
     var wide = false
+    /// The height that the whole composer may take before its text scrolls.
+    var maxHeight: CGFloat?
     var hint: String?
     var ask: AskComposer?
     var askChipClose: (String) -> Void = { _ in }
@@ -45,6 +60,8 @@ struct ComposerView: View {
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
     @State private var tooLarge = false
+    @State private var wholeHeight: CGFloat = 0
+    @State private var textHeight: CGFloat = 0
     @State private var caret = ComposerCaret()
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.chatSeat) private var seat
@@ -62,7 +79,7 @@ struct ComposerView: View {
 
     @Environment(\.objectQueue) private var queue
     private var compactInput: Bool {
-        height == .compact || (horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
+        height == .compact || (maxHeight == nil && horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
     }
 
     private var attachedBytes: Int {
@@ -175,6 +192,23 @@ struct ComposerView: View {
         hint ?? session?.composerPlaceholder ?? "What should the agent do?"
     }
 
+    /// The height left for the text and the hint under `maxHeight`.
+    private var room: CGFloat? { maxHeight.map { $0 - (wholeHeight - textHeight) } }
+
+    /// A hint sizes the empty field, so under `maxHeight` one that is too tall gives its place to shorter words.
+    @ViewBuilder private var emptyHint: some View {
+        if maxHeight == nil {
+            Text(placeholder).wholeText()
+        } else {
+            HeightCap(height: ComposerTextView.limit(line: UIFont.preferredFont(forTextStyle: .body).lineHeight, singleLine: compactInput, room: room) + 1) {
+                ViewThatFits(in: .vertical) {
+                    Text(placeholder).wholeText()
+                    Text("Describe the task").wholeText()
+                }
+            }
+        }
+    }
+
     var body: some View {
         if session?.isClosed == true, let continued {
             continuedFooter(continued)
@@ -221,18 +255,17 @@ struct ComposerView: View {
                             }
                             // The empty hint sizes the field, so a long one is read whole; a tap under its first line still focuses the editor.
                             ZStack(alignment: .topLeading) {
-                                ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, field: field)
+                                ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, room: room, field: field)
                                 if draft.isEmpty {
                                     HStack(spacing: 6) {
-                                        Text(placeholder)
-                                            .foregroundStyle(Color.hint)
-                                            .wholeText()
+                                        emptyHint.foregroundStyle(Color.hint)
                                         if let trailing { Text(trailing).font(.caption).hidden() }
                                     }
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
                                 }
                             }
+                            .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { textHeight = $0 }
                             .background { Color.clear.contentShape(.rect).onTapGesture { focused = true } }
                             .overlay(alignment: .trailing) {
                                 if let trailing, draft.isEmpty {
@@ -300,6 +333,7 @@ struct ComposerView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .frame(maxWidth: 820)
+            .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { wholeHeight = $0 }
         }
     }
 

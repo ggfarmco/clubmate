@@ -52,10 +52,17 @@ struct ComposerTextView: UIViewRepresentable {
     var go: ((PaneArrow) -> Void)?
 
     var singleLineHeight = false
+    /// The height that the text may take. The field keeps two lines also when there is less.
+    var room: CGFloat?
     var field: ComposerFocus.Field?
     @Environment(AppNavigation.self) private var navigation
 
     static let maxLines = 6
+
+    static func limit(line: CGFloat, singleLine: Bool, room: CGFloat?) -> CGFloat {
+        let lines = room.map { min(max(Int(max($0, 0) / line), 2), maxLines) } ?? maxLines
+        return ceil(line * CGFloat(singleLine ? 1 : lines))
+    }
 
     func makeUIView(context: Context) -> UITextView {
         let view = ImagePastingTextView()
@@ -130,7 +137,7 @@ struct ComposerTextView: UIViewRepresentable {
         }
         let content = coordinator.heights[width] ?? view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         coordinator.heights[width] = content
-        let limit = ceil(line * CGFloat(singleLineHeight ? 1 : Self.maxLines))
+        let limit = Self.limit(line: line, singleLine: singleLineHeight, room: room)
         if view.isScrollEnabled != (content > limit) { view.isScrollEnabled = content > limit }
         return CGSize(width: width, height: min(content, limit))
     }

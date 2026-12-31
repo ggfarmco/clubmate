@@ -399,6 +399,8 @@ struct FoldChevron: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.tertiary)
             .rotationEffect(.degrees(expanded ? 90 : 0))
+            // The list animates the update of its cell also when the change itself has no animation.
+            .transaction { if UIAccessibility.isReduceMotionEnabled { $0.animation = nil } }
             .accessibilityHidden(true)
     }
 }

@@ -99,6 +99,7 @@ final class AppNavigation {
     var readingView = false
     var listOver = false
     var windowWidth = 0.0
+    var windowIsLandscape = false
     var askAside: AskAsideSpot?
     var askAsideRequest: AskAsideSpot?
     @ObservationIgnored private var unfolding: String?
