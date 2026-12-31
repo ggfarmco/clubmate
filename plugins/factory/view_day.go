@@ -984,11 +984,6 @@ func (a *app) dayAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 	ws := ev.WorkspaceID
 	s, ok := a.dayScene(ws, id, ref, mac)
 	if !ok {
-		if ev.Action == actionKey {
-			if combo, _ := stringValue(ev.Value); combo == "cmd+n" {
-				return a.show(ctx, ws, pageIdea, mac)
-			}
-		}
 		return nil, dayretro.ErrNoDay
 	}
 	switch ev.Action {
@@ -1107,8 +1102,6 @@ func (a *app) dayKey(ctx context.Context, ev pluginsdk.UIEvent, s dayScene, comb
 		if day := a.neighborDay(s.ws, s.day.ID, combo == "]"); day != "" {
 			return a.show(ctx, s.ws, dayPage(day), s.mac)
 		}
-	case "cmd+n":
-		return a.show(ctx, s.ws, pageIdea, s.mac)
 	}
 	return nil, nil
 }

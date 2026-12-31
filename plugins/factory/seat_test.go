@@ -86,10 +86,10 @@ func TestChoicesOfOneDeviceStayThere(t *testing.T) {
 	}
 	board := pageIdea + "/form/board"
 
-	open("iphone", pageNeeds)
-	press("iphone", pageNeeds, pageNeeds, actionKey, "cmd+n")
+	open("iphone", boardPage(a.ID))
+	press("iphone", boardPage(a.ID), boardPage(a.ID)+"/new", actionNewCard, nil)
 	open("iphone", pageIdea)
-	leave("iphone", pageNeeds)
+	leave("iphone", boardPage(a.ID))
 	_, err := e.a.show(t.Context(), testWS, pageIdea, true)
 	require.NoError(t, err)
 	mac := func() sdui.Node { return e.a.readPage(t.Context(), testWS, pageIdea) }

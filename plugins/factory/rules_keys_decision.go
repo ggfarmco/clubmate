@@ -87,9 +87,9 @@ func gateActions(f gateKeyFacts) []pageAction {
 	}
 	switch {
 	case f.Empty:
-		return joinActions(leave, []pageAction{newCardAction()})
+		return joinActions(leave)
 	case f.Left:
-		return joinActions([]pageAction{held("open a card of the queue", keyReturn)}, leave, []pageAction{newCardAction()})
+		return joinActions([]pageAction{held("open a card of the queue", keyReturn)}, leave)
 	case f.Form != "" && f.Form != formReview:
 		return joinActions(gateFormActions(f.Form, f.Picks), leave)
 	}
@@ -106,7 +106,6 @@ func gateActions(f gateKeyFacts) []pageAction {
 	if f.AskPost {
 		out = append(out, press("ask about your comment", agentsapi.AskKey))
 	}
-	out = append(out, newCardAction())
 	voters := slices.DeleteFunc(councilActions(f.Voters, true), func(x pageAction) bool { return slices.Contains(x.Combos, keyOpenDoc) })
 	return joinActions(f.Review.rows(), out, voters, leave)
 }

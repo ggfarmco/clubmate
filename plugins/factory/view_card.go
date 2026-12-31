@@ -1218,8 +1218,6 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	case agentsapi.AskKey:
 		b, _ := a.store.board(ws, c.Board)
 		return a.askKey(ctx, ev, id, b, c, "")
-	case "cmd+n":
-		return a.show(ctx, ws, pageIdea, mac)
 	case "esc", "cmd+[":
 		if kind := a.form(ws, id).Kind; combo == "esc" && (kind == formStop || kind == formAskRun || kind == formDiscuss) {
 			a.setForm(ws, id, pageForm{})

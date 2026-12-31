@@ -569,8 +569,6 @@ func (a *app) teamKey(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return a.closeTeamForm(ctx, ws, id, ref, b, mac)
 		}
 		return a.show(ctx, ws, boardPage(b.ID), mac)
-	case "cmd+n":
-		return a.show(ctx, ws, pageIdea, mac)
 	}
 	return nil, nil
 }

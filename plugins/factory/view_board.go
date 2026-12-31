@@ -686,8 +686,6 @@ func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, 
 			target = a.nextBoard(ws, board, combo == "]")
 		case "i":
 			target = pageNeeds
-		case "cmd+n":
-			return a.show(ctx, ws, pageIdea, mac)
 		}
 		if target == "" {
 			return nil, nil

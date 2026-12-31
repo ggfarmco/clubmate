@@ -101,9 +101,8 @@ extension AppNavigation {
 
     var createTitle: String {
         switch tab {
-        case .agents: "New Session"
+        case .agents, .factory: "New Session"
         case .backlog: "New Task"
-        case .factory: "New Card"
         default: "New"
         }
     }
@@ -117,8 +116,9 @@ extension AppNavigation {
         guard canCreate(model), let computer, let connection = model.connection(computer) else { return }
         let context = PluginContext(model: model, connection: connection, navigation: self)
         switch tab {
-        case .agents: AgentsPlugin.openNew(context)
-        case .factory: openFactoryPage(FactoryPlugin.newCard)
+        case .agents, .factory:
+            if tab != .agents { switchTab(.agents) }
+            AgentsPlugin.openNew(context)
         default: BacklogPlugin.openNew(context)
         }
     }

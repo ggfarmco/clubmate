@@ -19,7 +19,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 
 | Keys | Action | Where defined |
 |---|---|---|
-| ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home; on the Factory, Wiki and Backlog screens, in the tree and on the page, what the + of the screen makes (the New card sheet, a new wiki page, the New task field above the list, which gets the keys); while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
+| ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home; the same from the Factory, in home, where the agent adds the card and the + of the screen title opens the New card sheet; on the Wiki and Backlog screens, in the tree and on the page, what the + of the screen makes (a new wiki page, the New task field above the list, which gets the keys); while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
 | ⌥⌘N | Quick Session: one field over any screen, also over a terminal and nvim; the whole text becomes the first message of a new session (`docs/capture.md`). Again closes it, and gives the keys back when they are elsewhere. It opens also while the core starts and with the Capture plugin off. A menu key | `ClubmateApp.swift`, `Windows/Workspace/QuickFieldView.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
 | ⌘O | Open Folder | `ClubmateApp.swift` |
@@ -170,7 +170,6 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ⌘↩ | Save the hook's form; in the Turn off sheet, Turn off | hooks |
 | ⇧⌘R | Reveal the picked hook's file in Finder | hooks |
 | ⇧⌘R | Reveal the selected process's executable in Finder | processes |
-| ⌘N | New card: opens the sheet New card over the page (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there); ⌘↩ adds the card, Esc closes the sheet | factory |
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you, on a board page | factory |
 | ⇧B / ⇧W / ⇧T / ⇧J | The board's Board view / Workflow / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board (on Workflow it first goes from the rows of the step to the list, then clears the picked step) | factory |
@@ -670,7 +669,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃⌘J, ⌃⇧⌘J | Next, previous session that needs you, in the plugin's `needsRank` order, oldest first (Go menu) |
 | ⌥⌘J | iPad: Answer What Needs You, the [decision flow](#decision-flow-the-page-of-j) of the workspace with the same keys (Go menu); absent with a Mac that has no flow |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
-| ⌘N | The current tab's create action: New Session on Agents, New Card on Factory, New Task on Backlog; nothing on Wiki and More (File menu) |
+| ⌘N | New Session on Agents and Factory (the + of the Factory is New Card), New Task on Backlog; nothing on Wiki and More (File menu) |
 | ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone (Session menu, Show Transcript / Hide Transcript; `SessionKeys.swift`) |
 | ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`); a docked card hides the bar, so a question card's ⌥Q never meets it |
 | ⌥Q | A session with a question card: fold the card to one line and back (`ElicitationCard` in `QuestionViews.swift`) |

@@ -424,7 +424,7 @@ final class WorkspaceSession {
         case .plugin: return run(.new(target, commands: commands))
         case .session: break
         }
-        let args: JSONValue = store.activity.flatMap(store.root(of:)).map { .object(["worktree": .string($0)]) } ?? .null
+        let args: JSONValue = store.newSessionRoot.map { .object(["worktree": .string($0)]) } ?? .null
         runNew(.new(section: AgentsSection.id, commands: commands, args: args))
     }
 

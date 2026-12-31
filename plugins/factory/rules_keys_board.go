@@ -6,7 +6,7 @@ type boardKeyFacts struct {
 }
 
 func boardActions(f boardKeyFacts) []pageAction {
-	out := []pageAction{held("card", "j", "k"), held("column", "h", "l"), held("open", keyReturn), newCardAction(), press("Needs you", "i")}
+	out := []pageAction{held("card", "j", "k"), held("column", "h", "l"), held("open", keyReturn), press("Needs you", "i")}
 	if f.Neighbors {
 		out = append(out, press("previous board", "["), press("next board", "]"))
 	}
@@ -15,7 +15,7 @@ func boardActions(f boardKeyFacts) []pageAction {
 
 func needsActions(askDoc string) []pageAction {
 	own := []pageAction{held("card", stepCombos...), held("show in the preview", keyReturn), press("to the preview and back", "tab")}
-	return joinActions(own, askDocActions(askDoc), []pageAction{newCardAction()})
+	return joinActions(own, askDocActions(askDoc))
 }
 
 func ideaActions() []pageAction {

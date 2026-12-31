@@ -391,8 +391,6 @@ func (a *app) dayTidyKey(ctx context.Context, ev pluginsdk.UIEvent, s tidyScene,
 		if s.mac {
 			return a.goBack(ctx, s.ws, s.id)
 		}
-	case "cmd+n":
-		return a.show(ctx, s.ws, pageIdea, s.mac)
 	}
 	return nil, nil
 }

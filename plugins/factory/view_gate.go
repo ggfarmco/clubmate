@@ -662,8 +662,6 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 				return nil, nil
 			}
 			return nil, a.openDoc(ctx, ev, docs[i].Path, mac)
-		case "cmd+n":
-			return a.show(ctx, ws, pageIdea, mac)
 		case agentsapi.AskKey:
 			if left || picked.ID == "" {
 				return nil, nil

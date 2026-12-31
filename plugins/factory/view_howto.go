@@ -484,8 +484,6 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 			}
 		}
 		switch combo {
-		case "cmd+n":
-			return a.show(ctx, ws, pageIdea, mac)
 		case "esc":
 			if a.form(ws, id).Kind != "" {
 				a.setForm(ws, id, pageForm{})

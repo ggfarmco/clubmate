@@ -76,8 +76,6 @@ func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac
 		switch combo, _ := stringValue(ev.Value); combo {
 		case sdui.KeyTab:
 			return nil, a.needsTab(ctx, ev.WorkspaceID, id)
-		case "cmd+n":
-			return a.show(ctx, ev.WorkspaceID, pageIdea, mac)
 		}
 		return nil, nil
 	}

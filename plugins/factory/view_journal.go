@@ -668,8 +668,6 @@ func (a *app) journalKey(ctx context.Context, ev pluginsdk.UIEvent, id, board, c
 		if f.View == viewHistory && !a.watches() {
 			return a.show(ctx, ws, spendPage(board, f.Card), mac)
 		}
-	case "cmd+n":
-		return a.show(ctx, ws, pageIdea, mac)
 	case "esc":
 		if f.View == viewHistory {
 			return a.turnHistory(ws, id, board, f, false, mac)
