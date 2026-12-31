@@ -204,6 +204,12 @@ func (p agentPages) awayPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Re
 	if !ok {
 		return res, pluginsdk.ErrGone
 	}
+	return p.openNews(ctx, e, it)
+}
+
+func (p agentPages) openNews(ctx context.Context, e pluginsdk.UIEvent, it news.Item) (sdui.Result, error) {
+	var res sdui.Result
+	ws := e.WorkspaceID
 	switch it.Open.Kind {
 	case news.OpenCard:
 		return pushPage(cmdid.FactoryCard, sdui.Params{"card": it.Open.Ref}), nil
