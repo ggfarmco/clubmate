@@ -20,12 +20,15 @@ struct AgentsEmptyDetail: View {
             Text(waiting == 0 ? "Pick a session to read its transcript and reply." : waiting == 1 ? "1 session needs you." : "\(waiting) sessions need you.")
         } actions: {
             if let oldest {
-                Button("Open the oldest waiting") { context.navigation.select(oldest, tab: .agents) }
+                Button { context.navigation.select(oldest, tab: .agents) } label: { Text("Open the oldest waiting").foregroundStyle(Color.onAccent) }
                     .buttonStyle(.glassProminent)
             } else {
-                Button("New session") { AgentsPlugin.startNew(context, picking: .session) }
-                    .buttonStyle(.glassProminent)
-                    .disabled(workspace == nil || !context.connection.canWrite)
+                let off = workspace == nil || !context.connection.canWrite
+                Button { AgentsPlugin.startNew(context, picking: .session) } label: {
+                    Text("New session").foregroundStyle(off ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.onAccent))
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(off)
             }
         }
     }

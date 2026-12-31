@@ -7,7 +7,6 @@ struct RootView: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(ClientHost.self) private var host
     @Environment(PairingFlow.self) private var pairing
-    @Environment(VoiceSession.self) private var voice
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var size = CGSize.zero
 
@@ -26,7 +25,6 @@ struct RootView: View {
 
     private func tracked(_ content: some View) -> some View {
         content
-        .contentMargins(.bottom, navigation.floatingMic(model, listening: voice.active) ? VoiceButton.floating + 16 : 0, for: .scrollContent)
         .overlay { VoiceOverlay() }
         .background { MenuFeed(board: navigation.menu) }
         .background { TrailFeed() }
@@ -144,6 +142,16 @@ struct RootShell: View {
     }
 }
 
+/// The voice panel stands over the tab bar, so it has to know where the bar begins.
+private struct TabBarTop: View {
+    let tab: CompanionTab
+    @Environment(AppNavigation.self) private var navigation
+
+    var body: some View {
+        Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { navigation.noteTabBar($0, of: tab) }
+    }
+}
+
 struct TabRoot: View {
     let tab: CompanionTab
     @Environment(CompanionModel.self) private var model
@@ -161,6 +169,7 @@ struct TabRoot: View {
                         }
                 }
                 .toolbarVisibility(navigation.hidesTabBar(tab) ? .hidden : .automatic, for: .tabBar)
+                .background { TabBarTop(tab: tab) }
                 .environment(\.ownerTab, tab)
             } else {
                 NavigationSplitView(columnVisibility: columns) {
@@ -192,7 +201,7 @@ struct TabRoot: View {
     }
 
     private func listColumn(_ list: some View) -> some View {
-        list.overlay(alignment: .leading) {
+        list.background { TabBarTop(tab: tab) }.overlay(alignment: .leading) {
             if tab == .agents && navigation.menu.panes.listFocused {
                 PaneBar(label: "Session list has keyboard focus", id: "list.focus")
             }

@@ -22,8 +22,8 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 
 + in Agents and in Backlog opens the sheet New with Card, Task and Session above the form. + in Agents opens it on Session, + in Backlog on Task, ⌥⌘N on a hardware keyboard on Session.
 
-- **Each form is a live screen:** Card is `factory.idea`, Task is `backlog.new`, Session is `agents.new` (`docs/agents.md` § New session in worktree). The sheet adds only the switch and Close.
-- **The draft** belongs to the form: it stays after Close, after a switch to another form and after a restart.
+- **Each form is a live screen:** Card is `factory.idea`, Task is `backlog.new`, Session is `agents.new` (`docs/agents.md` § New session in worktree). The sheet adds only the switch and one Cancel on the left, which is there also while a form loads, fails or is offline. The title names the picked thing: New card, New Task or New Session.
+- **The draft** belongs to the form: it stays after a swipe down of the sheet, after a switch to another form and after a restart. Cancel drops the text of Card and Task and keeps the text of Session.
 - **Offline** a task and a session wait in the outbox (`docs/remote.md` § Phone outbox) with Undo. Card says "Connect to create a card".
 - **No sheet:** without the right to write, + is off.
 

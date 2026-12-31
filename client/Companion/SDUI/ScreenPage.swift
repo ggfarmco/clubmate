@@ -292,6 +292,12 @@ struct ScreenPage: View {
         return navigation.factoryPages.position(entry, in: StackKey(workspace, tab: ownerTab))
     }
 
+    /// A form has its own Cancel. While it loads, or when the page has no form, the sheet gives one.
+    private var barCancels: Bool {
+        guard isSheet, form == nil else { return false }
+        return captures || seat.drawn?.tree == nil || seat.drawn?.tree?.closing != nil
+    }
+
     private var behaves: ScreenBehaviour { screens.routes.behaviour(of: ref.route) }
     private var isList: Bool { CompanionKit.ScreenRoute.isList(ref.route) }
     private var reads: Bool { Destination(ref).reads }
@@ -309,7 +315,7 @@ struct ScreenPage: View {
             .navigationTitle(unless: isRoot, barTitle)
             .modifier(PageTitleBar(title: title, caption: caption, place: titlePlace))
             .toolbar {
-                if isSheet, form == nil, seat.drawn?.tree == nil {
+                if barCancels {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 }
             }
@@ -382,6 +388,7 @@ struct ScreenPage: View {
     }
 
     @Environment(\.screenSheet) private var isSheet
+    @Environment(\.captures) private var captures
     @Environment(ClientHost.self) private var host
 
     private var form: FormParts? { seat.drawn?.tree.flatMap(FormParts.init) }
@@ -478,7 +485,8 @@ struct ScreenPage: View {
                         .environment(\.sduiQuiet, true)
                 }
         } else {
-            nodes(listColumn || navigation.layout == .compact && Destination(ref).isColumnList ? marked(tree) : tree)
+            let page = (isSheet ? tree.closing : nil) ?? tree
+            nodes(listColumn || navigation.layout == .compact && Destination(ref).isColumnList ? marked(page) : page)
                 .modifier(PageSearch(node: isSheet ? nil : tree.pageSearch, context: context))
                 .environment(\.livePage, !Destination(ref).isList)
                 .environment(\.textTitle, textTitle)
@@ -720,7 +728,7 @@ struct ScreenPage: View {
             seat.move = nil
             dismiss()
             host.start(session, by: action) { [navigation] in
-                if navigation.workspaceKey == key, navigation.isTop(destination) { navigation.pop() }
+                if navigation.shownWorkspace == key, navigation.isTop(destination) { navigation.pop() }
             }
             navigation.follow(destination, in: key)
         case .follow(let destination, let key, _):
@@ -956,6 +964,7 @@ extension ScreenModel {
 
 extension EnvironmentValues {
     @Entry var screenSheet = false
+    @Entry var captures = false
     @Entry var embeds: ScreenEmbeds?
     /// The tree is a page of its own, not a list or a part of another page.
     @Entry var livePage = false

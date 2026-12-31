@@ -154,6 +154,7 @@ struct PageFrame: View {
                 .padding(.vertical, 12)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .modifier(FillsScroll(on: (body ?? above.last?.node)?.centresEmpty == true))
         }
         .modifier(FactoryPageScroll())
         .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in scroll.moved(now) }

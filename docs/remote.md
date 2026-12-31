@@ -374,7 +374,7 @@ The Companion app talks plain HTTP to the Mac's `remote` plugin. Its `Info.plist
 ## Companion app: plugin screens
 
 The app opens each plugin page by route and parameters. Agents and Factory use the touch layout. The workspace shows Factory when the home screen lists a board. Each Mac supplies its own Inbox, and the app combines the results.
-- **While you were away** ([agents](agents.md#while-you-were-away)) is the section `agents.away`, for the owner alone. Its entry is a row in the Inbox, under Needs you, one per workspace that has `activity.away`; the row of a workspace that is not the current one switches to it. The page's rows open a session, a graph run, a Factory card or a cron job on the phone; a landing with no card opens its session.
+- **While you were away** ([agents](agents.md#while-you-were-away)) is the section `agents.away`, for the owner alone. Its entry is a row in the Inbox, under Needs you, one per workspace that has `activity.away`; the row of a workspace that is not the current one opens its page over the Inbox and the workspace in use stays. The page's rows open a session, a graph run, a Factory card or a cron job on the phone; a landing with no card opens its session.
 ### Screens on the phone's own line
 
 `ScreenPage` draws the active route. The client keeps the back stack, sheet, filter and unfinished form on this device.
@@ -413,7 +413,7 @@ The path of a tab is one list of entries, on the phone and on the iPad. While th
 - A row of a list changes only the detail, also a row of another workspace or Mac: the workspace in use stays.
 - Back in the column, or the tab again, closes the top list: the Inbox gives back the section and the item that was open, a section gives back More. The tabs, ⌘1 to ⌘5, a session key, a link and a notification end the Inbox too, and so does another workspace.
 - An answer, a Mac that goes offline and the background keep the Inbox.
-- In a narrower window, or with the list column hidden, the same path is drawn as on the phone: the thing over the list over the user's screen.
+- In a narrower window, or with the list column hidden, the same path is drawn as on the phone: the thing over the list over the user's screen. There too a row of another workspace or Mac keeps the workspace in use, so Back leads to the Inbox and then to the user's own screen.
 - The voice button is only in the bar of the right part, also with nothing picked. The Inbox button is in the bar of the first list of a tab and of a section list, never in the overflow menu.
 
 ## Companion app: notifications

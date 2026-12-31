@@ -35,6 +35,14 @@ func (a *app) needsView(ctx context.Context, ws, id string, mac bool) sdui.Node 
 	return pageKeys(id, needsActions(a.pickedAskDoc(ws, id, mac)), sdui.VStack(header, a.needsBody(ctx, ws, id, needs, mac)))
 }
 
+// emptyPage is a page with nothing in it. A phone shows it in the middle with an icon, like each other empty page of it.
+func emptyPage(text, icon string, touch bool) sdui.Node {
+	if !touch {
+		return sdui.Empty(text)
+	}
+	return sdui.EmptyState(text, sdui.EmptyProps{Icon: icon, Center: true})
+}
+
 func (a *app) countLine(ws string, cards int) string {
 	if cards == 0 {
 		return ""
@@ -76,9 +84,9 @@ func (a *app) needsBody(ctx context.Context, ws, id string, needs []Need, mac bo
 	rows := a.needsPageRows(ws, id, needs, mac)
 	if len(rows) == 0 {
 		if id == pageStuck {
-			return sdui.Empty("No card is stuck")
+			return emptyPage("No card is stuck", iconStuck, !mac)
 		}
-		return sdui.Empty(textNoNeeds)
+		return emptyPage(textNoNeeds, iconNeeds, !mac)
 	}
 	if !mac {
 		return sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", rows, ""), actionOpen)).WithPhoneItems(a.needPhoneItems(ws, needs, rows))

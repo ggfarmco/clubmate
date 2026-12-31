@@ -248,7 +248,7 @@ struct ChatBody: View {
                     // The chat goes on under the field to the end of the screen.
                     .safeAreaBar(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteChatHeight($0) }
             .environment(\.chatKeyboard, keyboard)
             .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.chatSession ?? "", panes: panes,
                 canStop: stop?.offline == false)))
@@ -275,6 +275,13 @@ struct ChatBody: View {
         } else {
             SDUINodeView(node: tree, context: context)
         }
+    }
+
+    /// The limit of the rows over the field is a share of this height, and the height is a sum of rows. A sum that differs only
+    /// in its last bit must not count as a change: the page then lays itself out again without end, and the app hangs.
+    private func noteChatHeight(_ height: CGFloat) {
+        if let chatHeight, abs(chatHeight - height) < 0.1 { return }
+        chatHeight = height
     }
 
     /// All that stands over the end of the chat: the cards and rows that wait, the notes and the field.

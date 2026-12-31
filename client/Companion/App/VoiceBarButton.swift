@@ -14,18 +14,11 @@ struct VoiceBarButton: View {
 }
 
 extension Destination {
-    var floatsMic: Bool {
-        switch self {
-        case .run: true
-        default: false
-        }
-    }
-
     var hasOwnMic: Bool {
         switch self {
         case .session, .decide: return true
         case .section(let id, _) where id == AgentsPluginInfo.newSession: return true
-        default: return floatsMic
+        default: return false
         }
     }
 }

@@ -88,7 +88,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Today | Place |
 |---|---|
 | Back chevron; swipe from the edge (⌘[) | top left |
-| Back button with a name (at most 12 characters) when the page came from another tab, the Inbox or a notification | top left |
+| Back button of the app when the page came from another tab, the Inbox or a notification: only the arrow on iPhone and a narrow iPad, with a name (at most 12 characters) on a wide one. VoiceOver and the menu always say the name | top left |
 | Long press on back: the list of the pages below | menu |
 | Line under the title: "‹tab› · ‹workspace›", "Wiki · ‹page›" or "File · ‹file name›"; its menu has "Show in ‹tab›" | page header |
 | Banner over a session when another request waits: title, Mac, "‹n› more"; a tap opens it | top of a session |
@@ -103,11 +103,12 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Needs you" with a count; each request is its own card (`companion-needs-you.md`) | list |
 | **The Mac of a request is offline**: "‹Mac› is offline", "Answer when it's back." | row |
 | "Stuck" with "Mark read" | list |
-| "While you were away" | row |
-| Earlier ones by day; a day folds; "×‹n›" for the same one repeated; what you answered | list |
+| "While you were away"; the row of another workspace opens over the Inbox, the workspace in use stays | row |
+| Open a row of another workspace or Mac | It opens over the Inbox. Back returns to the Inbox, then to the page before; the tabs and the name of the workspace do not change |
+| Earlier ones by day; a day and a group fold, the arrow turns; "×‹n›" for the same one repeated; what you answered | list |
 | "Nothing else needs you" | under the last request |
 | Swipe: "Mark as Read" | row |
-| "Clear" | ••• menu |
+| "Clear"; asks first: "Clear Inbox" | ••• menu |
 | **Empty**: "Nothing Needs You", "Questions, permission requests and finished runs from your Macs land here while the app is open." | list |
 | **Nothing picked**: "Nothing Open", "Pick a row of the Inbox." | iPad, page |
 
@@ -130,7 +131,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Queued": actions that wait for the Mac or need an answer; notes that you can dismiss (see `connection-and-queue.md`) | top of the list |
 | "Before the update", ‹n›: what the older app did not send ("Saved drafts and actions" when an older draft is among it); opens its sheet. The sheet also opens by itself one time | under "Queued" and the Offline row |
 | "People": the people of the workspace (`settings-pages.md`); only for a person who may manage them | list, above the sections |
-| A row for each section that has no tab (see the next table) | list |
+| A row for each section that has no tab (see the next table) | list; on iPhone each row that opens a page ends in an arrow |
 | A tap on Processes, Cron, Triggers, Graphs, Land gates, Secrets audit or Factory (with no tab of its own) puts the list of the section over More: system back arrow, name of the section with the workspace under it, Inbox, list button. The arrow or a second tap on the tab More gives More back. The picked row is marked; People and This Mac leave More in the column | iPad, left column |
 | **Section open, nothing picked**: icon of the section, "No Job Selected" / "Pick a job to open it."; the same with Trigger, Graph, Gate, Group, Record; Factory: "No Card Selected" | iPad, page |
 | "This Mac": "Online · usage Codex · 7d 84%"; opens the details of the Mac | list |
@@ -200,15 +201,14 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| Capture sheet "New": "Write or dictate a thought", then rows from the Mac: "Send to board" (with a menu of boards), "Add to backlog", "Start agent"; "Options", "Cancel" (⌥⌘N) | sheet. The code of the sheet has no mic of Clubmate; the user dictates with the keyboard of iOS |
+| Capture sheet: Card, Task, Session, and the live form of the picked one (`docs/capture.md`). One button "Cancel" on the left, also while the form loads, fails or is offline; the title names the thing: "New card", "New Task", "New Session" (⌥⌘N) | sheet. The code of the sheet has no mic of Clubmate; the user dictates with the keyboard of iOS |
 | "Put back “…”", "Not sent", "Sent"; "Open Settings" when the microphone is blocked | sheet |
-| Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task and each other page with no mic of its own | pages, top right |
-| Assistant mic that floats, with a free strip under the content so the last row scrolls clear of it. Hidden while the keyboard is up | a graph run; bottom left |
+| Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task, a graph run, the queue of open items and each other page with no mic of its own | pages, top right |
 | Dictation mic: the first button of the message field of a session and of New Session. These pages have no mic in the bar | message field |
 | **Mac offline**: the mic is crossed out; a tap shows "Mac offline" for 2 s | each mic |
 | **Voice input off on that Mac**: no mic and no wave button on any page. A change on the Mac shows at once, with no restart | all pages |
-| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no wave button, no free strip. A change on the Mac shows at once and ends a call and the assistant | all pages |
-| Voice panel: status, what it heard, "Yes" / "No", countdown before it sends, "Open Voice session", "Cancel" / "Close", "Open Settings"; it goes away after 4 s | over the page |
+| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no wave button. A change on the Mac shows at once and ends a call and the assistant | all pages |
+| Voice panel: status, what it heard, "Yes" / "No", countdown before it sends, "Open Voice session", "Cancel" / "Close", "Open Settings"; it goes away after 4 s | over the page, above the tab bar |
 | Voice mode: a full screen like a call: mute, "Unmute", "Wake", "Continue", "Minimise", end | full screen |
 
 ## iPad only

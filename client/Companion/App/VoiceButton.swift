@@ -3,7 +3,6 @@ import SwiftUI
 import CompanionKit
 
 struct VoiceOverlay: View {
-    @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
     @Environment(VoiceSession.self) private var voice
 
@@ -11,33 +10,25 @@ struct VoiceOverlay: View {
     static let panelWidth: CGFloat = 480
 
     var body: some View {
-        let target = navigation.floatingMic(model, listening: voice.active) ? navigation.assistantTarget(model) : nil
         GeometryReader { proxy in
             let frame = proxy.frame(in: .global)
             let column = navigation.layout == .compact ? frame : navigation.voiceDock.map { $0.intersection(frame) } ?? frame
             let room = column.isNull ? frame.width : column.width
             let width = navigation.layout == .compact ? room - 2 * Self.margin : min(Self.panelWidth, room - 2 * Self.margin)
-            let button = clearance(in: frame, across: VoiceButton.floating + 2 * Self.margin)
-            let panel = max(target == nil ? button : button + VoiceButton.floating + 10, clearance(in: frame, across: .infinity))
-            ZStack(alignment: .bottomLeading) {
-                VoicePanel()
-                    .frame(width: max(width, 0))
-                    .padding(.leading, column.isNull ? 0 : column.minX - frame.minX)
-                    .padding(.bottom, panel)
-                if let target {
-                    VoiceButton(size: VoiceButton.floating, online: model.connection(target.computer)?.link.state == .online)
-                        .padding(.bottom, button)
-                }
-            }
-            .padding(.horizontal, Self.margin)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            VoicePanel()
+                .frame(width: max(width, 0))
+                .padding(.leading, column.isNull ? 0 : column.minX - frame.minX)
+                .padding(.bottom, clearance(in: frame))
+                .padding(.horizontal, Self.margin)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
         .animation(Motion.disclosure, value: voice.visible)
     }
 
-    private func clearance(in frame: CGRect, across width: CGFloat) -> CGFloat {
-        guard let dock = navigation.voiceDock, dock.minX < frame.minX + width, dock.minY < frame.maxY else { return 8 }
-        return frame.maxY - dock.minY + 8
+    /// Over the message field, else over the tab bar.
+    private func clearance(in frame: CGRect) -> CGFloat {
+        let top = navigation.voiceDock?.minY ?? navigation.tabBar ?? frame.maxY
+        return max(frame.maxY - top, 0) + 8
     }
 }
 
@@ -55,7 +46,6 @@ struct ComposerMic: View {
 }
 
 struct VoiceButton: View {
-    static let floating: CGFloat = 50
     static let inComposer: CGFloat = 44
     static let inBar: CGFloat = 44
     static let hintFor = Duration.seconds(2)
@@ -71,7 +61,7 @@ struct VoiceButton: View {
     var body: some View {
         Button { if !enabled { hint += 1 } } label: {
             Image(systemName: enabled ? (voice.active ? "mic.fill" : "mic") : "mic.slash")
-                .font(size < Self.floating ? .body.weight(.semibold) : .title3.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(voice.active ? Color.onAccent : enabled ? Color.primary : Color.captionInk)
                 .frame(width: size, height: size)
                 .background {
@@ -171,10 +161,6 @@ private struct VoicePressStyle: ButtonStyle {
 }
 
 extension AppNavigation {
-    func floatingMic(_ model: CompanionModel, listening: Bool) -> Bool {
-        (listening || !typing) && path.last?.destination.floatsMic == true && assistantTarget(model) != nil
-    }
-
     /// The target of a mic outside a text field; none while the Mac has Dictation only on.
     func assistantTarget(_ model: CompanionModel) -> VoiceTarget? {
         guard let target = voiceTarget(model), model.connection(target.computer)?.assistantAvailable == true else { return nil }

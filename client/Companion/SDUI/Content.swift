@@ -638,5 +638,6 @@ struct EmptyNode: View {
                 }
             }
         }
+        .frame(maxHeight: node.bool("center") == true ? .infinity : nil)
     }
 }

@@ -173,9 +173,7 @@ struct PartsNode: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Image(systemName: row.opened ? "chevron.down" : "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.captionInk)
+            FoldChevron(expanded: row.opened)
         }
     }
 
@@ -186,9 +184,7 @@ struct PartsNode: View {
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(number)\(name)").font(.body).multilineTextAlignment(.leading)
             if row.kind == .finished {
-                Image(systemName: row.opened ? "chevron.down" : "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.captionInk)
+                FoldChevron(expanded: row.opened)
             }
         }
     }

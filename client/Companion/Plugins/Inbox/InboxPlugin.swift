@@ -52,6 +52,7 @@ struct InboxListView: View {
 
     @Environment(ClientHost.self) private var host
     @State private var unfolded: Set<String> = []
+    @State private var clearing = false
 
     var body: some View {
         let model = context.model
@@ -159,13 +160,16 @@ struct InboxListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
-                    Button("Clear", systemImage: "trash", role: .destructive) {
+                    Button("Clear", systemImage: "trash", role: .destructive) { clearing = true }
+                }
+                .disabled(model.inbox.items.isEmpty)
+                .confirmationDialog("Clear Inbox", isPresented: $clearing) {
+                    Button("Clear Inbox", role: .destructive) {
                         read(model.inbox.items)
                         model.inbox.clear(in: .standard)
                         context.navigation.setPath(context.navigation.path.filter { !InboxPlugin.isEntry($0.destination) }, tab: context.navigation.tab)
                     }
                 }
-                .disabled(model.inbox.items.isEmpty)
             }
         }
     }
@@ -184,10 +188,7 @@ struct InboxListView: View {
                         .font(.body)
                         .foregroundStyle(Color.text)
                     Spacer(minLength: 8)
-                    Image(systemName: shown ? "chevron.down" : "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.captionInk)
-                        .accessibilityHidden(true)
+                    FoldChevron(expanded: shown)
                 }
                 .frame(minHeight: 44)
                 .contentShape(.rect)

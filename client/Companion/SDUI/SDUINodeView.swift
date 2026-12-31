@@ -61,7 +61,7 @@ enum SDUIKind: String, CaseIterable {
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
     case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots, ask, screen, waiting, waitingRow
 
-    @MainActor static let versions = Dictionary(uniqueKeysWithValues: (allCases.map(\.rawValue) + MacOnlyCaption.types).map { ($0, 1) })
+    @MainActor static let versions = Dictionary(uniqueKeysWithValues: (allCases.map(\.rawValue) + MacDrawing.types).map { ($0, 1) })
 }
 
 struct SDUINodeView: View {
@@ -91,30 +91,16 @@ struct SDUINodeView: View {
     private var drawn: some View {
         if let kind = SDUIKind(rawValue: node.type) {
             content(kind)
-        } else if MacOnlyCaption.types.contains(node.type), node.children.isEmpty {
-            macOnly
-        } else if MacOnlyCaption.types.contains(node.type) {
+        } else if MacDrawing.types.contains(node.type), node.children.isEmpty {
+            MacDrawing(node: node, context: context)
+        } else if MacDrawing.types.contains(node.type) {
             VStack(alignment: .leading, spacing: 12) {
-                macOnly
+                MacDrawing(node: node, context: context)
                 SDUIChildren(node: node, context: context)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             SDUIPlaceholder(type: node.type)
-        }
-    }
-
-    @ViewBuilder
-    private var macOnly: some View {
-        if let title = node.string("title"), ["runstrip", "lanes"].contains(node.type), !title.isEmpty {
-            DrawnRunsSummary(node: node, title: title)
-        } else if node.type == "graph", node.props["nodes"]?.arrayValue?.isEmpty == false {
-            VStack(alignment: .leading, spacing: 8) {
-                MacOnlyCaption(type: node.type)
-                GraphNodeList(node: node, context: context)
-            }
-        } else if !MacOnlyCaption.ghostOnly(node) {
-            MacOnlyCaption(type: node.type)
         }
     }
 

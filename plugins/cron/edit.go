@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -43,7 +44,8 @@ func editView(j *Job, cat agentpick.Catalog) sdui.Node {
 		return sdui.HStack(sdui.MutedText(key), sdui.TextField(id, values[id], placeholder))
 	}
 	rows := []sdui.Node{
-		header,
+		automation.ForInput(header, "pointer"),
+		automation.ForInput(backlogapi.FormTitle("pencil", j.Name), "touch"),
 		field("Name", fieldName, "What the job does"),
 		field("Schedule", fieldWhen, "0 9 * * 1-5, 15m or 2026-11-02T09:00:00+01:00"),
 		field("Time zone", fieldZone, "Local time; used by cron expressions"),
@@ -61,7 +63,10 @@ func editView(j *Job, cat agentpick.Catalog) sdui.Node {
 		rows = append(rows, agentpick.FormRows(cat, agentpick.FromArgs(j.Args))...)
 		rows = append(rows, field("Worktree", fieldBranch, "New worktree branch; empty for "+empty))
 	}
-	rows = append(rows, sdui.HStack(sdui.MutedText("When missed"), sdui.Select(fieldMissed, missedOptions, values[fieldMissed])))
+	rows = append(rows,
+		sdui.HStack(sdui.MutedText("When missed"), sdui.Select(fieldMissed, missedOptions, values[fieldMissed])),
+		automation.ForInput(backlogapi.Footer(j.ID, "Save", sdui.VariantPrimary), "touch"),
+	)
 	submit := sdui.Event(actSave)
 	submit.Value = map[string]any{"seen": automation.SeenOf(j, editFields)}
 	if j.Command == agentNewCommand {

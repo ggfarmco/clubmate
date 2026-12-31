@@ -53,7 +53,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | "Worktree" (only for a job that starts an agent): "new worktree ‹branch›", "the owner's worktree" or "the main checkout" | property row | all |
 | "Owner": session title, or "nobody — failures go to the inbox" | property row | all |
 | **Job page: what it does** | | |
-| "Does" diagram: schedule → action card → where ok and failed runs go. Action card: "Start an agent", "Prompt a session", "Emit an event", a command title with "plugin command", or "A command that is no longer installed" | under the rows | Mac; the caption "Drawn on the Mac" on iPhone and iPad |
+| "Does" diagram: schedule → action card → where ok and failed runs go. Action card: "Start an agent", "Prompt a session", "Emit an event", a command title with "plugin command", or "A command that is no longer installed" | under the rows | Mac; on iPhone and iPad the row "Does" says it in words: "Start an agent · Claude · Default · new session", "Send a prompt to ‹session›" or the title of the command |
 | Diagram: ok and failed counts on the ports; the prompted session as a card with its status and "prompted Jan 2" (click opens the session), or "a closed session"; ends "Runs", "Inbox" or the owner | diagram | Mac |
 | Diagram tooltips: "ok: the prompt reached the session"; "failed runs go to the owner session"; "ok runs go to the owner session"; "ok runs stay in Runs below"; "failed and missed runs post to the inbox; ok runs stay in Runs" | diagram, pointer | Mac |
 | Diagram is dim and the ok edge says "paused" while the job is paused | diagram | Mac |
@@ -64,7 +64,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | "No runs yet. The first one is in …." or "No runs yet." | in place of the runs | all |
 | "Runs · N" with counts for ok, failed, missed, running and skipped | runs header | all |
 | Runs are folded at first; a click or `h` opens them | runs header | Mac; always open on iPhone and iPad |
-| Time line: one dot for each run with a tooltip (time · status · result), a "now" line, a dashed "next" ring while the job is on, hatched "paused" spans; a click selects a run | in Runs | Mac; the caption "Drawn on the Mac" on iPhone and iPad |
+| Time line: one dot for each run with a tooltip (time · status · result), a "now" line, a dashed "next" ring while the job is on, hatched "paused" spans; a click selects a run | in Runs | Mac; iPhone and iPad have the title "Runs · ‹n›" and the legend, no line |
 | Table When, Status, Result; newest first; at most 100 runs | in Runs | all |
 | Equal runs in a row are one line ("16:20 – 15:46", "ok ×18", "same result: …") that opens and closes | table | all |
 | Run statuses: ok, failed, missed, skipped | table | all |
@@ -79,7 +79,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | The job was deleted or the run is no longer in its history: "Not Found" | page | iPhone, iPad |
 | "Sort" menu with the three columns; a choice gives the error alert "Couldn't Do That" | above the table | iPhone, iPad |
 | **Edit form** (in place of the rows, header with pencil) | | |
-| "Save" (primary; secondary on the Mac beside "Ask an agent"), "Cancel" | header | all |
+| "Save" (primary; secondary on the Mac beside "Ask an agent"), "Cancel" | Mac: header. iPhone and iPad: the bar of the sheet, "Cancel" left and "Save" right, with the name of the job over the fields | all |
 | "Name", placeholder "What the job does" | field | all |
 | "Schedule", placeholder "0 9 * * 1-5, 15m or 2026-11-02T09:00:00+01:00" | field | all |
 | "Time zone", placeholder "Local time; used by cron expressions" | field | all |
@@ -143,7 +143,7 @@ On the iPhone and the iPad the open page is in the pages of the tab, and copies 
 ## Does nothing or is missing on the phone
 
 - The Agent button sends its action with no value and the plugin drops it with no message (`plugins/cron/edit.go:273-276`). So the agent, the model and the effort of a job cannot be changed on the phone.
-- The "Does" diagram and the time line of runs show only "Drawn on the Mac". The facts that only the diagram has (which session was prompted and when, where failed runs go) are not in the rows.
+- The "Does" diagram and the time line of runs. The row "Does" says what the job starts; when the session was prompted last and where failed runs go are not in the rows.
 - No "New job" on the list and no "Ask an agent" on the job page.
 - "Sort" on the runs table gives an error; "Sort" on the help table does nothing.
 - "Duplicate" gives no page: from the list nothing opens. On the job page the phone probably selects the original again (`unverified`).

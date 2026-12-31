@@ -126,6 +126,11 @@ func Property(key, value, machine string) sdui.Node {
 	return sdui.HStack(row...)
 }
 
+func ForInput(n sdui.Node, input string) sdui.Node {
+	n.When = &sdui.When{Input: input}
+	return n
+}
+
 func Properties(rows ...sdui.Node) sdui.Node {
 	return sdui.Form(propsID, rows...)
 }

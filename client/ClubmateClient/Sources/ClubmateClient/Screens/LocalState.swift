@@ -238,7 +238,9 @@ enum ScreenField {
             if let value = fields[node.id] { props["value"] = value }
         case "document":
             let edits = fields.filter { $0.key.hasPrefix(DocumentEdit.prefix(node.id)) }
-            if !edits.isEmpty { props["draftEdits"] = .object(edits) }
+            let saved = edits.filter { !DocumentEdit.isTyped($0.key) }, typed = edits.filter { DocumentEdit.isTyped($0.key) }
+            if !saved.isEmpty { props["draftEdits"] = .object(saved) }
+            if !typed.isEmpty { props["typedEdits"] = .object(typed) }
         case "composer":
             if let value = fields[node.id] { props["text"] = value }
             props["draftStart"] = fields[ScreenModel.composerStart(node.id)]
@@ -274,13 +276,20 @@ enum ScreenField {
 }
 
 /// Web document edits share one node but each question or block has its own draft.
+/// A typed edit is the text of a field that is still open. It has its own draft, and it is no answer before the person saves it.
 public struct DocumentEdit {
     public let key: String
+    public let isTyped: Bool
+    /// The field shows the saved text again, so nothing typed is left.
+    public let isDropped: Bool
     public let text: String
     public let event: JSONValue
 
     static let separator = "/$edit/"
+    private static let typed = "typed/"
     static func prefix(_ node: String) -> String { node + separator }
+    static func isTyped(_ key: String) -> Bool { key.contains(separator + typed) }
+    static func typedKey(_ key: String) -> String { key.replacingOccurrences(of: separator, with: separator + typed) }
 
     public init?(_ node: String, _ json: String?) {
         guard let json, let event = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)),
@@ -292,7 +301,9 @@ public struct DocumentEdit {
         case "docNote": target = ""
         default: return nil
         }
-        key = Self.prefix(node) + op + "/" + target
+        isTyped = event["typed"]?.boolValue == true
+        isDropped = event["dropped"]?.boolValue == true
+        key = Self.prefix(node) + (isTyped ? Self.typed : "") + op + "/" + target
         self.text = text
         self.event = event
     }

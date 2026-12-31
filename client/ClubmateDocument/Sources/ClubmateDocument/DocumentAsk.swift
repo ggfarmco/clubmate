@@ -47,6 +47,11 @@ public final class DocumentAsk {
         if !moves { posted = task }
     }
 
+    /// Saves the text that is still in the fields. False: there was none.
+    public func commit() async -> Bool {
+        await controller?.commitAsk() ?? 0 > 0
+    }
+
     private var leaving = false
 
     public func prepareBack() async -> Bool {
@@ -54,7 +59,7 @@ public final class DocumentAsk {
         guard let controller else { return true }
         leaving = true
         defer { leaving = false }
-        guard await controller.commitAsk() else { return false }
+        guard await controller.commitAsk() != nil else { return false }
         await posted?.value
         return controller === self.controller
     }

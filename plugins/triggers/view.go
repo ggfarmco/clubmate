@@ -109,7 +109,7 @@ func triggerView(t *Trigger, triggers []*Trigger, titles map[string]string, shap
 	var body []sdui.Node
 	if drawn {
 		flow.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(automation.ActOpen), sdui.OnSelect: sdui.Event(actOpenEdge)}
-		body = append(body, sdui.Form(t.ID+captionSuffix, sdui.MutedText(caption)), flow)
+		body = append(body, automation.ForInput(sdui.Form(t.ID+captionSuffix, sdui.MutedText(caption)), "pointer"), flow)
 	}
 	if len(t.History) == 0 {
 		body = append(body, automation.Properties(append(rows, automation.Property("Runs", "No runs yet.", ""))...))

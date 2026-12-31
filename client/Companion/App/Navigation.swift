@@ -110,6 +110,18 @@ final class AppNavigation {
 
     var voiceDock: CGRect? { voiceDocks.last?.frame }
 
+    /// Where the tab bar of each tab begins, on the screen.
+    private var tabBars: [CompanionTab: CGFloat] = [:]
+
+    /// The top of the tab bar that shows under the page or under the list.
+    var tabBar: CGFloat? {
+        (layout == .compact ? !hidesTabBar(listTab) : listShown) ? tabBars[listTab] : nil
+    }
+
+    func noteTabBar(_ top: CGFloat, of tab: CompanionTab) {
+        if tabBars[tab] != top { tabBars[tab] = top }
+    }
+
     private struct OpenIdea {
         let owner: ScreenRef
         let sheet: ScreenRef
@@ -198,6 +210,9 @@ final class AppNavigation {
     }
 
     var path: [StackEntry] { path(listTab) }
+
+    /// The workspace of the page on the screen: an entry of the Inbox can be from another one.
+    var shownWorkspace: WorkspaceKey? { path.last?.workspace ?? workspaceKey }
 
     func tabs(_ model: CompanionModel) -> [CompanionTab] {
         if let known = knownTabs.tabs(for: workspaceKey, live: liveTabs(model)?.tabs) { return known }
@@ -328,6 +343,7 @@ final class AppNavigation {
         case .task(let number):
             return "#\(number)"
         case .screen(let route, let params):
+            if let kind = CaptureKind.allCases.first(where: { $0.route == route }) { return kind.title }
             if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
             if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
             if route == ScreenRoute.people { return "People" }
@@ -480,7 +496,9 @@ final class AppNavigation {
         shownSession = id
     }
 
-    func openSession(_ id: String) {
+    /// A session that a page names lives in the workspace of that page. One of another workspace opens over the page.
+    func openSession(_ id: String, in key: WorkspaceKey? = nil) {
+        if let key, key != workspaceKey { return push(.session(id), from: origin(), in: key) }
         if tab != .agents { switchTab(.agents) }
         select(id, tab: .agents)
         asksUnfold(path.last?.destination)
@@ -537,18 +555,14 @@ final class AppNavigation {
         if inboxInColumn(listTab) {
             return setDetail([StackEntry(destination, origin: origin, workspace: key == workspaceKey ? nil : key)], tab: listTab)
         }
-        if stacks.workspace != key {
-            switchWorkspace(computer: key.computer, workspace: key.workspace)
-            if !isTop(.inbox) { push(.inbox) }
-        }
-        push(destination, from: origin)
+        push(destination, from: origin, in: key)
     }
 
     func openWaiting(_ item: NeedsYouItem) {
         readingView = false
         if besideList(listTab) {
             openInbox()
-        } else if stacks.workspace == item.place, !isTop(.inbox) {
+        } else if !isTop(.inbox) {
             push(.inbox)
         }
         pushFromInbox(item.destination, in: item.place)
@@ -563,11 +577,11 @@ final class AppNavigation {
         switch destination {
         case .inbox:
             reach(.inbox)
-        case .section where workspaceKey != key:
+        case .section where shownWorkspace != key:
             switchWorkspace(computer: key.computer, workspace: key.workspace)
             reset(.agents, destination)
         case .section:
-            push(destination, from: origin())
+            push(destination, from: origin(), in: key)
         default:
             guard !isTop(destination) else { return }
             push(destination, from: origin(), in: key)
@@ -633,7 +647,7 @@ final class AppNavigation {
     }
 
     var askColumn: Bool {
-        guard let askAside, askColumnFits, path(.agents).last?.destination == askAside.doc, let key = workspaceKey else { return false }
+        guard let askAside, askColumnFits, let doc = path(.agents).last, doc.destination == askAside.doc, let key = doc.workspace ?? workspaceKey else { return false }
         return screens?.screens(key)?.isOpen(askAside.aside) == true
     }
 

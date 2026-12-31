@@ -113,7 +113,9 @@ private struct MoreSectionsList: View {
                     HStack(spacing: 12) {
                         RowIcon(systemImage: section.icon, tint: selected ? .accentColor : nil)
                         Text(section.title)
-                            .lineLimit(1)
+                            .wholeText()
+                        Spacer(minLength: 8)
+                        RowChevron()
                     }
                     .frame(minHeight: 44)
                     .tag(section.id)

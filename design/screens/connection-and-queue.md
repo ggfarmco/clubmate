@@ -185,7 +185,7 @@ Paired devices, the relay and the computers that this Mac uses are in Settings �
 | Today | Place |
 |---|---|
 | Terminals, Neovim, VS Code and lazygit are not listed | iPhone, iPad: More |
-| "Drawn on the Mac" for a diagram; "Terminal — open it on the Mac" for a terminal | iPhone, iPad: in place of the node |
+| "Terminal — open it on the Mac" for a terminal; a diagram of the Mac is left out with no words | iPhone, iPad: in place of the node |
 | "‹node› isn't supported on the phone", "Update Clubmate on this phone to see it." | iPhone, iPad: in place of the node |
 | "Answer on the Mac" for a question that the phone cannot draw | iPhone, iPad: card |
 | "Can't ‹answer› — ‹Mac› is offline · as of ‹time›"; "Can't ‹answer› — access revoked" | iPhone, iPad: next to controls that are off |

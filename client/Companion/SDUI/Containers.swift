@@ -273,11 +273,34 @@ private struct PropertyRow: View {
 extension SDUINode {
     private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript", "decision", "board"]
 
+    /// The page ends with an empty state that stands in the middle of the free space.
+    var centresEmpty: Bool {
+        type == "empty" ? bool("center") == true : ["stack", "scroll", "keys"].contains(type) && children.last?.centresEmpty == true
+    }
+
     var scrollsItself: Bool {
         if Self.scrolling.contains(type) { return true }
         if type == "document", string("size") != "fit" { return true }
         if type == "timedays" { return false }
         return children.contains(where: \.scrollsItself)
+    }
+}
+
+/// An empty state in the middle needs a page as high as the free space. A page with larger text still scrolls.
+struct FillsScroll: ViewModifier {
+    let on: Bool
+    @State private var room = 0.0
+
+    func body(content: Content) -> some View {
+        content
+            .frame(minHeight: on ? room : nil, alignment: .top)
+            .background(alignment: .top) {
+                if on {
+                    Color.clear
+                        .containerRelativeFrame(.vertical)
+                        .onGeometryChange(for: Double.self) { $0.size.height } action: { room = $0 }
+                }
+            }
     }
 }
 
@@ -291,7 +314,7 @@ private struct ScrollsUnlessNested: ViewModifier {
             content.environment(\.sduiFramed, true)
         } else {
             ScrollView {
-                content.padding(.vertical, 12).coordinateSpace(.named(PageHeaderColumn.space))
+                content.padding(.vertical, 12).modifier(FillsScroll(on: node.centresEmpty)).coordinateSpace(.named(PageHeaderColumn.space))
             }
             .modifier(ReadingScroll())
             .scrollDismissesKeyboard(.interactively)
@@ -357,7 +380,7 @@ struct ScrollNode: View {
             column
         } else {
             ScrollView {
-                column.padding(.vertical, 12).coordinateSpace(.named(PageHeaderColumn.space))
+                column.padding(.vertical, 12).modifier(FillsScroll(on: node.centresEmpty)).coordinateSpace(.named(PageHeaderColumn.space))
             }
             .modifier(ReadingScroll())
             .scrollDismissesKeyboard(.interactively)

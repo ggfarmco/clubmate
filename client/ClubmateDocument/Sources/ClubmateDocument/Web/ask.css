@@ -345,7 +345,6 @@ html.ask textarea::placeholder { color: var(--muted); }
 }
 .btn:hover { background: var(--hover); }
 .btn.primary { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--bg); font-weight: 600; }
-.btn.primary kbd.k { color: inherit; border-color: currentColor; opacity: 0.75; }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.danger { color: var(--danger); border-color: var(--danger) !important; }
 .btn.dim { opacity: 0.55; }
@@ -420,6 +419,7 @@ html.ask textarea::placeholder { color: var(--muted); }
 .cq-opt .lbl { font-weight: 600; }
 .cq-opt .desc { color: var(--text-2); font-size: 0.92em; min-width: 0; overflow-wrap: anywhere; }
 .cq-opt .hintw { color: var(--muted); font-size: 0.85em; }
+html.native-chrome .cq-opt .num { display: none; }
 .cq-opt .num { margin-left: auto; flex: none; color: var(--muted); font-size: 0.78em; }
 .cq-opt.other .lbl { font-weight: 400; color: var(--text-2); }
 .cq-opt.other.picked .lbl { font-weight: 600; color: var(--text); }
@@ -621,7 +621,6 @@ html.dock #ask-footer:not([hidden]) { display: flex; }
 }
 
 @media (max-width: 640px) and (hover: none) {
-  .cq-opt .num { display: none; }
   .cq-opt { padding: 9px 6px !important; min-height: 44px; }
 }
 

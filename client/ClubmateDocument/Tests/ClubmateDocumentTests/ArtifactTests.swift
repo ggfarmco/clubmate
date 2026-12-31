@@ -36,7 +36,8 @@ final class ArtifactTests: XCTestCase {
 }
 
 extension ArtifactTests {
-    private func showAsk(_ page: DocumentController, edits: [[String: String]], queued: [[String: String]] = [], saved: Bool = false) async throws {
+    private func showAsk(_ page: DocumentController, edits: [[String: String]], queued: [[String: String]] = [], saved: Bool = false, typed: [String] = []) async throws {
+        page.typed = typed
         let url = try XCTUnwrap(Bundle.module.url(forResource: "phone-ask", withExtension: "json", subdirectory: "Fixtures"))
         let data = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let html = try XCTUnwrap(data["html"] as? String)
@@ -87,8 +88,9 @@ extension ArtifactTests {
         ask.controller = page
         let draft = ["op": "comment", "b": "b1", "text": "first", "previous": ""]
         try await showAsk(page, edits: [draft])
-        var received: [String] = []
+        var received: [String] = [], typed: [String] = []
         page.onAsk = { json in
+            if DocumentEditMark(json).typed { return typed.append(json) }
             ask.post(json) {
                 await Task.yield()
                 received.append(json)
@@ -105,6 +107,11 @@ extension ArtifactTests {
             """)
         XCTAssertEqual(focused as? Bool, true)
         XCTAssertTrue(received.isEmpty)
+        for _ in 0..<100 where typed.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        let killed = DocumentController(kind: .ask)
+        try await showAsk(killed, edits: [draft], typed: typed)
+        let unsaved = try await run(killed, "return document.querySelector('.cm-comment textarea')?.value") as? String
+        XCTAssertEqual(unsaved, "second", "text that was typed and not saved comes back in its open field")
         let ready = await ask.prepareBack()
         XCTAssertTrue(ready)
         page.close()
@@ -169,5 +176,14 @@ extension ArtifactTests {
         for _ in 0..<100 where events.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         let commits = try events.map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
         XCTAssertEqual(commits, notes)
+    }
+}
+
+private struct DocumentEditMark {
+    let typed: Bool
+
+    init(_ json: String) {
+        let event = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        typed = event?["typed"] as? Bool == true
     }
 }
