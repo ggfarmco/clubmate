@@ -363,12 +363,33 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	return s.viewOf(fromTurn, since, always, false)
 }
 
+// restoreImagesLocked writes the images that only the log holds to the disk, away from the lock, and draws their messages again.
+func (s *session) restoreImagesLocked() {
+	lost := s.sent.TakeLost()
+	if lost == nil || s.deleted {
+		return
+	}
+	go func() {
+		restored := lost.Restore()
+		s.mu.Lock()
+		for id, refs := range restored {
+			if i, ok := s.index[key(entryUser, id)]; ok {
+				s.entries[i].Images = refs
+				s.touch(s.entries[i])
+			}
+		}
+		s.mu.Unlock()
+		s.changed(changeUpdate, false)
+	}()
+}
+
 // viewOf copies the transcript. A view with shared entries takes the copy of the view before for each entry that did not
 // change, so its reader changes none of them.
 func (s *session) viewOf(fromTurn int, since *cursor, always func(*entry) bool, shared bool) transcriptView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
+	s.restoreImagesLocked()
 	v := transcriptView{Session: s.rec.hideStart(), Modes: slices.Clone(s.modes), Configs: slices.Clone(s.configs), Usage: s.usage, Commands: slices.Clone(s.commands), Turns: slices.Clone(s.turns), ReviewStates: maps.Clone(s.reviewStates)}
 	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed, v.Session.HubAsks = nil, nil, nil, false, nil
 	v.Session.PermAskedAt, v.Session.LastEnd = nil, nil
@@ -991,6 +1012,7 @@ func (s *session) applyPrompt(e envelope) {
 		s.senders = append(s.senders, req.FromTitle)
 	}
 	fillPrompt(en, req)
+	en.Images = s.sent.Show(id, req.Prompt)
 	if req.Gate != nil {
 		en.Gate = req.Gate
 	}

@@ -512,34 +512,41 @@ func (c *nodeCache) get(key nodeKey, build func() builtNode) builtNode {
 	return c.built
 }
 
+func userEntryNode(sc screen, en *entry) sdui.Node {
+	if en.Review != nil {
+		return reviewCard(sc, en)
+	}
+	n := sdui.Message("user", shownPrompt(en.Text), promptAttachments(en.Content, sc.View.Session.Worktree))
+	if len(en.Images) > 0 {
+		n.Props["images"] = en.Images
+	}
+	if en.Voice != nil {
+		n = sdui.Message("user", en.Text, nil)
+		n.Props["heard"] = en.Voice.Heard
+	}
+	if en.Spoken {
+		n.Props["spoken"] = true
+	}
+	if en.From != "" {
+		n.Props["from"] = cmp.Or(sc.FromTitles[en.From], fromAnother)
+	}
+	if en.Gate != nil {
+		n.Props["gate"] = gateMessageProp(*en.Gate)
+	}
+	if en.cursor != "" {
+		n.Props["rewind"] = en.Turn
+	}
+	sentAt(n, en)
+	n.ID = entryNodeID(sc.View.Session.ID, en)
+	return n
+}
+
 func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 	sid := sc.View.Session.ID
 	root := sc.View.Session.Worktree
 	switch en.Kind {
 	case entryUser:
-		if en.Review != nil {
-			return reviewCard(sc, en), true
-		}
-		n := sdui.Message("user", shownPrompt(en.Text), promptAttachments(en.Content, root))
-		if en.Voice != nil {
-			n = sdui.Message("user", en.Text, nil)
-			n.Props["heard"] = en.Voice.Heard
-		}
-		if en.Spoken {
-			n.Props["spoken"] = true
-		}
-		if en.From != "" {
-			n.Props["from"] = cmp.Or(sc.FromTitles[en.From], fromAnother)
-		}
-		if en.Gate != nil {
-			n.Props["gate"] = gateMessageProp(*en.Gate)
-		}
-		if en.cursor != "" {
-			n.Props["rewind"] = en.Turn
-		}
-		sentAt(n, en)
-		n.ID = entryNodeID(sid, en)
-		return n, true
+		return userEntryNode(sc, en), true
 	case entryReport:
 		n := sdui.Message(entryAgent, "", nil)
 		n.Props["docCards"] = en.DocCards

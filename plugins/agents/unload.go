@@ -68,6 +68,7 @@ func (s *session) unloadLocked() {
 	s.endTextsLocked()
 	s.log.Flush()
 	s.transcriptState = transcriptState{index: map[string]int{}}
+	s.sent.TakeLost()
 	s.loaded = false
 }
 

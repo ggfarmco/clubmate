@@ -4,10 +4,13 @@ public struct FlowLayout: Layout {
     let spacing: CGFloat
     let rowSpacing: CGFloat
     let centred: Bool
+    let hugs: Bool
 
-    /// `centred` puts the views of one row on one middle line, not on one top edge.
-    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil, centred: Bool = false) {
+    /// `centred` puts the views of one row on one middle line, not on one top edge. `hugs` takes the width of the widest row, not
+    /// the width it is offered.
+    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil, centred: Bool = false, hugs: Bool = false) {
         self.spacing = spacing
+        self.hugs = hugs
         self.rowSpacing = rowSpacing ?? spacing
         self.centred = centred
     }
@@ -15,7 +18,7 @@ public struct FlowLayout: Layout {
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = frames(subviews, width: proposal.width ?? .infinity)
         let width = frames.map(\.maxX).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: frames.map(\.maxY).max() ?? 0)
+        return CGSize(width: hugs ? width : proposal.width ?? width, height: frames.map(\.maxY).max() ?? 0)
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

@@ -3219,10 +3219,10 @@
         "right": "work.see",
         "title": "Agent image",
         "hidden": true,
-        "description": "An image an agent message of the session names (an images entry of agents.transcript) or a screenshot of its result (items of a shots node), for clients that can't read the Mac's files. Returns {mimeType, data} with data base64; fails for any other path and for files over 8 MiB. The optional side (shorter side in px, clamped 64–1024) returns a reduced copy turned upright, and the reply has scaled: true when the image was shrunk. Non-destructive.",
+        "description": "An image a message of the session names or carries (an images entry of agents.transcript) or a screenshot of its result (items of a shots node), for clients that can't read the Mac's files. Returns {mimeType, data} with data base64; fails for any other path and for files over 8 MiB. The optional side (shorter side in px, clamped 64–1024) returns a reduced copy turned upright, and the reply has scaled: true when the image was shrunk. Non-destructive.",
         "args": {
           "properties": {
-            "session": {"type": "string", "description": "Session whose agent message names the image."},
+            "session": {"type": "string", "description": "Session whose message names or carries the image."},
             "path": {"type": "string", "description": "Absolute path, as in the entry's images."}
           },
           "required": ["session", "path"]

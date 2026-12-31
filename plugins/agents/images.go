@@ -13,7 +13,7 @@ import (
 	"clubmate/plugins/agents/internal/imaging"
 )
 
-var errImageUnnamed = errors.New("no agent message of this session names that image")
+var errImageUnnamed = errors.New("no message of this session has that image")
 
 type imageArgs struct {
 	Session string `json:"session"`

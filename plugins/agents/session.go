@@ -73,6 +73,7 @@ type session struct {
 	spent spendLog
 
 	results transcript.Keeper
+	sent    transcript.SentImages
 
 	transcriptState
 	runState
