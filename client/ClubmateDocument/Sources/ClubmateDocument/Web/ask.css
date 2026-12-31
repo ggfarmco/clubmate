@@ -13,7 +13,7 @@ html.ask #doc {
 }
 
 @media (hover: hover) {
-  html.ask:not(.native-chrome) #doc { padding-left: max(var(--inset, 24px), 36px); padding-right: max(var(--inset, 24px), 36px); }
+  html.ask:where(:not(.native-chrome)) #doc { padding-left: max(var(--inset, 24px), 36px); padding-right: max(var(--inset, 24px), 36px); }
 }
 
 html.ask.native-chrome #doc { padding-bottom: calc(var(--bottom, 0px) + 16px); }

@@ -213,7 +213,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             lastOffset = y
             lastTop = top
         }
-        if lastOffset != nil { onScroll?(y + scrollView.adjustedContentInset.top) }
+        // A pull past the end is not a place where the page can stay, so the bar must not see it.
+        let last = scrollView.contentSize.height + top + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+        if lastOffset != nil { onScroll?(min(y + top, max(last, 0))) }
     }
     #endif
 
@@ -313,7 +315,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         if kind == .artifact {
             await call("clubmateTrack(y)", ["y": y], in: .defaultClient)
         } else {
-            await call("window.clubmate.track(y)", ["y": y])
+            #if os(iOS)
+            let keep = true
+            #else
+            let keep = false
+            #endif
+            await call("window.clubmate.track(y, keep)", ["y": y, "keep": keep])
         }
     }
 

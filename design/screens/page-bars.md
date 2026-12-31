@@ -20,5 +20,5 @@ No page hides its bar on scroll, and a tap on the text changes no bar.
 |---|---|
 | Reading View, ⌃⌘F and the menu bar: no bars, no list column | iPad, by the user only |
 | Bar hidden while typing on a landscape iPhone with waiting messages, or offline with accessibility text | session |
-| A page that is shorter than the screen moves a little under the finger and comes back | all |
-| A turn of the device keeps the text that was at the top | all |
+| A page that is shorter than the screen moves a little under the finger and comes back; a pull past the end does not bring its title into the bar | all |
+| A turn of the device keeps the text that was at the top | all, not an HTML document |

@@ -14,7 +14,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | With the iPad keyboard open in a session, rotate from 834 to 1210 pt and back. Also resize from 375 × 765 pt to 1210 × 834 pt and back. The active chat keeps focus and the insertion point or the full selection across both changes for the same unchanged draft. An unfocused editor stays unfocused. | session |
 | iPad above 1000 pt: room for a third column on some pages | screen |
 | The tab bar gets small when you scroll down | iPhone, bottom |
-| The tab bar is hidden on a session, a request, a gate page, an ask document and a reading page | iPhone |
+| The tab bar is hidden on a session, a request, a gate page and an ask document | iPhone |
 | Tabs as icon and word at the bottom of the list column | iPad |
 | Each visited tab stays alive with its own pages | both |
 | "Show List" / "Hide List" (⌃⌘S) | iPad, button and View menu |
@@ -23,9 +23,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Action | Result |
 |---|---|
-| Scroll down at least 40 pt, past 172 pt from the top | The header and the iPhone tab bar hide. A thin line tracks progress. |
-| Scroll up 24 pt, tap the text or press Esc outside a field | The header comes back. |
-| Turn on VoiceOver, Switch Control or Reduce Motion | The header stays visible. |
+| Scroll a page | The header stays; see `page-bars.md`. |
 | Hide the list on iPad | The page uses the available width. A decision page has 28 pt margins. Document text is at most 780 pt wide. |
 | Close and reopen the Wiki chat in the same workspace | The draft stays with the workspace after a failed send and a restart. A successful send clears only the text that was sent. |
 

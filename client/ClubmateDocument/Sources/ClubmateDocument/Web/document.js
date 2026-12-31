@@ -118,6 +118,61 @@
 
   let tracking = false;
   let place = null;
+
+  // A turn of the device lays the text out again, and WebKit then loses the place. Keep the block at the top of the screen where it was.
+  // `innerWidth` changes later than the layout, so the width of the text says that the page turned.
+  let keeping = false;
+  let mark = null;
+  let held = 0;
+  let markWidth = doc.clientWidth;
+  const topBlock = () => {
+    let found = null;
+    for (const el of doc.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, pre, tr, dt, dd, summary, img, .mermaid-diagram')) {
+      const { top, bottom, height } = el.getBoundingClientRect();
+      if (height === 0 || bottom <= 0 || el.closest('.wiki-margin, .wiki-fold')) continue;
+      if (top > 0) return found ?? el;
+      found = el;
+    }
+    return found;
+  };
+  const setMark = () => {
+    if (!keeping) return;
+    markWidth = doc.clientWidth;
+    const el = window.scrollY > 0 ? (hooks.topBlock ?? topBlock)() : null;
+    if (!el) {
+      mark = null;
+      return;
+    }
+    const { top, height } = el.getBoundingClientRect();
+    mark = { el, top, part: top < 0 ? top / height : null };
+  };
+  const holdMark = () => {
+    if (!mark?.el.isConnected || performance.now() > held) return;
+    const { top, height } = mark.el.getBoundingClientRect();
+    const off = top - (mark.part == null ? mark.top : mark.part * height);
+    if (Math.abs(off) > 1) window.scrollBy({ top: off, behavior: 'instant' });
+  };
+  const turned = () => {
+    if (!keeping || doc.clientWidth === markWidth) return false;
+    markWidth = doc.clientWidth;
+    const running = performance.now() < held;
+    held = performance.now() + 800;
+    if (mark) place = null;
+    holdMark();
+    const step = () => {
+      holdMark();
+      if (performance.now() < held) requestAnimationFrame(step);
+    };
+    if (!running) requestAnimationFrame(step);
+    return true;
+  };
+  addEventListener('scroll', () => {
+    if (turned()) return;
+    if (performance.now() < held) holdMark(); else setMark();
+  }, { passive: true });
+  addEventListener('resize', turned);
+  addEventListener('touchstart', () => { held = 0; }, { capture: true, passive: true });
+
   const settle = () => {
     if (place == null) return;
     window.scrollTo(0, place);
@@ -127,8 +182,10 @@
     if (tracking && place == null) post({ type: 'scroll', value: window.scrollY });
   }, { passive: true });
   ['wheel', 'keydown', 'mousedown', 'touchstart'].forEach((name) => addEventListener(name, () => { place = null; }, { capture: true, passive: true }));
-  const track = (y) => {
+  const track = (y, keep) => {
     tracking = true;
+    keeping = keep;
+    setMark();
     if (y == null) return;
     place = y;
     settle();
@@ -382,6 +439,7 @@
     settle();
     errors.forEach((error) => (hooks.mermaidError ? hooks.mermaidError(error) : post({ type: 'mermaidError', index: error.index, message: error.message })));
     hooks.afterBody?.();
+    if (mark && !mark.el.isConnected) setMark();
     height();
     fades();
     return true;
