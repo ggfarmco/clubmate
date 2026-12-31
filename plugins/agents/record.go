@@ -424,6 +424,8 @@ type pendingSummary struct {
 
 	first string
 	more  int
+	// ageless says that At is only the last activity of the session, since the start of the wait is not stored.
+	ageless bool
 }
 
 type sessionStore interface {

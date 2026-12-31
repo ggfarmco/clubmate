@@ -46,6 +46,7 @@ type inboxEntry struct {
 	Since  time.Time
 	Key    string
 	Talk   *agentsapi.NeedTalk
+	Need   *needCard
 	Asks   []inboxAsk
 }
 
@@ -54,6 +55,7 @@ type inboxAsk struct {
 	Label string
 	Words string
 	Since time.Time
+	Need  *needCard
 }
 
 type inboxMemo struct {
@@ -120,9 +122,9 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		entry.Own = askHeaderWord(*info.record) == askHeaderWhy
 		switch {
 		case entry.Gate:
-			entry.Label, entry.Words, entry.Point = info.Title, needWordsUnder(info, ""), info.gatePoint
+			entry.Label, entry.Words, entry.Point, entry.Need = info.Title, needWordsUnder(info, ""), info.gatePoint, needCardOf(info)
 		case entry.Card:
-			entry.Label, entry.Words, entry.Talk = info.Title, needWordsUnder(info, ""), info.entry.Talk
+			entry.Label, entry.Words, entry.Talk, entry.Need = info.Title, needWordsUnder(info, ""), info.entry.Talk, needCardOf(info)
 		case entry.Open:
 		case info.browserWaits(), info.PendingSummary != nil:
 			entry.Words = needWordsUnder(info, "")
@@ -180,7 +182,9 @@ func asksUnder(infos []sessionInfo, kids map[string][]int, root int, since time.
 	add := func(host, asker int, t time.Time) {
 		words := cmp.Or(needWordsUnder(infos[asker], ""), infos[asker].AskDocLine)
 		if i, ok := at[host]; ok {
-			out[i].Words = cmp.Or(out[i].Words, words)
+			if out[i].Words == "" && words != "" {
+				out[i].Words, out[i].Need = words, needCardOf(infos[asker])
+			}
 			return
 		}
 		at[host] = len(out)
@@ -188,7 +192,7 @@ func asksUnder(infos []sessionInfo, kids map[string][]int, root int, since time.
 		if infos[host].Kind == kindRun {
 			id = runPrefix + id
 		}
-		out = append(out, inboxAsk{ID: id, Label: cmp.Or(infos[host].Title, newSessionText), Words: words, Since: t})
+		out = append(out, inboxAsk{ID: id, Label: cmp.Or(infos[host].Title, newSessionText), Words: words, Since: t, Need: needCardOf(infos[asker])})
 	}
 	seen := map[int]bool{}
 	var walk func(i, host int)

@@ -81,7 +81,7 @@ func (a *app) needsBody(ctx context.Context, ws, id string, needs []Need, mac bo
 		return sdui.Empty(textNoNeeds)
 	}
 	if !mac {
-		return sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", rows, ""), actionOpen))
+		return sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", rows, ""), actionOpen)).WithPhoneItems(a.needPhoneItems(ws, needs, rows))
 	}
 	pick := slices.Clone(rows)
 	for i := range pick {
@@ -108,6 +108,41 @@ func (a *app) needsPageRows(ws, id string, needs []Need, mac bool) []sdui.Item {
 		rows = append(rows, sdui.Item{ID: "stuck", Label: wordStuck, Section: true})
 	}
 	return append(rows, stuck...)
+}
+
+// needPhoneItems has the same ids in the same order as rows. The phone counts the age itself, so the words leave the time out.
+func (a *app) needPhoneItems(ws string, needs []Need, rows []sdui.Item) []sdui.PhoneItem {
+	facts := map[string]sdui.PhoneItem{}
+	for _, s := range a.stuckForMe(ws) {
+		facts[a.cardTarget(ws, s.Card.ID)] = sdui.PhoneItem{Detail: a.boardLabel(ws, s.Board.Title), Since: knownTime(s.Since)}
+	}
+	for _, n := range needs {
+		c, ok := a.store.card(ws, n.ID)
+		if !ok {
+			continue
+		}
+		by, rule := a.needWords(ws, c, n)
+		it := sdui.PhoneItem{Since: knownTime(n.Since)}
+		if n.Deadline != nil {
+			it.Deadline, rule = &sdui.PhoneDeadline{At: *n.Deadline, By: n.DeadlineBy}, ""
+		}
+		it.Detail = joinRow(n.Reply, by, rule, a.boardLabel(ws, n.Label))
+		facts[a.cardTarget(ws, n.ID)] = it
+	}
+	out := make([]sdui.PhoneItem, 0, len(rows))
+	for _, row := range rows {
+		it := facts[row.ID]
+		it.ID, it.Label, it.Icon, it.Section = row.ID, row.Label, row.Icon, row.Section
+		out = append(out, it)
+	}
+	return out
+}
+
+func knownTime(at time.Time) *time.Time {
+	if at.IsZero() {
+		return nil
+	}
+	return &at
 }
 
 func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {

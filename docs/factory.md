@@ -545,17 +545,18 @@ The stage `tidy` brings the lessons of all roles inside the step prompt (`Prompt
 
 ### The pages of a day
 
-Three pages show the record; they store nothing of their own. The same code draws the Mac and the phone; an old phone build draws the same rows as plain ones.
+Four pages show the record; they store nothing of their own. The same code draws the Mac and the phone; an old phone build draws the same rows as plain ones.
 
 | Page | What it shows | Files |
 |---|---|---|
 | Daily retro (`day:fd_…`, or `day` for the newest) | the result, the problems (`Agreed`, `Not agreed`, `Not discussed`), the cleanup with its table, the stages with time and spend, the agents | `view_day.go` |
+| Decision (`daytopic:fd_…?problem=…`), iPhone and iPad | one agreed problem: why, the decision, who agreed, the lessons, the backlog ideas, the cards. On the Mac the same text unfolds under its row in the day | `view_day.go` |
 | Discussion (`daytalk:fd_…?problem=…&agent=…`) | what each agent wrote, by problem or by agent, with who answered whom; Open session for one agent | `view_day_talk.go` |
 | Memory cleanup (`daytidy:fd_…?role=…`) | the lessons of a role or an agent in seven groups (`TidyRows`): not needed, written elsewhere, merged, moved, backlog idea, changed, kept | `view_day_tidy.go` |
 
 The words are pure functions in `rules_day_words.go`. The counts beside the heading of a small cleanup (`1 lesson merged, 2 removed`) are the groups of the page Memory cleanup over all its agents.
 
-- **Way in.** The row Daily retro of the sidebar and of the phone's Factory screen opens the newest day. On the Mac the other days are a list at the right. The row shows the date or `working`, with no colour, count or bell, and is there from the first retro on. Daily retro is a place, so it has no Back; the other two go back to it.
+- **Way in.** The row Daily retro of the sidebar and of the phone's Factory screen opens the newest day. On the Mac the other days are a list at the right. The row shows the date or `working`, with no colour, count or bell, and is there from the first retro on. Daily retro is a place, so it has no Back; the other pages go back to it. On the iPhone and the iPad a row of Agreed opens the page Decision, and Back shows the same day at the same place. A lesson on the profile of an agent opens the decision, and Back returns to the profile.
 - **While it runs** the page shows the stage and who is done. The answers stay hidden until the discussion ends.
 - **Undo the cleanup** (U) asks first and is there only for the newest cleanup that stands; an older one names the day to undo first, and while a cleanup runs the page says so in place of the button. While the cleanup is off, Run the cleanup (R) is in its place, but not while a day is open. Bring back (B) gives one lesson to each agent that had it and says when an agent has no room for it. When a lesson could not come back, the page names the agent.
 - **Limits.** The day list has 60 days. All problems stops after 600 answers and asks to pick a problem. A group shows 5 lessons, then 25 more at a time. After 60 days the pages say that the texts are gone.

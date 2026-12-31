@@ -27,6 +27,8 @@ func (r *dayRoom) open(ctx context.Context, s *roomScene, p sdui.Params) error {
 		s.id = dayPage(d.ID)
 	case kindDayTalk:
 		s.id = talkPage(d.ID, p["problem"], p[paramAgent])
+	case kindDayTopic:
+		s.id = topicPage(d.ID, p["problem"])
 	case kindDayTidy:
 		s.id = tidyPage(d.ID, p["role"])
 	default:
@@ -44,7 +46,7 @@ func (r *dayRoom) open(ctx context.Context, s *roomScene, p sdui.Params) error {
 	return nil
 }
 
-// names says that the role and the talk of the address are in this retro.
+// names says that the role, the talk and the decision of the address are in this retro.
 func (r *dayRoom) names(ctx context.Context, s *roomScene, p sdui.Params) bool {
 	if p["role"] != "" {
 		day, _ := s.dayScene(s.ws, s.id, strings.TrimPrefix(s.id, kindDayTidy+":"), true)
@@ -52,7 +54,13 @@ func (r *dayRoom) names(ctx context.Context, s *roomScene, p sdui.Params) bool {
 			return false
 		}
 	}
-	if p[paramView] != kindDayTalk {
+	switch p[paramView] {
+	case kindDayTopic:
+		day, _ := s.dayScene(s.ws, s.id, p["day"], false)
+		_, ok := agreedTopic(day.day, p["problem"])
+		return ok
+	case kindDayTalk:
+	default:
 		return true
 	}
 	_, ref := pageOf(s.id)
@@ -65,6 +73,8 @@ func (r *dayRoom) draw(ctx context.Context, s roomScene, mac bool) sdui.Node {
 	switch kind {
 	case kindDayTalk:
 		return s.dayTalkView(ctx, s.ws, s.id, ref, mac)
+	case kindDayTopic:
+		return s.dayTopicView(ctx, s.ws, s.id, ref, mac)
 	case kindDayTidy:
 		return s.dayTidyView(ctx, s.ws, s.id, ref, mac)
 	}

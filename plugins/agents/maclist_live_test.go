@@ -107,7 +107,7 @@ func TestQuestionAndAnswerKeepTheirTouchGlyphs(t *testing.T) {
 	rec.ID, rec.Title, rec.Status = "beta", "Beta", statusWaiting
 	row := sessionRow{Rec: rec}
 	d := macDraw{index: &listIndex{}, rows: map[string]sessionRow{rec.ID: row}, now: time.Now()}
-	item, _, ok := d.asker(inboxAsk{ID: rec.ID, Words: "How many workers?"})
+	item, _, _, ok := d.asker(inboxAsk{ID: rec.ID, Words: "How many workers?"})
 	require.True(t, ok)
 	require.Equal(t, "How many workers?", item.Second)
 	require.Equal(t, "exclamationmark.circle", item.TouchIcon)

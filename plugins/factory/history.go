@@ -84,7 +84,7 @@ func (a *app) pageExists(ws, id string) bool {
 		card, _, _, _ := agentsapi.CutAskDocPage(id)
 		_, ok := a.store.card(ws, card)
 		return ok
-	case kindDay, kindDayTalk, kindDayTidy:
+	case kindDay, kindDayTalk, kindDayTopic, kindDayTidy:
 		_, ok := a.dayOf(ws, base)
 		return ok
 	case kindGate:
@@ -126,7 +126,7 @@ func (a *app) defaultBack(ws, id string) string {
 	case kindDoc:
 		card, _, _, _ := agentsapi.CutAskDocPage(id)
 		return cardPage(card)
-	case kindDayTalk, kindDayTidy:
+	case kindDayTalk, kindDayTopic, kindDayTidy:
 		return dayPage(base)
 	case kindAgent:
 		if _, ok := a.store.board(ws, q.Get("board")); ok {
@@ -217,6 +217,8 @@ func (a *app) pageName(ws, id string) string {
 		return nameDay
 	case kindDayTalk:
 		return nameDayTalk
+	case kindDayTopic:
+		return nameDayTopic
 	case kindDayTidy:
 		return nameDayTidy
 	case kindGate:

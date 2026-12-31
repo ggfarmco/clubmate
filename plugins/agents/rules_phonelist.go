@@ -34,6 +34,8 @@ type phoneGroup struct {
 	Part    string        `json:"part,omitempty"`
 	Rows    []string      `json:"rows,omitempty"`
 	Sources []phoneSource `json:"sources,omitempty"`
+	// Cards has the words of each request of Needs you, by row id.
+	Cards map[string]needCard `json:"cards,omitempty"`
 
 	units  []*macUnit
 	active []macEntry
@@ -134,7 +136,7 @@ func (e macEntry) active() bool {
 }
 
 // phoneRows fills in what this reply shows: the base has the groups with work, a part has its own group.
-func (d macDraw) phoneRows(needs []sdui.TreeItem) []phoneGroup {
+func (d macDraw) phoneRows(needs []sdui.TreeItem, cards map[string]needCard) []phoneGroup {
 	if d.pick.phone != nil {
 		return []phoneGroup{d.phoneFilled(*d.pick.phone)}
 	}
@@ -148,7 +150,7 @@ func (d macDraw) phoneRows(needs []sdui.TreeItem) []phoneGroup {
 			for _, n := range needs {
 				g.Rows = append(g.Rows, n.ID)
 			}
-			g.Count = len(needs)
+			g.Count, g.Cards = len(needs), cards
 		case phoneMine, phoneRuns:
 			shown := g.units
 			if g.units, _ = firstOf(shown, partStep); len(g.units) < len(shown) {

@@ -99,6 +99,7 @@ func askedRow(q personAsk) waitingRow {
 		NeedsYouSince:  &since,
 		NeedsKey:       askedKeyPrefix + q.ID,
 		NeedWords:      text,
+		NeedCard:       &needCard{Question: text, Icon: flowIconAsk, Since: knownTime(since)},
 		Place:          &contract.Place{Workspace: q.Workspace, Route: routeQuestion, Params: sdui.Params{"question": q.ID}},
 	}
 }

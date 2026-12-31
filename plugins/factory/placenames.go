@@ -244,7 +244,7 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 		}
 	case kindAgent:
 		at = place{screenAgent, sdui.Params{paramBoard: q.Get(paramBoard), paramAgent: base, paramForm: q.Get(queryPart)}}
-	case kindDay, kindDayTalk, kindDayTidy:
+	case kindDay, kindDayTalk, kindDayTopic, kindDayTidy:
 		at = place{screenDay, sdui.Params{"day": base, "role": q.Get(roleParam), "problem": q.Get(problemParam), paramAgent: q.Get(agentParam)}}
 		if kind != kindDay {
 			at.Params[paramView] = kind

@@ -16,21 +16,28 @@ public struct NeedLines: Sendable, Equatable {
     public let glyph: Glyph
     public let first: String
     public let command: String?
-    public let second: String
+    public let second: String?
     public let deadline: WaitingRow.Deadline?
     public let workspace: String?
-    public let talk: NeedTalk?
+    public let symbol: String?
+    public let who: String?
+    public let since: Date?
+    public let word: String?
 
     public init(_ item: NeedsYouItem, current: WorkspaceKey?) {
         let session = item.session
         let words = item.row.map(\.words).flatMap { $0.isEmpty ? nil : $0 } ?? item.title
         let titleFirst = item.row?.titleFirst == true || session.talk != nil
-        command = item.command
-        first = titleFirst ? item.sessionTitle : words
-        second = titleFirst ? words : item.sessionTitle
-        deadline = item.row?.deadline
+        let card = item.row?.card
+        command = card.map(\.command) ?? item.command
+        first = card?.question ?? words
+        second = item.sessionTitle == first ? nil : item.sessionTitle
+        deadline = card.map(\.deadline) ?? item.row?.deadline
+        symbol = card?.icon
+        who = card?.who
+        since = card.map(\.since) ?? session.talk.map(\.since) ?? item.at
+        word = card.map(\.word) ?? (session.talk == nil ? nil : "Chat")
         workspace = item.place == current ? nil : item.workspace.name
-        talk = session.talk
         glyph = session.talk != nil ? .talk : titleFirst ? .gate : Self.glyph(session.glyph, key: item.key)
     }
 

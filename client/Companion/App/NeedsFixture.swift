@@ -40,6 +40,9 @@ struct NeedsFixture {
             ]
             if need.gate { row["needTitleFirst"] = .bool(true) }
             if need.gate, FixtureFlags.bool(forKey: "needsDeadline") { row["needDeadline"] = .object(["at": stamp(-1_800), "by": .string("Fable")]) }
+            var card: [String: JSONValue] = ["question": .string(need.question), "icon": .string(need.gate ? "checkmark.seal" : "questionmark.bubble"), "since": stamp(Self.ago(index))]
+            card["deadline"] = row["needDeadline"]
+            row["needCard"] = .object(card)
             return .object(row)
         }
     }

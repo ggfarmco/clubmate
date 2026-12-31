@@ -44,7 +44,9 @@ const (
 	kindJournal = "journal"
 	kindDay     = "day"
 	kindDayTalk = "daytalk"
-	kindDayTidy = "daytidy"
+	// kindDayTopic is the page of one agreed problem. A phone opens it; the Mac unfolds the problem in the day.
+	kindDayTopic = "daytopic"
+	kindDayTidy  = "daytidy"
 
 	textGone = "This page is gone"
 
@@ -185,7 +187,7 @@ func pageOf(id string) (kind, ref string) {
 		return kindDay, ref
 	}
 	switch kind {
-	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindDay, kindDayTalk, kindDayTidy, kindTimeline, kindText, kindSteps, kindSpend:
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindDay, kindDayTalk, kindDayTopic, kindDayTidy, kindTimeline, kindText, kindSteps, kindSpend:
 		return kind, ref
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")

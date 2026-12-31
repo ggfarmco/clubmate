@@ -753,8 +753,6 @@ struct ComposerNode: View {
     @Environment(AppNavigation.self) private var navigation
     @State private var focused = false
     @State private var uploading = false
-    @State private var stopping = false
-    @Environment(\.chatKeyboard) private var keyboard
     @State private var failure: String?
 
     private var running: Bool { node.bool("running") == true }
@@ -784,12 +782,6 @@ struct ComposerNode: View {
                         }
                     }
                 }
-            }
-            if running && node.bool("stops") == true {
-                Button("Stop", systemImage: "stop.fill") { stopping = true }
-                    .stopConfirmation(agentName: node.string("agent"), isPresented: $stopping) { seat?.send(id, "tap", nil) }
-                    .disabled(offline)
-                    .onChange(of: keyboard?.stop) { if !offline { stopping = true } }
             }
             if let lead = node.props["lead"], let text = lead["text"]?.stringValue, let action = lead["action"]?.stringValue {
                 AskComposerChip(text: text) { context.run { await $0.fire(node, .named(action, .null)) } }

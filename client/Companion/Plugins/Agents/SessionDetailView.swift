@@ -12,6 +12,19 @@ extension EnvironmentValues {
     /// The transcript that offers Ask a person, without its rows.
     @Entry var chatAskPerson: SDUINode?
     @Entry var materialTarget: Binding<String?>?
+    /// Only for the header of a chat with no session menu: Stop stands there.
+    @Entry var chatStop: ChatStop?
+}
+
+/// Asks before it stops the turn, and then stops it.
+struct ChatStop {
+    static let action = "stop"
+
+    let agent: String?
+    let offline: Bool
+    let asking: Binding<Bool>
+    let ask: () -> Void
+    let confirm: () -> Void
 }
 
 struct ChatBody: View {
@@ -34,6 +47,7 @@ struct ChatBody: View {
     @State private var headHeight: CGFloat = 0
     @State private var materials = false
     @State private var target: String?
+    @State private var stopping = false
     @Environment(\.objectQueue) private var queue
     @Environment(\.showIn) private var showIn
     @Environment(\.horizontalSizeClass) private var size
@@ -59,6 +73,35 @@ struct ChatBody: View {
         }?.id
     }
 
+    private var header: SDUINode? { tree.firstNode(type: "header") }
+
+    private var composer: SDUINode? { tree.firstNode(type: "composer") }
+
+    /// While the session waits for the user the plugin has Stop in the menu, else in the composer.
+    private var canStop: Bool {
+        header?.titleMenu.contains { $0.action == ChatStop.action } == true
+            || composer?.bool("running") == true && composer?.bool("stops") == true
+    }
+
+    private var stop: ChatStop? {
+        canStop ? ChatStop(agent: composer?.string("agent"), offline: seat.screens.computer.line == nil, asking: $stopping,
+                           ask: { keyboard.stop += 1 }, confirm: stopTurn) : nil
+    }
+
+    /// Whether the bar has •••. Stop stands in the bar or in that menu then, else in the header of the chat.
+    private var hasMenu: Bool {
+        guard let header else { return false }
+        return !header.titleMenu.isEmpty || header.headerMaterials != nil && (showIn != nil || !header.headerOverflow().more.isEmpty)
+    }
+
+    private func stopTurn() {
+        if let header, let entry = header.titleMenu.first(where: { $0.action == ChatStop.action }) {
+            context.run { await $0.fire(header, .named(entry.action, .string(entry.item ?? header.id ?? ""))) }
+        } else if let id = composer?.id {
+            seat.send(id, "tap", nil)
+        }
+    }
+
     private var reportForm: ScreenRef? {
         guard let page = seat.drawn, page.ref.route == CompanionKit.ScreenRoute.session,
               let run = page.ref.params["session"],
@@ -81,9 +124,12 @@ struct ChatBody: View {
                                                   set: { navigation.voiceCall = $0 })) { call(false) }
             .environment(\.materialTarget, $target)
             .environment(\.chatSeat, seat)
+            .environment(\.chatStop, hasMenu ? nil : stop)
+            .onChange(of: keyboard.stop) { if let stop, !stop.offline { stopping = true } }
+            .onChange(of: canStop) { _, can in if !can { stopping = false } }
             .environment(\.sduiInset, PadLayout.on(size) ? 28 : 16)
             .toolbar {
-                if let header = tree.firstNode(type: "header"), header.headerMaterials != nil {
+                if let header, header.headerMaterials != nil {
                     ToolbarItem(placement: .principal) {
                         SessionBarTitle(header: header, title: seat.drawn?.title ?? header.string("title") ?? "")
                     }
@@ -94,12 +140,20 @@ struct ChatBody: View {
                         Button("Voice on", systemImage: "waveform") { navigation.voiceCall = true }
                     }
                 }
-                if let header = tree.firstNode(type: "header"), !header.titleMenu.isEmpty || header.headerMaterials != nil && (showIn != nil || !header.headerOverflow().more.isEmpty) {
+                if hasMenu, PadLayout.on(size), let stop {
                     ToolbarItem(placement: .topBarTrailing) {
-                        ChatMenu(header: header, composer: tree.firstNode(type: "composer"), context: context)
+                        Button("Stop", systemImage: "stop.fill", action: stop.ask)
+                            .disabled(stop.offline)
+                            .accessibilityIdentifier("chat.stop")
+                            .stopConfirmation(stop)
                     }
                 }
-                if let info = tree.firstNode(type: "header")?.headerMaterials {
+                if let header, hasMenu {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ChatMenu(header: header, composer: composer, context: context, stop: PadLayout.on(size) ? nil : stop)
+                    }
+                }
+                if let info = header?.headerMaterials {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { materials = true } label: {
                             Image(systemName: "doc.on.doc")
@@ -218,7 +272,7 @@ struct ChatBody: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
             .environment(\.chatKeyboard, keyboard)
             .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.chatSession ?? "", panes: panes,
-                canStop: end < children.count && children[end].node.bool("stops") == true && panes?.facts.turnRunning == true && seat.screens.computer.line != nil)))
+                canStop: stop?.offline == false)))
             .sheet(isPresented: $keyboard.showHelp) {
                 PaneKeysSheet { keyboard.showHelp = false }
             }
@@ -265,19 +319,27 @@ private struct ChatMenu: View {
     let header: SDUINode
     let composer: SDUINode?
     let context: SDUIContext
+    let stop: ChatStop?
     @State private var confirm: MenuChoice?
     @State private var confirming: SDUINode?
     @Environment(\.chatSeat) private var seat
 
     var body: some View {
         Menu {
+            if let stop {
+                Section {
+                    Button("Stop", systemImage: "stop.fill", action: stop.ask)
+                        .disabled(stop.offline)
+                        .accessibilityIdentifier("chat.stop")
+                }
+            }
             if header.headerMaterials != nil {
                 ShowInButton()
                 HeaderMenuItems(buttons: header.headerOverflow().more) { button in
                     if button.confirmation() != nil { confirming = button } else { SDUIPress.run(button, context: context, form: nil) }
                 }
             }
-            MenuEntries(entries: header.titleMenu) { entry in
+            MenuEntries(entries: header.titleMenu.filter { $0.action != ChatStop.action }) { entry in
                 context.choose(entry, item: entry.item ?? header.id ?? "", in: header, confirm: &confirm)
             }
             if let composer {
@@ -313,6 +375,7 @@ private struct ChatMenu: View {
         } label: {
             Label("Session", systemImage: "ellipsis")
         }
+        .background { Color.clear.stopConfirmation(stop) }
         .menuConfirm($confirm, node: header, context: context)
         .modifier(HeaderConfirm(button: $confirming, context: context, form: nil))
     }
@@ -326,10 +389,28 @@ private struct ChatMenu: View {
         context.run { await $0.fire(composer, .named("config", .object(["id": .string(picker.id), "value": .string(value)]))) }
     }
 }
+
+/// Stop in the header of a chat with no session menu.
+struct ChatStopButton: View {
+    let stop: ChatStop
+
+    var body: some View {
+        Button(action: stop.ask) {
+            SDUIButtonLabel(label: "Stop", icon: "stop.fill", variant: "ghost", iconOnly: false, loading: nil)
+        }
+        .buttonStyle(.plain)
+        .disabled(stop.offline)
+        .opacity(stop.offline ? 0.5 : 1)
+        .accessibilityIdentifier("chat.stop")
+        .stopConfirmation(stop)
+    }
+}
+
 extension View {
-    func stopConfirmation(agentName: String?, isPresented: Binding<Bool>, stop: @escaping () -> Void) -> some View {
-        confirmationDialog("Stop \(agentName ?? "the agent")?", isPresented: isPresented, titleVisibility: .visible) {
-            Button("Stop", role: .destructive, action: stop)
+    /// Stands on the control that asks, since the iPad points the question at it.
+    func stopConfirmation(_ stop: ChatStop?) -> some View {
+        confirmationDialog("Stop \(stop?.agent ?? "the agent")?", isPresented: stop?.asking ?? .constant(false), titleVisibility: .visible) {
+            Button("Stop", role: .destructive) { stop?.confirm() }
         } message: {
             Text("The current turn ends now. The session stays open for your next message.")
         }

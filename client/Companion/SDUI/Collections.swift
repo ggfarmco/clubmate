@@ -80,6 +80,8 @@ struct RowSection: Identifiable {
 struct RowGroup<Header: View, Row: View>: View {
     let sections: [RowSection]
     let selected: String?
+    /// Each row stands on its own background.
+    var apart = false
     @ViewBuilder let header: (String) -> Header
     @ViewBuilder let row: (String) -> Row
     @Environment(\.journalTargets) private var journalTargets
@@ -96,7 +98,15 @@ struct RowGroup<Header: View, Row: View>: View {
                 ForEach(sections) { section in
                     header(section.id)
                         .padding(.horizontal, inset + 16)
-                    if !section.ids.isEmpty {
+                    if apart {
+                        ForEach(section.ids, id: \.self) { id in
+                            row(id)
+                                .padding(RequestCards.insets)
+                                .background(background(id))
+                                .clipShape(.rect(cornerRadius: 22))
+                                .padding(.horizontal, inset)
+                        }
+                    } else if !section.ids.isEmpty {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(section.ids.enumerated()), id: \.element) { index, id in
                                 if index > 0 { Divider().padding(.leading, 16) }
@@ -116,13 +126,26 @@ struct RowGroup<Header: View, Row: View>: View {
         } else {
             List {
                 ForEach(sections) { section in
-                    Section {
+                    if apart {
                         ForEach(section.ids, id: \.self) { id in
-                            row(id)
-                                .columnRow(selected: id == selected, always: true)
+                            Section {
+                                row(id)
+                                    .listRowInsets(RequestCards.insets)
+                                    .columnRow(selected: id == selected, always: true)
+                            } header: {
+                                if id == section.ids.first { header(section.id) }
+                            }
+                            .requestCard(last: id == section.ids.last)
                         }
-                    } header: {
-                        header(section.id)
+                    } else {
+                        Section {
+                            ForEach(section.ids, id: \.self) { id in
+                                row(id)
+                                    .columnRow(selected: id == selected, always: true)
+                            }
+                        } header: {
+                            header(section.id)
+                        }
                     }
                 }
             }
@@ -328,6 +351,13 @@ extension SDUITruncate {
     }
 }
 
+private extension RequestFacts {
+    init(_ item: SDUIItem, _ request: SDUIPhoneItem) {
+        self.init(symbol: (item.icon ?? "exclamationmark").replacing(".circle", with: ""), mark: item.tone == "danger" ? .broken : .waits, question: Text(item.label.textGlyphs), title: item.excerpt,
+                  deadline: request.deadline.map { Self.words($0.at, by: $0.by) }, who: request.detail, since: request.since, word: item.badge)
+    }
+}
+
 struct ListNode: View {
     let node: SDUINode
     let context: SDUIContext
@@ -339,6 +369,7 @@ struct ListNode: View {
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiKeysTyping) private var keysTyping
     @Environment(\.sduiInScroll) private var inScroll
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     private var picker: Bool { ![nil, "none"].contains(node.string("focus")) }
 
@@ -377,6 +408,7 @@ struct ListNode: View {
         let items = node.items()
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let longestLead = EventLabel.longestLead(items)
+        let requests = node.phoneItems().map { Dictionary($0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
         VStack(alignment: .leading, spacing: 8) {
             if let filter {
                 TextField(filter.placeholder, text: $query)
@@ -401,7 +433,7 @@ struct ListNode: View {
                     .foregroundStyle(Color.captionInk)
                     .padding(.horizontal, 16)
             }
-            RowGroup(sections: sections, selected: picker ? cursor : selected) { id in
+            RowGroup(sections: sections, selected: picker ? cursor : selected, apart: requests != nil) { id in
                 if let heading = byID[id] {
                     HStack {
                         Text(heading.label)
@@ -416,8 +448,10 @@ struct ListNode: View {
                     Button {
                         take(id)
                     } label: {
-                        if item.isEvent {
-                            EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil)
+                        if let request = requests?[id] {
+                            RequestLabel(facts: RequestFacts(item, request))
+                        } else if item.isEvent {
+                            EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil || navigation?.layout == .compact && context.opens(item))
                         } else {
                             ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item), whole: node.id == "people")
                         }

@@ -12,7 +12,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Session details, with the whole title first | A tap on the title. Also the arrow of the Context line. |
 | Badges: Needs you or what it asks, error, landing, review, "‹n› open", "Ungated", countdown of held answers | First row under the bar, only when there is one. |
 | Card and step, AFK, notifications, access and, after a jump from another section, that section. Two lines at most | Next row under the bar, only when there is one. An older Mac sends no such field: then the whole `meta` line stands here. |
-| Buttons of the header: Stop, Reviewed, Open review, the repos pill | Next row, only when there is one. |
+| Buttons of the header: Reviewed, Open review, the repos pill, and Stop only in a session with no ••• | Next row, only when there is one. |
 | Context and Hand off, then the reason why Hand off failed | Last row under the bar, only when the Mac sends it. |
 | Space between the rows and the chat: a line under the last row, then the text of the chat fades in over 14 pt. With no row the chat goes under the bar | Top of the transcript. |
 | The rows hide while the user types on a landscape iPhone, or on any device when a message waits in the outbox | Under the bar. |
@@ -38,8 +38,11 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Read blocks with a keyboard | Control-K starts on the newest block. Check the marker with j/k, arrows, gg and G. Use h/l or Return to fold, Command-C to copy, Space or Shift-Space to page. On iPad a collapsed group shows up to three actions. |
 | Jump across history pages | In a 90-turn chat, one gg loads earlier pages until the first prompt and its marker are visible. A new reply leaves the marker there. G during loading cancels the jump and stays on the newest block. |
 | Use transcript shortcuts | ? or Command-/ opens Transcript Keys. After Done, i, a or gi returns to the draft. g shows the session shortcuts. 1–3, y and n apply only to the pending permission. |
+| Stop while a turn runs, also while the session waits for the user (permission, question). A tap asks "Stop ‹agent›?": "The current turn ends now. The session stays open for your next message." and Stop; a tap beside it changes nothing. The text and the attachments of the draft stay. Grey when the computer is not connected; not there with no turn. The question points at the control that asked | Wide iPad: button with a square in the header, before ••• and Materials. iPhone and narrow iPad: first in •••. Never in both, and never above the field |
+| Stop of an aside, with the same question, also while the aside waits | its header, before Full page or Beside |
+| Stop from the keyboard: ⌘. from the list, the transcript and the field; Session menu › Stop. It opens the same question | iPad |
+| Chat beside a wiki page | no Stop |
 | A review of this session is open on the Mac: the badge "Review ‹n›/‹m› · ‹k› comments", and the Review card with its comments. No "Open review", in the header or on the card | header, transcript |
-| Stop | Session menu or Stop at the composer when the session offers it. |
 | Voice on (while a call runs, iPhone) | header |
 | Asides pill (two or more asides); opens the list of asides | header |
 | Banner for a request that waits in another place | under the header |

@@ -68,14 +68,24 @@ struct InboxListView: View {
         let days = InboxDay.list(split.past, now: Date())
         List {
             if !rows.isEmpty || !split.asks.isEmpty {
-                Section {
-                    ForEach(rows) { row in
-                        NeedsYouRow(item: row.item, current: context.navigation.workspaceKey, word: row.word) { open(row.item) }
-                            .columnRow(selected: picked(row.item.destination, in: row.item.place))
+                let requests = rows.map(Request.row) + split.asks.map(Request.note)
+                ForEach(requests) { request in
+                    Section {
+                        switch request {
+                        case .row(let row):
+                            NeedsYouRow(item: row.item, current: context.navigation.workspaceKey, word: row.word) { open(row.item) }
+                                .listRowInsets(RequestCards.insets)
+                                .columnRow(selected: picked(row.item.destination, in: row.item.place))
+                        case .note(let note):
+                            noteRow(note, point: note.point, times: 1, tone: .waiting)
+                                .listRowInsets(RequestCards.insets)
+                        }
+                    } header: {
+                        if request.id == requests.first?.id {
+                            CountHeader(title: "Needs you", count: String(needs.count + split.asks.count))
+                        }
                     }
-                    noteRows(split.asks, tone: .waiting)
-                } header: {
-                    CountHeader(title: "Needs you", count: String(needs.count + split.asks.count))
+                    .requestCard(last: request.id == requests.last?.id)
                 }
             } else if let last = trail.last {
                 Section {
@@ -86,20 +96,26 @@ struct InboxListView: View {
                 }
             }
             ForEach(offline(all)) { mac in
-                Section {
-                    ForEach(mac.items) { item in
+                ForEach(mac.items) { item in
+                    Section {
                         NeedsYouRow(item: item, current: context.navigation.workspaceKey) { open(item) }
+                            .listRowInsets(RequestCards.insets)
                             .columnRow(selected: picked(item.destination, in: item.place))
+                    } header: {
+                        if item.id == mac.items.first?.id {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(mac.computer.tag.color)
+                                    .frame(width: 9, height: 9)
+                                Text("\(mac.computer.name) is offline")
+                            }
+                        }
+                    } footer: {
+                        if item.id == mac.items.last?.id {
+                            Text("Answer when it's back.")
+                        }
                     }
-                } header: {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(mac.computer.tag.color)
-                            .frame(width: 9, height: 9)
-                        Text("\(mac.computer.name) is offline")
-                    }
-                } footer: {
-                    Text("Answer when it's back.")
+                    .requestCard(last: item.id == mac.items.last?.id)
                 }
             }
             if !split.stuck.isEmpty {
@@ -198,7 +214,12 @@ struct InboxListView: View {
             Button {
                 open(item)
             } label: {
-                InboxRow(note: note, point: point, times: times, tone: tone, place: place(item) == context.navigation.workspaceKey ? "" : words(item))
+                let space = place(item) == context.navigation.workspaceKey ? "" : words(item)
+                if tone == .waiting {
+                    RequestLabel(facts: RequestFacts(symbol: InboxGlyph.symbol(note.kind), question: Text(point.isEmpty ? note.name : point), title: point.isEmpty || point == note.name ? nil : note.name, place: space.isEmpty ? nil : space, since: note.date, arrow: false))
+                } else {
+                    InboxRow(note: note, point: point, times: times, tone: tone, place: space)
+                }
             }
             .buttonStyle(.plain)
             .columnRow(selected: picked(destination(item), in: place(item)))
@@ -207,6 +228,18 @@ struct InboxListView: View {
                     Button("Mark as Read", systemImage: "envelope.open") { read([item]) }
                         .tint(Color.accent)
                 }
+            }
+        }
+    }
+
+    private enum Request: Identifiable {
+        case row(WaitingTrail<NeedsYouItem>.Row)
+        case note(InboxNote)
+
+        var id: String {
+            switch self {
+            case .row(let row): "row " + row.id
+            case .note(let note): "note " + note.id
             }
         }
     }
@@ -386,11 +419,11 @@ struct InboxGlyph: View {
     let tone: InboxRow.Tone
 
     var body: some View {
-        RowIcon(systemImage: symbol, tint: ink, fill: fill)
+        RowIcon(systemImage: Self.symbol(kind), tint: ink, fill: fill)
             .accessibilityHidden(true)
     }
 
-    private var symbol: String {
+    static func symbol(_ kind: NotificationKind) -> String {
         switch kind {
         case .needsInput, .question: "questionmark.bubble"
         case .permission: "hand.raised"

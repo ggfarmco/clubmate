@@ -100,7 +100,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Today | Place |
 |---|---|
 | "Inbox", "All Macs": one list for all paired Macs | iPhone: a page; iPad: in place of the list, the page stays beside it |
-| "Needs you" with a count; row: title, Mac and workspace, age; "‹model› decides at ‹time›" when there is a time limit; "Chat" for a talk | list |
+| "Needs you" with a count; each request is its own card (`companion-needs-you.md`) | list |
 | **The Mac of a request is offline**: "‹Mac› is offline", "Answer when it's back." | row |
 | "Stuck" with "Mark read" | list |
 | "While you were away" | row |

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
@@ -15,6 +16,12 @@ import (
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	needIconAllow = "hand.raised"
+	needIconStep  = "dollarsign"
+	needIconOther = "exclamationmark"
 )
 
 type flowSession struct {
@@ -480,4 +487,79 @@ func flowTarget(st flowStep, shown asking.Shown, phone bool) (flowOpening, error
 
 func (st flowStep) opensCard() bool {
 	return st.Entry != nil && (st.Session == "" || !slices.Contains([]string{flowPermission, flowAskDoc}, st.Kind))
+}
+
+// needCardOf gives the words of a request for its card. The title of the row stands under the question, so the question does not repeat it.
+func needCardOf(info sessionInfo) *needCard {
+	c := needCard{Question: needWordsUnder(info, ""), Icon: needIcon(info)}
+	p := info.PendingSummary
+	if p != nil && p.Kind == entryPermission && p.Tool == toolExecute {
+		c.Command = p.Text
+	}
+	switch info.Kind {
+	case kindGate:
+		c.Since = knownTime(info.UpdatedAt)
+	case kindRun:
+		c.Who, c.Since = sourceWords[jobGraph], knownTime(info.UpdatedAt)
+	case kindCard:
+		e := info.entry
+		c.Who, c.Since = strings.Join(nonEmpty(e.Reply, e.Wait), sdui.RowSeparator), knownTime(e.Since)
+		if e.Question != "" {
+			c.Question = e.Question
+		}
+		if e.Deadline != nil {
+			c.Who, c.Deadline = e.Reply, &waitingDeadline{At: *e.Deadline, By: e.DeadlineBy}
+		}
+		if e.Talk != nil {
+			c.Who, c.Since, c.Word = "", knownTime(e.Talk.Since), agentsapi.TalkRowWord
+		}
+	default:
+		c.Who = agentLabel(info.Agent)
+		switch {
+		case p == nil && info.browserWaits():
+			c.Since = knownTime(info.BrowserSince)
+		case p != nil && !p.ageless:
+			c.Since = knownTime(p.At)
+		}
+	}
+	return &c
+}
+
+func needIcon(info sessionInfo) string {
+	p := info.PendingSummary
+	switch info.Kind {
+	case kindGate:
+		return needIconOther
+	case kindRun:
+		if p != nil && p.Kind == entryPermission {
+			return needIconStep
+		}
+		return needIconOther
+	case kindCard:
+		switch e := info.entry; {
+		case e.Talk != nil:
+			return agentsapi.TalkIcon
+		case agentsapi.NeedTitleFirst(e.Kind):
+			return flowIconGate
+		case e.Kind == agentsapi.DecideCap:
+			return needIconOther
+		}
+		return flowIconAsk
+	}
+	switch {
+	case p == nil && info.browserWaits():
+		return needIconAllow
+	case p == nil, p.Kind == pendingQuestion, p.Kind == pendingAskDoc:
+		return flowIconAsk
+	case p.Kind == pendingConnect:
+		return flowIconRepo
+	}
+	return needIconAllow
+}
+
+func knownTime(at time.Time) *time.Time {
+	if at.IsZero() {
+		return nil
+	}
+	return &at
 }

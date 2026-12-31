@@ -325,7 +325,11 @@ public struct PhoneSessions {
         public let part, state: String?
         public let rows: [String]?
         public let sources: [Source]?
+        /// The words of each request of Needs you, by row. An older computer sends none.
+        public let cards: [String: JSONValue]?
         public var id: String { key }
+
+        public func request(_ row: String) -> WaitingRow.Card? { WaitingRow.Card(cards?[row]) }
 
         /// Only a group that is a row of the shared card has one. A group that this app does not know gets a header.
         public var icon: String? {

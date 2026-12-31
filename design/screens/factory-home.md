@@ -14,7 +14,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 | New card (+, no key; ⌘N starts an agent session in home) opens a sheet for the board on screen. Esc closes it and leaves the same page open | Mac sidebar header |
 | Needs you, with the count in amber; no count at zero. It is always there | first row |
 | Stuck, with the count in red; only while a card is stuck on a board where the reader may act. It opens Needs you at the stuck cards | Mac: under Needs you. iPhone and iPad: no row, the cards are in Needs you |
-| Daily retro, with its news ("asks you", "‹n› notes"…); only while there is news | under Needs you |
+| Daily retro, with its news ("asks you", "‹n› notes"…); only while there is news. The day on the iPhone and the iPad: `factory-day-companion.md` | under Needs you |
 | "Boards" | section title |
 | One row for each board of this Mac, by title; it opens the Board view | under Boards |
 | "‹n› working" beside a board that has cards at work | iPhone, iPad |

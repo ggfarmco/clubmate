@@ -154,7 +154,7 @@ struct PageFrame: View {
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .modifier(FactoryJournalScroll())
+        .modifier(FactoryPageScroll())
         .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in scroll.moved(now) }
         .scrollDismissesKeyboard(.interactively)
         .dismissesLiveField()

@@ -33,6 +33,7 @@ type waitingRow struct {
 	NeedBranch     string                     `json:"needBranch,omitempty"`
 	NeedSession    string                     `json:"needSession,omitempty"`
 	NeedDeadline   *waitingDeadline           `json:"needDeadline,omitempty"`
+	NeedCard       *needCard                  `json:"needCard,omitempty"`
 	Talk           *agentsapi.NeedTalk        `json:"talk,omitempty"`
 	// Place is the page of a question to a person.
 	Place *contract.Place `json:"place,omitempty"`
@@ -41,6 +42,17 @@ type waitingRow struct {
 type waitingDeadline struct {
 	At time.Time `json:"at"`
 	By string    `json:"by"`
+}
+
+// needCard is what the iPhone and the iPad show on the card of one request. An empty field is not known and is not shown.
+type needCard struct {
+	Question string           `json:"question,omitempty"`
+	Command  string           `json:"command,omitempty"`
+	Icon     string           `json:"icon"`
+	Who      string           `json:"who,omitempty"`
+	Since    *time.Time       `json:"since,omitempty"`
+	Deadline *waitingDeadline `json:"deadline,omitempty"`
+	Word     string           `json:"word,omitempty"`
 }
 
 type liveWaits struct {
@@ -96,7 +108,7 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 		}
 	}
 	if info.PendingSummary == nil && info.Asks && rec.Question != "" {
-		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: cmp.Or(rec.QuestionAt, rec.UpdatedAt)}
+		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: cmp.Or(rec.QuestionAt, rec.UpdatedAt), ageless: rec.QuestionAt.IsZero()}
 	}
 	info.PendingSummary = cmp.Or(info.PendingSummary, rec.handoffPending())
 	if info.NeedsYou {
@@ -160,6 +172,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 		NeedsKey:       waitingKey(info),
 		NeedWords:      needWordsOf(info),
 		NeedSession:    info.askedBy,
+		NeedCard:       needCardOf(info),
 	}
 	switch info.Kind {
 	case kindGate:

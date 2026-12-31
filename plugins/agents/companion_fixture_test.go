@@ -95,7 +95,7 @@ func assertWaitingRowsRepeatTheList(t *testing.T, sessions, activity json.RawMes
 	require.NoError(t, json.Unmarshal(sessions, &list))
 	require.NoError(t, json.Unmarshal(activity, &spaces))
 	require.Len(t, spaces, 1)
-	own := []string{"target", "needsKey", "needWords", "needTitleFirst", "needDeadline", "needSession"}
+	own := []string{"target", "needsKey", "needWords", "needTitleFirst", "needDeadline", "needSession", "needCard"}
 	for _, space := range spaces {
 		require.NotEmpty(t, space.Waiting)
 		assert.Len(t, space.Waiting, space.NeedsYou)

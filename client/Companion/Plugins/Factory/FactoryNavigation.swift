@@ -58,6 +58,8 @@ final class FactoryPages {
 @Observable
 final class FactoryPosition {
     var opened: Set<String> = []
+    /// How far the reader scrolled the page.
+    @ObservationIgnored var offset: Double?
     @ObservationIgnored private var anchors: [String: String] = [:]
 
     func anchor(_ key: String) -> Binding<String?> {
@@ -105,16 +107,41 @@ struct FactoryScroll: ViewModifier {
     }
 }
 
-struct FactoryJournalScroll: ViewModifier {
+/// Back to a page whose rows open other pages shows the rows that the reader left. Only a scroll by the reader changes the offset.
+private struct FactoryKeptOffset: ViewModifier {
+    let page: FactoryPosition
+    @State private var position = ScrollPosition()
+    @State private var moving = false
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onScrollPhaseChange { _, phase in moving = [.tracking, .interacting, .decelerating].contains(phase) }
+            .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in
+                if moving { page.offset = now }
+            }
+            .onScrollGeometryChange(for: Double.self) { $0.contentSize.height } action: { _, height in
+                guard !shown, height > 0 else { return }
+                shown = true
+                if let offset = page.offset { position.scrollTo(y: offset) }
+            }
+    }
+}
+
+struct FactoryPageScroll: ViewModifier {
     @Environment(\.factoryPosition) private var page
     @Environment(\.stackEntry) private var entry
 
     func body(content: Content) -> some View {
-        if let page, entry?.destination.place.route == "factory.journal" {
+        switch (page, entry?.destination.place.route) {
+        case (let page?, "factory.journal"):
             content
                 .modifier(FactoryScroll(saved: page.anchor("journal")))
                 .environment(\.journalTargets, true)
-        } else {
+        case (let page?, "factory.day"):
+            content.modifier(FactoryKeptOffset(page: page))
+        default:
             content
         }
     }

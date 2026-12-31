@@ -417,6 +417,7 @@ struct HeaderNode: View {
     @Environment(\.sduiPage) private var page
     @Environment(\.sectionLine) private var sectionLine
     @Environment(\.chatSeat) private var seat
+    @Environment(\.chatStop) private var stop
 
     var body: some View {
         if hideChatHeader && node.isPageHeader {
@@ -500,18 +501,28 @@ struct HeaderNode: View {
                 SDUINodeView(node: field.node, context: context)
             }
             let bar = split.shown.filter { seat == nil || $0.id != ChatContextLine.handoff(node)?.id } + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
+            let beforeStop = bar.first { ["asideFull", "asideBeside"].contains($0.node.string("action")) }?.id
             if !bar.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(bar) { child in
+                        if child.id == beforeStop { stopButton }
                         SDUINodeView(node: child.node, context: context)
                     }
+                    if beforeStop == nil { stopButton }
                 }
+            } else {
+                stopButton
             }
         }
         .environment(\.sduiInset, 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
         .modifier(HeaderConfirm(button: $confirming, context: context, form: form))
+    }
+
+    @ViewBuilder
+    private var stopButton: some View {
+        if let stop { ChatStopButton(stop: stop) }
     }
 
     @ViewBuilder

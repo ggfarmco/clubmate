@@ -64,6 +64,7 @@ struct SessionRows: View {
     let border: Bool
     @Environment(\.sduiInset) private var inset
     @Environment(\.sectionLine) private var sectionLine
+    @Environment(\.chatStop) private var stop
 
     private var facts: String {
         [sectionLine, header.string("facts") ?? header.string("meta")].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
@@ -75,7 +76,7 @@ struct SessionRows: View {
 
     var body: some View {
         let badges = header.headerBadges()
-        if !badges.isEmpty || !facts.isEmpty || !buttons.isEmpty {
+        if !badges.isEmpty || !facts.isEmpty || !buttons.isEmpty || stop != nil {
             VStack(alignment: .leading, spacing: 8) {
                 if !badges.isEmpty {
                     FlowLayout(spacing: 6) {
@@ -91,9 +92,10 @@ struct SessionRows: View {
                         .lineLimit(2)
                         .accessibilityIdentifier("chat.facts")
                 }
-                if !buttons.isEmpty {
+                if !buttons.isEmpty || stop != nil {
                     FlowLayout(spacing: 8) {
                         ForEach(buttons) { SDUINodeView(node: $0.node, context: context) }
+                        if let stop { ChatStopButton(stop: stop) }
                     }
                 }
             }

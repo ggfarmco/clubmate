@@ -9,6 +9,33 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
             self.at = at
             self.by = by
         }
+
+        init?(_ value: JSONValue?) {
+            guard let value, let at = value["at"]?.stringValue.flatMap(Date.parseRFC3339) else { return nil }
+            self.init(at: at, by: value["by"]?.stringValue ?? "")
+        }
+    }
+
+    /// What the card of the request says. The Mac decides it; nil comes from a Mac of an earlier version.
+    public struct Card: Sendable, Equatable, Hashable {
+        public let question: String?
+        public let command: String?
+        public let icon: String
+        public let who: String?
+        public let since: Date?
+        public let deadline: Deadline?
+        public let word: String?
+
+        public init?(_ value: JSONValue?) {
+            guard let value, let icon = value["icon"]?.stringValue else { return nil }
+            self.icon = icon
+            question = value["question"]?.stringValue
+            command = value["command"]?.stringValue
+            who = value["who"]?.stringValue
+            since = value["since"]?.stringValue.flatMap(Date.parseRFC3339)
+            deadline = Deadline(value["deadline"])
+            word = value["word"]?.stringValue
+        }
     }
 
     public let session: AgentSession
@@ -17,6 +44,7 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
     public let words: String
     public let titleFirst: Bool
     public let deadline: Deadline?
+    public let card: Card?
     public let branch: String?
     public let asker: String?
     private let raw: JSONValue
@@ -28,9 +56,8 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
         key = raw["needsKey"]?.stringValue ?? session.id
         words = raw["needWords"]?.stringValue ?? ""
         titleFirst = raw["needTitleFirst"]?.boolValue ?? false
-        deadline = raw["needDeadline"].flatMap { value in
-            value["at"]?.stringValue.flatMap(Date.parseRFC3339).map { Deadline(at: $0, by: value["by"]?.stringValue ?? "") }
-        }
+        deadline = Deadline(raw["needDeadline"])
+        card = Card(raw["needCard"])
         branch = raw["needBranch"]?.stringValue
         asker = raw["needSession"]?.stringValue
         self.raw = raw

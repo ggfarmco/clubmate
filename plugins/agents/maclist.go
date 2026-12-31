@@ -200,8 +200,10 @@ func (d macDraw) day(at time.Time) string {
 	return at.Format(closedDay)
 }
 
-func (d macDraw) needs(inbox []inboxEntry) []sdui.TreeItem {
+// needs has the rows of the group, and by row id the words of each request for its card on the phone.
+func (d macDraw) needs(inbox []inboxEntry) ([]sdui.TreeItem, map[string]needCard) {
 	var items []sdui.TreeItem
+	cards := map[string]needCard{}
 	var names, places []string
 	add := func(item sdui.TreeItem, place string) {
 		item.DetailTone = toneWarning
@@ -211,7 +213,9 @@ func (d macDraw) needs(inbox []inboxEntry) []sdui.TreeItem {
 		switch {
 		case entry.Open:
 		case entry.Gate:
-			add(gateInboxItem(entry), "")
+			item := gateInboxItem(entry)
+			cards[item.ID] = entry.Need.inList("", entry.Words)
+			add(item, "")
 		case entry.Card:
 			item := cardInboxItem(entry, d.now)
 			if row, ok := d.rows[item.ID]; ok {
@@ -219,10 +223,12 @@ func (d macDraw) needs(inbox []inboxEntry) []sdui.TreeItem {
 				talk.Label, talk.Second, talk.Detail = item.Label, item.Second, ""
 				item = talk
 			}
+			cards[item.ID] = entry.Need.inList("", entry.Words)
 			add(item, "")
 		default:
 			for _, ask := range entry.Asks {
-				if item, row, ok := d.asker(ask); ok {
+				if item, row, who, ok := d.asker(ask); ok {
+					cards[item.ID] = ask.Need.inList(who, ask.Words)
 					add(item, d.plus.label(row.Rec.Worktree, row.Branch))
 				}
 			}
@@ -234,28 +240,40 @@ func (d macDraw) needs(inbox []inboxEntry) []sdui.TreeItem {
 			items[i].Detail, items[i].DetailFaint = places[i], true
 		}
 	}
-	return items
+	return items, cards
 }
 
-func (d macDraw) asker(ask inboxAsk) (sdui.TreeItem, sessionRow, bool) {
+// inList is the card in the list of the sessions: a row there says that it opens, so there is no action word.
+func (c *needCard) inList(who, words string) needCard {
+	var out needCard
+	if c != nil {
+		out = *c
+	}
+	out.Question, out.Who, out.Word = cmp.Or(out.Question, words, askingWord), cmp.Or(who, out.Who), ""
+	return out
+}
+
+func (d macDraw) asker(ask inboxAsk) (item sdui.TreeItem, of sessionRow, who string, ok bool) {
 	words := cmp.Or(ask.Words, askingWord)
 	if run, ok := strings.CutPrefix(ask.ID, runPrefix); ok {
 		item, row := sdui.TreeItem{ID: ask.ID, Label: ask.Label, Open: openRun}, sessionRow{Rec: &record{}}
 		if rows := d.runs[run]; len(rows) > 0 {
 			item, row = d.run(rows), rows[0]
 		}
-		item.Second, item.Detail, item.Waits = sourceWords[jobGraph]+" · "+words, "", nil
+		who = sourceWords[jobGraph]
+		item.Detail, item.Waits = "", nil
 		if host, ok := d.rows[d.landers[run]]; ok {
 			item.Label = cmp.Or(host.Rec.Title, newSessionText)
-			item.Second, row = fmt.Sprintf(reviewRoundLabel, max(host.Landing.Round, 1))+" · "+words, host
+			who, row = fmt.Sprintf(reviewRoundLabel, max(host.Landing.Round, 1)), host
 		}
-		return item, row, true
+		item.Second = who + " · " + words
+		return item, row, who, true
 	}
 	row, ok := d.rows[ask.ID]
 	if !ok {
-		return sdui.TreeItem{}, row, false
+		return sdui.TreeItem{}, row, "", false
 	}
-	item := d.nested(row)
+	item = d.nested(row)
 	item.Detail, item.Waits = "", nil
 	kind := ""
 	if u := d.index.mac.byRoot[ask.ID]; u != nil && u.Group == macRuns {
@@ -268,7 +286,7 @@ func (d macDraw) asker(ask inboxAsk) (sdui.TreeItem, sessionRow, bool) {
 		}
 	}
 	item.Second = strings.Join(nonEmpty(kind, words), " · ")
-	return item, row, true
+	return item, row, kind, true
 }
 
 func (d macDraw) needsGroup(needs []sdui.TreeItem) []sdui.TreeItem {
@@ -485,7 +503,7 @@ func thousands(n int) string {
 // tree draws the reply. The client only folds it and adds the parts to the base.
 func (d macDraw) tree(inbox []inboxEntry, order map[string]string) sdui.Node {
 	base := d.pick.part.base()
-	needs := d.needs(inbox)
+	needs, cards := d.needs(inbox)
 	lists := d.lists(needs)
 	pointHome(lists, asksHome(inbox), failedHome(d.list))
 	items := slices.Concat(d.needsGroup(needs), lists)
@@ -513,7 +531,7 @@ func (d macDraw) tree(inbox []inboxEntry, order map[string]string) sdui.Node {
 	if len(menus) > 0 {
 		tree.Props["historyMenus"] = menus
 	}
-	if groups := d.phoneRows(needs); groups != nil {
+	if groups := d.phoneRows(needs, cards); groups != nil {
 		tree.Props["phoneGroups"] = groups
 	}
 	if !base {

@@ -63,7 +63,11 @@ struct PhoneAgentList: View {
                         case .openItems(let entry):
                             Section { link(entry) }
                         case .sessions(let group):
-                            if group.icon == nil { headedGroup(group, data) }
+                            if group.cards != nil {
+                                requests(group, data)
+                            } else if group.icon == nil {
+                                headedGroup(group, data)
+                            }
                         }
                     }
                     Section {
@@ -131,24 +135,46 @@ struct PhoneAgentList: View {
         return Section {
             if unfolded { groupRows(group, data, depth: 0) }
         } header: {
-            Button { toggle(group.key) } label: {
-                HStack(spacing: 4) {
-                    let count = Text(words(group)).monospacedDigit()
-                    let tint = group.key == "needsYou" ? Color.warningInk : ink(group)
-                    Text("\(group.label) · \(tint.map { count.foregroundStyle($0) } ?? count)")
-                    Spacer()
-                    // The header ink would make the arrow fainter than the arrow of a row.
-                    FoldChevron(expanded: unfolded).foregroundStyle(Color.text)
-                }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .listRowDensity(0)
-            .accessibilityValue(unfolded ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier("agents.group." + group.key)
+            header(group)
         }
         .listSectionSpacing(unfolded ? .default : .custom(0))
+    }
+
+    /// Needs you: the header stands alone, and each request is its own card with its lines and its children.
+    @ViewBuilder private func requests(_ group: PhoneSessions.Group, _ data: PhoneSessions) -> some View {
+        Section {} header: { header(group) }
+            .listSectionSpacing(0)
+        if expanded.contains(group.key) {
+            let rows = Array(data.roots(group).prefix(PhoneSessions.page(group.key, limits).limit))
+            let whole = rows.count == group.count
+            ForEach(rows) { item in
+                Section { row(item, data, request: group.request(item.id)) }
+                    .requestCard(last: whole && item.id == rows.last?.id)
+            }
+            if !whole {
+                Section { more(group.key, group.part, group.state, of: group.count, loaded: data.roots(group).count, depth: 0) }
+            }
+        }
+    }
+
+    private func header(_ group: PhoneSessions.Group) -> some View {
+        let unfolded = expanded.contains(group.key)
+        return Button { toggle(group.key) } label: {
+            HStack(spacing: 4) {
+                let count = Text(words(group)).monospacedDigit()
+                let tint = group.key == "needsYou" ? Color.warningInk : ink(group)
+                Text("\(group.label) · \(tint.map { count.foregroundStyle($0) } ?? count)")
+                Spacer()
+                // The header ink would make the arrow fainter than the arrow of a row.
+                FoldChevron(expanded: unfolded).foregroundStyle(Color.text)
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .listRowDensity(0)
+        .accessibilityValue(unfolded ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("agents.group." + group.key)
     }
 
     /// A group that is mostly folded: a row like Land gates and Graphs. It opens in place.
@@ -291,7 +317,7 @@ struct PhoneAgentList: View {
         asked.insert(part)
     }
 
-    @ViewBuilder private func row(_ item: SDUITreeItem, _ data: PhoneSessions, depth: Int = 0, detail: String? = nil, failed: Bool = false, report: Bool = false) -> some View {
+    @ViewBuilder private func row(_ item: SDUITreeItem, _ data: PhoneSessions, depth: Int = 0, detail: String? = nil, failed: Bool = false, report: Bool = false, request: WaitingRow.Card? = nil) -> some View {
         if let part = SDUITreeMore.key(item.id) {
             if item.action {
                 Button(item.item.label) { grow(part) }.plainRow(depth)
@@ -299,11 +325,11 @@ struct PhoneAgentList: View {
                 Text(item.item.label).foregroundStyle(Color.captionInk).plainRow(depth)
             }
         } else {
-            sessionRow(item, data, depth: depth, detail: detail, failed: failed, report: report)
+            sessionRow(item, data, depth: depth, detail: detail, failed: failed, report: report, request: request)
         }
     }
 
-    private func sessionRow(_ item: SDUITreeItem, _ data: PhoneSessions, depth: Int, detail: String?, failed: Bool, report: Bool) -> some View {
+    private func sessionRow(_ item: SDUITreeItem, _ data: PhoneSessions, depth: Int, detail: String?, failed: Bool, report: Bool, request: WaitingRow.Card?) -> some View {
         let key = item.target
         let waiting = data.waiting.contains(item.id)
         let children = item.children.filter { !$0.id.hasPrefix("wt:mac:past:") }
@@ -316,12 +342,16 @@ struct PhoneAgentList: View {
                     if PhoneSessions.destination(key) != nil { open(key) }
                     else if child { toggle(item.id) }
                 } label: {
-                    PhoneListRow(title: item.item.label, cut: item.item.truncate.mode, muted: item.muted, faint: item.faint,
-                                 line: line(item, detail: detail, failed: failed, waiting: waiting), depth: depth) {
-                        icon(item, waiting: waiting)
-                    } trailing: {
-                        if let badge = item.item.badge, !badge.isEmpty { BadgeView(text: badge, tone: nil) }
-                        if !child { RowChevron().frame(height: 28) }
+                    if let request {
+                        RequestLabel(facts: RequestFacts(request, title: item.item.label, place: item.item.detail, arrow: !child))
+                    } else {
+                        PhoneListRow(title: item.item.label, cut: item.item.truncate.mode, muted: item.muted, faint: item.faint,
+                                     line: line(item, detail: detail, failed: failed, waiting: waiting), depth: depth) {
+                            icon(item, waiting: waiting)
+                        } trailing: {
+                            if let badge = item.item.badge, !badge.isEmpty { BadgeView(text: badge, tone: nil) }
+                            if !child { RowChevron().frame(height: 28) }
+                        }
                     }
                 }
                 .buttonStyle(.plain)
