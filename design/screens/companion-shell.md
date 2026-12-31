@@ -131,8 +131,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Before the update", ‹n›: what the older app did not send ("Saved drafts and actions" when an older draft is among it); opens its sheet. The sheet also opens by itself one time | under "Queued" and the Offline row |
 | "People": the people of the workspace (`settings-pages.md`); only for a person who may manage them | list, above the sections |
 | A row for each section that has no tab (see the next table) | list |
-| A tap on Processes, Cron, Triggers, Secrets audit or Factory (with no tab of its own) puts the list of the section over More: system back arrow, name of the section with the workspace under it, Inbox, list button. The arrow or a second tap on the tab More gives More back. The picked row is marked; People and This Mac leave More in the column | iPad, left column |
-| **Section open, nothing picked**: icon of the section, "No Job Selected" / "Pick a job to open it."; the same with Trigger, Group, Record; Factory: "No Card Selected" | iPad, page |
+| A tap on Processes, Cron, Triggers, Graphs, Land gates, Secrets audit or Factory (with no tab of its own) puts the list of the section over More: system back arrow, name of the section with the workspace under it, Inbox, list button. The arrow or a second tap on the tab More gives More back. The picked row is marked; People and This Mac leave More in the column | iPad, left column |
+| **Section open, nothing picked**: icon of the section, "No Job Selected" / "Pick a job to open it."; the same with Trigger, Graph, Gate, Group, Record; Factory: "No Card Selected" | iPad, page |
 | "This Mac": "Online · usage Codex · 7d 84%"; opens the details of the Mac | list |
 | **Loading**: a spinner; **failed**: "Can't Load Sections" | list |
 | **No other section**: "Nothing Else Here", "Plugins with their own screens on the Mac show here." | list |
@@ -150,7 +150,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Secrets audit: the plugin's screens on the phone's own line | More |
 | A section of another plugin that has a place in the dock of the Mac | More |
 | Docs: no section; a document opens as a page from a session, a card or a link | page |
-| Graphs, Gates, Time and tokens, While you were away: not in More; links in Agents and the Inbox open them | page |
+| Graphs, Land gates: the plugin's screens on the phone's own line, between Triggers and Secrets audit. The Mac has them in the settings of the workspace | More |
+| Time and tokens, While you were away: not in More; links in Agents and the Inbox open them | page |
 | **Absent**: Terminals. The phone cannot draw a terminal (`PhoneSections.swift:4`) | – |
 | **Absent**: Neovim, VS Code, lazygit. They run in a window of the Mac (`PhoneSections.swift:4`) | – |
 | **Absent**: Hooks. The plugin says `phone: false` | – |

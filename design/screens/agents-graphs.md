@@ -5,7 +5,7 @@ Source: plugins/agents/graphs/{view,nodeview,stepview,trustview}.go, Companion/P
 | Today | Place |
 |---|---|
 | Inspect a node or move on iPhone or iPad | The title follows the graph or run while details are open and after closing them |
-| Definitions, broken files, trust warnings, help and grouped runs with status | Mac sidebar and Agents dock. Phone opens a run from Agents |
+| Definitions, broken files, trust warnings, help and grouped runs with status | Mac: workspace settings. iPhone and iPad: More › Graphs, on the iPad with the picked graph beside the list. A run opens also from Agents |
 | Description, path, diagram, node details and close, review trust, confirm or cancel | Definition. Invalid file shows the error. A changed file needs review again |
 | Input and Run (⌘ Return), starting and failure | Definition footer |
 | Progress, path, move, edge, session and turn, step output and full output | Run detail. Select a step to inspect its command, directory, result and timing |

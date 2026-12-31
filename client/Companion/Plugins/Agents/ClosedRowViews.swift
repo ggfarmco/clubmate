@@ -177,7 +177,7 @@ struct PhoneAgentList: View {
         .accessibilityIdentifier("agents.group." + group.key)
     }
 
-    /// A group that is mostly folded: a row like Land gates and Graphs. It opens in place.
+    /// A group that is mostly folded: a row like Time and tokens. It opens in place.
     private func groupRow(_ group: PhoneSessions.Group) -> some View {
         let unfolded = expanded.contains(group.key)
         return Button { toggle(group.key) } label: {

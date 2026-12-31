@@ -346,7 +346,7 @@ final class AppNavigation {
     func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? (id == AgentsPluginInfo.openQueue ? "Open" : id) }
 
     private func namedSection(_ id: String, in key: WorkspaceKey?) -> String? {
-        key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title }
+        PhoneSections.settings(id)?.title ?? key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title }
     }
 
     var belowTitle: String { path.dropLast().last.map(title) ?? tab.title }
@@ -753,7 +753,7 @@ final class AppNavigation {
         case .session(let id), .run(let id): id
         case .task(let id): String(id)
         case .section(let id, _): id
-        case .screen(let route, _): ScreenRoute.section(route)
+        case .screen(let route, _): ScreenRoute.row(route)
         default: nil
         }
     }

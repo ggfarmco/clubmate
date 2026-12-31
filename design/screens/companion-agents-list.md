@@ -33,7 +33,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | New Session from a closed report and link to the current continuation | Report |
 | Hold pill ("1 new") when rows wait to move; a press on a fold or on Show more takes them too | top |
 | Pull to refresh | list |
-| End rows: Land gates, Graphs, Time and tokens | end |
+| End row: Time and tokens. Land gates and Graphs are in More (`companion-shell.md`) | end |
 | Offline row with Try Again; "Access Revoked" or "Pairing Lost" with Pair Again | under the title |
 | Empty list with New Session; No Workspaces; loading | centre |
 | iPad, select a session after leaving a graph node with Back or ×, or while the node is open | The first tap opens the selected chat, including a session with no local copy |

@@ -478,7 +478,7 @@ struct ScreenPage: View {
                         .environment(\.sduiQuiet, true)
                 }
         } else {
-            nodes(listColumn ? marked(tree) : tree)
+            nodes(listColumn || navigation.layout == .compact && Destination(ref).isColumnList ? marked(tree) : tree)
                 .modifier(PageSearch(node: isSheet ? nil : tree.pageSearch, context: context))
                 .environment(\.livePage, !Destination(ref).isList)
                 .environment(\.textTitle, textTitle)

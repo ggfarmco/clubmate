@@ -409,7 +409,7 @@ After a cold start, or 30 minutes or more in the background, the app opens what 
 
 The path of a tab is one list of entries, on the phone and on the iPad. While the list column stands beside the page, `AppNavigation.columns` cuts it in two (`ColumnPath` in CompanionKit): `decks` are the lists drawn in the left column over the list of the tab, and `detail` is what is drawn at the right. Nothing about it is stored, so a place saved by an older version opens too.
 
-- A deck is a list of a section of More at the start of the path (Processes, Cron, Triggers, Secrets audit, Factory with no tab of its own), and the Inbox. The Inbox stands over the list of the section; what is under it is the user's own screen.
+- A deck is a list of a section of More at the start of the path (Processes, Cron, Triggers, Graphs, Land gates, Secrets audit, Factory with no tab of its own), and the Inbox. The Inbox stands over the list of the section; what is under it is the user's own screen.
 - A row of a list changes only the detail, also a row of another workspace or Mac: the workspace in use stays.
 - Back in the column, or the tab again, closes the top list: the Inbox gives back the section and the item that was open, a section gives back More. The tabs, ⌘1 to ⌘5, a session key, a link and a notification end the Inbox too, and so does another workspace.
 - An answer, a Mac that goes offline and the background keep the Inbox.
