@@ -348,7 +348,7 @@ struct SDUINodeView: View, Equatable {
         "button", "textField", "toggle", "radio", "progress", "select", "choice", "form", "decision", "keys", "transcript", "message", "plan",
         "toolCard", "card", "sheet", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos", "impact", "composer",
         "surface", "empty", "header", "crumb", "graph", "route", "timebar", "timedays", "cardpaths", "parts", "flow", "lanes", "runstrip", "board",
-        "spacer", "divider", "shots", "diffLines", ScreenNodeView.type,
+        "spacer", "divider", "shots", "diffLines", "waiting", "waitingRow", ScreenNodeView.type,
     ].map { ($0, 1) })
 
     let node: SDUINode
@@ -448,6 +448,7 @@ struct SDUINodeView: View, Equatable {
         case "divider": DividerNodeView()
         case "shots": ShotsNodeView(node: node)
         case "diffLines": DiffLinesNodeView(node: node)
+        case "waiting": WaitingNodeView(node: node)
         case ScreenNodeView.type: ScreenNodeView(node: node)
         default: UnsupportedNodeView(type: node.type)
         }
@@ -485,7 +486,7 @@ enum SDUIGutter {
             false
         case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface", ScreenNodeView.type:
             false
-        case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos":
+        case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos", "waiting":
             false
         case "button", "progress", "radio":
             false

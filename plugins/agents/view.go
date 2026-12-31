@@ -115,6 +115,7 @@ type screen struct {
 	Defaults     sessionDefaults
 	Now          time.Time
 	FromTitles   map[string]string
+	QueueTitles  map[string]string
 	Context      *contextScreen
 	Code         *codePanel
 	Review       *reviewProgress
@@ -708,57 +709,47 @@ func failureButton(sid string, act failureAction) sdui.Node {
 	return sdui.WithAction(sdui.Button(sid+"/"+act.ID, act.Label, act.Icon), act.action)
 }
 
+// queueView builds the row of each message once, for the waiting node and for the clients that do not know it.
 func queueView(sc screen) sdui.Node {
 	rec := sc.View.Session
 	sid := rec.ID
-	unsure := unsureRows(sid, rec.Unsure)
-	if len(sc.Queue) == 0 {
-		return sdui.VStack(unsure...)
+	var rows, older []sdui.Node
+	add := func(q queuedPrompt, unsure bool, send ...sdui.Node) {
+		row := promptRowOf(q, sc.QueueTitles[q.From], unsure)
+		buttons := append(send, sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue))
+		rows = append(rows, sdui.WaitingLine(sid+"/waiting/"+q.ID, row, buttons...))
+		older = append(older, olderPromptRow(row, buttons))
 	}
-	head := []sdui.Node{sdui.MutedText(queuedNote)}
-	switch {
-	case slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return q.AskHold != "" }):
-		head = []sdui.Node{sdui.MutedText(askQueuedHead)}
-	case !turnActive(rec):
-		head = []sdui.Node{sdui.MutedText(heldNote), sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"send", "Send queued", "paperplane"), actSendQueued)}
+	for _, q := range rec.Unsure {
+		// Only the person sends one again.
+		add(q, true, sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"again/"+q.ID, sendAgainWord, "paperplane"), actSendAgain))
 	}
-	var rows []sdui.Node
-	if !turnActive(rec) || slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return !q.AfterTool || q.Steering }) {
-		rows = []sdui.Node{sdui.HStack(head...)}
+	if head, ok := promptsHead(sc); ok {
+		rows, older = append(rows, head), append(older, head)
 	}
 	for _, q := range sc.Queue {
-		text := strings.TrimSpace(q.Text)
-		if n := len(q.Attachments); n > 0 {
-			text = strings.Join(nonEmpty(text, strconv.Itoa(n)+" attached"), " · ")
+		if q.AfterTool && !q.Steering && q.From == "" && !q.Relayed && turnActive(rec) {
+			add(q, false, sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"now/"+q.ID, askSendNowWord, "paperplane"), actSendNow))
+		} else {
+			add(q, false)
 		}
-		var now []sdui.Node
-		if q.AfterTool && !q.Steering {
-			text = afterToolNote + " · " + text
-			if q.From == "" && !q.Relayed && turnActive(rec) {
-				now = []sdui.Node{sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"now/"+q.ID, askSendNowWord, "paperplane"), actSendNow)}
-			}
-		}
-		row := append([]sdui.Node{sdui.MutedText(text)}, now...)
-		rows = append(rows, sdui.HStack(append(row, sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue))...))
 	}
-	return sdui.VStack(append(unsure, rows...)...)
+	return sdui.Waiting(sid+"/waiting", rows, sdui.VStack(older...))
 }
 
-// unsureRows are the prompts that the agent may have got before a cut. Only the person sends one again.
-func unsureRows(sid string, prompts []queuedPrompt) []sdui.Node {
-	var out []sdui.Node
-	for _, q := range prompts {
-		note := unsureNote
-		if !q.mayRun() {
-			note = contract.TeamKeyRefusal(doingMessage)
-		}
-		out = append(out, sdui.HStack(
-			sdui.MutedText(note+" · "+strings.TrimSpace(q.Text)),
-			sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"again/"+q.ID, sendAgainWord, "paperplane"), actSendAgain),
-			sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue),
-		))
+// promptsHead says when the queue goes. Without it each message waits for the tool call and says so itself.
+func promptsHead(sc screen) (sdui.Node, bool) {
+	rec := sc.View.Session
+	active := turnActive(rec)
+	switch {
+	case len(sc.Queue) == 0, active && !slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return !q.AfterTool || q.Steering }):
+		return sdui.Node{}, false
+	case slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return q.AskHold != "" }):
+		return sdui.HStack(sdui.MutedText(askQueuedHead)), true
+	case !active:
+		return sdui.HStack(sdui.MutedText(heldNote), sdui.WithAction(sdui.Button(rec.ID+"/"+queuePrefix+"send", "Send queued", "paperplane"), actSendQueued)), true
 	}
-	return out
+	return sdui.HStack(sdui.MutedText(queuedNote)), true
 }
 
 func composer(sc screen) sdui.Node {

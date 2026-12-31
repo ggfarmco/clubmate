@@ -30,13 +30,16 @@ const (
 	lineFormat    = "#%d %s · %q (%s) · %s: %s"
 	cutFormat     = "%s… (full text: agents_hub_read channel %s since %d limit 1)"
 	moreFormat    = "%d more: agents_hub_read"
-	wakeFormat    = "[Clubmate hub] %s · %q: %s\nAnswer with agents_hub_post to channel %s. Use @ only when you need that session's answer now."
+	wakeMark      = "[Clubmate hub] "
+	wakeHead      = wakeMark + "%s · %q: "
+	wakeTail      = "\nAnswer with agents_hub_post to channel %s. Use @ only when you need that session's answer now."
 	mentionFormat = "@%s is not a member of the %s channel; members: %s"
 )
 
 var (
 	errChannel = errors.New("channel must be workspace or family")
 	mentionRe  = regexp.MustCompile(`@([A-Za-z0-9_-]+)`)
+	addressRe  = regexp.MustCompile(`^(?:\s*@agt_[A-Za-z0-9_-]+[,:]?)+\s+`)
 )
 
 type Entry struct {
@@ -142,7 +145,8 @@ func Mentions(all []Member, from, channel, text string) ([]string, error) {
 }
 
 func WakeText(e Entry) string {
-	return fmt.Sprintf(wakeFormat, kindOf(e.Channel), e.FromTitle, Indent(e.Text), kindOf(e.Channel))
+	kind := kindOf(e.Channel)
+	return fmt.Sprintf(wakeHead, kind, e.FromTitle) + Indent(e.Text) + fmt.Sprintf(wakeTail, kind)
 }
 
 func prune(h history, now time.Time, open []Member) history {

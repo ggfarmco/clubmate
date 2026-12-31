@@ -175,11 +175,12 @@ struct ChatBody: View {
                     // Keep the same field mounted when validation or the keyboard changes the available height.
                     ScrollView {
                         dock(children[(index + 1)..<end])
+                            .environment(\.chatDockLimit, dockLimit)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
-                    .frame(maxHeight: min(dockHeight ?? .infinity, (chatHeight ?? .infinity) * 0.45))
+                    .frame(maxHeight: min(dockHeight ?? .infinity, dockLimit ?? .infinity))
                     .layoutPriority(1)
                 }
                 if keyboard.leader {
@@ -226,11 +227,14 @@ struct ChatBody: View {
         }
     }
 
+    private var dockLimit: CGFloat? { chatHeight.map { $0 * SDUIWaiting.share } }
+
     private func dock(_ children: ArraySlice<SDUIChild>) -> some View {
         VStack(spacing: 8) {
             ForEach(children) { child in
                 SDUINodeView(node: child.node, context: context)
-                    .frame(maxWidth: PadLayout.on(size) ? 780 : .infinity)
+                    // The queue has its own 16 pt at each side, so its text is as wide as the composer.
+                    .frame(maxWidth: PadLayout.on(size) ? (child.node.type == "waiting" ? 812 : 780) : .infinity)
             }
             QueueRows(entries: queue)
                 .environment(\.alignQueueUndoAtTop, true)

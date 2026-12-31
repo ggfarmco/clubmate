@@ -42,6 +42,13 @@ struct AgentsFocus {
         }
     }
 
+    /// False: nothing waits above the composer of this column.
+    func toQueue(_ column: AgentsColumn) -> Bool {
+        guard store.slot(slot(column))?.tree.firstNode(type: "waiting") != nil else { return false }
+        router.request(slot(column) + AgentsKeys.queueSuffix)
+        return true
+    }
+
     func go(_ chord: TreeChord, from column: AgentsColumn) {
         let invocation: CommandInvocation?
         switch chord {
@@ -129,6 +136,7 @@ struct AgentsFocus {
                 return true
             }
         }
+        if chord == .transcript, let column = place?.column, !layout.transcripts.contains(column), toQueue(column) { return true }
         var running = false
         if case .composer(running: true, queues: _, steps: _) = panes.pane { running = chord == .stepOut }
         apply(AgentsKeys.move(chord, from: place, in: layout), escape: chord == .stepOut)

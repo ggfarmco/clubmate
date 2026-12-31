@@ -187,6 +187,8 @@ public enum AppShortcuts {
             Shortcut("transcript.fold", ["l", "right", "h", "left"], "Unfold, fold the block; into, out of an actions group", when: "Agents, transcript focused"),
             Shortcut("transcript.toggle", ["return"], "Fold or unfold the block; on a pending card, give the card the keys", when: "Agents, transcript focused"),
             Shortcut("transcript.ends", ["gg", "G"], "First block (Show earlier first), newest block and follow new output", when: "Agents, transcript focused"),
+            Shortcut("transcript.queue", ["tab", "shift+tab"], "Go to the messages that wait above the prompt; next, previous message or button", when: "Agents, transcript or queue focused"),
+            Shortcut("transcript.queue-open", ["space", "return"], "Open or close the waiting message, press its button; ↑ ↓ scroll it", when: "Agents, queue focused"),
             Shortcut("transcript.copy", ["cmd+c"], "Copy the focused block as Markdown; a text selection copies as usual", when: "Agents, transcript focused"),
             Shortcut("transcript.file", ["gf"], "Open the focused block's file in your editor", when: "Agents, a Read or Edit block focused"),
             Shortcut("transcript.sessions", ["g1–g9", "gl", "gn", "gN"], "Nth session, last session, next or previous that needs you", when: "Agents, transcript focused"),

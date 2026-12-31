@@ -74,7 +74,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Many failure lines say "Claude" in a Codex session too ("Claude is temporarily rate limited.", "The connection to Claude was lost.") | under the header |
 | Permission (Always allow and Always reject only with the right admin), question, connect request, land request that waits for you | card above the composer |
 | Discussion card (Send to board opens the boards in a popover for the owner, and the sheet of Backlog with their own boards for another person); ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
-| Queue: "Queued, sent when the turn ends", "Queued, not sent" with Send queued, "Queued after your answers"; each message with Remove; "After the tool call" with Send now. An uncertain delivery shows **May have been sent before the connection was lost**, **Send again** and **Remove** | above the composer |
+| Queue of messages for the agent: see § Queue above the composer | above the composer |
 | Send back (aside) | above the composer |
 | Handed off: "Continued in a new session · ‹state›", "Continued in “‹title›” · ‹state›", "Continued after ‹n› handoffs · ‹state›" and "Open new session" (⌘↩; plain when that one is closed); "The new session was deleted." with no button | in place of the composer |
 | Handed off by itself: notices "Handed off to a new session" and "Continues a session handed off by itself" with "context 250k" or "landed into ‹branch›"; "Not handed off, this session goes on" with the reason and the next try, only for a card | rows of the transcript |
@@ -100,3 +100,27 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 A person without the right to prompt agents sees no message field and none of its chips. A person who only lacks the team key keeps the field, and Send says "Sending a message needs the team key."
 
 With the busy composer focused, Esc leaves the turn running and shows the stop hint. Press ⌘. in that composer to stop its session. A graph run has its own Stop run confirmation.
+
+## Queue above the composer
+
+Source: `queueView`, `promptsHead` in `plugins/agents/view.go`; `rules_prompt_row.go`, `internal/hub/rules_authored.go`; `client/Clubmate/SDUI/Agents/WaitingViews.swift`, `client/Companion/Plugins/Agents/WaitingViews.swift`. The plugin decides the words, so the Mac, the iPhone and the iPad get the same words and order. Absent when nothing waits.
+
+| What | Place |
+|---|---|
+| Order: uncertain messages, then one head line, then the waiting messages in the order they go | top to bottom |
+| Head "Queued, sent when the turn ends": a turn runs and at least one message waits for its end. Absent when all wait for a tool call | head line |
+| Head "Queued, not sent" and the button "Send queued" (sends the queue): no turn runs | head line |
+| Head "Queued after your answers": one of the messages waits for the answers of an ask document; it replaces both heads above | head line |
+| A message: one line for any length. The arrow, who wrote it ("from ‹session› → agent", "from another agent → agent", "Clubmate", nothing for a person), how it starts, "‹n› attached", "After the tool call". An address at the start is left out of the line and stays in the open text | row |
+| A person's message whose whole text fits: the same row with no arrow | row |
+| A press on the row opens the text in place: the full name on the left, the whole text under it, 7 lines at most, then it scrolls. The user's own open message is called "Message". The words that Clubmate added for the agent are not in it | open row |
+| "Send now": only on the user's own message that waits for the tool call, while the turn runs. It stops the turn and sends this message first | right of the text |
+| "Remove" on the user's own message | right end |
+| "Remove" on a message of an agent or of Clubmate, with "If you remove this message, the agent won’t receive it." | last line of the open row |
+| "Remove" deletes the message at once, with no question and no undo. The text does not go back to the composer. The sender is not told | – |
+| "May have been sent before the connection was lost" above the row; "Send again" (sends it as a new message) and "Remove". On a message of an agent both are in the open row, under "Sending again may create a duplicate. Remove won’t recall a sent message." | uncertain row |
+| "Sending a message needs the team key." above the row, with the same two buttons: the author lost the right to start agents | uncertain row |
+| A voice-mode message shows 🎙 and the heard words | row |
+| The queue takes at most 45% of the chat, then it scrolls as one area | above the composer |
+| Narrow chat (panel beside Neovim or Wiki): "→ agent" and "After the tool call" are only in the open row; the buttons stand under the text | row |
+| A click keeps the draft, the caret and the focus of the composer. Tab from the transcript goes to the first message, Tab and ⇧Tab go through the messages and the buttons, Space or ↩ opens or presses, ↑ ↓ scroll the open text, Esc goes to the transcript, ⌃J to the composer | keys |

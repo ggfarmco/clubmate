@@ -72,6 +72,7 @@ public enum TranscriptKey: Equatable, Sendable {
     case step(TranscriptStep)
     case leader
     case help
+    case queue
 
     public static func resolve(keyCode: UInt16, characters: String?, command: Bool, control: Bool, option: Bool, shift: Bool) -> TranscriptKey? {
         if command || option { return nil }
@@ -86,6 +87,7 @@ public enum TranscriptKey: Equatable, Sendable {
         case 4, 123: return .step(.fold)
         case 36, 76: return .step(.toggle)
         case TreeChord.leader: return .leader
+        case 48: return .queue
         default: return nil
         }
     }
@@ -146,6 +148,7 @@ public enum AgentsMove: Equatable, Sendable {
 public enum AgentsKeys {
     public static let transcriptSuffix = ".transcript"
     public static let cardSuffix = ".card"
+    public static let queueSuffix = ".queue"
     public static let noSession = "No session open · ↩ open · ⌘N new"
     public static let nothingRuns = "Nothing runs here"
 
@@ -424,5 +427,37 @@ public struct ImpactSelection {
             }
         }
         return .object(["seen": .string(seen), "paths": .array(paths), "folders": .array(folders), "closeOnly": .bool(closeOnly)])
+    }
+}
+
+/// A place of the keyboard cursor in the queue above the composer: a row, or one of its buttons.
+public struct WaitingStop: Equatable, Sendable {
+    public let row: String
+    public let button: String?
+    /// False: a row with nothing to open. Tab passes it, but the cursor rests there when its message went.
+    public let lands: Bool
+
+    public init(row: String, button: String? = nil, lands: Bool = true) {
+        self.row = row
+        self.button = button
+        self.lands = lands
+    }
+
+    /// Nil: the step leaves the queue.
+    public static func step(_ delta: Int, from cursor: WaitingStop?, in stops: [WaitingStop]) -> WaitingStop? {
+        let at = cursor.flatMap(stops.firstIndex(of:)) ?? (delta > 0 ? -1 : stops.count)
+        return delta > 0 ? stops.dropFirst(at + 1).first(where: \.lands) : stops.prefix(max(at, 0)).last(where: \.lands)
+    }
+
+    /// The cursor never moves to a button by itself: ↩ would then act on a message that the user did not choose.
+    public static func follow(_ cursor: WaitingStop?, from old: [WaitingStop], to new: [WaitingStop]) -> WaitingStop? {
+        guard let cursor else { return nil }
+        if new.contains(where: { $0.row == cursor.row && $0.button == cursor.button }) || new.isEmpty {
+            return new.first { $0.row == cursor.row && $0.button == cursor.button }
+        }
+        let rows = new.filter { $0.button == nil }
+        if let same = rows.first(where: { $0.row == cursor.row }) { return same }
+        let at = old.filter { $0.button == nil }.firstIndex { $0.row == cursor.row } ?? 0
+        return rows[min(at, rows.count - 1)]
     }
 }

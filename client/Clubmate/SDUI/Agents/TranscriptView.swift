@@ -336,6 +336,8 @@ struct TranscriptNodeView: View {
             panes?.whichKey = TranscriptChord.whichKey(open: cursor.flatMap(node.transcriptChild).flatMap(TranscriptBlocks.file)?.label)
         case .help:
             panes?.keysShown.toggle()
+        case .queue:
+            return agentsFocus.toQueue(column)
         }
         return true
     }

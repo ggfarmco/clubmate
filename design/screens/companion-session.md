@@ -11,6 +11,8 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Title and status line | Header. Scrolling by hand uses the Wiki reading rule. The composer and request stay below the transcript. |
 | Read an earlier message | Show earlier messages in the transcript. The client asks for another page with ui.rows. |
 | Rewind | Long press on a message with a rewind point, then confirm. The returned words appear below the draft. |
+| Queue of messages for the agent: words, order, buttons and states as on the Mac (`agents-session-mac.md` § Queue above the composer) | Above the composer, over the rows of messages that wait on this device ("Undo"). The whole row, 44 pt high, opens the message; the arrow stands at the right. Buttons of your own message stand at the right on an iPad, else under the text. On an iPhone "→ agent" is only in the open row; "After the tool call" stays in the closed one. Opening a message keeps the keyboard and the draft. |
+| Height of everything between the transcript and the composer (requests, the queue, the rows of this device) | At most 45% of the chat, then it scrolls as one area. With the keyboard open the chat is lower, so the area is too. iPad: 780 pt wide at most. An open message shows 7 lines, fewer with the keyboard, then its text scrolls. |
 | An agent may already have received the message | The server row above the composer offers Send again and Remove. It has no automatic retry. |
 | Cancel a message waiting on this device | Queue row above the composer. The shared outbox returns the draft. |
 | Needs you with a question document | The embedded document sends the answers. On success the queue shows the next decision. |

@@ -444,7 +444,7 @@ Focus moving to the Agents main pane (switching to the section, Esc or ⌃L/⌃H
 | ⌘V | With an image on the clipboard (a screenshot copied with ⌃⇧⌘4, an image copied in a browser) or image files copied in Finder: attach them as images (`Pasted image.png`) instead of pasting; text on the clipboard pastes as usual. A pasted or dropped path to an image file is attached too, and leaves the text when the attachment is saved; when it cannot be attached, it stays. The drop of another file puts its path in the text at the caret; for a workspace of another computer each dropped file is attached |
 | / (at the start of the prompt) | List the agent's commands, filtered by what follows |
 | ↑ ↓, ⌃J ⌃N / ⌃K ⌃P, ↩ / ⇥ | Move in the command list, insert the command |
-| ⌃K | Agents, no command list open: leave the prompt for the transcript, as ⌥⌘↑ (the prompt keeps the focus when the session has no messages; see § App and windows) |
+| ⌃K | Agents, no command list open: leave the prompt for the transcript, as ⌥⌘↑ (when the session has no messages, for the queue above the prompt; with no queue the prompt keeps the focus; see § App and windows) |
 | ⌃H, ⌃L | Agents: one column left, right, straight from the prompt (main prompt ⌃H → sessions tree; see § App and windows) |
 | ⇥ | In an empty field that shows a suggested prompt ('Try "…" · ⇥ to use', the first session on a Mac, [First run hints](agents.md#first-run-hints)): put the prompt in the field |
 
@@ -480,6 +480,11 @@ In Agents the transcript moves like the tree: the focused block has a 2 pt accen
 | ? | Agents, transcript focused: show or hide the keys of the focused pane, as ⌘/ | `SDUI/Agents/TranscriptView.swift` |
 | i, a | Agents, transcript focused: go to the prompt, the draft kept; physical keys, so they work in any keyboard layout | `SDUI/Agents/TranscriptView.swift`, `ClubmateKit/AgentsKeys.swift` (`TranscriptKey`) |
 | Space, ⇧Space | Agents, transcript focused: page down, up | `SDUI/Agents/TranscriptView.swift` |
+| ⇥ | Agents, transcript focused, messages wait above the prompt: go to the first message of the queue | `SDUI/Agents/TranscriptView.swift`, `ClubmateKit/AgentsKeys.swift` (`TranscriptKey`) |
+| ⇥, ⇧⇥ | Queue focused: next, previous message or button of an open message; after the last to the prompt, before the first to the transcript | `SDUI/Agents/WaitingViews.swift`, `ClubmateKit/AgentsKeys.swift` (`WaitingStop`) |
+| Space, ↩ | Queue focused: open or close the message, press the button | `SDUI/Agents/WaitingViews.swift` |
+| ↑, ↓ | Queue focused, on an open message: scroll its text | same |
+| Esc, ⌃J | Queue focused: to the transcript, to the prompt | `SDUI/Agents/AgentsFocus.swift` |
 | ⌃H, ⌃L | Agents, transcript focused: one column left, right, as from the prompt (see § App and windows) | `SDUI/Agents/AgentsFocus.swift`, `ClubmateKit/AgentsKeys.swift` |
 | Esc, ⌃[ | Agents, transcript focused: after g, end the wait; else step out to the tree (from an aside's transcript, to its parent's transcript first) | `SDUI/Agents/AgentsFocus.swift` |
 | ⌘\ | Ask aside: about the passage selected in an agent message (also the first item of the message's right-click menu), else about the focused answer (the bar on an agent message), else about the whole last answer (also when the bar is on any other block); it opens beside the session (Agents section, a session that can have asides) | `SDUI/Agents/TranscriptView.swift`, `SDUI/MarkdownView.swift` |

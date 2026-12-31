@@ -449,6 +449,15 @@ var (
 		"decision": decisionSpec,
 		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString, "entries": arrayOf(keyEntry), "quiet": isBool, "dock": isBool}, children: childRule{min: 1, max: 1}, interactive: true},
 		"ask":      {props: map[string]propCheck{"action": actionCheck, "needsAny": arrayOf(isString)}, children: anyChildren, interactive: true, check: askCheck},
+		"waiting":  {children: childRule{min: 0, max: -1, only: []string{"stack", "waitingRow"}}, check: askCheck},
+		"waitingRow": {
+			props: map[string]propCheck{
+				"from": isString, "by": isString, "text": isString, "start": isString, "more": isBool, "voice": isBool,
+				"count": isString, "timing": isString, "reason": isString, "note": isString,
+			},
+			children: childRule{min: 0, max: 2, only: []string{"button"}},
+			check:    waitingRowCheck,
+		},
 		TypeScreen: {required: []string{"route"}, props: map[string]propCheck{"route": nonEmptyString, "params": stringMap}, children: noChildren},
 		"surface":  {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck, "file": isString}, children: noChildren},
 		"header": {

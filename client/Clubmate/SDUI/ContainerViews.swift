@@ -207,6 +207,7 @@ struct StackNodeView: View {
                         .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
                 }
             }
+            .modifier(ChatHeight(on: !docked.isEmpty))
         }
     }
 

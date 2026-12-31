@@ -417,7 +417,7 @@ func (a *app) chatFacts(ctx context.Context, workspaceID string, s *session, chi
 	detached := s.detached()
 	sid := v.Session.ID
 	st := a.sessionState(workspaceID, sid)
-	parent, fromTitles := a.relatives(v)
+	parent, fromTitles, queueTitles := a.relatives(v, queue)
 	row := a.sessionRow(ctx, v.Session, children)
 	if d := displayStatus(v.Session, children); d == statusDone || d == statusIdle {
 		row.Owner = a.sessionQueueOwner(v.Session.Workspace, v.Session.ID)
@@ -484,6 +484,7 @@ func (a *app) chatFacts(ctx context.Context, workspaceID string, s *session, chi
 		Defaults:     defaults,
 		Now:          time.Now(),
 		FromTitles:   fromTitles,
+		QueueTitles:  queueTitles,
 		Review:       row.Review,
 		Open:         open,
 		Prefills:     prefills,
@@ -505,7 +506,9 @@ func (a *app) chatFacts(ctx context.Context, workspaceID string, s *session, chi
 	return sc
 }
 
-func (a *app) relatives(v transcriptView) (string, map[string]string) {
+// relatives names the parent of a session and who wrote to it. The senders of the queue stand apart: the names of the transcript are in
+// the hash of its rows, so a message that waits would draw them all again.
+func (a *app) relatives(v transcriptView, queue []queuedPrompt) (parent string, senders, waiting map[string]string) {
 	title := func(id string) (string, bool) {
 		s := a.session(id)
 		if s == nil {
@@ -513,20 +516,25 @@ func (a *app) relatives(v transcriptView) (string, map[string]string) {
 		}
 		return cmp.Or(s.snapshot().Title, "New session"), true
 	}
-	parent := ""
 	if v.Session.ParentSession != "" {
 		parent, _ = title(v.Session.ParentSession)
 	}
-	titles := map[string]string{}
-	for _, en := range v.Entries {
-		if _, done := titles[en.From]; en.From == "" || en.From == unknownCaller || done {
-			continue
+	name := func(titles map[string]string, id string) {
+		if _, done := titles[id]; id == "" || id == unknownCaller || done {
+			return
 		}
-		if t, ok := title(en.From); ok {
-			titles[en.From] = t
+		if t, ok := title(id); ok {
+			titles[id] = t
 		}
 	}
-	return parent, titles
+	senders, waiting = map[string]string{}, map[string]string{}
+	for _, en := range v.Entries {
+		name(senders, en.From)
+	}
+	for _, q := range slices.Concat(queue, v.Session.Unsure) {
+		name(waiting, q.From)
+	}
+	return parent, senders, waiting
 }
 
 func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error {
