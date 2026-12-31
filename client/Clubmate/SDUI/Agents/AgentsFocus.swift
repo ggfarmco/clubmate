@@ -169,7 +169,8 @@ struct AgentsFocus {
     }
 
     private func column(of responder: NSResponder?) -> AgentsColumn? {
-        [AgentsColumn.main, .aside].first { PaneMarker.holds(slot($0), responder) }
+        // The queue is drawn by SwiftUI alone: the first responder is then the window's own view, and only the reported slot names the column.
+        [AgentsColumn.main, .aside].first { PaneMarker.holds(slot($0), responder) } ?? AgentsColumn(slot: panes.slot)
     }
 }
 

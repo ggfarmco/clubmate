@@ -78,6 +78,7 @@ struct ComposerView: View {
     @Environment(\.verticalSizeClass) private var height
 
     @Environment(\.objectQueue) private var queue
+    @Environment(\.chatFieldGrowth) private var growth
     private var compactInput: Bool {
         height == .compact || (maxHeight == nil && horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
     }
@@ -270,6 +271,9 @@ struct ComposerView: View {
                                 }
                             }
                             .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { textHeight = $0 }
+                            .onGeometryChange(for: CGFloat.self) { [growth] in growth == nil ? 0 : $0.size.height } action: {
+                                growth?.wrappedValue = max(0, $0 - ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight))
+                            }
                             .background { Color.clear.contentShape(.rect).onTapGesture { focused = true } }
                             .overlay(alignment: .trailing) {
                                 if let trailing, draft.isEmpty {

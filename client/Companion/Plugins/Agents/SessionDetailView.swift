@@ -7,6 +7,7 @@ extension EnvironmentValues {
     @Entry var chatPanes: PaneKeys?
     @Entry var chatEditorFocus: Binding<Bool>?
     @Entry var hideChatHeader = false
+    @Entry var chatFieldGrowth: Binding<CGFloat>?
     @Entry var chatSeat: ScreenSeat?
     @Entry var chatAsideAction: String?
     /// The transcript that offers Ask a person, without its rows.
@@ -47,6 +48,9 @@ struct ChatBody: View {
     /// The rows beside the card of a request, by their ids. Measured apart from the card, whose height follows from them.
     @State private var rowHeights: [String: CGFloat] = [:]
     @State private var fieldHeight: CGFloat = 0
+    /// What the draft adds to the height of a field with one line.
+    @State private var fieldGrowth: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
     /// The rows between the bar and the chat. Zero when the chat goes under the bar.
     @State private var headHeight: CGFloat = 0
     @State private var materials = false
@@ -234,7 +238,7 @@ struct ChatBody: View {
                     .overlay(alignment: .top) {
                         if headHeight > 0 {
                             LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 14)
+                                .frame(height: Self.headFade)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -246,7 +250,8 @@ struct ChatBody: View {
                         }
                     }
                     // The chat goes on under the field to the end of the screen.
-                    .safeAreaBar(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { footEdge }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteChatHeight($0) }
             .environment(\.chatKeyboard, keyboard)
@@ -275,6 +280,17 @@ struct ChatBody: View {
         } else {
             SDUINodeView(node: tree, context: context)
         }
+    }
+
+    /// The system blurs the chat from the first text in a bar down, also from a row of the queue that is scrolled out of view over the foot.
+    /// So the foot is no bar, and this bar with no height holds an empty text at the place of the first row.
+    private var footEdge: some View {
+        Text(verbatim: " ").font(.caption)
+            .padding(.top, 20)
+            .frame(maxWidth: .infinity)
+            .frame(height: 0, alignment: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// The limit of the rows over the field is a share of this height, and the height is a sum of rows. A sum that differs only
@@ -308,6 +324,7 @@ struct ChatBody: View {
             if end < children.count {
                 SDUINodeView(node: children[end].node, context: context)
                     .environment(\.chatEditorFocus, $editorFocused)
+                    .environment(\.chatFieldGrowth, $fieldGrowth)
                     .environment(\.chatPanes, panes)
                     .voiceDock()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
@@ -326,7 +343,12 @@ struct ChatBody: View {
         }
     }
 
-    private var dockLimit: CGFloat? { chatHeight.map { $0 * SDUIWaiting.share } }
+    /// Two lines of the chat stay in view over the rows, but the rows never get less than one of them. A long draft takes the place of the chat, not of the rows.
+    private var dockLimit: CGFloat? {
+        guard let chatHeight, let dockFree else { return nil }
+        let reading = line * 2 + TranscriptNode.margin + Self.headFade / 2
+        return min(chatHeight * SDUIWaiting.share, max(Self.dockRow, dockFree + fieldGrowth - reading))
+    }
 
     /// All that is free for the rows over the field.
     private var dockFree: CGFloat? { chatHeight.map { max(0, $0 - headHeight - fieldHeight) } }
@@ -354,6 +376,9 @@ struct ChatBody: View {
     private static let dockGap: CGFloat = 8
     /// The space over and under all the rows.
     private static let dockEdge: CGFloat = 12
+    private static let dockRow: CGFloat = 44 + dockEdge
+    /// The text of the chat fades in under the rows of the header.
+    private static let headFade: CGFloat = 14
 
     private func dock(_ children: ArraySlice<SDUIChild>) -> some View {
         let pad = PadLayout.on(size)

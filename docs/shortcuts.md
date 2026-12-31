@@ -495,7 +495,7 @@ In Agents the transcript moves like the tree: the focused block has a 2 pt accen
 | ⇥, ⇧⇥ | Queue focused: next, previous message or button of an open message; after the last to the prompt, before the first to the transcript | `SDUI/Agents/WaitingViews.swift`, `ClubmateKit/AgentsKeys.swift` (`WaitingStop`) |
 | Space, ↩ | Queue focused: open or close the message, press the button | `SDUI/Agents/WaitingViews.swift` |
 | ↑, ↓ | Queue focused, on an open message: scroll its text | same |
-| Esc, ⌃J | Queue focused: to the transcript, to the prompt | `SDUI/Agents/AgentsFocus.swift` |
+| Esc, ⌃J | Queue focused: to the transcript of the same column (to the tree when the session has no messages), to its prompt | `SDUI/Agents/AgentsFocus.swift` |
 | ⌃H, ⌃L | Agents, transcript focused: one column left, right, as from the prompt (see § App and windows) | `SDUI/Agents/AgentsFocus.swift`, `ClubmateKit/AgentsKeys.swift` |
 | Esc, ⌃[ | Agents, transcript focused: after g, end the wait; else step out to the tree (from an aside's transcript, to its parent's transcript first) | `SDUI/Agents/AgentsFocus.swift` |
 | ⌘\ | Ask aside: about the passage selected in an agent message (also the first item of the message's right-click menu), else about the focused answer (the bar on an agent message), else about the whole last answer (also when the bar is on any other block); it opens beside the session (Agents section, a session that can have asides) | `SDUI/Agents/TranscriptView.swift`, `SDUI/MarkdownView.swift` |

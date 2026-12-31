@@ -19,6 +19,8 @@ struct TranscriptNode: View {
     @State var page = TranscriptPage()
     @State var scope = UUID().uuidString
     var preview: Int { PadLayout.on(size) ? 3 : 0 }
+    /// The space over the first row and under the last one.
+    static let margin: CGFloat = 12
 
     enum Part: Identifiable {
         case node(SDUIChild)
@@ -93,7 +95,7 @@ struct TranscriptNode: View {
                         edge(false)
                     }
                     .chatColumn()
-                    .padding(.vertical, 12)
+                    .padding(.vertical, Self.margin)
                     .background { TranscriptViewport(page: page) }
                 }
                 .background {
