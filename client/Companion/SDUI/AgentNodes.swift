@@ -731,7 +731,7 @@ struct ComposerNode: View {
             }
             ComposerView(draft: draft, dictation: session ?? id, attachments: $attachments, focused: editorFocus ?? $focused,
                          session: nil, liveSession: session, sendTitle: node.string("sendLabel") ?? (running && node.bool("steers") != true ? "Queue" : "Send"),
-                         hasFiles: !files.isEmpty, enabled: !uploading, blocked: failure, note: node.string("caption") ?? (running && node.bool("steers") != true ? "Sends after the current turn" : nil),
+                         hasFiles: !files.isEmpty, enabled: true, blocked: failure, note: node.string("caption") ?? (running && node.bool("steers") != true ? "Sends after the current turn" : nil),
                          canSend: node.bool("disabled") != true, sending: sending, hint: node.string("placeholder"), offline: offline,
                          escape: stepOut, go: panes?.go) {
                 guard !sending else { return }

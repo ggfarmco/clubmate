@@ -188,7 +188,7 @@ struct ComposerView: View {
                     }
                     if !attachments.isEmpty || importing > 0 {
                         AttachmentsRow(attachments: $attachments, importing: importing)
-                            .disabled(!enabled)
+                            .disabled(!enabled || sending)
                     }
                     HStack(alignment: compactInput ? .center : .bottom, spacing: 10) {
                         ComposerMic(into: dictation)

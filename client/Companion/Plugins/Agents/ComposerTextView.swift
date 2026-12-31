@@ -86,7 +86,14 @@ struct ComposerTextView: UIViewRepresentable {
             if Range(requested, in: view.text) != nil { view.selectedRange = requested }
         }
         if replaced { caret.offset = Self.caret(of: view) }
-        view.isEditable = enabled
+        if view.isEditable != enabled {
+            if view.isFirstResponder {
+                // A focused field resigns when it stops being editable. Inside a SwiftUI update that re-enters the graph and hangs the app.
+                DispatchQueue.main.async { view.isEditable = context.coordinator.parent.enabled }
+            } else {
+                view.isEditable = enabled
+            }
+        }
         view.textColor = enabled ? .label : .secondaryLabel
         view.accessibilityLabel = placeholder
         if focused != view.isFirstResponder {
