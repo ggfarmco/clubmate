@@ -107,7 +107,8 @@ func (a *app) keptNode(ws string, b Board, c Card) sdui.Node {
 	if r.Verdict != nil {
 		who = a.whoDid(ws, r.Verdict.By)
 	}
-	nodes := []sdui.Node{sdui.StrongText(who + " kept this card and restarted " + stepLabel(b, c.Step) + " at " + whenText(c.Kept.At, a.now()) + ".")}
+	kept := who + " kept this card and restarted " + stepLabel(b, c.Step) + " at " + whenText(c.Kept.At, a.now()) + "."
+	nodes := []sdui.Node{sdui.WithLines(sdui.StrongText(kept), 50)}
 	if c.Kept.Note != "" {
 		nodes = append(nodes, a.noteText(c.Kept.Note))
 	}

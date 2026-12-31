@@ -11,35 +11,53 @@ struct ToolActionsView: View {
         let summary = ToolActionsSummary(cards.map(\.node))
         let ids = cards.map(\.id)
         let expanded = ToolExpansion.shared.state.isExpanded(group: ids)
-        HStack(spacing: theme.spacing.s) {
-            Button { ToolExpansion.shared.toggle(group: ids) } label: {
-                HStack(spacing: theme.spacing.m) {
-                    Chevron(expanded: expanded)
-                    Text(summary.text)
-                        .lineLimit(1)
-                        .truncationMode(.label)
+        let toggle = Button { ToolExpansion.shared.toggle(group: ids) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                Chevron(expanded: expanded)
+                Text(summary.text.replacing(#/([0-9]) /#) { "\($0.1)\u{00A0}" })
+                    .multilineTextAlignment(.leading)
+                    .wholeText()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(summary.text)
+        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        let failed = summary.failed > 0 ? Label("\(summary.failed) failed", systemImage: "xmark.circle.fill").foregroundStyle(theme.dangerInk).fixedSize() : nil
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                toggle.fixedSize()
+                failed
+                running(summary, expanded: expanded)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                    toggle
+                    failed
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(summary.text)
-            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-            if summary.failed > 0 {
-                Label("\(summary.failed) failed", systemImage: "xmark.circle.fill")
-                    .foregroundStyle(theme.dangerInk)
-            }
-            if let running = summary.running {
-                ProgressView().controlSize(.mini)
-                if !expanded {
-                    Text("running: \(running)")
-                        .lineLimit(1)
-                        .truncationMode(.label)
+                if summary.running != nil {
+                    HStack(spacing: theme.spacing.s) {
+                        running(summary, expanded: expanded)
+                    }
                 }
             }
         }
         .font(theme.uiSmall)
         .foregroundStyle(theme.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func running(_ summary: ToolActionsSummary, expanded: Bool) -> some View {
+        if let running = summary.running {
+            ProgressView().controlSize(.mini)
+            if !expanded {
+                Text("running: \(running)")
+                    .lineLimit(1)
+                    .truncationMode(.label)
+            }
+        }
     }
 }
 
@@ -62,35 +80,15 @@ struct ToolActionLine: View, Equatable {
         let title = ToolLineTitle(node)
         let fullTitle = node.string("title") ?? ""
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            HStack(spacing: theme.spacing.m) {
-                if expandable {
-                    Button { ToolExpansion.shared.toggle(card: id) } label: {
-                        HStack(spacing: theme.spacing.m) {
-                            Chevron(expanded: expanded)
-                            ToolStatusSlot(node: node)
-                            kindIcon
-                            if !expanded { heading(title.text, changes: toolBody?.changes) }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(fullTitle)
-                    .accessibilityValue(node.toolStatus.rawValue.replacingOccurrences(of: "_", with: " ") + ", " + (expanded ? "Expanded" : "Collapsed"))
-                    if expanded {
-                        heading(fullTitle, changes: toolBody?.changes)
-                            .textSelection(.enabled)
+            Group {
+                if node.toolStatusWord == nil {
+                    HStack(spacing: theme.spacing.m) {
+                        head(expandable: expandable, title: title, fullTitle: fullTitle, changes: toolBody?.changes)
+                        Spacer(minLength: theme.gutter)
+                        if ToolStatusSlot.words(node) { status }
                     }
                 } else {
-                    HStack(spacing: theme.spacing.m) {
-                        Chevron(expanded: false).hidden()
-                        ToolStatusSlot(node: node)
-                        kindIcon
-                        heading(title.text, changes: nil)
-                    }
-                }
-                Spacer(minLength: theme.gutter)
-                if ToolStatusSlot.words(node) {
-                    ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
+                    TrailingOrBelow(indent: theme.indent * 3, head: { head(expandable: expandable, title: title, fullTitle: fullTitle, changes: toolBody?.changes) }, tail: { status })
                 }
             }
             .help(title.help ?? fullTitle)
@@ -125,6 +123,39 @@ struct ToolActionLine: View, Equatable {
         .font(theme.ui)
         .frame(maxWidth: .infinity, alignment: .leading)
         .testNode(id, role: "toolLine", label: fullTitle)
+    }
+
+    @ViewBuilder
+    private func head(expandable: Bool, title: ToolLineTitle, fullTitle: String, changes: (added: Int, removed: Int)?) -> some View {
+        if expandable {
+            Button { ToolExpansion.shared.toggle(card: id) } label: {
+                HStack(spacing: theme.spacing.m) {
+                    Chevron(expanded: expanded)
+                    ToolStatusSlot(node: node)
+                    kindIcon
+                    if !expanded { heading(title.text, changes: changes) }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(fullTitle)
+            .accessibilityValue(node.toolStatus.rawValue.replacingOccurrences(of: "_", with: " ") + ", " + (expanded ? "Expanded" : "Collapsed"))
+            if expanded {
+                heading(fullTitle, changes: changes)
+                    .textSelection(.enabled)
+            }
+        } else {
+            HStack(spacing: theme.spacing.m) {
+                Chevron(expanded: false).hidden()
+                ToolStatusSlot(node: node)
+                kindIcon
+                heading(title.text, changes: nil)
+            }
+        }
+    }
+
+    private var status: some View {
+        ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
     }
 
     private var kindIcon: some View {

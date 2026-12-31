@@ -708,7 +708,7 @@ func gateTableRows(sc gateScreen) ([]sdui.TableRow, string) {
 		case done:
 			landing = roundFirst(round, landingWords(v.Title, v.Source, 0, len(v.Findings)))
 		}
-		add(gateRowID(v.At, v.Reviewer), []sdui.Cell{{Text: when(v.At)}, {Text: look.Word, Tone: look.Cell}, sessionLink(sc, landing, v.Reviewer, "Open review", false), {Text: v.Into}})
+		add(gateRowID(v.At, v.Reviewer), []sdui.Cell{{Text: when(v.At)}, {Text: look.Word, Tone: look.Cell, Wrap: true}, sessionLink(sc, landing, v.Reviewer, "Open review", false), {Text: v.Into}})
 		if v.Summary != "" && v.Outcome == gateApproved && (v.By == landgate.ByReviewer || v.By == landgate.ByCarried) {
 			id := gateRowID(v.At, gateSummaryRow)
 			ids[id] = true
@@ -721,7 +721,7 @@ func gateTableRows(sc gateScreen) ([]sdui.TableRow, string) {
 		if v.Flaky != "" {
 			id := gateRowID(v.At, gateFlakyRow)
 			ids[id] = true
-			rows = append(rows, sdui.TableRow{ID: id, Depth: 1, Muted: true, Cells: []sdui.Cell{{}, {}, {Text: gateFlakyRowText}, {}}})
+			rows = append(rows, sdui.TableRow{ID: id, Depth: 1, Muted: true, Cells: []sdui.Cell{{}, {}, {Text: gateFlakyRowText, Wrap: true}, {}}})
 		}
 	}
 	picked := sc.Picked

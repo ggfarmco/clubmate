@@ -137,13 +137,11 @@ private struct TableGroupRow: View {
             Text(label)
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(label)
+                .wholeText()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, theme.gutter)
-        .frame(height: theme.rowHeight)
+        .frame(minHeight: theme.rowHeight)
         .rowHighlight(hovering ? theme.hover : .clear, text: theme.gutter)
         .contentShape(Rectangle())
         .onTapGesture { if row.hasChildren { toggle(row.expanded) } }
@@ -236,7 +234,7 @@ private struct TableRowView: View {
         }
         .font(theme.ui.monospacedDigit())
         .padding(.horizontal, theme.gutter)
-        .frame(height: theme.rowHeight)
+        .frame(minHeight: theme.rowHeight)
         .rowHighlight(background, bar: selected && active ? theme.accent : nil, text: theme.gutter)
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
@@ -320,7 +318,23 @@ private struct TableCellView: View {
             if let spark = cell.spark {
                 SparklineView(spark: spark, color: tone)
             }
-            if !cell.text.isEmpty {
+            if !cell.text.isEmpty, cell.wraps {
+                let text = Text(cell.text).foregroundStyle(textColor(tone))
+                if let detail = cell.detail {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) {
+                            text.fixedSize()
+                            CellDetail(text: detail).fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            text.wholeText()
+                            Text(detail).foregroundStyle(theme.muted).wholeText()
+                        }
+                    }
+                } else {
+                    text.wholeText()
+                }
+            } else if !cell.text.isEmpty {
                 HStack(spacing: 0) {
                     Text(cell.text)
                         .lineLimit(1)
@@ -411,6 +425,7 @@ private struct SparkShape: Shape {
 private extension View {
     func tableColumn(_ column: SDUIColumn) -> some View {
         let width = column.width.map { CGFloat($0) }
-        return frame(minWidth: width, maxWidth: width ?? .infinity, alignment: column.align == .right ? .trailing : .leading)
+        return multilineTextAlignment(column.align == .right ? .trailing : .leading)
+            .frame(minWidth: width, maxWidth: width ?? .infinity, alignment: column.align == .right ? .trailing : .leading)
     }
 }

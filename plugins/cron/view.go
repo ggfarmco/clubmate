@@ -26,8 +26,8 @@ const (
 )
 
 var missedOptions = []sdui.Option{
-	{Value: missedOnce, Label: "Run once when Clubmate is back"},
-	{Value: missedSkip, Label: "Skip it and wait for the next run"},
+	{Value: missedOnce, Label: "Run once on return"},
+	{Value: missedSkip, Label: "Skip this run"},
 }
 
 func listScreen(jobs []*Job, now time.Time) sdui.Screen {

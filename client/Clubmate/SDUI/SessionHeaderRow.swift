@@ -16,6 +16,7 @@ struct SessionHeaderRow: View {
         var inline: Int
         var percent = true
         var iconsOnly = false
+        var under = false
     }
 
     static let titleMin: CGFloat = 160
@@ -24,7 +25,20 @@ struct SessionHeaderRow: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            ForEach(folds, id: \.self) { row($0) }
+            ForEach(folds, id: \.self) { fold in
+                if fold.under {
+                    VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                        row(fold)
+                        status
+                            .wholeText()
+                            // Its own width must not choose the fold.
+                            .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, theme.spacing.xs)
+                } else {
+                    row(fold)
+                }
+            }
         }
         .frame(minHeight: theme.control)
     }
@@ -48,6 +62,7 @@ struct SessionHeaderRow: View {
             out.append(Fold(titleWidth: Self.titleMin, allBadges: false, words: false, below: true, inline: n))
             out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, words: false, below: true, inline: n, iconsOnly: true))
             out.append(Fold(titleWidth: Self.titleMinColumn, allBadges: false, words: false, below: true, inline: n, iconsOnly: true))
+            if !segments.isEmpty { out.append(Fold(titleWidth: Self.titleMinColumn, allBadges: false, words: false, inline: n, iconsOnly: true, under: true)) }
             return out
         }
         for k in stride(from: n, through: 0, by: -1) {
@@ -57,6 +72,7 @@ struct SessionHeaderRow: View {
         out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, words: false, inline: 0, percent: false))
         out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, words: false, inline: 0, percent: false, iconsOnly: true))
         out.append(Fold(titleWidth: Self.titleMinColumn, allBadges: false, words: false, inline: 0, percent: false, iconsOnly: true))
+        if !segments.isEmpty { out.append(Fold(titleWidth: Self.titleMinColumn, allBadges: false, words: false, inline: 0, percent: false, iconsOnly: true, under: true)) }
         return out
     }
 
@@ -66,16 +82,19 @@ struct SessionHeaderRow: View {
                 Image(systemName: SymbolName.resolve(icon))
                     .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
             }
-            if fold.below, !segments.isEmpty {
+            if fold.under {
+                HeaderTitleMenu(node: node) { title(fold.titleWidth) }
+                    .layoutPriority(1)
+            } else if fold.below, !segments.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     HeaderTitleMenu(node: node) { title(fold.titleWidth) }
-                    status
+                    status.lineLimit(1)
                 }
                 .layoutPriority(1)
             } else {
                 HeaderTitleMenu(node: node) { title(fold.titleWidth) }
                     .layoutPriority(1)
-                if !segments.isEmpty { status.fixedSize() }
+                if !segments.isEmpty { status.lineLimit(1).fixedSize() }
             }
             if let pill = node.headerPill {
                 HeaderPillView(node: pill.node)
@@ -133,8 +152,6 @@ struct SessionHeaderRow: View {
         let tone = node.headerStatusTone.flatMap { ["warning", "danger"].contains($0) ? theme.tone($0) : nil }
         return (Text(segments[0]).foregroundStyle(tone ?? theme.text2) + Text(segments.dropFirst().map { " · " + $0 }.joined()).foregroundStyle(theme.text2))
             .font(theme.uiSmall)
-            .lineLimit(1)
-            .truncationMode(.tail)
             .help(segments.joined(separator: " · "))
             .testNode("header.status", role: "text", label: segments.joined(separator: " · "))
     }

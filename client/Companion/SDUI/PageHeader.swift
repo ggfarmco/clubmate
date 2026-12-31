@@ -64,7 +64,7 @@ struct PageHeaderInline: View {
                     Text(meta)
                         .font(.subheadline)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
+                        .wholeText()
                 }
                 let badges = node.headerBadges()
                 if !badges.isEmpty {
@@ -120,7 +120,7 @@ struct PageHeaderColumn: View {
                 Text(meta)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
+                    .wholeText()
             }
             if !badges.isEmpty {
                 FlowLayout(spacing: 6) {

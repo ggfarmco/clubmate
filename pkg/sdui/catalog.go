@@ -1508,7 +1508,7 @@ func treeItemCheck(c *validator, v any) error {
 		"labelIcon": isString, "pinned": isBool, "open": oneOf(treeOpens), "mirrorOf": isString, "keepFolded": isBool, "fixed": isBool, "help": isString,
 		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck, "caption": isString, "block": treeBlockCheck, "offer": isString, "thin": isBool,
 		"mark":  objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
-		"waits": treeWaitsCheck, "second": isString, "count": countNumber, "opensList": isBool, "lines": textLines, "menuOff": arrayOf(isString), "phoneTone": isBool,
+		"waits": treeWaitsCheck, "second": isString, "count": countNumber, "opensList": isBool, "lines": textLines, "wrap": isBool, "keep": isString, "menuOff": arrayOf(isString), "phoneTone": isBool,
 		"tags": arrayOf(isString), "seen": isString, "part": isString, "left": countNumber, "touchDetail": isString, "touchIcon": isString,
 	}
 	for k, f := range itemFields {
@@ -1531,7 +1531,7 @@ var (
 		"id": uniqueItemID, "depth": depthNumber, "hasChildren": isBool, "expanded": isBool, "muted": isBool, "group": isBool, "cells": cellsCheck, "was": wasCheck, "closed": cellsCheck,
 	})
 	cellFields = objectCheck(nil, map[string]propCheck{
-		"text": isString, "detail": isString, "bar": unitNumber, "tone": oneOf(cellTones), "spark": objectCheck([]string{"values", "max"}, sparkFields), "since": nonNegative,
+		"text": isString, "detail": isString, "wrap": isBool, "bar": unitNumber, "tone": oneOf(cellTones), "spark": objectCheck([]string{"values", "max"}, sparkFields), "since": nonNegative,
 		"action": actionCheck, "label": isString, "link": isBool,
 	})
 	sortCheck  = objectCheck([]string{"column"}, map[string]propCheck{"column": columnID, "desc": isBool})

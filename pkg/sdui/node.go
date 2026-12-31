@@ -197,6 +197,8 @@ type TreeItem struct {
 	Count       int           `json:"count,omitempty"`
 	OpensList   bool          `json:"opensList,omitempty"`
 	Lines       int           `json:"lines,omitempty"`
+	Wrap        bool          `json:"wrap,omitempty"`
+	Keep        string        `json:"keep,omitempty"`
 	MenuOff     []string      `json:"menuOff,omitempty"`
 	PhoneTone   bool          `json:"phoneTone,omitempty"`
 	Tags        []string      `json:"tags,omitempty"`
@@ -280,6 +282,7 @@ type Cell struct {
 	Action string   `json:"action,omitempty"`
 	Label  string   `json:"label,omitempty"`
 	Link   bool     `json:"link,omitempty"`
+	Wrap   bool     `json:"wrap,omitempty"`
 }
 
 type Spark struct {

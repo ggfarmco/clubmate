@@ -250,11 +250,14 @@ struct ComposerNodeView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(model.text.isEmpty ? " " : model.text + " ")
-                .font(theme.ui)
-                .lineLimit(10)
-                .frame(maxWidth: .infinity, minHeight: theme.rowHeight * 2, alignment: .topLeading)
-                .padding(.horizontal, theme.spacing.m)
+            ZStack(alignment: .topLeading) {
+                Text(model.text.isEmpty ? " " : model.text + " ")
+                    .font(theme.ui)
+                    .lineLimit(10)
+                    .frame(maxWidth: .infinity, minHeight: theme.rowHeight * 2, alignment: .topLeading)
+                    .padding(.horizontal, theme.spacing.m)
+                if model.text.isEmpty { hint.accessibilityHidden(true) }
+            }
                 .opacity(0)
                 .overlay {
                     TextEditor(text: Binding(get: { model.text }, set: { text in
@@ -279,13 +282,7 @@ struct ComposerNodeView: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if model.text.isEmpty {
-                        placeholder
-                            .font(theme.ui)
-                            .foregroundStyle(theme.muted)
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                            .padding(.horizontal, theme.spacing.m)
-                            .allowsHitTesting(false)
+                        hint.allowsHitTesting(false)
                     }
                 }
             controls
@@ -293,9 +290,7 @@ struct ComposerNodeView: View {
                 Text(caption)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(caption)
+                    .wholeText()
             }
         }
         .padding(theme.gutter)
@@ -306,17 +301,36 @@ struct ComposerNodeView: View {
         .onTapGesture { if !disabled { focused = true } }
     }
 
+    private var hint: some View {
+        placeholder
+            .font(theme.ui)
+            .foregroundStyle(theme.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, theme.spacing.m)
+    }
+
     @ViewBuilder private var placeholder: some View {
         if let suggestion, !disabled {
-            HStack(spacing: theme.spacing.s) {
-                Text("Try \"\(suggestion)\"")
-                    .layoutPriority(1)
-                Text("·")
+            let text = Text("Try \"\(suggestion)\"")
+            let accept = HStack(spacing: theme.spacing.s) {
                 KeyCapLabel(label: "⇥")
                 Text("to use")
             }
+            .fixedSize()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: theme.spacing.s) {
+                    text.fixedSize()
+                    Text("·")
+                    accept
+                }
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                    text.wholeText()
+                    accept
+                }
+            }
         } else {
             Text(node.string("placeholder") ?? "")
+                .wholeText()
         }
     }
 

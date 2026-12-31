@@ -155,7 +155,7 @@ func (pg peoplePage) requestView(w contract.WaitingRequest, code string) sdui.No
 		return peopleButton(id, label, variant, peopleEvent(action, label, map[string]any{"id": w.Request.ID, "seen": w.Seen}))
 	}
 	name := w.Person.Name
-	rows := []sdui.Node{tight(sdui.TitleText("Let "+name+" join "+pg.space+"?"), sdui.MutedText(named(w.Person)+" · "+deviceName(w.Request)+" · "+presetWords(w.Access)))}
+	rows := []sdui.Node{tight(sdui.WithLines(sdui.TitleText("Let "+name+" join "+pg.space+"?"), 50), sdui.MutedText(named(w.Person)+" · "+deviceName(w.Request)+" · "+presetWords(w.Access)))}
 	rows = append(rows, pg.rightRows(w.Access)...)
 	if slices.Contains(w.Access.Rights, contract.RightAgentPrompt) {
 		rows = append(rows, sdui.WithTone(sdui.Text(runWarning), sdui.ToneWarning))

@@ -148,7 +148,11 @@ func (d macDraw) children(row sessionRow) string {
 }
 
 func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
-	state := cmp.Or(tickingRowWords(row, d.now).Line, item.Detail)
+	words := tickingRowWords(row, d.now)
+	if short, ok := macStateWords[displayStatus(*row.Rec, row.Children)]; ok && words.Word == "" && words.Line == "" {
+		item.Detail = short
+	}
+	state := cmp.Or(words.Line, item.Detail)
 	switch {
 	case row.Group == groupPaused:
 		state = d.paused(row)
@@ -158,6 +162,10 @@ func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
 	parts := []string{upperFirst(state), d.children(row), d.place(row, item.Label)}
 	if words := row.Rec.EndWords.Text; words != "" && state == words {
 		parts = []string{doneWord, d.children(row), words}
+	}
+	// The line of a doc names the doc, which is not Clubmate's word: that row stays one line.
+	if words.Word != docWord {
+		item.Keep = strings.Join(nonEmpty(parts[:2]...), " · ")
 	}
 	item.Second = strings.Join(nonEmpty(parts...), " · ")
 	item.Detail, item.DetailFaint = "", false

@@ -165,6 +165,8 @@ struct ItemLabel: View {
     var muted = false
     var faint = false
     var opens = false
+    /// Its label and caption are Clubmate's words about a person, read whole.
+    var whole = false
     @Environment(\.sduiRowHeight) private var rowHeight
     @Environment(\.rowFaintInk) private var faintInk
 
@@ -183,7 +185,7 @@ struct ItemLabel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.label)
-                    .lineLimit(2)
+                    .lineLimit(whole ? nil : 2)
                     .truncationMode(item.truncate.mode)
                     .foregroundStyle(faint ? AnyShapeStyle(faintInk) : AnyShapeStyle(muted ? Color.captionInk : .primary))
                 if let detail = item.detail, !detail.isEmpty {
@@ -196,7 +198,7 @@ struct ItemLabel: View {
                     Text(caption)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(rowHeight == nil ? 2 : 1)
+                        .lineLimit(whole ? nil : rowHeight == nil ? 2 : 1)
                 }
             }
             Spacer(minLength: 8)
@@ -417,7 +419,7 @@ struct ListNode: View {
                         if item.isEvent {
                             EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil)
                         } else {
-                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item))
+                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item), whole: node.id == "people")
                         }
                     }
                     .buttonStyle(.plain)
@@ -715,6 +717,19 @@ struct TableNode: View {
         .tint(Color.captionInk)
     }
 
+    /// The cells that hold Clubmate's words, not a name, a title or a command: the verdicts of a gate and its
+    /// flaky note, and in the hooks table a built-in hook's description and the two empty rows.
+    private func ownWords(_ row: SDUITableRow, columns: [SDUIColumn], _ column: SDUIColumn) -> Bool {
+        switch node.id {
+        case "gateVerdicts":
+            column.id == "verdict" || column.id == "landing" && row.id.hasSuffix("/flaky")
+        case "hooks":
+            column.id == "runs" && (row.id.hasPrefix("none-") || zip(columns, row.cells).contains { $0.id == "from" && $1.text == "Clubmate" })
+        default:
+            false
+        }
+    }
+
     private func dataRow(_ row: SDUITableRow, columns: [SDUIColumn]) -> some View {
         let first = row.cells.first
         return HStack(alignment: .top, spacing: 6) {
@@ -745,10 +760,10 @@ struct TableNode: View {
                         if !cells.isEmpty {
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 10) {
-                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1) }
+                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1, whole: ownWords(row, columns: columns, pair.0)) }
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1) }
+                                    ForEach(cells, id: \.offset) { _, pair in TableCellView(column: pair.0, cell: pair.1, whole: ownWords(row, columns: columns, pair.0)) }
                                 }
                             }
                         }
@@ -812,7 +827,8 @@ struct TableGroupRow: View {
                     .font(.caption.weight(.semibold))
                     .rotationEffect(.degrees(row.expanded ? 90 : 0))
                 Text(row.cells.first?.text ?? "")
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .wholeText()
                 Spacer(minLength: 0)
             }
             .font(.footnote.weight(.semibold))
@@ -829,6 +845,7 @@ struct TableGroupRow: View {
 private struct TableCellView: View {
     let column: SDUIColumn
     let cell: SDUICell
+    var whole = false
     @Environment(\.rowFaintInk) private var faintInk
 
     var body: some View {
@@ -854,7 +871,8 @@ private struct TableCellView: View {
             if !cell.text.isEmpty {
                 Text(cell.text)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(whole ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: whole)
                     .truncationMode(column.truncate.mode)
                     .foregroundStyle(cell.bar == nil ? Color.tone(cell.tone) ?? Color.captionInk : Color.captionInk)
             }

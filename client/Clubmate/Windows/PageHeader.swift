@@ -44,7 +44,7 @@ struct PageHeader<Content: View>: View {
         }
         .padding(.leading, leading)
         .padding(.trailing, bar.plus ? theme.spacing.m : theme.gutter)
-        .frame(height: theme.pageHeader)
+        .frame(minHeight: theme.pageHeader)
         .background(WindowDragArea())
         .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
         .testNode("page.header", role: "header", label: title)

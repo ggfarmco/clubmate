@@ -128,7 +128,7 @@ struct ConnectRepoCard: View {
             Text(repo.facts)
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
-                .lineLimit(2)
+                .wholeText()
         }
         if repo.warn == true, let state = repo.state {
             Text(state)
@@ -507,28 +507,43 @@ struct ReposCardView: View {
 
     private var header: some View {
         Button(action: toggleCard) {
-            HStack(spacing: 12) {
-                Image(systemName: "folder")
-                    .foregroundStyle(Color.captionInk)
-                Text(card.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                if fold.collapsed(card) {
-                    segments
-                        .font(.subheadline)
-                        .lineLimit(1)
-                } else if card.ordered {
-                    Text("lands in order")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.captionInk)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    headerTitle
+                    Spacer(minLength: 8)
+                    headerNote.lineLimit(1)
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 12) { headerTitle }
+                    headerNote.wholeText()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 50)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var headerTitle: some View {
+        Image(systemName: "folder")
+            .foregroundStyle(Color.captionInk)
+        Text(card.title)
+            .font(.headline)
+            .foregroundStyle(.primary)
+    }
+
+    @ViewBuilder private var headerNote: some View {
+        if fold.collapsed(card) {
+            segments
+                .font(.subheadline)
+        } else if card.ordered {
+            Text("lands in order")
+                .font(.subheadline)
+                .foregroundStyle(Color.captionInk)
+        }
     }
 
     private var segments: Text {
@@ -551,7 +566,8 @@ struct ReposCardView: View {
                         Text(row.state)
                             .font(.subheadline)
                             .foregroundStyle(Color.stateTone(row.tone) ?? Color.captionInk)
-                            .lineLimit(1)
+                            .multilineTextAlignment(.leading)
+                            .wholeText()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if row.tone == "warning" {

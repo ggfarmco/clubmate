@@ -329,12 +329,12 @@ private struct BoardTile: View {
                 Text(card.lead ?? card.title)
                     .font(theme.strong)
                     .foregroundStyle(card.lead == nil ? theme.foreground : tone ?? theme.foreground)
-                    .lineLimit(2)
+                    .lineLimit(card.lead == nil ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(under)
                     .font(theme.uiSmall)
                     .foregroundStyle(card.lead == nil ? tone ?? theme.muted : theme.muted)
-                    .lineLimit(2)
+                    .lineLimit(card.lead == nil ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let note = card.note { live(note) }
@@ -357,7 +357,8 @@ private struct BoardTile: View {
             Text(note)
                 .font(theme.uiSmall)
                 .foregroundStyle(card.live ? theme.text2 : theme.muted)
-                .lineLimit(card.live ? 1 : 2)
+                .lineLimit(card.live ? 1 : nil)
+                .fixedSize(horizontal: false, vertical: true)
                 .truncationMode(.tail)
         }
     }

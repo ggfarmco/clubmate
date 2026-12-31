@@ -429,7 +429,9 @@ func stopNumber(text string) sdui.Cell {
 
 func (sc timesScreen) stopRows(s turntimes.StopItem) []sdui.TableRow {
 	w, id := sc.stopWords(s), stopRowID(s)
-	first := stopRow(id, 0, sdui.Cell{Text: w.when, Detail: w.late}, sdui.Cell{Text: w.limit}, stopNumber(w.wait), sdui.Cell{Text: w.who}, stopNumber(w.sum), stopNumber(w.others))
+	wait := stopNumber(w.wait)
+	wait.Wrap = true
+	first := stopRow(id, 0, sdui.Cell{Text: w.when, Detail: w.late, Wrap: true}, sdui.Cell{Text: w.limit}, wait, sdui.Cell{Text: w.who, Wrap: true}, stopNumber(w.sum), stopNumber(w.others))
 	first.HasChildren, first.Expanded = true, sc.State.Open[id]
 	rows := []sdui.TableRow{first}
 

@@ -8,6 +8,11 @@ struct ComposerInstead {
     let run: () -> Void
 }
 
+extension Color {
+    /// The ink of an empty field's hint, the same as a system prompt.
+    static var hint: Color { Color(uiColor: .placeholderText) }
+}
+
 struct ComposerView: View {
     @Binding var draft: String
     let dictation: String
@@ -182,7 +187,7 @@ struct ComposerView: View {
                         Text(hint)
                             .font(.caption)
                             .foregroundStyle(Color.captionInk)
-                            .lineLimit(1)
+                            .wholeText()
                             .padding(.leading, 4)
                             .accessibilityIdentifier("composer.hint")
                     }
@@ -214,24 +219,29 @@ struct ComposerView: View {
                             if let ask, let chip = ask.chip {
                                 AskComposerChip(text: chip) { askChipClose(ask.request) }
                             }
-                            ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, field: field)
-                                .overlay(alignment: .topLeading) {
-                                    if draft.isEmpty {
+                            // The empty hint sizes the field, so a long one is read whole; a tap under its first line still focuses the editor.
+                            ZStack(alignment: .topLeading) {
+                                ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, field: field)
+                                if draft.isEmpty {
+                                    HStack(spacing: 6) {
                                         Text(placeholder)
-                                            .foregroundStyle(Color(uiColor: .placeholderText))
-                                            .lineLimit(1)
-                                            .allowsHitTesting(false)
-                                            .accessibilityHidden(true)
+                                            .foregroundStyle(Color.hint)
+                                            .wholeText()
+                                        if let trailing { Text(trailing).font(.caption).hidden() }
                                     }
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
                                 }
-                                .overlay(alignment: .trailing) {
-                                    if let trailing, draft.isEmpty {
-                                        Text(trailing)
-                                            .font(.caption)
-                                            .foregroundStyle(Color.captionInk)
-                                            .allowsHitTesting(false)
-                                    }
+                            }
+                            .background { Color.clear.contentShape(.rect).onTapGesture { focused = true } }
+                            .overlay(alignment: .trailing) {
+                                if let trailing, draft.isEmpty {
+                                    Text(trailing)
+                                        .font(.caption)
+                                        .foregroundStyle(Color.captionInk)
+                                        .allowsHitTesting(false)
                                 }
+                            }
                         }
                             .padding(.horizontal, 16)
                             .padding(.vertical, compactInput ? 4 : 11)
@@ -250,7 +260,7 @@ struct ComposerView: View {
                             Text(caption)
                                 .font(.caption)
                                 .foregroundStyle(Color.captionInk)
-                                .lineLimit(ask?.caption == nil && blocked == nil && note == nil ? 1 : typeSize.isAccessibilitySize ? 5 : 2)
+                                .wholeText()
                                 .frame(maxWidth: instead == nil ? nil : .infinity, alignment: .leading)
                                 .accessibilityIdentifier("composer.caption")
                             if let instead {

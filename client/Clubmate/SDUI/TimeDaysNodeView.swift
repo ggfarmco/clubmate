@@ -36,13 +36,17 @@ struct TimeDaysNodeView: View {
     }
 
     private func head(_ days: SDUITimeDays) -> some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach((0...days.hints.count).reversed(), id: \.self) { count in
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
-                    Text(days.title).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(count == 0 ? nil : 1)
-                    Spacer(minLength: theme.spacing.l)
-                    Text(days.hints.prefix(count).joined(separator: "  ·  ")).font(theme.uiSmall).foregroundStyle(theme.muted).lineLimit(1)
-                }
+        let title = Text(days.title).font(theme.strong).foregroundStyle(theme.foreground)
+        let hints = Text(days.hints.joined(separator: "  ·  ")).font(theme.uiSmall).foregroundStyle(theme.muted)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                title.fixedSize()
+                Spacer(minLength: theme.spacing.l)
+                hints.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                title.wholeText()
+                hints.wholeText()
             }
         }
     }

@@ -81,6 +81,8 @@ struct LinkPanelAnchor: View {
 
 struct LinkPanelFrame<Trailing: View, Content: View, Footer: View>: View {
     let title: String
+    /// A word of the moment about the panel, beside the title or under it.
+    var note: String?
     let actions: [String]
     var width: CGFloat = 460
     /// The parts that ↑ and ↓ scroll to.
@@ -102,15 +104,33 @@ struct LinkPanelFrame<Trailing: View, Content: View, Footer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: theme.spacing.m) {
-                Text(title)
+                let name = Text(title)
                     .font(theme.strong)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
-                Spacer(minLength: theme.spacing.m)
+                    .fixedSize()
+                let word = note.map { note in
+                    Text(note)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .testNode("connection.note", role: "text", label: note)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: theme.spacing.m) {
+                        name
+                        Spacer(minLength: theme.spacing.m)
+                        word?.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                        name
+                        word?.wholeText()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 trailing
             }
             .padding(.horizontal, theme.gutter)
-            .frame(height: theme.header)
+            .frame(minHeight: theme.header)
             theme.border.frame(height: 1)
             ScrollViewReader { scroll in
                 ScrollView {
@@ -161,8 +181,8 @@ struct LinkPanelFrame<Trailing: View, Content: View, Footer: View>: View {
 }
 
 extension LinkPanelFrame where Footer == EmptyView {
-    init(title: String, actions: [String], cursor: Binding<String?>, run: @escaping (String) -> Void, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
-        self.init(title: title, actions: actions, cursor: cursor, run: run, trailing: trailing, content: content) { EmptyView() }
+    init(title: String, note: String? = nil, actions: [String], cursor: Binding<String?>, run: @escaping (String) -> Void, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+        self.init(title: title, note: note, actions: actions, cursor: cursor, run: run, trailing: trailing, content: content) { EmptyView() }
     }
 }
 
@@ -195,14 +215,7 @@ private struct ConnectionPanel: View {
     private var connection: Connection { (app.windows.window(windowID)?.active.flatMap(app.hosts.host) ?? app.client).connection }
 
     var body: some View {
-        LinkPanelFrame(title: "Connection", actions: [Self.run, Self.more], cursor: $cursor, run: { $0 == Self.run ? start() : openMenu() }) {
-            if let note {
-                Text(note)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .testNode("connection.note", role: "text", label: note)
-            }
+        LinkPanelFrame(title: "Connection", note: note, actions: [Self.run, Self.more], cursor: $cursor, run: { $0 == Self.run ? start() : openMenu() }) {
             more
         } content: {
             if let check { content(check) }

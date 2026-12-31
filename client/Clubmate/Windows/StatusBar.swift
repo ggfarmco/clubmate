@@ -118,7 +118,7 @@ struct StatusBar<Slot: View>: View {
             asks
             UsageButton(board: limits, short: !fit.usage, now: now) { limitsShown.wrappedValue ? limitsShown.wrappedValue = false : panel(.limits) }
                 .popover(isPresented: limitsShown, arrowEdge: .top) {
-                    limitsPanel().glassPopover(theme.surface3)
+                    limitsPanel().lineLimit(nil).glassPopover(theme.surface3)
                 }
             tools
         }

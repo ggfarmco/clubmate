@@ -100,18 +100,16 @@ struct LanesRow<Trailing: View>: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: theme.spacing.m) {
+            TrailingOrBelow(head: {
                 DisclosureChevron(expanded: open)
                     .foregroundStyle(theme.muted)
                 Text(title)
                     .foregroundStyle(hovering ? theme.foreground : theme.text2)
                 Text(count.map { "· \($0)" } ?? "· \(moves) \(moves == 1 ? "move" : "moves")")
                     .foregroundStyle(theme.muted)
-                Spacer(minLength: theme.gutter)
-                trailing
-            }
+            }, tail: { trailing })
             .font(theme.ui)
-            .frame(height: theme.rowHeight2)
+            .frame(minHeight: theme.rowHeight2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

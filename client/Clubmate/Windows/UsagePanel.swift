@@ -114,13 +114,16 @@ struct UsagePanel: View {
     private var line: some View { theme.border.frame(height: 1) }
 
     private func place(_ source: UsageSource) -> some View {
-        let text = source.name + (source.online ? "" : " · Offline")
-        return Text(text)
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .testNode("usage.computer", role: "text", label: text)
+        let offline = source.online ? "" : " · Offline"
+        return HStack(spacing: 0) {
+            Text(source.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if !offline.isEmpty { Text(offline).fixedSize() }
+        }
+        .font(theme.uiSmall)
+        .foregroundStyle(theme.muted)
+        .testNode("usage.computer", role: "text", label: source.name + offline)
     }
 
     @ViewBuilder private func entries(_ group: UsageGroup, now: Date) -> some View {
@@ -173,17 +176,16 @@ private struct UsageEntryView: View {
     var body: some View {
         let status = entry.status(now: now)
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+            TrailingOrBelow(head: {
                 Text(entry.title)
                     .font(theme.strong)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
-                Spacer(minLength: theme.spacing.m)
+            }, tail: {
                 Text(status)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
-                    .fixedSize()
-            }
+            })
             if !entry.account.isEmpty {
                 Text(entry.account)
                     .font(theme.uiSmall)

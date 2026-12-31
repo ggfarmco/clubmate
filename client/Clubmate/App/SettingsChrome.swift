@@ -205,25 +205,27 @@ struct SettingsFold<Content: View>: View {
 
     private var header: some View {
         Button(action: toggle) {
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                HStack(spacing: SettingsMetrics.inset) {
-                    Text(title)
-                        .font(open ? theme.strong : theme.ui)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
-                    if !leads { Spacer(minLength: 0) }
-                    if !open, !below { summaryText(summary) }
-                    if open, let openSummary { summaryText(openSummary) }
-                    if leads { Spacer(minLength: 0) }
+            Group {
+                if open {
+                    HStack(spacing: SettingsMetrics.inset) {
+                        heading
+                        if !leads { Spacer(minLength: 0) }
+                        if let openSummary { summaryText(openSummary).fixedSize() }
+                        if leads { Spacer(minLength: 0) }
+                    }
+                } else if below {
+                    stackedHeading
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: SettingsMetrics.inset) {
+                            heading.fixedSize()
+                            if !leads { Spacer(minLength: 0) }
+                            summaryText(summary).fixedSize()
+                            if leads { Spacer(minLength: 0) }
+                        }
+                        stackedHeading
+                    }
                 }
-                .overlay(alignment: .leading) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
-                        .foregroundStyle(hovering ? theme.foreground : theme.muted)
-                        .frame(width: SettingsMetrics.inset)
-                        .offset(x: -SettingsMetrics.inset - theme.spacing.s)
-                }
-                if !open, below { summaryText(summary) }
             }
             .padding(.horizontal, SettingsMetrics.inset)
             .padding(.vertical, below && !open ? theme.spacing.m : 0)
@@ -238,12 +240,34 @@ struct SettingsFold<Content: View>: View {
         .testNode("settings.fold.\(key)", role: "button", label: open ? "\(title) · open" : "\(title) · \(summary)")
     }
 
+    /// A title that is a device name (`name` stands for it) may shorten; Clubmate's own titles are whole.
+    private var heading: some View {
+        Text(title)
+            .font(open ? theme.strong : theme.ui)
+            .foregroundStyle(theme.foreground)
+            .lineLimit(1)
+            .fixedSize(horizontal: name == nil, vertical: false)
+            .overlay(alignment: .leading) {
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
+                    .foregroundStyle(hovering ? theme.foreground : theme.muted)
+                    .frame(width: SettingsMetrics.inset)
+                    .offset(x: -SettingsMetrics.inset - theme.spacing.s)
+            }
+    }
+
+    private var stackedHeading: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            heading
+            summaryText(summary).wholeText()
+        }
+    }
+
     private func summaryText(_ summary: String) -> some View {
         Text(summary)
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .truncationMode(.label)
+            .multilineTextAlignment(.leading)
             .help(summary)
     }
 
@@ -455,6 +479,7 @@ struct SettingsButton: View {
     var kind = SettingsButtonStyle.Kind.secondary
     var safe = true
     var last = false
+    var titled = true
     let action: () -> Void
 
     @Environment(\.theme) private var theme
@@ -463,7 +488,7 @@ struct SettingsButton: View {
         Button(action: action) {
             HStack(spacing: theme.spacing.m) {
                 if let icon { Image(systemName: SymbolName.resolve(icon)) }
-                Text(label).lineLimit(1)
+                if titled { Text(label).lineLimit(1) }
             }
         }
         .buttonStyle(SettingsButtonStyle(kind: kind))

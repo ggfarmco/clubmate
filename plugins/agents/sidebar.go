@@ -97,9 +97,10 @@ var (
 		childrenRunning:  "Waiting for child sessions",
 		childrenWaiting:  "Child session waiting",
 	}
-	childDisplay = map[string]string{statusRunning: childrenRunning, statusWaiting: childrenWaiting}
-	notifyLabels = map[string]string{notifyNeedsInput: "Input only", notifyMuted: "Muted"}
-	notifyMenu   = []notifyChoice{
+	childDisplay  = map[string]string{statusRunning: childrenRunning, statusWaiting: childrenWaiting}
+	macStateWords = map[string]string{childrenRunning: "awaiting children", childrenWaiting: "child waiting"}
+	notifyLabels  = map[string]string{notifyNeedsInput: "Input only", notifyMuted: "Muted"}
+	notifyMenu    = []notifyChoice{
 		{action: actNotifyAll, policy: notifyAll, label: "Notify About Everything"},
 		{action: actNotifyNeeds, policy: notifyNeedsInput, label: "Notify Only When It Needs Input"},
 		{action: actNotifyMuted, policy: notifyMuted, label: "Mute Notifications"},
@@ -229,7 +230,7 @@ func (plus sidebarPlus) awayItems() []sdui.TreeItem {
 	if plus.away == nil {
 		return nil
 	}
-	item := sdui.TreeItem{ID: awayPageID, Label: awayTitle, Caption: plus.away.Words, Icon: awayIcon, Open: openAwayPage}
+	item := sdui.TreeItem{ID: awayPageID, Label: awayTitle, Caption: plus.away.Words, Icon: awayIcon, Open: openAwayPage, Wrap: true}
 	if plus.away.Broken {
 		item.Tone = "danger"
 	}

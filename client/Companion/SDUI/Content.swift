@@ -382,6 +382,7 @@ struct ProgressNode: View {
         let value = node.props["value"]?.numberValue ?? 0
         ProgressView(value: total > 0 ? min(max(value, 0), total) : 0, total: max(total, 1))
             .tint(Color.toneFill(node.string("tone")) ?? (node.string("tone") == "neutral" ? .secondary : .accentColor))
+            .frame(minWidth: 44)
             .padding(.horizontal, inset)
             .accessibilityValue("\(value.formatted()) of \(total.formatted())")
     }
@@ -521,7 +522,8 @@ struct HeaderNode: View {
         } else {
             Text(node.string("title") ?? "")
                 .font(.title2.weight(.bold))
-                .lineLimit(2)
+                // The node does not say who wrote the title: ours needs the room, a user's stays short.
+                .lineLimit(3)
         }
     }
 
@@ -558,6 +560,13 @@ private struct HeaderTitleField: View {
                 text = value
                 form.values[field] = .string(value)
             }
+    }
+}
+
+extension View {
+    /// Words that Clubmate writes: every line they need at the width they get.
+    func wholeText() -> some View {
+        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
     }
 }
 

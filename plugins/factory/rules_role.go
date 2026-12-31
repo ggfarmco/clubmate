@@ -156,7 +156,7 @@ func accessWarning(m contract.Member, b Board) []sdui.Node {
 		head, gets = "Let "+m.Name+" act on "+b.Title+"?", m.Name+" sees the cards already. With the role they can post replies and make decisions assigned to it."
 	}
 	return []sdui.Node{
-		sdui.WithWrap(spaced(sdui.WithTone(sdui.Icon("exclamationmark.triangle"), toneWarning), sdui.WithLines(sdui.StrongText(head), 2))),
+		sdui.WithWrap(spaced(sdui.WithTone(sdui.Icon("exclamationmark.triangle"), toneWarning), sdui.WithLines(sdui.StrongText(head), 50))),
 		sdui.Text(gets + " Other permissions stay the same."),
 		sdui.MutedText("Agents can act on what " + m.Name + " posts."),
 	}

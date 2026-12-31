@@ -87,7 +87,7 @@ struct AskDocCardView: View {
                     Text(card.head)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.warningInk)
-                        .lineLimit(1)
+                        .wholeText()
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(card.title)
@@ -104,7 +104,7 @@ struct AskDocCardView: View {
                 Text(card.line)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
-                    .lineLimit(2)
+                    .wholeText()
                 Button(action: open) {
                     Label(card.open, systemImage: "doc.text")
                         .font(.subheadline.weight(.semibold))
@@ -337,10 +337,13 @@ struct AskDockView: View {
             let rest = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : nil
             VStack(alignment: .leading, spacing: 2) {
                 Text(parts.first ?? "")
-                    .lineLimit(1)
-                if let second = dock.next?.line ?? rest {
-                    secondLine(second)
+                    .wholeText()
+                if let next = dock.next?.line {
+                    secondLine(next)
                         .lineLimit(1)
+                } else if let rest {
+                    secondLine(rest)
+                        .wholeText()
                 }
             }
         }
@@ -427,7 +430,7 @@ struct AskDocBarView: View {
                     Text(bar.line)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
+                        .wholeText()
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
@@ -576,7 +579,7 @@ struct AskAnswerBar: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(wide ? footer.head : footer.count)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+                .wholeText()
             HStack(spacing: 6) {
                 if wide || change == nil {
                     AskDots(bars: footer.bars)
@@ -585,7 +588,7 @@ struct AskAnswerBar: View {
                     Text(second)
                         .font(.caption)
                         .foregroundStyle(urgent ? Color.warningInk : Color.captionInk)
-                        .lineLimit(change == nil || wide ? 1 : 2)
+                        .wholeText()
                         .accessibilityIdentifier("askdoc.answer.left")
                 }
             }
@@ -599,13 +602,15 @@ struct AskAnswerBar: View {
                     .foregroundStyle(Color.successInk)
                     .accessibilityHidden(true)
                 Text(wide ? sent.line : sent.short ?? String(sent.line.prefix { $0 != "·" }).trimmingCharacters(in: .whitespaces))
-                    .lineLimit(1)
+                    .wholeText()
             }
             .font(.subheadline.weight(.semibold))
             Text(sent.next.map { sent.nextLabel + " " + $0.label.trimmingCharacters(in: CharacterSet(charactersIn: "→ ")) } ?? sent.none)
                 .font(.caption)
                 .foregroundStyle(Color.captionInk)
-                .lineLimit(1)
+                // The next session has a title of its own; the rest are our words.
+                .lineLimit(sent.next == nil ? nil : 1)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -533,6 +533,8 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let count: Int?
     public let opensList: Bool
     public let lines: Int
+    public let wraps: Bool
+    public let keep: String?
     public let menuOff: [String]
     /// The part of the list that has the other children of this row.
     public let part: String?
@@ -605,6 +607,8 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         count = fields["count"]?.numberValue.map(Int.init)
         opensList = fields["opensList"]?.boolValue ?? false
         lines = max(1, Int(fields["lines"]?.numberValue ?? 1))
+        wraps = fields["wrap"]?.boolValue ?? false
+        keep = fields["keep"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         menuOff = fields["menuOff"]?.arrayValue?.compactMap(\.stringValue) ?? []
         part = fields["part"]?.stringValue
         left = fields["left"]?.numberValue.map(Int.init) ?? 0
@@ -1156,8 +1160,9 @@ public struct SDUICell: Sendable, Equatable {
     public let since: Date?
     public let link: Link?
     public let textLink: Bool
+    public let wraps: Bool
 
-    public init(text: String, detail: String? = nil, bar: Double?, tone: String?, spark: SDUISpark?, since: Date? = nil, link: Link? = nil, textLink: Bool = false) {
+    public init(text: String, detail: String? = nil, bar: Double?, tone: String?, spark: SDUISpark?, since: Date? = nil, link: Link? = nil, textLink: Bool = false, wraps: Bool = false) {
         self.text = text
         self.detail = detail
         self.bar = bar
@@ -1166,6 +1171,7 @@ public struct SDUICell: Sendable, Equatable {
         self.since = since
         self.link = link
         self.textLink = textLink && link != nil
+        self.wraps = wraps
     }
 
     public static let empty = SDUICell(text: "", bar: nil, tone: nil, spark: nil)
@@ -1194,7 +1200,8 @@ public struct SDUICell: Sendable, Equatable {
                 guard let label = fields["label"]?.stringValue, !action.isEmpty, !label.isEmpty else { return nil }
                 return Link(action: action, label: label)
             },
-            textLink: fields["link"]?.boolValue ?? false
+            textLink: fields["link"]?.boolValue ?? false,
+            wraps: fields["wrap"]?.boolValue ?? false
         )
     }
 }

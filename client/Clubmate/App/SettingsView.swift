@@ -481,17 +481,22 @@ private struct SettingsHitRow: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: theme.spacing.l) {
-                    marked(hit.entry.title)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: theme.spacing.l)
-                    Text(hit.entry.value)
-                        .foregroundStyle(theme.text2)
-                        .lineLimit(1)
-                        .truncationMode(.label)
-                    if selected { KeyCapLabel(label: "↩") }
+                Group {
+                    if hit.entry.page == .shortcuts {
+                        TrailingOrBelow(spacing: theme.spacing.l, head: { title }, tail: {
+                            HStack(spacing: theme.spacing.l) {
+                                value
+                                if selected { KeyCapLabel(label: "↩") }
+                            }
+                        })
+                    } else {
+                        HStack(spacing: theme.spacing.l) {
+                            title.layoutPriority(1)
+                            Spacer(minLength: theme.spacing.l)
+                            value.lineLimit(1).truncationMode(.label)
+                            if selected { KeyCapLabel(label: "↩") }
+                        }
+                    }
                 }
                 .frame(minHeight: theme.control)
                 if let option = hit.option {
@@ -515,6 +520,18 @@ private struct SettingsHitRow: View {
         .focusable(false)
         .onHover { hovering = $0 }
         .testNode("settings.hit.\(hit.id)", role: "row", label: selected ? "\(hit.entry.title) · selected" : hit.entry.title)
+    }
+
+    private var title: some View {
+        marked(hit.entry.title)
+            .foregroundStyle(theme.foreground)
+            .multilineTextAlignment(.leading)
+            .wholeText()
+    }
+
+    private var value: some View {
+        Text(hit.entry.value)
+            .foregroundStyle(theme.text2)
     }
 
     private func marked(_ text: String) -> Text {

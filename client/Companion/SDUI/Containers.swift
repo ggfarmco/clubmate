@@ -77,7 +77,7 @@ struct StackNode: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     row
-                    FlowLayout(spacing: gap ?? 8) { SDUIChildren(node: node, context: context) }
+                    FlowLayout(spacing: gap ?? 8, centred: true) { SDUIChildren(node: node, context: context) }
                 }
             }
         }
@@ -134,18 +134,7 @@ struct StackNode: View {
             DocumentNode(node: parts.document, context: context, header: noted(pageHeader(parts.header, document: parts.document, page: page)))
                 .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find, document: parts.document))
         } else if let key = propertyKey {
-            let stacked = textSize.isAccessibilitySize && node.children.last?.type == "select"
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-            layout {
-                Text(key.string("text") ?? "")
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(stacked ? nil : 1)
-                if !stacked { Spacer(minLength: 8) }
-                ForEach(node.identifiedChildren.dropFirst()) { child in
-                    SDUINodeView(node: child.node, context: context)
-                }
-            }
+            PropertyRow(node: node, key: key, context: context)
         } else if panelRows != nil, node.string("inset") == "bar" {
             VStack(spacing: 0) {
                 horizontal
@@ -165,6 +154,66 @@ struct StackNode: View {
             VStack(alignment: .leading, spacing: gap ?? 12) { SDUIChildren(node: node, context: context) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .scrollsUnlessNested(node)
+        }
+    }
+}
+
+/// A key at the left and its control at the right, or under the key when the two do not fit in one line.
+private struct PropertyRow: View {
+    let node: SDUINode
+    let key: SDUINode
+    let context: SDUIContext
+    @State private var room = 0.0
+    @State private var wanted = 0.0
+    @Environment(\.sduiForm) private var form
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var control: SDUINode? { node.children.last }
+
+    /// What the control has to show whole: the chosen option, or the hint of a one-line field, typed in or not.
+    private var words: String {
+        guard let control else { return "" }
+        if control.type == "select" {
+            let chosen = control.id.flatMap { form?.values[$0]?.stringValue } ?? control.string("value")
+            return control.options().first { $0.value == chosen }?.label ?? ""
+        }
+        guard control.type == "textField", (control.props["lines"]?.numberValue ?? 0) < 2 else { return "" }
+        return control.string("placeholder") ?? ""
+    }
+
+    private var stacked: Bool {
+        textSize.isAccessibilitySize && control?.type == "select" || room > 0 && wanted > room
+    }
+
+    var body: some View {
+        // AnyLayout keeps the control's own state when the row changes shape.
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            Text(key.string("text") ?? "")
+                .foregroundStyle(Color.captionInk)
+                .lineLimit(stacked ? nil : 1)
+            if !stacked { Spacer(minLength: 8) }
+            ForEach(node.identifiedChildren.dropFirst()) { child in
+                SDUINodeView(node: child.node, context: context)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
+        .background(alignment: .leading) {
+            if !words.isEmpty {
+                HStack(spacing: 12) {
+                    Text(key.string("text") ?? "")
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        Text(words)
+                        if control?.type == "select" { Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)) }
+                    }
+                }
+                .fixedSize()
+                .hidden()
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { wanted = $0 }
+            }
         }
     }
 }

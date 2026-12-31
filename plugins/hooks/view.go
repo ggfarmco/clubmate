@@ -533,7 +533,7 @@ func groupRow(id, label string, cols int) sdui.TableRow {
 
 func noteRow(id, text string, cols, at int) sdui.TableRow {
 	cells := make([]sdui.Cell, cols)
-	cells[at].Text = text
+	cells[at] = sdui.Cell{Text: text, Wrap: true}
 	return sdui.TableRow{ID: id, Muted: true, Cells: cells}
 }
 
@@ -575,7 +575,7 @@ func agentRow(r Row) sdui.TableRow {
 	return sdui.TableRow{ID: r.ID, Muted: r.SameAs != "" || (!r.On && !readOnly(r)), Cells: []sdui.Cell{
 		onCell(r),
 		{Text: cmp.Or(r.Matcher, "all")},
-		{Text: cut(runsText(r), maxCellRunes)},
+		{Text: cut(runsText(r), maxCellRunes), Wrap: r.Source == string(claudehooks.SourceClubmate) && r.What != ""},
 		{Text: sourceWord(r)},
 		{Text: timeout},
 	}}

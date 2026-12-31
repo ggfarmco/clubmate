@@ -164,10 +164,11 @@ private struct BoardColumn: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(column.title)
                 .font(.headline)
-                .lineLimit(1)
+                .wholeText()
             Text("\(column.count)")
                 .font(.footnote)
                 .monospacedDigit()
+                .fixedSize()
             Spacer(minLength: 0)
         }
         .foregroundStyle(column.ink)
@@ -230,7 +231,7 @@ private struct BoardTile: View {
             Text(card.lead ?? card.title)
                 .font(.headline)
                 .foregroundStyle(card.lead == nil ? Color.primary : ink)
-                .lineLimit(large ? nil : card.lead == nil ? 2 : 3)
+                .lineLimit(large || card.lead != nil ? nil : 2)
             if card.lead != nil {
                 numbered(Text(card.title))
                     .font(.subheadline)
@@ -240,7 +241,7 @@ private struct BoardTile: View {
                 numbered(Text(card.state).foregroundStyle(ink))
                     .font(.subheadline)
                     .foregroundStyle(Color.captionInk)
-                    .lineLimit(large ? nil : 2)
+                    .wholeText()
                 if let fallback = card.fallback {
                     TimelineView(.everyMinute) { timeline in
                         Text(fallback.chip(now: timeline.date))
@@ -275,7 +276,7 @@ private struct BoardTile: View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(Color.captionInk)
-            .lineLimit(large ? nil : 2)
+            .wholeText()
     }
 
     private func live(_ phrase: String) -> some View {
@@ -299,7 +300,7 @@ private struct BoardTile: View {
             if let who {
                 Text(who)
                     .foregroundStyle(ink)
-                    .lineLimit(large ? nil : 2)
+                    .wholeText()
             }
             if !large { Spacer(minLength: 0) }
             if let act = card.act {

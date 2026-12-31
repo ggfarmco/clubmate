@@ -601,7 +601,7 @@ func (sc timesScreen) tools() []sdui.Node {
 		}) {
 			hints = append(hints, timesHintLongest)
 		}
-		out = append(out, sdui.HStack(title, sdui.Spacer(), sdui.WithLines(sdui.MutedText(strings.Join(hints, timesHintGap)), 1)))
+		out = append(out, sdui.HStack(title, sdui.Spacer(), sdui.MutedText(strings.Join(hints, timesHintGap))))
 	}
 	out = append(out, table)
 	if deleted {

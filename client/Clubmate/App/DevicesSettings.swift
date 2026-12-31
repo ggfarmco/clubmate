@@ -279,10 +279,11 @@ private struct ConnectionLine<Below: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            HStack(spacing: SettingsMetrics.inset) {
+            TrailingOrBelow(spacing: SettingsMetrics.inset, head: {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: theme.spacing.m) {
                         Text(name).font(theme.strong).foregroundStyle(theme.foreground)
+                            .fixedSize(horizontal: suffix != nil, vertical: false)
                         if let suffix { Text(suffix).font(theme.ui).foregroundStyle(theme.text2) }
                     }
                     .lineLimit(1)
@@ -291,18 +292,18 @@ private struct ConnectionLine<Below: View>: View {
                     Text(caption)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.label)
-                        .help(caption)
+                        .wholeText()
                 }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                Text(presence)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(tone ?? theme.muted)
-                    .lineLimit(1)
-                    .fixedSize()
-                SettingsButton(label: action, kind: .ghost, safe: false, last: true, action: run)
-            }
+            }, tail: {
+                HStack(spacing: SettingsMetrics.inset) {
+                    Text(presence)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(tone ?? theme.muted)
+                        .lineLimit(1)
+                        .fixedSize()
+                    SettingsButton(label: action, kind: .ghost, safe: false, last: true, action: run)
+                }
+            })
             below
         }
         .padding(.horizontal, SettingsMetrics.inset)

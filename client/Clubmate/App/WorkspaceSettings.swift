@@ -286,13 +286,13 @@ private struct WorkspaceRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: theme.spacing.l) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
                 Image(systemName: SymbolName.resolve(icon))
                     .foregroundStyle(theme.muted)
                     .frame(width: theme.uiSize + 4)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(theme.ui).foregroundStyle(theme.foreground)
-                    Text(caption).font(theme.uiSmall).foregroundStyle(theme.muted).lineLimit(1).truncationMode(.tail)
+                    Text(caption).font(theme.uiSmall).foregroundStyle(theme.muted).multilineTextAlignment(.leading).wholeText()
                 }
                 Spacer(minLength: theme.spacing.l)
                 if toTrust > 0 { BadgeLabel(text: "\(toTrust) to trust", tone: theme.warningInk).fixedSize() }
@@ -319,6 +319,8 @@ private struct WorkspaceRow: View {
 
 private struct WorkspaceHeader<Trailing: View>: View {
     let back: String
+    /// The back label is a page's title, not the name of a workspace.
+    var generated = false
     let title: String
     @ViewBuilder let trailing: Trailing
 
@@ -326,23 +328,33 @@ private struct WorkspaceHeader<Trailing: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: theme.spacing.l) {
-            HeaderBackChip(label: back, id: WorkspacePageActions.back) { navigator.back() }
-                .settingsControl("back", radius: theme.radius.m) { navigator.back() }
-            Text(title)
-                .font(theme.heading)
-                .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: theme.spacing.l)
-            trailing
+        ViewThatFits(in: .horizontal) {
+            row(yields: false)
+            row(yields: true)
         }
         .environment(\.settingsRow, "workspace/header")
         .transformPreference(SettingsPageRowsKey.self) { $0.rows.insert("workspace/header", at: 0) }
         .padding(.horizontal, SettingsMetrics.page.leading)
         .padding(.top, theme.spacing.xl)
-        .frame(height: SettingsMetrics.header)
+        .frame(minHeight: SettingsMetrics.header)
         .testNode("settings.page", role: "header", label: title)
+    }
+
+    /// The back chip that names the workspace shortens first; the page's own title takes a second line at worst.
+    private func row(yields: Bool) -> some View {
+        HStack(spacing: theme.spacing.l) {
+            HeaderBackChip(label: back, id: WorkspacePageActions.back, yields: yields && !generated) { navigator.back() }
+                .settingsControl("back", radius: theme.radius.m) { navigator.back() }
+            Text(title)
+                .font(theme.heading)
+                .foregroundStyle(theme.foreground)
+                .wholeText()
+                .fixedSize(horizontal: !yields, vertical: false)
+                .layoutPriority(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: theme.spacing.l)
+            trailing.fixedSize()
+        }
     }
 }
 
@@ -373,7 +385,7 @@ private struct WorkspaceSection: View {
         let title = tree.flatMap { object ? $0.firstNode(type: "header") : nil }
         VStack(alignment: .leading, spacing: 0) {
             if title == nil {
-                WorkspaceHeader(back: object && page != .processes ? page.title : workspace.name, title: page.title) {
+                WorkspaceHeader(back: object && page != .processes ? page.title : workspace.name, generated: object && page != .processes, title: page.title) {
                     if page != .hooks, !object, tree != nil, !empty, let new = page.new(here: WorkspaceKey(workspace.id).isLocal) {
                         SettingsButton(label: new.label, icon: "plus", kind: .primary) { actions.new(page, banner: banner) }
                     }

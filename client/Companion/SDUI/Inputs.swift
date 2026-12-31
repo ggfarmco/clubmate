@@ -382,7 +382,20 @@ struct TextFieldNode: View {
                     .accessibilityLabel(Text(placeholder), isEnabled: wrapHint)
             }
         } else {
-            TextField(placeholder, text: typed, selection: mentions.isEmpty ? .constant(nil) : $selection)
+            // An empty field is as high as its hint, so a long hint is read whole; a tap under its first line focuses the editor.
+            let shown = text.isEmpty && !placeholder.isEmpty
+            ZStack(alignment: .topLeading) {
+                TextField(placeholder, text: typed, selection: mentions.isEmpty ? .constant(nil) : $selection, prompt: shown ? Text("") : nil)
+                    .accessibilityLabel(Text(placeholder), isEnabled: shown)
+                if shown {
+                    Text(placeholder)
+                        .foregroundStyle(Color.hint)
+                        .wholeText()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .background { Color.clear.contentShape(.rect).onTapGesture { focused = true } }
         }
     }
 
@@ -520,13 +533,15 @@ struct SelectNode: View {
             } label: {
                 HStack(spacing: filterRow ? 5 : 6) {
                     Text(label)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .wholeText()
                     Image(systemName: filterRow ? "chevron.down" : "chevron.up.chevron.down")
                         .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
                 }
                 .font(filterRow ? .footnote.weight(.semibold) : nil)
                 .foregroundStyle(filterRow ? Color.accent : .text)
                 .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
+                .padding(.vertical, 8)
                 .frame(minHeight: 44)
                 .background {
                     if !formRow { Capsule().fill(filterRow ? Color.surface1 : .surface2).padding(.vertical, filterRow ? 4 : 0) }

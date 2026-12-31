@@ -422,57 +422,82 @@ struct ToolCardLine: View {
         !text.isEmpty || !actions.isEmpty
     }
 
+    private func header(word: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: kind.symbol)
+                .foregroundStyle(Color.captionInk)
+                .frame(width: 20)
+            Text(node.string("title") ?? "")
+                .font(kind == .execute ? .mono(.callout) : .callout)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(status == .failed && statusLine == nil ? Color.danger : status == .cancelled ? Color.captionInk : .primary)
+                // The command gives way to the status word, down to this width.
+                .frame(minWidth: 0, idealWidth: word == nil ? nil : 120, alignment: .leading)
+            Spacer(minLength: 6)
+            if format == "diff" {
+                ChangeCounts(changes: SDUIDiff.changes(text))
+            }
+            if let word {
+                HStack(spacing: 4) {
+                    if let icon = node.string("statusIcon") { Image(systemName: icon) }
+                    Text(word).lineLimit(1)
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.captionInk)
+                .fixedSize()
+            } else if statusLine != nil {
+                if let icon = node.string("statusIcon") {
+                    Image(systemName: icon).foregroundStyle(Color.captionInk)
+                }
+            } else {
+                ToolStatusIcon(status: status)
+            }
+            if hasDetails {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.faint)
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+            }
+        }
+        .frame(minHeight: 28)
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder
+    private var slotLine: some View {
+        if let statusLine {
+            Text(statusLine)
+                .font(.footnote)
+                .foregroundStyle(Color.captionInk)
+                .multilineTextAlignment(.leading)
+                .wholeText()
+                .padding(.leading, 30)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
                 guard hasDetails else { return }
                 Motion.disclose { expanded.toggle() }
             } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: kind.symbol)
-                        .foregroundStyle(Color.captionInk)
-                        .frame(width: 20)
-                    Text(node.string("title") ?? "")
-                        .font(kind == .execute ? .mono(.callout) : .callout)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(status == .failed && statusLine == nil ? Color.danger : status == .cancelled ? Color.captionInk : .primary)
-                    Spacer(minLength: 6)
-                    if format == "diff" {
-                        ChangeCounts(changes: SDUIDiff.changes(text))
-                    }
-                    if statusLine != nil, sizeClass == .regular, let word = node.string("statusWord") {
-                        HStack(spacing: 4) {
-                            if let icon = node.string("statusIcon") { Image(systemName: icon) }
-                            Text(word).lineLimit(1)
+                if statusLine != nil, sizeClass == .regular, let word = node.string("statusWord") {
+                    ViewThatFits(in: .horizontal) {
+                        header(word: word)
+                        VStack(alignment: .leading, spacing: 8) {
+                            header(word: nil)
+                            slotLine
                         }
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                        .fixedSize()
-                    } else if statusLine != nil {
-                        if let icon = node.string("statusIcon") {
-                            Image(systemName: icon).foregroundStyle(Color.captionInk)
-                        }
-                    } else {
-                        ToolStatusIcon(status: status)
+                        .contentShape(.rect)
                     }
-                    if hasDetails {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.faint)
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
-                    }
+                } else {
+                    header(word: nil)
                 }
-                .frame(minHeight: 28)
-                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if sizeClass != .regular, let line = statusLine {
-                Text(line)
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
-                    .padding(.leading, 30)
+            if sizeClass != .regular {
+                slotLine
             }
             if expanded {
                 if let held = node.props["slotHeld"]?.objectValue, let title = held["title"]?.stringValue {
@@ -959,8 +984,8 @@ struct SuggestedPrompt: View {
             Text("Try \"\(text)\"")
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
-                .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .wholeText()
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
         }

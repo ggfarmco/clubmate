@@ -34,9 +34,10 @@ struct PickerLine: View {
         Text(text)
             .font(font)
             .foregroundStyle(theme.muted)
+            .wholeText()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, theme.gutter * 1.5)
-            .frame(height: height)
+            .frame(minHeight: height)
     }
 }
 

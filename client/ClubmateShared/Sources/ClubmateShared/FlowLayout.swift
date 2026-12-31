@@ -3,10 +3,13 @@ import SwiftUI
 public struct FlowLayout: Layout {
     let spacing: CGFloat
     let rowSpacing: CGFloat
+    let centred: Bool
 
-    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil) {
+    /// `centred` puts the views of one row on one middle line, not on one top edge.
+    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil, centred: Bool = false) {
         self.spacing = spacing
         self.rowSpacing = rowSpacing ?? spacing
+        self.centred = centred
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -26,6 +29,12 @@ public struct FlowLayout: Layout {
         var x: CGFloat = 0
         var y: CGFloat = 0
         var row: CGFloat = 0
+        var first = 0
+        func centre() {
+            guard centred else { return }
+            for index in first..<frames.count { frames[index].origin.y += (row - frames[index].height) / 2 }
+            first = frames.count
+        }
         for subview in subviews {
             var size = subview.sizeThatFits(.unspecified)
             if size.width > width {
@@ -35,6 +44,7 @@ public struct FlowLayout: Layout {
                 #endif
             }
             if x > 0, x + size.width > width {
+                centre()
                 x = 0
                 y += row + rowSpacing
                 row = 0
@@ -43,6 +53,7 @@ public struct FlowLayout: Layout {
             x += size.width + spacing
             row = max(row, size.height)
         }
+        centre()
         return frames
     }
 }

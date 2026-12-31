@@ -451,7 +451,7 @@ func askDockNode(sid string, d askDockView, now time.Time) sdui.Node {
 	}
 	head = append(head, sdui.StrongText(title))
 	if d.Line != "" {
-		head = append(head, sdui.WithLines(sdui.MutedText(d.Line), 1))
+		head = append(head, sdui.MutedText(d.Line))
 	}
 	head = append(head, sdui.Spacer())
 	if d.Next != nil {

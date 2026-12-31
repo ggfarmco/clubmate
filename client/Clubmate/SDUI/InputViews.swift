@@ -638,7 +638,7 @@ struct TextFieldNodeView: View {
             HStack(spacing: theme.spacing.m) {
                 Image(systemName: "paperclip")
                     .foregroundStyle(theme.muted)
-                TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
+                TextField("", text: binding).wrappingFieldHint(hint, shown: text.isEmpty) { focused = true }
             }
         } else if secure {
             SecureField("", text: binding).fieldHint(hint, shown: text.isEmpty)
@@ -649,17 +649,22 @@ struct TextFieldNodeView: View {
                 Image(systemName: "magnifyingglass")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
-                TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
+                TextField("", text: binding).searchHint(hint, taken: pillWidth, shown: text.isEmpty)
                 if !focused, text.isEmpty, (treeHold?.pending ?? 0) == 0 {
                     KeyCapLabel(label: SidebarField.key)
                 }
             }
         } else {
-            TextField("", text: binding).fieldHint(hint, shown: text.isEmpty)
+            TextField("", text: binding).wrappingFieldHint(hint, shown: text.isEmpty) { focused = true }
         }
     }
 
     private var hint: String { node.string("placeholder") ?? "" }
+
+    private var pillWidth: CGFloat {
+        guard let pending = treeHold?.pending, pending > 0 else { return 0 }
+        return TextLines.width(HoldPill.label(pending), font: theme.nsFont(size: theme.typeSize - 1, bold: false)) + theme.spacing.xl
+    }
 
     private func sync(_ value: String?) {
         // A secure field is cleared when the line ends. Do not revive it from FormState.
@@ -1135,6 +1140,21 @@ extension View {
                     FieldHint(text: text)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                }
+            }
+    }
+
+    /// The whole prompt of a sidebar search, else a shorter one that fits beside the pill of held changes.
+    func searchHint(_ text: String, taken: CGFloat, shown: Bool) -> some View {
+        accessibilityLabel(text)
+            .overlay(alignment: .leading) {
+                if shown, !text.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        FieldHint(text: text).fixedSize()
+                        if text.contains("#") { FieldHint(text: "Find or #123").fixedSize() }
+                        FieldHint(text: "Search").wholeText()
+                    }
+                    .padding(.trailing, taken)
                 }
             }
     }

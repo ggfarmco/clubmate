@@ -113,6 +113,7 @@ struct Theme: Sendable {
     var rowHeightThin: CGFloat { (uiSize * 3 / 2).rounded() }
     var rowHeight2: CGFloat { (uiSize * 3).rounded() }
     var rowLine: CGFloat { (uiSize * 4 / 3).rounded() }
+    var smallLine: CGFloat { ((uiSize - 1) * 4 / 3).rounded() }
     var control: CGFloat { (uiSize * 2).rounded() }
     var pill: CGFloat { (uiSize * 11 / 6).rounded() }
     var header: CGFloat { (uiSize * 8 / 3).rounded() }
@@ -328,6 +329,42 @@ extension Text.TruncationMode {
         case .tail: self = .label
         case .middle: self = .middle
         case .head: self = .head
+        }
+    }
+}
+
+extension View {
+    /// Clubmate's own words are never cut: they take the lines they need at the width they get.
+    func wholeText() -> some View {
+        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A head with a trailing part of Clubmate's words: beside it, or whole under it when the width is short.
+struct TrailingOrBelow<Head: View, Tail: View>: View {
+    var spacing: CGFloat?
+    var indent: CGFloat = 0
+    @ViewBuilder let head: () -> Head
+    @ViewBuilder let tail: () -> Tail
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing ?? theme.spacing.m) {
+                head()
+                Spacer(minLength: theme.spacing.m)
+                tail().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                HStack(spacing: spacing ?? theme.spacing.m) {
+                    head()
+                    Spacer(minLength: 0)
+                }
+                tail()
+                    .wholeText()
+                    .padding(.leading, indent)
+            }
         }
     }
 }

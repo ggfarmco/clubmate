@@ -13,6 +13,18 @@ struct RowPartKey: LayoutValueKey {
     static let defaultValue = RowPart.plain
 }
 
+struct RowWrap {
+    var label = 1
+    var under = 1
+    var grows = false
+
+    static let free = RowWrap(label: 20, under: 20, grows: true)
+
+    func extra(_ theme: Theme) -> CGFloat {
+        grows ? 0 : theme.rowLine * CGFloat(label - 1) + theme.smallLine * CGFloat(under - 1)
+    }
+}
+
 struct RowLayout: Layout {
     let hasDetail: Bool
     let lead: CGFloat
@@ -20,11 +32,18 @@ struct RowLayout: Layout {
     let keptLabel: CGFloat
     let keptDetail: CGFloat
     var foldable: [Bool] = []
+    var grows = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let height = sizes.map(\.height).max() ?? 0
-        if let width = proposal.width, width.isFinite { return CGSize(width: max(width, 0), height: height) }
+        var height = sizes.map(\.height).max() ?? 0
+        if let width = proposal.width, width.isFinite {
+            if grows, let first = subviews.first {
+                let label = fit(width, parts(sizes.map(\.width))).label
+                height = max(height, first.sizeThatFits(ProposedViewSize(width: label, height: nil)).height)
+            }
+            return CGSize(width: max(width, 0), height: height)
+        }
         let parts = parts(sizes.map(\.width))
         let detail = parts.detail.map { $0 + gap(parts) } ?? 0
         return CGSize(width: parts.label + trailing(parts) + detail, height: height)
@@ -34,11 +53,8 @@ struct RowLayout: Layout {
         guard let first = subviews.first else { return }
         guard subviews.allSatisfy({ $0[RowPartKey.self] == .plain }) else { return placeParts(in: bounds, subviews: subviews) }
         let all = parts(subviews.map { $0.sizeThatFits(.unspecified).width })
-        let folds = !RowFit.badgesFit(available: bounds.width, label: all.label, badges: trailing(all), detail: all.detail, gap: gap(all), keptLabel: keptLabel, keptDetail: keptDetail)
-        let fold = all.badges.indices.map { folds && foldable.indices.contains($0) && foldable[$0] }
-        let parts = Parts(label: all.label, badges: all.badges.indices.filter { !fold[$0] }.map { all.badges[$0] }, detail: all.detail)
-        let available = bounds.width - trailing(parts)
-        let fit = RowFit.widths(available: available, label: parts.label, detail: parts.detail, gap: gap(parts), keptLabel: keptLabel, keptDetail: keptDetail)
+        let fit = fit(bounds.width, all)
+        let fold = fit.fold
         first.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: fit.label, height: nil))
         var x = bounds.maxX
         if hasDetail, let detail = subviews.last {
@@ -54,6 +70,14 @@ struct RowLayout: Layout {
             badge.place(at: CGPoint(x: x, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(size))
             x -= size.width + spacing
         }
+    }
+
+    private func fit(_ width: CGFloat, _ all: Parts) -> (label: CGFloat, detail: CGFloat?, fold: [Bool]) {
+        let folds = !RowFit.badgesFit(available: width, label: all.label, badges: trailing(all), detail: all.detail, gap: gap(all), keptLabel: keptLabel, keptDetail: keptDetail)
+        let fold = all.badges.indices.map { folds && foldable.indices.contains($0) && foldable[$0] }
+        let parts = Parts(label: all.label, badges: all.badges.indices.filter { !fold[$0] }.map { all.badges[$0] }, detail: all.detail)
+        let fit = RowFit.widths(available: width - trailing(parts), label: parts.label, detail: parts.detail, gap: gap(parts), keptLabel: keptLabel, keptDetail: keptDetail)
+        return (fit.label, fit.detail, fold)
     }
 
     private func placeParts(in bounds: CGRect, subviews: Subviews) {

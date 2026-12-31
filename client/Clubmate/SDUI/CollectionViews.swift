@@ -418,7 +418,7 @@ struct ListNodeView: View {
             } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, keyCap: cap, badgeTone: item.tone, action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, keyCap: cap, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
                     EmptyView()
                 }
             }
@@ -749,7 +749,7 @@ struct TreeNodeView: View {
         )
         let primary = TreeSelection.primary(rows.map { TreeSelection.Row(id: $0.id, target: $0.item.target, mirror: $0.item.mirrorOf != nil) }, selected: selected, origin: origin)
         let blocked = Array(rows.prefix { $0.block != nil })
-        let measured = grouped || rows.contains { $0.item.lines > 1 }
+        let measured = grouped || rows.contains { $0.item.lines > 1 || $0.item.wraps || $0.item.keep != nil || SDUITreeMore.key($0.id) != nil }
         // A scrolled lazy stack can leave its last row offscreen when the
         // pinned copy disappears. Lay out a lone row at its actual height.
         return Group {
@@ -775,7 +775,7 @@ struct TreeNodeView: View {
         .overlay(alignment: .top) {
             if scroller != nil, !node.pageKeys {
                 let tree = TreeCursor.rows(items)
-                StickyHeaders(rows: tree, limit: Self.stickyLimit, heights: measured ? rows.map(height) : nil, pinned: measured ? rows.map(pinnedHeight) : []) { id in
+                StickyHeaders(rows: tree, limit: Self.stickyLimit, heights: measured ? rows.map { height($0, columns: columns) } : nil, pinned: measured ? rows.map { pinnedHeight($0, columns: columns) } : []) { id in
                     if let found = rows.first(where: { $0.id == id }) {
                         let row = Row(item: found.item, depth: found.depth, section: found.section, first: true, list: found.list == nil ? nil : .open)
                         itemRow(row, columns: columns, selected: false, cursor: false) {
@@ -796,17 +796,38 @@ struct TreeNodeView: View {
         return TextLines.count(row.item.item.label, font: theme.nsFont(size: theme.typeSize, bold: false), width: width - taken, limit: row.item.lines)
     }
 
-    private func pinnedHeight(_ row: Row) -> Double {
-        if row.section || row.list != nil { return theme.rowHeight }
-        if row.item.thin { return theme.rowHeightThin }
-        return theme.rowHeight(lines: labelLines(row), under: row.item.second != nil || row.item.item.caption != nil || row.item.lines > 1 && row.item.item.detail != nil)
+    private func rowWrap(_ row: Row, columns: Columns) -> RowWrap {
+        let item = row.item
+        guard item.wraps || item.keep != nil || SDUITreeMore.key(row.id) != nil, !row.section, row.list == nil, width > 0 else { return RowWrap() }
+        let font = theme.nsFont(size: theme.typeSize, bold: false)
+        let small = theme.nsFont(size: theme.typeSize - 1, bold: false)
+        let slot = 14 + theme.spacing.m
+        var taken = inset * 2 + CGFloat(row.depth) * theme.indent
+        if grouped ? item.foldable : columns.chevron || row.depth > 0 || item.hasChildren { taken += theme.indent + theme.spacing.m }
+        if item.keep == nil, !(item.item.icon ?? "").isEmpty || item.item.avatar != nil || columns.icon && !grouped { taken += slot }
+        if item.labelIcon != nil { taken += slot }
+        if item.mark != nil { taken += slot }
+        if item.item.dot != nil { taken += 6 + theme.spacing.m }
+        if let badge = item.item.badge { taken += TextLines.width(badge, font: small) + theme.spacing.xl }
+        let badges = item.badges.reduce(CGFloat.zero) { $0 + TextLines.width($1.text, font: small) + theme.spacing.xl }
+        if badges > 0 { taken += badges + theme.gutter + theme.spacing.m * 2 }
+        let room = width - taken
+        if let keep = item.keep, item.second != nil { return RowWrap(under: TextLines.count(keep, font: small, width: room, limit: 3)) }
+        guard item.keep == nil else { return RowWrap() }
+        return RowWrap(label: TextLines.count(item.item.label, font: font, width: room, limit: 4), under: item.item.caption.map { TextLines.count($0, font: small, width: room, limit: 4) } ?? 1)
     }
 
-    private func height(_ row: Row) -> Double {
+    private func pinnedHeight(_ row: Row, columns: Columns) -> Double {
+        if row.section || row.list != nil { return theme.rowHeight }
+        if row.item.thin { return theme.rowHeightThin }
+        return theme.rowHeight(lines: labelLines(row), under: row.item.second != nil || row.item.item.caption != nil || row.item.lines > 1 && row.item.item.detail != nil) + rowWrap(row, columns: columns).extra(theme)
+    }
+
+    private func height(_ row: Row, columns: Columns) -> Double {
         switch row.list {
         case .openTitled: theme.rowHeight * 2 + theme.spacing.m
         case .first: theme.rowHeight + ListDivider.height(theme)
-        default: pinnedHeight(row) + (row.section && !row.first ? theme.spacing.m : 0)
+        default: pinnedHeight(row, columns: columns) + (row.section && !row.first ? theme.spacing.m : 0)
         }
     }
 
@@ -902,7 +923,7 @@ struct TreeNodeView: View {
             ListBack(item: row.item, titled: row.list == .openTitled, cursor: cursor, action: action)
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: active, soft: soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.macTone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, second: row.item.second, lines: row.item.lines > 1 ? labelLines(row) : nil, plain: grouped, fold: grouped && row.item.foldable ? row.item.expanded : nil, foldTap: { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon && !grouped, keyCap: digit, wordEms: TreeWords.ems, action: action) {
+            ItemRow(item: row.item.item, selected: selected, active: active, soft: soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.macTone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, second: row.item.second, lines: row.item.lines > 1 ? labelLines(row) : nil, plain: grouped, fold: grouped && row.item.foldable ? row.item.expanded : nil, foldTap: { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon && !grouped, keyCap: digit, wordEms: TreeWords.ems, wrap: rowWrap(row, columns: columns), action: action) {
                 if !grouped {
                     Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                         dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
@@ -1308,6 +1329,7 @@ struct ItemRow<Leading: View>: View {
     var keyCap: String?
     var badgeTone: String?
     var wordEms: CGFloat = 6
+    var wrap = RowWrap()
     let action: () -> Void
     @ViewBuilder let leading: () -> Leading
 
@@ -1356,12 +1378,13 @@ struct ItemRow<Leading: View>: View {
                 AgentTile(mark: mark)
                     .padding(.leading, theme.spacing.s - theme.spacing.m)
             }
-            RowLayout(hasDetail: item.detail != nil && lines == nil && !detailHidden && !parted, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
+            RowLayout(hasDetail: item.detail != nil && lines == nil && !detailHidden && !parted, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: wrap.grows ? max(keptDetail, detailIdeal) : keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }, grows: wrap.grows) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: theme.spacing.s) {
                         Text(item.label)
                             .foregroundStyle(faint ? theme.faint : muted ? theme.muted : theme.foreground)
-                            .lineLimit(lines ?? 1)
+                            .lineLimit(wrap.label > 1 ? wrap.label : lines ?? 1)
+                            .fixedSize(horizontal: false, vertical: wrap.grows)
                             .truncationMode(Text.TruncationMode(item.truncate))
                             .help(help ?? item.label)
                             .layoutPriority(1)
@@ -1380,14 +1403,15 @@ struct ItemRow<Leading: View>: View {
                         Text(second)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.tone(detailTone) ?? theme.muted)
-                            .lineLimit(1)
+                            .lineLimit(wrap.under)
                             .truncationMode(.tail)
                             .help(second)
                     } else if let caption = item.caption {
                         Text(caption)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
-                            .lineLimit(1)
+                            .lineLimit(wrap.under)
+                            .fixedSize(horizontal: false, vertical: wrap.grows)
                             .truncationMode(.tail)
                             .help(caption)
                     }
@@ -1470,13 +1494,16 @@ struct ItemRow<Leading: View>: View {
         .font(theme.ui)
         .padding(.leading, inset + CGFloat(depth) * theme.indent)
         .padding(.trailing, inset + reserveTrailing)
-        .frame(height: thin ? theme.rowHeightThin : theme.rowHeight(lines: lines ?? 1, under: under != nil || item.caption != nil))
+        .padding(.vertical, wrap.grows ? theme.spacing.xs : 0)
+        .frame(minHeight: height, maxHeight: wrap.grows ? nil : height)
         .background(alignment: .leading) { if !plain { guides } }
         .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
         .modifier(RowChrome(selected: selected, active: active, cursor: cursor, soft: soft, inside: inside, hovering: $hovering, action: action))
     }
 
     private var under: String? { second ?? (lines == nil ? nil : item.detail) }
+
+    private var height: CGFloat { thin ? theme.rowHeightThin : theme.rowHeight(lines: lines ?? 1, under: under != nil || item.caption != nil) + wrap.extra(theme) }
 
     private var parted: Bool { waits != nil }
 
