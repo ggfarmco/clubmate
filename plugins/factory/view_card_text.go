@@ -48,9 +48,27 @@ func descriptionRow(c Card) (sdui.Item, bool) {
 	return sdui.Item{ID: textPage(c.ID), Label: nameText, Caption: joinRow(holds...), Icon: "text.alignleft"}, len(holds) > 0
 }
 
-func (a *app) aboutNode(ws, id string, parent, c Card, isPart bool) (sdui.Node, bool) {
+// leadRow is the description at the top of the card on a touch client: the start of the text, and a tap opens all of it. A text with no start to show keeps the name of the page.
+func leadRow(id string, c Card) []sdui.Node {
+	row, ok := descriptionRow(c)
+	if !ok {
+		return nil
+	}
+	if row.Preview = c.leadText(); c.described() == "" {
+		row.Label, row.Caption = headAccept, ""
+	}
+	return []sdui.Node{pageRows(id+"/lead", opensPage(row))}
+}
+
+// opensPage gives a row of a touch client the arrow of a row that opens a page.
+func opensPage(row sdui.Item) sdui.Item {
+	row.Activity = pageActivity(row.ID)
+	return row
+}
+
+func (a *app) aboutNode(ws, id string, parent, c Card, isPart, mac bool) (sdui.Node, bool) {
 	nodes := []sdui.Node{sdui.StrongText(headAbout)}
-	if row, ok := descriptionRow(c); ok {
+	if row, ok := descriptionRow(c); ok && mac {
 		nodes = append(nodes, pageRows(id+"/about", row))
 	}
 	if isPart {

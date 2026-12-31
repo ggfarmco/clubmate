@@ -342,8 +342,15 @@ func (a *app) threadBlock(ws, id string, b Board, c Card, mac bool) sdui.Node {
 	} else {
 		rows.nodes = append(rows.nodes, sdui.MutedText(textNoPosts))
 	}
-	nodes := append([]sdui.Node{sdui.StrongText(title)}, rows.nodes...)
-	return section(append(nodes, pageRows(id+"/thread", sdui.Item{ID: timelinePage(c.ID), Label: "Open timeline", Caption: "moves and posts", Icon: "clock.arrow.circlepath"}))...)
+	return section(slices.Concat([]sdui.Node{sdui.StrongText(title)}, rows.nodes, openTimeline(id, c, mac))...)
+}
+
+// openTimeline is the row under the thread on the Mac; a touch client has the Timeline row beside the steps.
+func openTimeline(id string, c Card, mac bool) []sdui.Node {
+	if !mac {
+		return nil
+	}
+	return []sdui.Node{pageRows(id+"/thread", sdui.Item{ID: timelinePage(c.ID), Label: "Open timeline", Caption: "moves and posts", Icon: "clock.arrow.circlepath"})}
 }
 
 func isPageEntry(value string) bool {

@@ -64,8 +64,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 |---|---|
 | Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron when space permits; on iPad with two or more computers the name of the computer under it | top left; on iPad also over the page when the list is hidden |
 | Large tab title that moves into the top bar on scroll | iPhone. At accessibility text sizes in a compact tab root, the workspace menu keeps the status dot and fits the workspace name to the window. It omits the chevron and shortens the name if needed to leave room for the title. Tap for the full workspace name. |
-| Inbox tray, amber dot when something waits (⇧⌘I) | top right |
-| Voice button (starts the assistant), between Inbox and +, only while Voice input is on and Dictation only is off on that Mac. On a narrow bar Inbox and the mic go into "…" first, + stays | top right |
+| Inbox tray, amber dot when something waits, no number (⇧⌘I). It never goes into the "…" of the bar: a long workspace name is cut first (iPad: 96 pt; 56 pt from the text size xLarge up. iPhone and a narrow window: at most 96 pt, less in a window under 402 pt) | top right; on iPad also in the list of a section of More |
+| Voice button (starts the assistant), only while Voice input is on and Dictation only is off on that Mac | iPhone and a narrow window: top right, between Inbox and +. iPad with two columns: only in the bar of the right part, also with nothing picked |
 | +: "New Session" (⌘N), "New Task" (⌘N) or "New Card" (no key); Wiki and More have none | top right |
 | When the Mac can do it, + in Agents and in Backlog opens the Capture sheet, with the matching row picked; else the form of the tab | top right |
 | Usage line, the nearest limit of the Mac or "Usage limits"; a tap opens the sheet (`usage.md`). In Agents and in Backlog, for the owner | above the list |
@@ -131,6 +131,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Before the update", ‹n›: what the older app did not send ("Saved drafts and actions" when an older draft is among it); opens its sheet. The sheet also opens by itself one time | under "Queued" and the Offline row |
 | "People": the people of the workspace (`settings-pages.md`); only for a person who may manage them | list, above the sections |
 | A row for each section that has no tab (see the next table) | list |
+| A tap on Processes, Cron, Triggers, Secrets audit or Factory (with no tab of its own) puts the list of the section over More: system back arrow, name of the section with the workspace under it, Inbox, list button. The arrow or a second tap on the tab More gives More back. The picked row is marked; People and This Mac leave More in the column | iPad, left column |
+| **Section open, nothing picked**: icon of the section, "No Job Selected" / "Pick a job to open it."; the same with Trigger, Group, Record; Factory: "No Card Selected" | iPad, page |
 | "This Mac": "Online · usage Codex · 7d 84%"; opens the details of the Mac | list |
 | **Loading**: a spinner; **failed**: "Can't Load Sections" | list |
 | **No other section**: "Nothing Else Here", "Plugins with their own screens on the Mac show here." | list |
@@ -145,7 +147,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Wiki: the plugin's screens on the phone's own line, in a list with search | tab |
 | Factory: a tree from the Mac, with a native list with search | tab, or More |
 | Cron, Triggers, Processes: the plugin's screens on the phone's own line | More |
-| Secrets audit: a tree from the Mac | More |
+| Secrets audit: the plugin's screens on the phone's own line | More |
 | A section of another plugin that has a place in the dock of the Mac | More |
 | Docs: no section; a document opens as a page from a session, a card or a link | page |
 | Graphs, Gates, Time and tokens, While you were away: not in More; links in Agents and the Inbox open them | page |
@@ -155,12 +157,12 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | **Absent**: branch switch, new worktree, remove worktree, clean up, add folder. No screen asks for them; the new session page picks a worktree or a branch | – |
 | **Absent**: command palette, workspace switcher grid, dock, popups, open and rename workspace | – |
 
-## A screen on the phone's own line (Wiki, Cron, Triggers, Processes, a document)
+## A screen on the phone's own line (Wiki, Cron, Triggers, Processes, Secrets audit, a document)
 
 | Today | Place |
 |---|---|
 | Each device has its own open page; nothing moves the page of another device | page |
-| Title: the name of the page; the name of the section when the page has a header of its own | bar |
+| Title: the page's own name, never the name of its section. A page that says its name in its text has it only there, and the bar shows it after it left the page; a list has a large title on iPhone | text, bar |
 | Long press on a row: its menu; swipe: its actions. An action that cannot run is grey, with the reason under it | row |
 | A form opens as a sheet; what was typed stays on the device until Save or Cancel | sheet |
 | **Loading**: a spinner; a page with a copy shows at once | page |
@@ -171,7 +173,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | **The plugin refuses the page**: "Can't Load ‹title›" ("Can't Open Document" for a document or a wiki page), the reason, "Try Again"; a kept page stays under these words | page |
 | **Action failed**: "Couldn't Do That", the reason, "OK" | alert |
 
-## A section from the Mac (Factory, Secrets audit, other plugins)
+## A section from the Mac (Factory, other plugins)
 
 | Today | Place |
 |---|---|

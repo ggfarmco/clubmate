@@ -236,22 +236,29 @@ final class AppNavigation {
         layout != .compact && room == .beside && columnState(tab) == .listDetail
     }
 
-    func deck(_ tab: CompanionTab) -> Int? {
-        guard besideList(tab) else { return nil }
-        return path(tab).firstIndex { $0.destination == .inbox }.map { $0 + 1 }
+    /// One stack on the iPhone and in a narrow window; two columns else.
+    func columns(_ tab: CompanionTab) -> ColumnPath {
+        ColumnPath(path(tab), tab: layout == .compact ? .agents : tab, inbox: besideList(tab))
     }
 
-    func detail(_ tab: CompanionTab) -> [StackEntry] {
-        Array(path(tab).dropFirst(deck(tab) ?? 0))
-    }
+    func detail(_ tab: CompanionTab) -> [StackEntry] { columns(tab).detail }
+
+    func inboxInColumn(_ tab: CompanionTab) -> Bool { columns(tab).decks.last?.destination == .inbox }
 
     func setDetail(_ entries: [StackEntry], tab: CompanionTab) {
-        setPath(path(tab).prefix(deck(tab) ?? 0) + entries, tab: tab)
+        setPath(path(tab).prefix(columns(tab).end) + entries, tab: tab)
     }
 
-    func closeDeck(_ tab: CompanionTab) {
-        guard let start = deck(tab) else { return }
-        setPath(Array(path(tab).prefix(start - 1)), tab: tab)
+    /// The Inbox alone closes: the list under it keeps its page.
+    func closeInbox(_ tab: CompanionTab) {
+        if inboxInColumn(tab) { backInColumn(tab) }
+    }
+
+    /// The back arrow of the left column: its last page closes with all that it opened.
+    func backInColumn(_ tab: CompanionTab, to deck: Int? = nil) {
+        let columns = columns(tab)
+        guard !columns.ends.isEmpty else { return }
+        setPath(columns.closing(deck ?? columns.ends.count - 1), tab: tab)
     }
 
     func setPath(_ entries: [StackEntry], tab: CompanionTab) {
@@ -323,7 +330,8 @@ final class AppNavigation {
         case .screen(let route, let params):
             if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
             if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
-            return route == ScreenRoute.people ? "People" : sectionTitle(ScreenRoute.section(route), in: key)
+            if route == ScreenRoute.people { return "People" }
+            return namedSection(String(route[..<(route.lastIndex(of: ".") ?? route.endIndex)]), in: key) ?? sectionTitle(ScreenRoute.section(route), in: key)
         case .decide:
             return Self.decideTitle
         case .inbox:
@@ -335,8 +343,10 @@ final class AppNavigation {
         }
     }
 
-    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String {
-        key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title } ?? id
+    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? id }
+
+    private func namedSection(_ id: String, in key: WorkspaceKey?) -> String? {
+        key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title }
     }
 
     var belowTitle: String { path.dropLast().last.map(title) ?? tab.title }
@@ -393,7 +403,7 @@ final class AppNavigation {
             return
         }
         guard path.last?.destination != destination || path.last?.workspace ?? current != key else { return }
-        closeDeck(listTab)
+        closeInbox(listTab)
         push(destination, from: origin(kind: .notification), in: key)
     }
 
@@ -445,7 +455,7 @@ final class AppNavigation {
     }
 
     func tapped(_ tab: CompanionTab) {
-        guard deck(tab) == nil else { return closeDeck(tab) }
+        guard columns(tab).ends.isEmpty else { return backInColumn(tab) }
         if !path(tab).isEmpty { popToRoot(tab) }
     }
 
@@ -481,7 +491,7 @@ final class AppNavigation {
             readingView = false
             listOver = false
         }
-        closeDeck(stacks.tab)
+        closeInbox(stacks.tab)
         stacks.tab = tab
     }
 
@@ -524,7 +534,7 @@ final class AppNavigation {
 
     func pushFromInbox(_ destination: Destination, in key: WorkspaceKey) {
         let origin = Origin(tab: nil, title: "Inbox", kind: .inbox)
-        if deck(listTab) != nil {
+        if inboxInColumn(listTab) {
             return setDetail([StackEntry(destination, origin: origin, workspace: key == workspaceKey ? nil : key)], tab: listTab)
         }
         if stacks.workspace != key {
@@ -581,7 +591,7 @@ final class AppNavigation {
     var overlays: Bool { overlays(listTab) }
 
     func overlays(_ tab: CompanionTab) -> Bool {
-        layout != .compact && room == .over && !path(tab).isEmpty
+        layout != .compact && room == .over && !detail(tab).isEmpty
     }
 
     var listShown: Bool { listShown(listTab, shown: true) }
@@ -674,7 +684,7 @@ final class AppNavigation {
     }
 
     var canGoBack: Bool {
-        path.count > (layout == .compact || deck(listTab) != nil ? 0 : 1)
+        path.count > (layout == .compact || !columns(listTab).ends.isEmpty ? 0 : 1)
     }
 
     func back() {
@@ -701,7 +711,7 @@ final class AppNavigation {
 
     private func select(computer: String, workspace: String) {
         if stacks.workspace != WorkspaceKey(computer: computer, workspace: workspace) {
-            closeDeck(stacks.tab)
+            closeInbox(stacks.tab)
             stacks.select(computer: computer, workspace: workspace)
         }
         guard let pending, pending.computer == computer, pending.workspace == nil || pending.workspace == workspace else { return }

@@ -149,6 +149,8 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let lead: String?
     public let excerpt: String?
     public let excerptTone: String?
+    /// The start of a longer text that the row opens. A Companion shows it in place of the label and the caption.
+    public let preview: String?
     public let strong: Bool
     public let cells: [SDUIItemCell]
     public let under: Bool
@@ -173,6 +175,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         lead = fields["lead"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         excerpt = fields["excerpt"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         excerptTone = fields["excerptTone"]?.stringValue
+        preview = fields["preview"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         strong = fields["strong"]?.boolValue ?? false
         cells = fields["cells"]?.arrayValue?.compactMap(SDUIItemCell.init) ?? []
         under = fields["under"]?.boolValue ?? false

@@ -47,6 +47,7 @@ type Item struct {
 	Dot         string      `json:"dot,omitempty"`
 	Lead        string      `json:"lead,omitempty"`
 	Excerpt     string      `json:"excerpt,omitempty"`
+	Preview     string      `json:"preview,omitempty"`
 	ExcerptTone string      `json:"excerptTone,omitempty"`
 	Strong      bool        `json:"strong,omitempty"`
 	Cells       []ItemCell  `json:"cells,omitempty"`
@@ -1318,6 +1319,11 @@ func TextField(id, value, placeholder string) Node {
 // WithFieldLabel names a text field in a few words for a place that shows only its name, such as the send queue.
 func WithFieldLabel(n Node, label string) Node {
 	return withProp(n, "label", label)
+}
+
+// WithSearch lets a Companion show the field of a page header as the system search of the page, with this prompt. The Mac and an older Companion draw the field.
+func WithSearch(field Node, prompt string) Node {
+	return withProp(field, "search", prompt)
 }
 
 func Toggle(id string, value bool) Node {

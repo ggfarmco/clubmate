@@ -166,7 +166,7 @@ struct TabRoot: View {
                 NavigationSplitView(columnVisibility: columns) {
                     NavigationStack(path: decks) {
                         listColumn(root)
-                            .navigationDestination(for: InboxColumn.self) { _ in listColumn(InboxPlugin().makeRoot(context: context)) }
+                            .navigationDestination(for: StackEntry.self) { entry in listColumn(deck(entry, context)) }
                     }
                     .navigationSplitViewColumnWidth(ListColumn.width)
                 } detail: {
@@ -175,7 +175,7 @@ struct TabRoot: View {
                 }
                 .navigationSplitViewStyle(SplitStyle(over: navigation.overlays(tab)))
                 .environment(\.ownerTab, tab)
-                .onChange(of: navigation.path(tab).first) { _, first in
+                .onChange(of: navigation.detail(tab).first) { _, first in
                     if first != nil, tab == navigation.listTab { navigation.listOver = false }
                 }
             }
@@ -200,8 +200,21 @@ struct TabRoot: View {
         .toolbar { if tab == navigation.listTab { ListColumnTabs(tabs: navigation.tabs(model), owner: tab) } }
     }
 
-    private var decks: Binding<[InboxColumn]> {
-        Binding(get: { navigation.deck(tab) == nil ? [] : [InboxColumn()] }, set: { if $0.isEmpty { navigation.closeDeck(tab) } })
+    @ViewBuilder
+    private func deck(_ entry: StackEntry, _ context: PluginContext) -> some View {
+        if entry.destination == .inbox {
+            InboxPlugin().makeRoot(context: context)
+        } else {
+            DestinationView(entry: entry, tab: tab, context: context)
+                .navigationSubtitle(navigation.workspaceName(entry.workspace))
+                .environment(\.listColumn, true)
+        }
+    }
+
+    private var decks: Binding<[StackEntry]> {
+        Binding(get: { navigation.columns(tab).decks }, set: { left in
+            if left.count < navigation.columns(tab).ends.count { navigation.backInColumn(tab, to: left.count) }
+        })
     }
 
     private var columns: Binding<NavigationSplitViewVisibility> {
@@ -212,8 +225,6 @@ struct TabRoot: View {
         })
     }
 }
-
-struct InboxColumn: Hashable {}
 
 struct ListColumnTabs: ToolbarContent {
     let tabs: [CompanionTab]
@@ -300,6 +311,8 @@ struct SplitHidden: UIViewRepresentable {
 extension EnvironmentValues {
     @Entry var tabShown = true
     @Entry var ownerTab: CompanionTab?
+    /// The page is a list in the left column of the iPad.
+    @Entry var listColumn = false
     @Entry var stackEntry: StackEntry?
 }
 
@@ -343,13 +356,22 @@ struct TabDetail: View {
                         }
                 }
             } else {
-                ChatDock(tab: tab, connection: context.connection) { (navigation.deck(tab) == nil ? plugin : InboxPlugin()).makeEmptyDetail(context: context) }
+                ChatDock(tab: tab, connection: context.connection) { empty }
                     .modifier(DetailCapsule(tab: tab, context: context))
+                    .toolbar { VoiceSlot(context: context) }
             }
         }
         .onChange(of: navigation.path(tab).first, initial: true) { _, first in
             guard tab == .wiki, let first, first.destination.wikiPage != nil, let key = navigation.workspaceKey else { return }
             navigation.lastWiki[key] = first
+        }
+    }
+
+    private var empty: AnyView {
+        switch navigation.columns(tab).decks.last?.destination {
+        case .inbox?: InboxPlugin().makeEmptyDetail(context: context)
+        case let list?: MorePlugin.emptyDetail(of: list, context: context)
+        case nil: plugin.makeEmptyDetail(context: context)
         }
     }
 }

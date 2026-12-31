@@ -73,6 +73,7 @@ enum CompanionPlugins {
         }
         let own = order.lazy.compactMap { $0.makeDestination(destination, context: context) }.first
         guard let page = own ?? (ScreenRoute.isOwn(place.route) ? nil : AnyView(ScreenDestination(context: context, route: place.route, params: place.params))) else { return nil }
+        if tab == .more, destination.isColumnList { return AnyView(page.modifier(SectionBar(context: context))) }
         return destination.hasOwnMic ? page : AnyView(page.modifier(PageVoiceSlot(context: context)))
     }
 }
@@ -127,6 +128,7 @@ struct InboxSlot: ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             InboxTray(context: context)
         }
+        .visibilityPriority(.high)
     }
 }
 
@@ -138,6 +140,18 @@ struct VoiceSlot: ToolbarContent {
             ToolbarItem(placement: .topBarTrailing) {
                 VoiceBarButton()
             }
+        }
+    }
+}
+
+/// The bar of a list of More. With two columns the voice button is in the bar of the page at the right.
+private struct SectionBar: ViewModifier {
+    let context: PluginContext
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            InboxSlot(context: context)
+            if context.navigation.layout == .compact { VoiceSlot(context: context) }
         }
     }
 }
@@ -191,7 +205,7 @@ struct TabRootChrome<Create: ToolbarContent>: ViewModifier {
             .toolbar {
                 CapsuleSlot(context: context, compactLabel: context.navigation.layout == .compact && textSize.isAccessibilitySize)
                 InboxSlot(context: context)
-                VoiceSlot(context: context)
+                if context.navigation.layout == .compact { VoiceSlot(context: context) }
                 create.visibilityPriority(.high)
             }
         if context.navigation.layout == .compact {

@@ -188,6 +188,6 @@ func (a *app) pagesRow(ws, id string, b Board, c Card, s cardSpendings) sdui.Nod
 		last = "Last entry " + e[len(e)-1].At.In(time.Local).Format(entryLayout)
 	}
 	return pageRows(id+"/pages",
-		sdui.Item{ID: stepsPage(c.ID), Label: label, Caption: joinRow(span, cost), Icon: "list.number"},
-		sdui.Item{ID: timelinePage(c.ID), Label: nameTimeline, Caption: last, Icon: "clock.arrow.circlepath"})
+		opensPage(sdui.Item{ID: stepsPage(c.ID), Label: label, Caption: joinRow(span, cost), Icon: "list.number"}),
+		opensPage(sdui.Item{ID: timelinePage(c.ID), Label: nameTimeline, Caption: last, Icon: "clock.arrow.circlepath"}))
 }

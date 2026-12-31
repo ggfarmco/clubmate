@@ -39,10 +39,11 @@ struct FactoryHome: View {
     let context: SDUIContext
     @State private var query = ""
     @Environment(AppNavigation.self) private var navigation
+    @Environment(\.ownerTab) private var ownerTab
 
     private var selected: String? {
         guard navigation.layout != .compact else { return nil }
-        let place = navigation.path(.factory).first?.destination.place
+        let place = navigation.detail(ownerTab ?? .factory).first?.destination.place
         switch place?.route {
         case ScreenRoute.needs: return "needs"
         case "factory.day": return "day"

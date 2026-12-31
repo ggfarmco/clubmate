@@ -111,6 +111,7 @@ struct TextNode: View {
                 .lineLimit(expanded ? nil : lines)
                 .truncationMode(.tail)
                 .textSelection(.enabled)
+                .modifier(TitleInText(title: node.string("style") == "title" ? text : nil))
                 .padding(node.string("style") == "block" ? desk == nil ? 10 : 16 : 0)
                 .frame(maxWidth: node.string("style") == "block" ? .infinity : nil, alignment: .leading)
                 .background(node.string("style") == "block" ? desk == nil ? Color.raisedGround : .surface1 : .clear, in: .rect(cornerRadius: desk == nil ? 8 : 22))
@@ -497,7 +498,7 @@ struct HeaderNode: View {
                     .font(.footnote)
                     .foregroundStyle(Color.dangerInk)
             }
-            if let field = node.headerField {
+            if let field = node.headerField, field.node.string("search") == nil {
                 SDUINodeView(node: field.node, context: context)
             }
             let bar = split.shown.filter { seat == nil || $0.id != ChatContextLine.handoff(node)?.id } + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
@@ -535,6 +536,7 @@ struct HeaderNode: View {
                 .font(.title2.weight(.bold))
                 // The node does not say who wrote the title: ours needs the room, a user's stays short.
                 .lineLimit(3)
+                .modifier(TitleInText(title: node.string("title")))
         }
     }
 

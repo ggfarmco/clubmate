@@ -10,7 +10,11 @@ Source: `plugins/processes/{view,screens,main,state,history,kill,core,activities
 | "Processes" entry with the detail "Settings"; command "Kill orphan processes" | ⌘K | Mac |
 | Settings search finds the Processes row | Settings search field | Mac |
 | **Group list** | | |
-| "All" with the number of processes | list, first row | iPhone, iPad |
+| The list stands in the left column over More; the table of the picked group is at the right, its row is marked, and a process opens over the table. With the left column hidden or in portrait the list opens over the page | list | iPad |
+| Row: icon in a circle, title, detail under it, no arrow. On iPhone and in a narrow window: icon with no circle, arrow | list | iPhone, iPad |
+| Bar of the list: system back to More, name of the section, Inbox; on iPad the workspace under the name and no voice button | bar | iPhone, iPad |
+| **Nothing picked**: "No Group Selected", "Pick a group to open it." | right part | iPad |
+| "All" (list.bullet) with the number of processes | list, first row | iPhone, iPad |
 | One row for each session or other owner of processes: icon, title, CPU as "0.0%" | list | iPhone, iPad |
 | Row "Clubmate core" with its CPU | list | iPhone, iPad |
 | Row icon by owner: terminal, sparkles (agents), `<>` (Neovim), curlybraces (editors), clock (cron), bolt (triggers), cpu (core), gearshape (other) | list row | iPhone, iPad |
@@ -18,9 +22,10 @@ Source: `plugins/processes/{view,screens,main,state,history,kill,core,activities
 | The group list is not shown: Settings opens the table with no way to choose a group | — | Mac |
 | **Header of the table** | | |
 | Back chip with the workspace name | header | Mac; the system back button on iPhone and iPad |
-| Title "All processes", or the title of the group | header | all |
+| Title "All processes", or the title of the group; on iPhone and iPad the only title, it moves to the bar on scroll | header | all |
 | "N running · M orphans", and "auto-kill on" when it is on | header, second line | all |
-| Field "Filter": filters while you type, by pid, command, session title and owner; keeps the parents of a match | header | all |
+| Filter by pid, command, session title and owner while you type; keeps the parents of a match. Mac: field "Filter". iPhone and iPad: the system search "Search processes" under the bar; × gives all rows back; Back from a process keeps the text | header; system search | all |
+| **No match**: "No processes match “‹text›”." | table | all |
 | "Kill orphans" (trash, danger); disabled with no orphans | header | Mac; in ••• "More Actions" on iPhone and iPad |
 | Confirmation "Kill all orphan processes?" (it says "all", also when a group limits it) | dialog | all |
 | "Options" / "Hide options" (slider icon, no text) | header | all |

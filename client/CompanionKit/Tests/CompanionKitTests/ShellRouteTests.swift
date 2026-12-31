@@ -14,6 +14,16 @@ final class ShellRouteTests: XCTestCase {
                        ScreenPlace(route: "agents.askdoc", params: ["session": "s", "doc": "ask-1"]))
     }
 
+    func testInboxClosedOverASectionGivesTheSectionAndItsItemBack() {
+        let list = StackEntry(.screen(route: "cron.list", params: [:])), job = StackEntry(.screen(route: "cron.job", params: ["id": "cj_1"]))
+        let open = ColumnPath([list, job, StackEntry(.inbox), StackEntry(.session("s"))], tab: .more, inbox: true)
+        XCTAssertEqual(open.decks.map(\.destination), [list.destination, .inbox])
+        XCTAssertEqual(open.detail.map(\.destination), [.session("s")])
+        XCTAssertEqual(open.row, "cj_1")
+        XCTAssertEqual(open.closing(1), [list, job])
+        XCTAssertEqual(open.closing(0), [])
+    }
+
     func testPushAndRestoredPageKeepFiltersAndWorkspace() throws {
         for (route, params) in [
             ("factory.journal", ["board": "b", "period": "today", "agent": "a"]),

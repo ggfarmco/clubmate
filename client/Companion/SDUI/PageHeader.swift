@@ -18,6 +18,7 @@ struct SDUIPage {
 extension EnvironmentValues {
     @Entry var sduiPage: SDUIPage?
     @Entry var pageNote: AnyView?
+    @Entry var textTitle: String?
 }
 
 extension SDUINode {
@@ -134,6 +135,36 @@ struct PageHeaderColumn: View {
     static func meta(_ parts: String?...) -> String? {
         let line = parts.compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
         return line.isEmpty ? nil : line
+    }
+}
+
+/// The name of the page in a tree from a plugin: the bar shows it after it left the page.
+struct TitleInText: ViewModifier {
+    let title: String?
+    @Environment(\.textTitle) private var textTitle
+    @Environment(\.documentReading) private var reading
+    @Environment(\.sduiInScroll) private var inScroll
+
+    func body(content: Content) -> some View {
+        if let title, title == textTitle {
+            content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PageHeaderColumn.space)).maxY } action: { end in
+                reading?.titleEnds(at: inScroll ? end : .infinity)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// The page tells how far it is scrolled.
+struct ReadingScroll: ViewModifier {
+    @Environment(\.documentReading) private var reading
+    @Environment(\.textTitle) private var textTitle
+
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in
+            if textTitle != nil { reading?.scroll(to: now) }
+        }
     }
 }
 

@@ -19,6 +19,8 @@ struct StackNode: View {
     @Environment(\.sduiQuiet) private var quiet
     @Environment(\.livePage) private var livePage
     @Environment(\.pageScroll) private var framed
+    @Environment(\.textTitle) private var textTitle
+    @Environment(\.sduiInScroll) private var inScroll
 
     private var frame: PageParts? {
         quiet && framed == nil && livePage ? PageParts(node) : nil
@@ -28,6 +30,12 @@ struct StackNode: View {
 
     static func chromeBar(_ node: SDUINode) -> Bool {
         node.string("inset") == "bar" && node.children.allSatisfy { ["text", "spacer", "icon"].contains($0.type) || $0.string("clientAction") != nil }
+    }
+
+    /// The name of the page scrolls away with its text: its header is in the scrolled part, not above it.
+    private var headed: Bool {
+        guard livePage, !inScroll, node.type == "stack", node.string("direction") != "horizontal", let first = node.children.first, first.isPageHeader, first.string("title") == textTitle, textTitle != nil else { return false }
+        return node.children.last?.type == "scroll" && !node.children.dropLast().contains(where: \.scrollsItself)
     }
 
     private var gap: CGFloat? {
@@ -141,7 +149,7 @@ struct StackNode: View {
     }
 
     var body: some View {
-        if node.children.first?.id == "decisions" {
+        if node.children.first?.id == "decisions" || headed {
             ScrollNode(node: node, context: context)
         } else if panelRows != nil, Self.chromeBar(node) {
             EmptyView()
@@ -270,8 +278,9 @@ private struct ScrollsUnlessNested: ViewModifier {
             content.environment(\.sduiFramed, true)
         } else {
             ScrollView {
-                content.padding(.vertical, 12)
+                content.padding(.vertical, 12).coordinateSpace(.named(PageHeaderColumn.space))
             }
+            .modifier(ReadingScroll())
             .scrollDismissesKeyboard(.interactively)
             .dismissesLiveField()
             .environment(\.sduiInScroll, true)
@@ -335,8 +344,9 @@ struct ScrollNode: View {
             column
         } else {
             ScrollView {
-                column.padding(.vertical, 12)
+                column.padding(.vertical, 12).coordinateSpace(.named(PageHeaderColumn.space))
             }
+            .modifier(ReadingScroll())
             .scrollDismissesKeyboard(.interactively)
             .dismissesLiveField()
             .environment(\.sduiInScroll, true)

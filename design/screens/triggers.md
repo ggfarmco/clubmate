@@ -11,6 +11,10 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | A trigger with no session: dialog "“‹name›” runs in the background", "This trigger has no session to show. An agent can change it, pause it or delete it.", "Ask an agent" (session draft "Change the trigger “‹name›” (‹id›): ") | over Agents | Mac |
 | Banner "This trigger is gone" | bottom of the window | Mac |
 | **List** | | |
+| The list stands in the left column over More; the picked trigger is at the right, its row is marked. With the left column hidden or in portrait the list opens over the page | list | iPad |
+| Row: icon in a circle, title, detail under it, no arrow. On iPhone and in a narrow window: icon with no circle, arrow | list | iPhone, iPad |
+| Bar of the list: system back to More, name of the section, Inbox; on iPad the workspace under the name and no voice button | bar | iPhone, iPad |
+| **Nothing picked**: "No Trigger Selected", "Pick a trigger to open it." | right part | iPad |
 | First row "How triggers work" (muted) opens the help page | list | iPhone, iPad |
 | Trigger rows sorted by name. No filter, no sort choice | list | iPhone, iPad |
 | Row facts: name; what it waits for; "paused" or "paused · ‹error›" | list row | iPhone, iPad |
@@ -22,6 +26,7 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | Confirmation "Delete trigger “‹name›”?"; for a graph trigger also "Graph ‹title› passes work along it; without it the run stops at this step."; "Delete" and "Cancel" | dialog | iPhone, iPad |
 | No "Edit", no "Duplicate" and no form: only an agent changes a trigger | — | all |
 | **Trigger page: header** | | |
+| The name stands in the text; it moves to the bar when the header leaves the page. The buttons of the header scroll with it | header, bar | iPhone, iPad |
 | Title = trigger name; badges "paused", "failed" | header | iPhone, iPad |
 | "Run now" (primary) and "Pause"; while paused "Resume" (primary) and "Run once". For a graph trigger none is primary | header | iPhone, iPad |
 | "Delete" (danger) with the confirmation of the list | ••• "More Actions" | iPhone, iPad |
@@ -47,7 +52,12 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | Event words, for example "run now by you", "‹session›'s turn 2 ended · done", "from cron ‹job›" | table | iPhone, iPad |
 | Statuses ok, failed, skipped; results in the words of the Cron page, and the skip reason "emitted by another agent session" | table | iPhone, iPad |
 | "Open session" on a failed run whose session is in the list | table | iPhone, iPad |
-| "Show the latest run as JSON" / "Show the selected run as JSON", and the "Hide …" forms | under the table | iPhone, iPad |
+| "Show the latest run as JSON": opens the page of the latest run | under the table | iPhone, iPad |
+| **Run page** (`triggers.run {id, run}`), opened by a tap on a run, "Show log" or "Show the latest run as JSON" | | |
+| Header: icon and name of the trigger, badge of the result, time of the run; "Open session" when Clubmate still knows its session | header | iPhone, iPad |
+| Rows "When", "Event", "Result"; the JSON of the run, always open | body | iPhone, iPad |
+| Back goes to the page from which the run was opened | bar | iPhone, iPad |
+| The trigger was deleted or the run is no longer in its history: "Not Found" | page | iPhone, iPad |
 | "Sort" menu; a choice gives the alert "Couldn't Do That" | above the table | iPhone, iPad |
 | **Help page "How triggers work"** | | |
 | Shown first when there are no triggers | page | iPhone, iPad |

@@ -260,7 +260,7 @@ struct InboxListView: View {
 
     private func picked(_ destination: Destination, in place: WorkspaceKey) -> Bool {
         let navigation = context.navigation
-        guard navigation.deck(navigation.listTab) != nil, let first = navigation.detail(navigation.listTab).first else { return false }
+        guard navigation.inboxInColumn(navigation.listTab), let first = navigation.detail(navigation.listTab).first else { return false }
         return first.destination == destination && first.workspace ?? navigation.workspaceKey == place
     }
 

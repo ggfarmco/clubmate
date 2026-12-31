@@ -132,7 +132,7 @@ var (
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "hint": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "phoneOnly": isBool, "dot": oneOf(badgeTones),
-		"lead": isString, "excerpt": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
+		"lead": isString, "excerpt": isString, "preview": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
 		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
 		"grid":   gridCheck,
 		"avatar": objectCheck([]string{"text"}, map[string]propCheck{"text": nonEmptyString, "colour": oneOf(avatarColours)}),
@@ -424,7 +424,7 @@ var (
 			interactive: true,
 		},
 		"textField": {
-			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "label": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool, "mentions": listOf(mentionCheck)},
+			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "label": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "search": nonEmptyString, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool, "mentions": listOf(mentionCheck)},
 			children:    noChildren,
 			interactive: true,
 		},

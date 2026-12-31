@@ -23,6 +23,17 @@ struct MorePlugin: CompanionPluginUI {
         return AnyView(ContentUnavailableView("No Section Selected", systemImage: "ellipsis.circle", description: Text("Pick a section to open it.")))
     }
 
+    /// The right part while a list of More is at the left and nothing is picked.
+    @MainActor
+    static func emptyDetail(of list: Destination, context: PluginContext) -> AnyView {
+        let route = list.place.route
+        if route == ScreenRoute.factoryHome { return FactoryPlugin().makeEmptyDetail(context: context) }
+        let word = ["cron.list": "Job", "triggers.list": "Trigger", "processes.list": "Group"][route] ?? "Record"
+        let section = route == ScreenRoute.audit ? ScreenRoute.auditSection : ScreenRoute.section(route)
+        let icon = context.shownWorkspace.flatMap { context.connection.workspaceUI($0.id).sections.first { $0.id == section }?.icon }
+        return AnyView(ContentUnavailableView("No \(word) Selected", systemImage: icon ?? "ellipsis.circle", description: Text("Pick a \(word.lowercased()) to open it.")))
+    }
+
     @MainActor
     func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
         switch destination {

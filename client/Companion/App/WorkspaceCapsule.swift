@@ -7,10 +7,11 @@ struct WorkspaceCapsule: View {
     let compactLabel: Bool
 
     @Environment(PairingFlow.self) private var pairing
+    @Environment(\.dynamicTypeSize) private var textSize
 
-    // Reserve room for the inline title and the trailing toolbar buttons.
+    // Reserve room for the inline title and the trailing toolbar buttons. A longer name sends the Inbox and the voice button into the menu of the bar.
     private var nameWidth: CGFloat? {
-        guard compactLabel else { return nil }
+        if context.navigation.layout != .compact { return textSize > .large ? 56 : 96 }
         return min(96, max(44, context.navigation.windowWidth - 306))
     }
 

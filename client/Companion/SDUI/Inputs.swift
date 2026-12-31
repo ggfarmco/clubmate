@@ -257,11 +257,54 @@ extension View {
     }
 }
 
+/// A live field sends its text when the typing stops.
+@MainActor
+final class LiveSender {
+    private var pending: Task<Void, Never>?
+
+    func typed(_ value: String, _ node: SDUINode, _ context: SDUIContext, now: Bool = false) {
+        pending?.cancel()
+        pending = Task {
+            if !now { try? await Task.sleep(for: .milliseconds(250)) }
+            guard !Task.isCancelled else { return }
+            await context.fire(node, .submit(.string(value)))
+        }
+    }
+
+    func cancel() { pending?.cancel() }
+}
+
+/// The field of the header as the system search of the page.
+struct PageSearch: ViewModifier {
+    let node: SDUINode?
+    let context: SDUIContext
+    @State private var text = ""
+    @State private var sender = LiveSender()
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        if let node {
+            content
+                .searchable(text: Binding(get: { text }, set: { value in
+                    guard value != text else { return }
+                    text = value
+                    sender.typed(value, node, context, now: value.isEmpty)
+                }), placement: .navigationBarDrawer(displayMode: .always), prompt: node.string("search") ?? "")
+                .searchFocused($focused)
+                .onChange(of: node.string("value"), initial: true) { _, value in
+                    if !focused { text = value ?? "" }
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct TextFieldNode: View {
     let node: SDUINode
     let context: SDUIContext
     @State private var text = ""
-    @State private var pending: Task<Void, Never>?
+    @State private var sender = LiveSender()
     @State private var mention = MentionPick()
     @State private var selection: TextSelection?
     @FocusState private var focused: Bool
@@ -273,8 +316,6 @@ struct TextFieldNode: View {
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
     @Environment(\.firstField) private var firstField
     @Environment(\.dynamicTypeSize) private var fieldSize
-
-    private static let liveDelay = Duration.milliseconds(250)
 
     private var live: Bool { form == nil && node.bool("live") == true }
 
@@ -413,17 +454,8 @@ struct TextFieldNode: View {
                 context.draft?(id, .string(value))
             }
             form?.typed(node.id)
-            if live { schedule(value) }
+            if live { sender.typed(value, node, context) }
         })
-    }
-
-    private func schedule(_ value: String) {
-        pending?.cancel()
-        pending = Task {
-            try? await Task.sleep(for: Self.liveDelay)
-            guard !Task.isCancelled else { return }
-            await context.fire(node, .submit(.string(value)))
-        }
     }
 
     private func press(_ key: KeyPress) -> KeyPress.Result {
@@ -460,7 +492,7 @@ struct TextFieldNode: View {
 
     private func submit() {
         if let picked = mention.picked { return returned(text, picked) }
-        pending?.cancel()
+        sender.cancel()
         if let form, node.string("action") == nil { return form.submit() }
         let value = text
         context.run { await $0.fire(node, .submit(.string(value))) }

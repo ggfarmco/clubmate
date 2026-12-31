@@ -26,7 +26,7 @@ extension ScreenRoute {
     static let section = "app.section"
 
     private static let own = "app."
-    private static let auditSection = "secrets.audit"
+    public static let auditSection = "secrets.audit"
     private static let awaySection = "agents.away"
 
     /// No plugin can draw this page.

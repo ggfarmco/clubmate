@@ -405,14 +405,16 @@ After a cold start, or 30 minutes or more in the background, the app opens what 
 - An answered row goes at once (`WaitingAnswers`) and comes back only when a list that was asked for after the answer still has it. After an answer the app opens the next thing of the same workspace in the [decision flow](agents.md#needs-you), else it goes back; Back leads to where the answered thing was opened from. This is so on a gate page opened from anywhere, and on any other thing that the launch, the Inbox or a notification opened and that waited already when it was opened: a question that comes while the user is in a session never takes them out of it. The flow opens in the workspace of the answered thing, also when the notification came from another one.
 - The connection's event log has one line for each launch: `launch list=‹ms› opened=item page=‹ms›`, `opened=inbox` or `opened=nothing why=‹reason›`.
 
-### The Inbox beside the page (iPad)
+### The left column (iPad)
 
-While the list column stands beside the page, `.inbox` in the path of a tab is drawn in the list column (`AppNavigation.deck`), and what is above it in the path is the detail column (`detail`). What is below it is the user's own screen.
+The path of a tab is one list of entries, on the phone and on the iPad. While the list column stands beside the page, `AppNavigation.columns` cuts it in two (`ColumnPath` in CompanionKit): `decks` are the lists drawn in the left column over the list of the tab, and `detail` is what is drawn at the right. Nothing about it is stored, so a place saved by an older version opens too.
 
-- A row of the Inbox changes only the detail, also a row of another workspace or Mac: the workspace in use stays.
-- Back in the column, the tabs, ⌘1 to ⌘5, a session key, a link and a notification end it (`closeDeck`); the user's screen is back, or what they asked for opens. Another workspace ends it too.
-- An answer, a Mac that goes offline and the background keep it.
-- In a narrower window, or with the list column hidden, the same path is drawn as on the phone: the thing over the Inbox over the user's screen.
+- A deck is a list of a section of More at the start of the path (Processes, Cron, Triggers, Secrets audit, Factory with no tab of its own), and the Inbox. The Inbox stands over the list of the section; what is under it is the user's own screen.
+- A row of a list changes only the detail, also a row of another workspace or Mac: the workspace in use stays.
+- Back in the column, or the tab again, closes the top list: the Inbox gives back the section and the item that was open, a section gives back More. The tabs, ⌘1 to ⌘5, a session key, a link and a notification end the Inbox too, and so does another workspace.
+- An answer, a Mac that goes offline and the background keep the Inbox.
+- In a narrower window, or with the list column hidden, the same path is drawn as on the phone: the thing over the list over the user's screen.
+- The voice button is only in the bar of the right part, also with nothing picked. The Inbox button is in the bar of the first list of a tab and of a section list, never in the overflow menu.
 
 ## Companion app: notifications
 

@@ -144,6 +144,7 @@ func (a *app) spotRow(ws string, s waitSpot, mac bool) sdui.Item {
 func (a *app) cardRow(ws string, c Card, text, icon, tone string, mac bool) sdui.Item {
 	item := sdui.Item{ID: a.cardTarget(ws, c.ID), Label: cardTitle(c), Caption: text, Icon: icon, Tone: tone}
 	if !mac {
+		item.Activity = a.pageActivity(ws, item.ID)
 		return item
 	}
 	now := sdui.GridNow{Text: text}

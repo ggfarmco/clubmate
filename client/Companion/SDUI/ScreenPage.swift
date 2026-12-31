@@ -266,6 +266,7 @@ struct ScreenPage: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.tabShown) private var tabShown
     @Environment(\.ownerTab) private var ownerTab
+    @Environment(\.listColumn) private var listColumn
     @Environment(\.stackEntry) private var entry
     @Environment(\.sectionLine) private var sectionLine
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -465,8 +466,10 @@ struct ScreenPage: View {
         } else if let form = FormParts(tree) {
             ScreenForm(parts: form, context: context, cancel: cancel(form))
         } else {
-            nodes(tree)
-                .environment(\.livePage, !isList)
+            nodes(listColumn ? marked(tree) : tree)
+                .modifier(PageSearch(node: isSheet ? nil : tree.pageSearch, context: context))
+                .environment(\.livePage, !Destination(ref).isList)
+                .environment(\.textTitle, textTitle)
                 .environment(\.sduiPage, reads ? SDUIPage(title: title, find: seat.find) : nil)
                 .environment(\.documentHeld, reads && !isPushed)
                 .environment(\.sduiColumn, behaves.layout == .task ? 760 : .infinity)
@@ -518,9 +521,18 @@ struct ScreenPage: View {
 
     private func picked(_ tree: SDUINode) -> SDUINode {
         guard isRoot, navigation.layout != .compact, let page = ownerTab.flatMap({ navigation.path($0).first?.destination.row }) else { return tree }
-        return tree.replacingFirst("tree") { list in
+        return selecting(page, in: tree)
+    }
+
+    /// The row of the page at the right; no page there leaves no row selected.
+    private func marked(_ tree: SDUINode) -> SDUINode {
+        selecting(ownerTab.flatMap { navigation.columns($0).row }, in: tree)
+    }
+
+    private func selecting(_ row: String?, in tree: SDUINode) -> SDUINode {
+        tree.replacingFirst(tree.firstNode(type: "tree") == nil ? "list" : "tree") { list in
             var list = list
-            list.props["selected"] = .string(page)
+            list.props["selected"] = row.map(JSONValue.string)
             return list
         }
     }
@@ -627,8 +639,14 @@ struct ScreenPage: View {
         if let form, form.title != nil { return form.barTitle ?? "" }
         if behaves.layout == .task { return "#" + (ref.params["id"] ?? "") }
         if behaves.layout == .chat { return title }
-        guard !reads, seat.drawn?.tree?.firstNode(type: "header")?.string("title") == title else { return title }
-        return navigation.sectionTitle(CompanionKit.ScreenRoute.section(ref.route), in: screens.key)
+        return title
+    }
+
+    /// The name of the page in its text. A page in a frame shows its name by itself.
+    private var textTitle: String? {
+        guard !reads, form == nil, ![.task, .chat, .decision].contains(behaves.layout), let tree = seat.drawn?.tree else { return nil }
+        if let keys = tree.firstNode(type: "keys"), keys.bool("quiet") == true, keys.children.contains(where: { PageParts($0) != nil }) { return nil }
+        return tree.titleInText(title)
     }
 
     /// A note over a chat starts where the text of the chat starts.
@@ -644,7 +662,8 @@ struct ScreenPage: View {
 
     /// An HTML page has no place for our title in its text on the iPhone, so there the bar keeps the large one.
     private var titlePlace: PageTitleBar.Place {
-        guard reads else { return .bar(isList && !isSheet ? .automatic : .inline) }
+        if textTitle != nil { return .text }
+        guard reads else { return .bar(Destination(ref).isList && ref.route != CompanionKit.ScreenRoute.audit && !isSheet ? .automatic : .inline) }
         let tree = seat.drawn?.tree
         let artifact = tree.map { $0.pageDocument?.document.string("kind") == "artifact" } ?? DocLink.isHTML(ref.params["path"] ?? ref.params["page"] ?? "")
         if artifact, !PadLayout.on(sizeClass) { return .bar(.large, subtitle: caption) }
@@ -662,6 +681,7 @@ struct ScreenPage: View {
         case .push(let destination):
             if behaves.copies, case .screen(ref.route, let params) = destination, params["path"] == ref.params["path"] { return seat.open(ScreenRef(workspace: ref.workspace, route: ref.route, params: params)) }
             guard !navigation.isTop(destination) else { return }
+            if listColumn, let ownerTab { return navigation.setDetail([StackEntry(destination, workspace: workspace)], tab: ownerTab) }
             if isRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
             navigation.push(destination, from: destination.tab == ownerTab ? nil : navigation.origin(), in: workspace)
         case .replace(let destination) where isSheet && behaves.after == .tab:
