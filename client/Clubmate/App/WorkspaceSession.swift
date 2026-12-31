@@ -474,7 +474,7 @@ final class WorkspaceSession {
         case .plugin(let plugin): return run(.new(target, commands: commands) ?? CommandInvocation(id: "\(plugin).new"))
         case .session: break
         }
-        let root = store.activity.flatMap(store.root(of:))
+        let root = store.newSessionRoot
         // Another computer starts a session only from this form.
         if !isLocal || screens?.status().blocked("start a session") != nil, screens?.openForm(ScreenRoute.newSession, root.map { ["root": $0] } ?? [:]) == true { return }
         let args: JSONValue = root.map { .object(["worktree": .string($0)]) } ?? .null

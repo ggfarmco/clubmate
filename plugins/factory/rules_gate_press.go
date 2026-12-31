@@ -11,7 +11,6 @@ type gateMove int
 
 const (
 	gateMoveNone gateMove = iota
-	gateMoveNewCard
 	gateMoveAskPost
 	gateMoveShut
 	gateMoveLeave
@@ -48,8 +47,6 @@ func gateKeyOf(combo, form string, mac bool) gateKeyAct {
 		return gateKeyAct{Move: gateMoveLeave}
 	case gateKeyActions[combo] != "":
 		return gateKeyAct{Action: gateKeyActions[combo]}
-	case combo == "cmd+n":
-		return gateKeyAct{Move: gateMoveNewCard}
 	case combo == agentsapi.AskKey:
 		return gateKeyAct{Move: gateMoveAskPost}
 	}

@@ -125,8 +125,6 @@ func viewActions(board string) []pageAction {
 
 func newLineAction() pageAction { return held("new line", keyNewLine) }
 
-func newCardAction() pageAction { return press("new card", "cmd+n") }
-
 func closeActions(form string) []pageAction {
 	switch form {
 	case "":

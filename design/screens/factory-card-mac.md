@@ -43,7 +43,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Write to thread on the card and Timeline. T, ⇧2 (@) or a click opens and focuses the field locally, including offline. Esc folds the draft and returns keys to the same page. Post to thread ⌘↩ and Close | bottom |
 | Route with the steps, times and spend (at work), or From, Now, Next; sessions of a step; All steps; On the board; show or hide the session (⌘B) | right column from 1,116 pt; a narrower window has it under the fold "Route, time and spend" |
 | J, K and ↩ go over the rows of experts, parts, documents, decisions and places | body |
-| D: done; ⌘N: new card; Esc: close the form, then back; ⌘[: back | card |
+| D: done; Esc: close the form, then back; ⌘[: back | card |
 
 ## Forms of the card
 

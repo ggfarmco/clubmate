@@ -5,7 +5,7 @@ A new row, or a port between two modules, needs the user's yes first. The packag
 Only the files of a module write its sections of `record` (`record.go`, `landing` is the struct `landingSection`). Another module asks through a port.
 `main.go`, `components.go`, `actions.go`, `commands.go` and `ui.go` are wiring: they shrink, and new code does not go there.
 
-Ports between modules that a new call may use: turns → quotas; handoff → quotas, runtime, turns; gates → callpolicy, roles; slots → callpolicy; callpolicy → gates, slots; runtime → roles; roles → runtime.
+Ports between modules that a new call may use: turns → quotas; handoff → quotas, runtime, turns; gates → callpolicy, roles; slots → callpolicy; callpolicy → gates, slots; asking → roles; landing → roles; runtime → roles; roles → runtime.
 
 ## Modules
 

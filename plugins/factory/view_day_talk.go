@@ -354,8 +354,6 @@ func (a *app) dayTalkAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 			if mac {
 				return a.goBack(ctx, ws, id)
 			}
-		case "cmd+n":
-			return a.show(ctx, ws, pageIdea, mac)
 		}
 		return nil, nil
 	}

@@ -311,7 +311,7 @@ func cardActions(f cardKeyFacts) []pageAction {
 	return joinActions(
 		cardFormActions(f), cardWaitsActions(f), f.Review.rows(), cardRowActions(f), cardStateActions(f),
 		talkActions(f.Talk), threadActions(f.Mac), f.Review.button(), cardOwnActions(f),
-		[]pageAction{newCardAction()}, leave,
+		leave,
 	)
 }
 
@@ -340,7 +340,7 @@ func timelineActions(f timelineKeyFacts) []pageAction {
 }
 
 func subpageLeave(form string, mac bool) []pageAction {
-	out := []pageAction{newCardAction()}
+	var out []pageAction
 	switch {
 	case mac:
 		return append(out, closeActions(form)...)
