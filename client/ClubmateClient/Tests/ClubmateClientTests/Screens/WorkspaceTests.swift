@@ -982,6 +982,19 @@ extension WorkspaceTests {
         }
     }
 
+    func testHeaderBackSendsItsOwnAction() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tree = #"{"id":"0","type":"vstack","children":[{"id":"0/0","type":"header","props":{"title":"QA","back":{"id":"team:b/back","label":"Team","action":"teamBack"}}}]}"#
+        let (client, page, channel) = try await open(tree, in: folder, at: ScreenRef(workspace: ref.workspace, route: "factory.team"))
+        let back = try XCTUnwrap(page.tree?.firstNode(type: "header")?.headerBack)
+        page.enter(node: back.id, action: back.action, value: nil)
+        try await until("back sent") { page.acting == nil }
+        let acts = await channel.acts
+        XCTAssertEqual(acts.map(\.action), ["teamBack"])
+        client.close(page.ref)
+    }
+
     func testDocumentGateLinksUseTheRenderedDecision() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

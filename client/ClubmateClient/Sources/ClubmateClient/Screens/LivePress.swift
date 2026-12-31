@@ -65,12 +65,10 @@ extension LiveScreen {
 
     func send(_ press: ScreenPress) {
         guard let tree = copy?.tree else { return }
-        // A header's Back chip is a property of the header, not a child button.
-        if press.action == "back", model.behaves.backLeaves,
-           tree.nodes.values.contains(where: { $0.type == "header" && $0.props["back"]?["id"]?.stringValue == press.node }) {
-            return effect(.pop)
-        }
-        guard let node = tree.nodes[press.node] else { return }
+        // A header's Back chip is a property of the header, not a child button, so the header sends its action.
+        let header = tree.nodes[press.node] == nil ? tree.nodes.values.first { $0.type == "header" && $0.props["back"]?["id"]?.stringValue == press.node } : nil
+        if header != nil, press.action == "back", model.behaves.backLeaves { return effect(.pop) }
+        guard let node = tree.nodes[press.node] ?? header else { return }
         // Return must activate the visible local row, including after a disclosure changed its ID.
         if node.type == "keys", press.value == .string("return"), let root = model.tree?.node(node.id) {
             func selection(_ row: SDUINode) -> ScreenPress? {
