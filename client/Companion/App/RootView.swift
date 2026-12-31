@@ -364,8 +364,7 @@ struct DestinationView: View {
         let context = entry.workspace.flatMap { key in model.connection(key.computer).map { PluginContext(model: model, connection: $0, navigation: navigation, workspace: key.workspace) } } ?? context
         (CompanionPlugins.destination(entry.destination, tab: tab, context: context) ?? AnyView(ContentUnavailableView("Not Found", systemImage: "questionmark")))
             .frame(maxWidth: .infinity)
-            .readingMode(reading)
-            .onChange(of: reading.active) { _, active in navigation.reading(active, entry) }
+            .modifier(PageBarModifier(reading: reading))
             .environment(\.readingView, readingView)
             .modifier(BackChipModifier(entry: entry, tab: tab))
             .modifier(SectionLineModifier(entry: entry, tab: tab))

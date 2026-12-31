@@ -16,6 +16,10 @@ public enum DocLink {
         guard let hash = link.lastIndex(of: "#"), [".md", ".markdown", ".mmd", ".html", ".htm"].contains(where: { link[..<hash].lowercased().hasSuffix($0) }) else { return (link, nil) }
         return (String(link[..<hash]), String(link[link.index(after: hash)...]))
     }
+
+    public static func isHTML(_ path: String) -> Bool {
+        [".html", ".htm"].contains { path.lowercased().hasSuffix($0) }
+    }
 }
 
 extension DocEntry: SyncedItem {

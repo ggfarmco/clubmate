@@ -1,13 +1,6 @@
 import SwiftUI
 import WebKit
 
-public struct DocumentScroll: Equatable, Sendable {
-    public let offset: Double
-    public let delta: Double
-    public let progress: Double
-    public let tracking: Bool
-}
-
 /// An entry of the app at the top of the menu of the page. `run` gets the selected text, or nil.
 public struct DocumentMenuItem {
     let title: String
@@ -28,9 +21,7 @@ public struct DocumentWebView: View {
     private let zoom: DocumentZoom?
     private let find: DocumentFind?
     private let header: AnyView?
-    private let onScroll: ((DocumentScroll) -> Void)?
-    private let onTextTap: (() -> Void)?
-    private let hardTopEdge: Bool
+    private let onScroll: ((Double) -> Void)?
     private let warm: Bool
     private let place: Double?
     private let onPlace: ((Double) -> Void)?
@@ -41,7 +32,7 @@ public struct DocumentWebView: View {
     private let menuItem: DocumentMenuItem?
     @State private var height: CGFloat = 0
 
-    public init(content: DocumentContent, theme: DocumentTheme, size: DocumentSize, zoom: DocumentZoom? = nil, find: DocumentFind? = nil, header: AnyView? = nil, onScroll: ((DocumentScroll) -> Void)? = nil, onTextTap: (() -> Void)? = nil, hardTopEdge: Bool = false, warm: Bool = false, place: Double? = nil, onPlace: ((Double) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, ask: DocumentAsk? = nil, onEnlarge: ((DocumentFigure) -> Void)? = nil, menuItem: DocumentMenuItem? = nil, onLink: @escaping (DocumentLink) -> Void) {
+    public init(content: DocumentContent, theme: DocumentTheme, size: DocumentSize, zoom: DocumentZoom? = nil, find: DocumentFind? = nil, header: AnyView? = nil, onScroll: ((Double) -> Void)? = nil, warm: Bool = false, place: Double? = nil, onPlace: ((Double) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, ask: DocumentAsk? = nil, onEnlarge: ((DocumentFigure) -> Void)? = nil, menuItem: DocumentMenuItem? = nil, onLink: @escaping (DocumentLink) -> Void) {
         self.content = content
         self.theme = theme
         self.size = size
@@ -49,8 +40,6 @@ public struct DocumentWebView: View {
         self.find = find
         self.header = header
         self.onScroll = onScroll
-        self.onTextTap = onTextTap
-        self.hardTopEdge = hardTopEdge
         self.warm = warm
         self.place = place
         self.onPlace = onPlace
@@ -69,7 +58,7 @@ public struct DocumentWebView: View {
         let size: DocumentSize = content.kind == .artifact ? .fill : size
         var theme = theme
         theme.nativeZoom = onEnlarge != nil
-        return DocumentRepresentable(content: content, theme: theme, size: size, zoom: zoom, find: find, scale: zoom?.scale ?? 1, header: header, onScroll: onScroll, onTextTap: onTextTap, hardTopEdge: hardTopEdge, warm: warm, place: place, onPlace: onPlace, onAsk: onAsk, ask: ask, onEnlarge: onEnlarge, menuItem: menuItem, onLink: onLink) { height = $0 }
+        return DocumentRepresentable(content: content, theme: theme, size: size, zoom: zoom, find: find, scale: zoom?.scale ?? 1, header: header, onScroll: onScroll, warm: warm, place: place, onPlace: onPlace, onAsk: onAsk, ask: ask, onEnlarge: onEnlarge, menuItem: menuItem, onLink: onLink) { height = $0 }
             .id(content.kind)
             .frame(height: size == .fit ? height : nil)
     }
@@ -84,9 +73,7 @@ private struct DocumentRepresentable {
     let find: DocumentFind?
     let scale: Double
     let header: AnyView?
-    let onScroll: ((DocumentScroll) -> Void)?
-    let onTextTap: (() -> Void)?
-    let hardTopEdge: Bool
+    let onScroll: ((Double) -> Void)?
     let warm: Bool
     let place: Double?
     let onPlace: ((Double) -> Void)?
@@ -105,7 +92,6 @@ private struct DocumentRepresentable {
         controller.onLink = onLink
         controller.onHeight = onHeight
         controller.onScroll = onScroll
-        controller.onTextTap = onTextTap
         controller.onPlace = onPlace
         controller.onAsk = onAsk
         controller.onEnlarge = onEnlarge
@@ -114,7 +100,6 @@ private struct DocumentRepresentable {
         controller.restore(place)
         #if os(iOS)
         controller.setHeader(header)
-        controller.setHardTopEdge(hardTopEdge)
         #endif
         if controller.zoom !== zoom { controller.zoom = zoom }
         if controller.finder !== find { controller.finder = find }

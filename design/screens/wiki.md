@@ -73,7 +73,8 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | Select and copy text | body | all; `unverified` on iPhone and iPad |
 | Find bar: "Find", "3/12", "No results", Previous match ⇧⌘G, Next match ⌘G, Close Find ⎋ | over the page | Mac (⌘F); iPhone and iPad use the system find bar |
 | Pinch zoom, 1 to 4 times | body | iPhone, iPad |
-| Reading mode: the bars hide on scroll and a progress line shows; a tap or Esc brings them back; off with VoiceOver and Switch Control | page | iPhone, iPad |
+| Long title: the whole title and its caption at the start of the page. They leave with the text, then the bar shows them in one line each. The bar never hides on scroll | top | iPhone, iPad |
+| The tab bar shrinks on scroll down | bottom | iPhone, iPad |
 | Reading view, the list hides (⌃⌘F) | page | iPad |
 | Scroll place of each page is remembered while the app runs | page | Mac |
 | Comments, quotes, notes on the text: do not exist on a wiki page | – | none |

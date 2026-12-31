@@ -11,7 +11,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | "Open Doc" (⇧⌘D): list with search over all docs of the workspace, docs by agents first, icon by kind, ↩ opens | menu, ⌘K | Mac |
 | Docs by name in ⌘K | ⌘K | Mac |
 | Materials groups waiting offers and questions under Needs you, answers under Decisions and other files under Documents. Empty sections disappear. | header popover with a waiting count | Mac |
-| Materials uses the same sections and counts. A dot marks waiting items. Tap a file to read it. Hold a document and choose Show in chat to find its message. | header button, sheet in compact width and popover in regular width | iPhone, iPad |
+| Materials: see `materials.md` | header button, sheet in compact width and popover in regular width | iPhone, iPad |
 | A turn with no reply text shows its document cards in a separate row. Releasing a held offer puts it on the original turn. | transcript | all |
 | Doc card "Open ‹title›", folded "‹N› docs mentioned", doc links | transcript | all; the exact words are confirmed for iPhone and iPad only |
 | Select a session with an unread offer. The card waits for Open. A Done gate can delay the card until release. | transcript | all |
@@ -59,7 +59,10 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Find bar: "Find", "3/12", "No results", Previous match ⇧⌘G, Next match ⌘G, Close Find ⎋. The text stays over links and Back | over the doc | Mac; iPhone and iPad use the system find bar |
 | Zoom 50% to 300% (⌘= ⌘-, trackpad pinch); resets when the popup closes | body | Mac |
 | Pinch zoom, also on an artifact | body | iPhone, iPad |
-| Reading mode: the bars hide on scroll, a progress line shows; a tap or Esc brings them back | page | iPhone, iPad |
+| Long title: the whole title and its caption at the start of the page. They leave with the text, then the bar shows them in one line each. The bar never hides on scroll | top | iPhone, iPad |
+| HTML document: the title of the system, large on the iPhone, that folds into the bar | top | iPhone, iPad |
+| Text runs under the bar and under the tab bar. The tab bar shrinks on scroll down | page | iPhone, iPad |
+| Reading View (⌃⌘F): no bars, no list | page | iPad |
 | **Live changes** | | |
 | The file changed: the text is replaced and the scroll place stays. An artifact starts again and loses its state | body | all; the scroll place on iPhone and iPad is `unverified` |
 | **States** | | |

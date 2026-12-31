@@ -518,19 +518,6 @@ func header(sc screen) sdui.Node {
 	if needsYou(rec) || rec.Status == statusError || reviewRow(row) || askHolding(rec) {
 		activity = ""
 	}
-	notify := notifyLabels[row.Notify]
-	var head []string
-	if h := sc.GateReview; h != nil {
-		notify, head = "", h.meta()
-	}
-	meta := append(head, nonEmpty(afkDetail(rec), notify, activity)...)
-	if sc.Code != nil {
-		meta = append(meta, nonEmpty(usageLabel(sc.View.Usage))...)
-	}
-	meta = append(meta, shareParts(sc.Share)...)
-	if talk := rec.cardTalk(); talk != nil {
-		meta = append(nonEmpty(talk.Card.Title, talk.Card.StepTitle), meta...)
-	}
 	var buttons []sdui.Node
 	if display == statusReview {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+reviewedNode, reviewedLabel, "checkmark"), actReviewed))
@@ -551,7 +538,7 @@ func header(sc screen) sdui.Node {
 		}
 		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(rec)...), hideButton(true))...)
 	} else if sc.Code != nil {
-		top = columnHeader(sc, strings.Join(meta, " · "))
+		top = columnHeader(sc, headerMeta(sc, activity))
 	} else {
 		var badges []sdui.HeaderBadge
 		title := cmp.Or(rec.Title, "New session")
@@ -598,8 +585,9 @@ func header(sc screen) sdui.Node {
 		}
 		buttons = append(buttons, handoffButton(sc.Row, rec)...)
 		icon, segments, statusTone := statusIcons[display], headerSegments(sc, display, told), ""
+		spent := headerTime(activity, segments, told)
 		if l := sc.Row.Landing; l != nil && len(l.MacSegments) > 0 && !needsYou(rec) && rec.Status != statusError {
-			icon, segments, statusTone = l.Glyph, l.MacSegments, toneNeutral
+			icon, segments, statusTone, spent = l.Glyph, l.MacSegments, toneNeutral, ""
 		} else if g := tickingRowWords(row, sc.Now).Glyph; g != "" {
 			icon = g
 		}
@@ -609,7 +597,9 @@ func header(sc screen) sdui.Node {
 		}
 		top = sdui.Header(title, sdui.HeaderProps{
 			Icon:       icon,
-			Meta:       strings.Join(meta, " · "),
+			Meta:       headerMeta(sc, activity),
+			Time:       spent,
+			Facts:      new(headerMeta(sc, "")),
 			Badges:     byUrgency(badges),
 			Status:     status,
 			StatusTone: cmp.Or(statusTone, statusTones[status]),
@@ -671,6 +661,41 @@ func headerSegments(sc screen, display string, told bool) []string {
 		place = sc.Place.Text
 	}
 	return nonEmpty(word, place)
+}
+
+// headerMeta is the line of facts of a session. Without the activity it is what a phone shows under the bar.
+func headerMeta(sc screen, activity string) string {
+	rec, notify := sc.View.Session, notifyLabels[sc.Row.Notify]
+	var meta []string
+	if h := sc.GateReview; h != nil {
+		notify, meta = "", slices.Clone(h.meta())
+	}
+	meta = append(meta, nonEmpty(afkDetail(rec), notify, activity)...)
+	if sc.Code != nil {
+		meta = append(meta, nonEmpty(usageLabel(sc.View.Usage))...)
+	}
+	meta = append(meta, shareParts(sc.Share)...)
+	if talk := rec.cardTalk(); talk != nil {
+		meta = append(nonEmpty(talk.Card.Title, talk.Card.StepTitle), meta...)
+	}
+	return strings.Join(meta, " · ")
+}
+
+// headerTime is what the bar of a phone says after the segments: the time of the turn, or the state when neither a segment nor a badge says it.
+func headerTime(activity string, segments []string, told bool) string {
+	same := func(word string) bool { return strings.EqualFold(word, activity) }
+	if slices.ContainsFunc(segments, same) {
+		return ""
+	}
+	for _, label := range statusLabels {
+		if same(label) {
+			if told {
+				return ""
+			}
+			return upperFirst(activity)
+		}
+	}
+	return activity
 }
 
 func headerContext(u *harness.UsageUpdate, end int) *sdui.HeaderContext {

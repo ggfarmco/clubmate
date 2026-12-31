@@ -12,6 +12,7 @@ struct StackNode: View {
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiPage) private var page
     @Environment(\.sectionLine) private var sectionLine
+    @Environment(\.documentReading) private var reading
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.readingView) private var readingView
     @Environment(\.sduiRowHeight) private var panelRows
@@ -88,15 +89,18 @@ struct StackNode: View {
     }
 
     private func noted(_ header: AnyView?) -> AnyView? {
-        guard let pageNote else { return header }
+        guard header != nil || pageNote != nil else { return nil }
         return AnyView(VStack(spacing: 0) {
-            if PadLayout.on(sizeClass) {
-                PadProse(aside: aside) { pageNote.environment(\.noteInset, 0) }
-            } else {
-                pageNote
+            if let pageNote {
+                if PadLayout.on(sizeClass) {
+                    PadProse(aside: aside) { pageNote.environment(\.noteInset, 0) }
+                } else {
+                    pageNote
+                }
             }
             header
-        })
+        }
+        .coordinateSpace(.named(PageHeaderColumn.space)))
     }
 
     private var aside: Bool {
@@ -104,8 +108,9 @@ struct StackNode: View {
     }
 
     private func pageHeader(_ header: SDUINode, document: SDUINode, page: SDUIPage) -> AnyView? {
-        if PadLayout.on(sizeClass) {
-            return AnyView(PageHeaderColumn(title: page.title, meta: PageHeaderColumn.meta(sectionLine, header.string("meta")), badges: header.headerBadges(), aside: aside))
+        let pad = PadLayout.on(sizeClass)
+        if pad || document.string("kind") != "artifact" {
+            return AnyView(PageHeaderColumn(title: page.title, meta: PageHeaderColumn.meta(sectionLine, header.string("meta")), badges: header.headerBadges(), aside: aside, pad: pad, reading: reading))
         }
         let inline = PageHeaderInline(node: header, page: page, sectionLine: sectionLine, titled: false)
         return inline.isEmpty ? nil : AnyView(inline)
@@ -113,7 +118,7 @@ struct StackNode: View {
 
     var body: some View {
         if node.children.first?.id == "decisions" {
-            ScrollNode(node: node, context: context).readingScroll()
+            ScrollNode(node: node, context: context)
         } else if panelRows != nil, Self.chromeBar(node) {
             EmptyView()
         } else if let frame {

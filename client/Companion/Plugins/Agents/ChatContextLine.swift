@@ -80,7 +80,7 @@ struct ChatContextLine: View {
     private func off(_ button: SDUINode) -> Bool { button.bool("disabled") == true || offline }
 }
 
-private struct SessionDetailsSheet: View {
+struct SessionDetailsSheet: View {
     let header: SDUINode
     @Environment(\.dismiss) private var dismiss
 
@@ -90,6 +90,10 @@ private struct SessionDetailsSheet: View {
         NavigationStack {
             List {
                 Section {
+                    Text(header.string("title") ?? "")
+                        .font(.headline)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("session.title")
                     ForEach(Array(header.headerDetails().enumerated()), id: \.offset) { _, row in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(row.label)

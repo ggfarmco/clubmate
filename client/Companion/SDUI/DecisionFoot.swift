@@ -32,7 +32,6 @@ struct DecisionOwnPage: View {
     let decision: Decision
     let context: SDUIContext
 
-    @Environment(\.documentReading) private var reading
     @State private var desk = DecisionDesk(page: true)
     @State private var form = SDUIFormState()
     @Environment(SDUISends.self) private var sends: SDUISends?
@@ -54,7 +53,6 @@ struct DecisionOwnPage: View {
                 if let id = answered?.first, decision.button(id)?.bool("withForm") == true { form.clear() }
             }
             .task(id: decision.key) {
-                reading?.show()
                 try? await Task.sleep(for: DecisionGuard.hold)
                 guard !Task.isCancelled else { return }
                 desk.settle(decision.key)

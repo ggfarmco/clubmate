@@ -267,6 +267,7 @@ struct ScreenPage: View {
     @Environment(\.tabShown) private var tabShown
     @Environment(\.ownerTab) private var ownerTab
     @Environment(\.stackEntry) private var entry
+    @Environment(\.sectionLine) private var sectionLine
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
 
@@ -305,7 +306,7 @@ struct ScreenPage: View {
             .background { (reads ? Color.plainGround : Color.ground).ignoresSafeArea() }
             .background(PushSettled { isPushed = true })
             .navigationTitle(unless: isRoot, barTitle)
-            .modifier(PadPageTitle(title: title, on: reads, otherwise: isList && !isSheet ? .automatic : .inline))
+            .modifier(PageTitleBar(title: title, caption: caption, place: titlePlace))
             .toolbar {
                 if isSheet, form == nil, seat.drawn?.tree == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -430,6 +431,7 @@ struct ScreenPage: View {
                 ScrollViewReader { proxy in
                     VStack(spacing: 0) {
                         VStack(spacing: 0) { notes(model, marked) }
+                            .environment(\.noteInset, noteInset)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
                                 revealEditor(proxy)
                             }
@@ -624,8 +626,30 @@ struct ScreenPage: View {
     private var barTitle: String {
         if let form, form.title != nil { return form.barTitle ?? "" }
         if behaves.layout == .task { return "#" + (ref.params["id"] ?? "") }
+        if behaves.layout == .chat { return title }
         guard !reads, seat.drawn?.tree?.firstNode(type: "header")?.string("title") == title else { return title }
         return navigation.sectionTitle(CompanionKit.ScreenRoute.section(ref.route), in: screens.key)
+    }
+
+    /// A note over a chat starts where the text of the chat starts.
+    private var noteInset: CGFloat {
+        guard behaves.layout == .chat else { return 20 }
+        return PadLayout.on(sizeClass) ? PadLayout.margin : 16
+    }
+
+    /// The section of the page, or what the page says about itself.
+    private var caption: String? {
+        sectionLine ?? seat.drawn?.tree?.firstNode(type: "header")?.string("meta").flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// An HTML page has no place for our title in its text on the iPhone, so there the bar keeps the large one.
+    private var titlePlace: PageTitleBar.Place {
+        guard reads else { return .bar(isList && !isSheet ? .automatic : .inline) }
+        let tree = seat.drawn?.tree
+        let artifact = tree.map { $0.pageDocument?.document.string("kind") == "artifact" } ?? DocLink.isHTML(ref.params["path"] ?? ref.params["page"] ?? "")
+        if artifact, !PadLayout.on(sizeClass) { return .bar(.large, subtitle: caption) }
+        if case .gone? = seat.model?.status { return .missing }
+        return tree?.pageDocument == nil ? .missing : .text
     }
 
     private var context: SDUIContext {

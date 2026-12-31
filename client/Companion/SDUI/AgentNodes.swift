@@ -111,7 +111,6 @@ struct TranscriptNode: View {
                 .onDisappear { jump = nil; FoldStore.shared.prune(scope: scope, keep: []) }
                 .defaultScrollAnchor(node.bool("top") == true ? .top : .bottom)
                 .scrollPosition(id: $position, anchor: .top)
-                .readingScroll()
                 .onChange(of: position) { _, row in
                     if let id = node.id { seat?.drawn?.readingRows[id] = row }
                 }

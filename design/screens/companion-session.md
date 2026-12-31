@@ -8,7 +8,14 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 
 | Action or state | Place |
 |---|---|
-| Title and status line | Header. Scrolling by hand uses the Wiki reading rule. The composer and request stay below the transcript. |
+| Title in one line and under it the status glyph in its tone, the state, the place and the time of the turn ("Running · shop · 2 min") | System bar, between Back and Voice on, •••, Materials. In the centre on the iPhone, at the left on the iPad. It never hides on scroll. |
+| Session details, with the whole title first | A tap on the title. Also the arrow of the Context line. |
+| Badges: Needs you or what it asks, error, landing, review, "‹n› open", "Ungated", countdown of held answers | First row under the bar, only when there is one. |
+| Card and step, AFK, notifications, access and, after a jump from another section, that section. Two lines at most | Next row under the bar, only when there is one. An older Mac sends no such field: then the whole `meta` line stands here. |
+| Buttons of the header: Stop, Reviewed, Open review, the repos pill | Next row, only when there is one. |
+| Context and Hand off, then the reason why Hand off failed | Last row under the bar, only when the Mac sends it. |
+| Space between the rows and the chat: a line under the last row, then the text of the chat fades in over 14 pt. With no row the chat goes under the bar | Top of the transcript. |
+| The rows hide while the user types on a landscape iPhone, or on any device when a message waits in the outbox | Under the bar. |
 | Read an earlier message | Show earlier messages in the transcript. The client asks for another page with ui.rows. |
 | Rewind | Long press on a message with a rewind point, then confirm. The returned words appear below the draft. |
 | Queue of messages for the agent: words, order, buttons and states as on the Mac (`agents-session-mac.md` § Queue above the composer) | Above the composer, over the rows of messages that wait on this device ("Undo"). The whole row, 44 pt high, opens the message; the arrow stands at the right. Buttons of your own message stand at the right on an iPad, else under the text. On an iPhone "→ agent" is only in the open row; "After the tool call" stays in the closed one. Opening a message keeps the keyboard and the draft. |
@@ -41,7 +48,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Hand Off to New Session: opens the sheet Hand off to a new session, the same as on the Mac (`agents-session-mac.md`); grey with the reason under its name when the session can't be handed off now. An app from before the sheet hands off at once, to the same agent | ••• |
 | Handoff chain, or Earlier session | ••• |
 | All other entries of the Mac session menu (`agents-session-mac.md` § Session menu): the phone draws the `titleMenu` of the same header | ••• |
-| Materials | Materials button with a waiting dot. Sheet in compact width, popover in regular width. Needs you, Decisions and Documents show counts. Show more expands past three decisions or two documents. Tap a decision or hold a document and choose Show in chat to find its row. A turn without text has its own document row. |
+| Materials | Button at the right of •••, amber dot while something waits. It opens `materials.md`. |
 | Time and Tokens of this session | ••• |
 | Session Settings, last: Mode, then each picker of the composer: Model, Effort, options of the agent, and in a session with no parent Finish, Handoff (Off, After landing, Over ‹250k›, Either) and AFK. For the owner then Agent roles: a sheet "Agent roles" with "Change these roles in Settings › Agents on ‹computer›." and a row for new sessions and each role; it only reads. Disabled when the computer is not connected | ••• |
 | "Context ‹n›%" (warning ink near the handoff or the end of the window) or "Session details" before the first numbers: a tap opens the sheet Session details with the rows of the Mac's ring; "Hand off" opens the sheet of the handoff. Two lines when the text is large. In a window under 375 pt with large text the button of the sheet stands under the form, so "Hand off anyway" is not cut. iPhone and iPad | line under the header |

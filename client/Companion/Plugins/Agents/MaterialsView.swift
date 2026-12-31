@@ -18,23 +18,21 @@ struct MaterialsView: View {
 
     @State private var expanded: Set<MaterialSection> = []
 
-    @ViewBuilder private func section(_ group: MaterialSection, items: [SDUIItem], tree: SDUINode) -> some View {
-        let rows = items.filter { MaterialSection(waiting: $0.strong, decision: $0.caption == "decision") == group }
+    @ViewBuilder private func section(_ group: MaterialSection, items: [SDUIMaterial], tree: SDUINode) -> some View {
+        let rows = items.filter { $0.section == group }
         if !rows.isEmpty {
             Section {
                 ForEach(rows.prefix(expanded.contains(group) ? rows.count : group.previewCount)) { item in
                     let anchor = tree.props["anchors"]?[item.id]?.stringValue
+                    let off = tree.items().first { $0.id == item.id }?.disabled == true
                     Button {
                         seat.send("materials", "select", .string(item.id))
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.label).foregroundStyle(.primary)
-                            if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Color.captionInk) }
-                        }
+                        MaterialRow(item: item, off: off)
                     }
-                    .disabled(item.disabled)
+                    .disabled(off)
                     .contextMenu {
-                        if item.caption == "document", let anchor {
+                        if group != .decisions, let anchor {
                             Button("Show in chat", systemImage: "bubble.left") { close(anchor) }
                         }
                     }
@@ -52,7 +50,7 @@ struct MaterialsView: View {
         NavigationStack {
             Group {
                 if let tree = seat.drawn?.tree {
-                    let items = tree.items()
+                    let items = tree.props["materials"]?.arrayValue?.compactMap(SDUIMaterial.init) ?? []
                     List {
                         ForEach(MaterialSection.allCases, id: \.self) { group in
                             section(group, items: items, tree: tree)
@@ -82,5 +80,36 @@ struct MaterialsView: View {
             seat.isVisible = false
             seat.close()
         }
+    }
+}
+
+private struct MaterialRow: View {
+    let item: SDUIMaterial
+    let off: Bool
+
+    private var caption: String {
+        if let gone = item.gone { return gone }
+        return [item.detail, item.waits ? "" : item.time(now: .now) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RowIcon(systemImage: item.section == .decisions ? "checkmark" : "doc", tint: item.waits ? .onWarning : nil, fill: item.waits ? .warning : nil)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .foregroundStyle(item.gone == nil && !off ? Color.primary : Color.captionInk)
+                    .lineLimit(2)
+                if !caption.isEmpty {
+                    Text(caption)
+                        .font(.footnote)
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !off { RowChevron(always: true) }
+        }
+        .contentShape(.rect)
     }
 }

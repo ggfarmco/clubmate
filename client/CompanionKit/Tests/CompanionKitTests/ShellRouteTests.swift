@@ -47,20 +47,6 @@ final class ShellRouteTests: XCTestCase {
         XCTAssertFalse(LaunchRule.hasInput(.object(["fields": .object(["composer": .string(" "), "composer/draftFiles": .array([]), "composer/draftStart": .object(["agent": .string("a")])])])))
         XCTAssertNil(LaunchRule.restoredPage(nil, in: home))
     }
-
-    func testReadingIgnoresBounceAndHeaderResize() {
-        func position(_ y: Double, _ top: Double = 60) -> ReadingScroll {
-            ReadingScroll(y: y, top: top, bottom: 0, content: 1000, width: 360, height: 600)
-        }
-        XCTAssertEqual(position(-100).delta(from: position(-60)), 0)
-        XCTAssertEqual(position(500).delta(from: position(400)), 0)
-        XCTAssertNil(position(200, 0).delta(from: position(200)))
-        var mode = ReadingMode()
-        mode.handle(.scrolled(offset: 200, delta: 60))
-        XCTAssertTrue(mode.active)
-        mode.handle(.scrolled(offset: 175, delta: -25))
-        XCTAssertFalse(mode.active)
-    }
 }
 
 extension ShellRouteTests {

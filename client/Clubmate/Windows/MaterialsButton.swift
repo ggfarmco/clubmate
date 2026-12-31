@@ -62,38 +62,13 @@ struct MaterialsButton: View {
     }
 }
 
-private struct Material: Identifiable, Equatable {
-    let id: String
-    let section: MaterialSection
-    let title: String
-    let detail: String
-    let path: String?
-    let at: Date?
-    let waits: Bool
-    let gone: String?
-    let message: Bool
-
-    init?(_ json: JSONValue) {
-        guard let id = json["id"]?.stringValue, let title = json["title"]?.stringValue else { return nil }
-        self.id = id
-        self.title = title
-        detail = json["detail"]?.stringValue ?? ""
-        path = json["path"]?.stringValue
-        at = json["at"]?.stringValue.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: $0.contains("."))) }
-        waits = json["waits"]?.boolValue == true
-        section = MaterialSection(waiting: waits, decision: json["kind"]?.stringValue == "decision")
-        gone = json["gone"]?.stringValue
-        message = json["message"]?.boolValue == true
-    }
-}
-
 private struct MaterialsList: View {
     let materials: SDUIHeaderMaterials
     let session: WorkspaceSession?
     @State private var model: ScreenModel?
     let close: () -> Void
 
-    @State private var items: [Material]?
+    @State private var items: [SDUIMaterial]?
     @State private var failed = false
     @State private var slow = false
     @State private var asked = 0
@@ -108,7 +83,7 @@ private struct MaterialsList: View {
     private typealias Section = MaterialSection
 
     private enum Row: Identifiable {
-        case item(Material)
+        case item(SDUIMaterial)
         case more(Section, Int)
 
         var id: String {
@@ -165,7 +140,7 @@ private struct MaterialsList: View {
             .padding(.horizontal, theme.gutter)
     }
 
-    private func list(_ items: [Material]) -> some View {
+    private func list(_ items: [SDUIMaterial]) -> some View {
         let at = current?.id
         return ScrollViewReader { scroll in
             ScrollView {
@@ -213,7 +188,7 @@ private struct MaterialsList: View {
         }
     }
 
-    private func rows(_ section: Section, _ items: [Material]) -> [Row] {
+    private func rows(_ section: Section, _ items: [SDUIMaterial]) -> [Row] {
         let all = items.filter { $0.section == section }
         guard !opened.contains(section), all.count > section.previewCount else { return all.map(Row.item) }
         return all.prefix(section.previewCount).map(Row.item) + [.more(section, all.count - section.previewCount)]
@@ -250,7 +225,7 @@ private struct MaterialsList: View {
         for await (tree, status, refusal) in Observations({ (page.tree, page.status, page.refusal) }) {
             guard !Task.isCancelled else { return }
             if let values = tree?.props["materials"]?.arrayValue {
-                items = values.compactMap(Material.init)
+                items = values.compactMap(SDUIMaterial.init)
                 failed = false
             } else if status != .loading || refusal != nil {
                 failed = true
@@ -258,7 +233,7 @@ private struct MaterialsList: View {
         }
     }
 
-    private func open(_ item: Material) {
+    private func open(_ item: SDUIMaterial) {
         if item.section == .decisions { return jump(item) }
         guard item.gone == nil, let model else { return }
         session?.store?.markUser()
@@ -266,7 +241,7 @@ private struct MaterialsList: View {
         if model.acting != nil { close() }
     }
 
-    private func jump(_ item: Material) {
+    private func jump(_ item: SDUIMaterial) {
         guard let row = model?.tree?.props["anchors"]?[item.id]?.stringValue else { return }
         TranscriptJump.shared.expect(materials.session, row: row)
         close()
@@ -299,7 +274,7 @@ private struct MaterialsList: View {
 }
 
 private struct MaterialRow: View {
-    let item: Material
+    let item: SDUIMaterial
     let selected: Bool
     let open: () -> Void
     let jump: () -> Void
@@ -324,8 +299,8 @@ private struct MaterialRow: View {
                     .truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let at = item.at {
-                Text(Self.time(at, now: Date()))
+            if let time {
+                Text(time)
                     .font(theme.uiSmall.monospacedDigit())
                     .foregroundStyle(theme.muted)
                     .fixedSize()
@@ -355,11 +330,10 @@ private struct MaterialRow: View {
         .testRow(item.id, label: [item.title, item.gone ?? item.detail].joined(separator: " · "), selected: false, focused: selected)
     }
 
-    static func time(_ at: Date, now: Date) -> String {
-        if now.timeIntervalSince(at) < 60 { return "now" }
-        let posix = Locale(identifier: "en_US_POSIX")
-        if Calendar.current.isDate(at, inSameDayAs: now) { return at.formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: posix, timeZone: .current, calendar: .current)) }
-        return at.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US")))
+    private var time: String? {
+        let now = Date()
+        if let at = item.at, now.timeIntervalSince(at) < 60 { return "now" }
+        return item.time(now: now)
     }
 }
 

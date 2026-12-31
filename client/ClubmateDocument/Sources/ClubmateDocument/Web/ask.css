@@ -13,8 +13,10 @@ html.ask #doc {
 }
 
 @media (hover: hover) {
-  html.ask #doc { padding-left: max(var(--inset, 24px), 36px); padding-right: max(var(--inset, 24px), 36px); }
+  html.ask:not(.native-chrome) #doc { padding-left: max(var(--inset, 24px), 36px); padding-right: max(var(--inset, 24px), 36px); }
 }
+
+html.ask.native-chrome #doc { padding-bottom: calc(var(--bottom, 0px) + 16px); }
 
 html.ask.dock #doc { padding-bottom: 96px; }
 
@@ -22,6 +24,7 @@ html.ask #doc > * { max-width: min(100%, 780px); }
 html.ask #doc > .cm-fold-row { max-width: min(100%, 780px); }
 
 html.ask [data-b], html.ask .cm-ask { scroll-margin-top: calc(var(--top-h) + 12px); scroll-margin-bottom: 96px; }
+html.ask.native-chrome [data-b], html.ask.native-chrome .cm-ask { scroll-margin-bottom: calc(var(--bottom, 0px) + 16px); }
 html.ask h2[id], html.ask h3[id] { scroll-margin-top: calc(var(--top-h) + 12px); }
 
 html.ask button {

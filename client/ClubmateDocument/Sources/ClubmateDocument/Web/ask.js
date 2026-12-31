@@ -1337,6 +1337,38 @@
     fitDiagrams();
   }).observe(doc);
 
+  // A turn of the phone lays the questions out again, and WebKit then loses the place. Keep the block at the top of the screen where it was.
+  let mark = null;
+  let held = 0;
+  let markWidth = window.innerWidth;
+  const setMark = () => {
+    const el = [...doc.querySelectorAll('[data-b], .cm-ask')].find((x) => x.offsetParent !== null && x.getBoundingClientRect().bottom > 0);
+    if (!el) return;
+    const { top: y, height } = el.getBoundingClientRect();
+    mark = { el, y, part: y < 0 ? y / height : null };
+  };
+  const holdMark = () => {
+    if (!mark?.el.isConnected || performance.now() > held) return;
+    const { top: y, height } = mark.el.getBoundingClientRect();
+    const off = y - (mark.part == null ? mark.y : mark.part * height);
+    if (Math.abs(off) > 1) window.scrollBy({ top: off, behavior: 'instant' });
+  };
+  addEventListener('scroll', () => {
+    if (!root.classList.contains('native-chrome')) return;
+    if (performance.now() < held) holdMark(); else if (window.innerWidth === markWidth) setMark();
+  }, { passive: true });
+  addEventListener('resize', () => {
+    if (!root.classList.contains('native-chrome') || window.innerWidth === markWidth) return;
+    markWidth = window.innerWidth;
+    held = performance.now() + 800;
+    const step = () => {
+      holdMark();
+      if (performance.now() < held) requestAnimationFrame(step);
+    };
+    step();
+  });
+  addEventListener('touchstart', () => { held = 0; }, { capture: true, passive: true });
+
   C.setAsk = (json) => {
     const next = typeof json === 'string' ? JSON.parse(json) : json;
     const same = S?.request === next.request;

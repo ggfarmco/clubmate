@@ -140,7 +140,7 @@ struct SessionHeaderRow: View {
     }
 
     private var segments: [String] {
-        node.props["segments"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        node.headerSegments()
     }
 
     @ViewBuilder

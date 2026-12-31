@@ -216,7 +216,6 @@ struct DecisionPage: View {
                     .padding(.vertical, 16)
                     .frame(maxWidth: .infinity, minHeight: viewHeight)
             }
-            .readingScroll(on: decision.page)
             .onGeometryChange(for: Double.self) { $0.size.height - $0.safeAreaInsets.top - $0.safeAreaInsets.bottom } action: { viewHeight = $0 }
             .safeAreaInset(edge: .bottom, spacing: 0) { actions }
         } else {
@@ -226,7 +225,6 @@ struct DecisionPage: View {
                     .padding(.bottom, 24)
                     .onGeometryChange(for: Double.self) { $0.size.height } action: { bodyHeight = $0 }
             }
-            .readingScroll(on: decision.page)
             .scrollPosition($position)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in offset = now }

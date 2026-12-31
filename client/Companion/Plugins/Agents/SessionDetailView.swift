@@ -30,10 +30,12 @@ struct ChatBody: View {
     @State private var keyboard = ChatKeyboard()
     @State private var chatHeight: CGFloat?
     @State private var dockHeight: CGFloat?
+    /// The rows between the bar and the chat. Zero when the chat goes under the bar.
+    @State private var headHeight: CGFloat = 0
     @State private var materials = false
     @State private var target: String?
-    @Environment(\.documentReading) private var reading
     @Environment(\.objectQueue) private var queue
+    @Environment(\.showIn) private var showIn
     @Environment(\.horizontalSizeClass) private var size
 
     private var needsBarSpace: Bool {
@@ -81,12 +83,18 @@ struct ChatBody: View {
             .environment(\.chatSeat, seat)
             .environment(\.sduiInset, PadLayout.on(size) ? 28 : 16)
             .toolbar {
+                if let header = tree.firstNode(type: "header"), header.headerMaterials != nil {
+                    ToolbarItem(placement: .principal) {
+                        SessionBarTitle(header: header, title: seat.drawn?.title ?? header.string("title") ?? "")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 if voiceHere, !PadLayout.on(size) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Voice on", systemImage: "waveform") { navigation.voiceCall = true }
                     }
                 }
-                if let header = tree.firstNode(type: "header"), !header.titleMenu.isEmpty {
+                if let header = tree.firstNode(type: "header"), !header.titleMenu.isEmpty || header.headerMaterials != nil && (showIn != nil || !header.headerOverflow().more.isEmpty) {
                     ToolbarItem(placement: .topBarTrailing) {
                         ChatMenu(header: header, composer: tree.firstNode(type: "composer"), context: context)
                     }
@@ -154,16 +162,24 @@ struct ChatBody: View {
             let end = children.last?.node.type == "composer" ? children.count - 1 : children.count
             let panes = paneKeys(history: children[index].node, composer: end < children.count ? children[end].node : nil)
             VStack(spacing: 0) {
-                if reading?.active != true {
+                VStack(spacing: 0) {
                     ForEach(children.prefix(index)) { child in
                         SDUINodeView(node: child.node, context: context)
                     }
-                    .environment(\.hideChatHeader, navigation.typing && (height == .compact || !queue.isEmpty))
                 }
+                .environment(\.hideChatHeader, navigation.typing && (height == .compact || !queue.isEmpty))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
                 SDUINodeView(node: children[index].node, context: context)
                     .id(children[index].id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .scrollEdgeEffectStyle(.soft, for: .top)
+                    .overlay(alignment: .top) {
+                        if headHeight > 0 {
+                            LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 14)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .environment(\.transcriptActive, transcriptActive && !keyboard.showHelp && !materials)
                     .environment(\.chatPanes, panes)
                     .overlay(alignment: .leading) {
@@ -250,10 +266,17 @@ private struct ChatMenu: View {
     let composer: SDUINode?
     let context: SDUIContext
     @State private var confirm: MenuChoice?
+    @State private var confirming: SDUINode?
     @Environment(\.chatSeat) private var seat
 
     var body: some View {
         Menu {
+            if header.headerMaterials != nil {
+                ShowInButton()
+                HeaderMenuItems(buttons: header.headerOverflow().more) { button in
+                    if button.confirmation() != nil { confirming = button } else { SDUIPress.run(button, context: context, form: nil) }
+                }
+            }
             MenuEntries(entries: header.titleMenu) { entry in
                 context.choose(entry, item: entry.item ?? header.id ?? "", in: header, confirm: &confirm)
             }
@@ -291,6 +314,7 @@ private struct ChatMenu: View {
             Label("Session", systemImage: "ellipsis")
         }
         .menuConfirm($confirm, node: header, context: context)
+        .modifier(HeaderConfirm(button: $confirming, context: context, form: nil))
     }
 
     /// Only the owner of the computer gets the roles, and an older computer has no such screen.

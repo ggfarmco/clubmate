@@ -463,7 +463,7 @@ var (
 		"header": {
 			required: []string{"title"},
 			props: map[string]propCheck{
-				"title": isString, "number": isString, "icon": isString, "meta": isString, "badges": listOf(headerBadgeCheck),
+				"title": isString, "number": isString, "icon": isString, "meta": isString, "time": isString, "facts": isString, "badges": listOf(headerBadgeCheck),
 				"status": oneOf(sessionStatuses), "statusTone": oneOf(badgeTones), "segments": listOf(isString),
 				"field": nonEmptyString, "error": isString, "inline": isBool,
 				"details":  listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),

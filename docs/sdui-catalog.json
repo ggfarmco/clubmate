@@ -523,6 +523,7 @@
         "context",
         "details",
         "error",
+        "facts",
         "field",
         "icon",
         "inline",
@@ -542,6 +543,7 @@
         "state",
         "status",
         "statusTone",
+        "time",
         "title",
         "titleLines"
       ],

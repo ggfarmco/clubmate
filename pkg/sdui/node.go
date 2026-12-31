@@ -1582,6 +1582,8 @@ type HeaderBack struct {
 type HeaderProps struct {
 	Icon           string
 	Meta           string
+	Time           string
+	Facts          *string // the client falls back to Meta without it, so an empty one is sent too
 	Badges         []HeaderBadge
 	Status         string
 	StatusTone     string
@@ -1626,9 +1628,10 @@ type HeaderState struct {
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
 	props := withOptional(withOptional(map[string]any{"title": title}, "icon", p.Icon), "meta", p.Meta)
-	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}, {"number", p.Number}} {
+	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}, {"number", p.Number}, {"time", p.Time}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
+	withSet(props, "facts", p.Facts)
 	if len(p.Badges) > 0 {
 		props["badges"] = p.Badges
 	}
@@ -1638,43 +1641,37 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	if len(p.Segments) > 0 {
 		props["segments"] = p.Segments
 	}
-	if p.Context != nil {
-		props["context"] = *p.Context
-	}
+	withSet(props, "context", p.Context)
 	if p.Compact {
 		props["compact"] = true
 	}
 	if len(p.Sessions) > 0 {
 		props["sessions"] = p.Sessions
 	}
-	if p.Back != nil {
-		props["back"] = *p.Back
-	}
+	withSet(props, "back", p.Back)
 	if p.Large {
 		props["large"] = true
 	}
-	if p.State != nil {
-		props["state"] = *p.State
-	}
-	if p.Pick != nil {
-		props["pick"] = *p.Pick
-	}
+	withSet(props, "state", p.State)
+	withSet(props, "pick", p.Pick)
 	if p.TitleLines > 0 {
 		props["titleLines"] = p.TitleLines
 	}
-	if p.KeysIn != nil {
-		props["keysIn"] = *p.KeysIn
-	}
+	withSet(props, "keysIn", p.KeysIn)
 	if len(p.Menu) > 0 {
 		props["menu"] = p.Menu
 	}
-	if p.Materials != nil {
-		props["materials"] = *p.Materials
-	}
+	withSet(props, "materials", p.Materials)
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
 	props = withOptional(props, "sessionsNew", p.SessionsNew)
 	return Node{Type: "header", Props: props, Children: actions}
+}
+
+func withSet[T any](props map[string]any, key string, value *T) {
+	if value != nil {
+		props[key] = *value
+	}
 }
 
 type CrumbProps struct {

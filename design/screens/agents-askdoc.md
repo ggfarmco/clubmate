@@ -12,6 +12,26 @@ Source: 68479776a, plugins/agents/askdoc_{page,card,view,hold,aside}.go and inte
 | Held answers, countdown, Undo, Send now, restore queued text | Session and document |
 | Sent, changed, cancelled, withdrawn, replaced or dismissed, reopen, change and cancel change | Transcript record and document |
 
+## The page on the iPhone and the iPad (`LiveAskDocument`, `AskAnswerBar`)
+
+| Today | Place |
+| --- | --- |
+| Back, "Ask doc", microphone, ••• (Ask a person, Skip the rest, Not this approach; off when offline) | System bar. It never hides on scroll. |
+| Title of the document, status line, questions, figures, text | Web page. The text runs under the top bar and under the answer bar. After the last line there is room for the bar and the rows over it. |
+| Turn of the device | The text that was at the top stays at the top. |
+| Answer bar, waiting: "3 of 5 answered", dots, ↓ to the next open question, Send answers (dim until all are answered; a press then goes to the open question, "↑ 2 left" in warning ink) | Opaque `surface1` with a thin `border` line, radius 30 pt, at least 60 pt high. iPhone: as wide as the page less 12 pt at each side. iPad: as wide as the text column, at most 780 pt. |
+| All answered: "5 of 5 answered", Send answers in full green. "All 5 answered" or "1 skipped · Claude decides" on the iPad | Same bar |
+| Sent: "✓ Sent", "Nothing else waits for you" or "Next waiting: ‹session›"; Done (iPhone) or Back; Next → when another waits. The iPad says "Sent · 5 answers · 1 comment" | Same bar |
+| Change of sent answers: Cancel (⎋) next to Send answers | Same bar |
+| Offline: "Connect to send answers."; the buttons of the bar are off, also ↓ and Done | Own row over the bar, with the ground and line of the bar, radius 22 pt |
+| Messages in the outbox with Undo; a comment draft that was not sent, with Send, in place of the bar | Rows of the same look, over the bar or in place of it |
+| Keyboard open: the answer bar and the draft row hide; outbox rows and the offline row stay | – |
+| Large text (accessibility): two rows, radius 22 pt; "Send answers" at up to 75% of its size | Same bar |
+| Rejected, cancelled or withdrawn document: no footer, so no bar | – |
+
+The same page opens inside a decision (Needs you); there Back and Done do not close it.
+Bars of all pushed pages: `page-bars.md`.
+
 Open agents.askdoc with session and doc. The device keeps its page and position.
 Saved picks and notes follow the document across devices. Only comment and note
 can wait offline. A change of answers has a separate document id.

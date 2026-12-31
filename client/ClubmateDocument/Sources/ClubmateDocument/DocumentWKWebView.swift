@@ -50,15 +50,30 @@ final class DocumentWKWebView: WKWebView {
         }
     }
     private var headerHeight: CGFloat = 0
+    var textHeight: CGFloat? {
+        didSet { if textHeight != oldValue { fitShortPage() } }
+    }
+    private var sizeWatch: NSKeyValueObservation?
+
+    /// WebKit makes a page at least as high as the screen and does not count the header. A page that fits with its header must not scroll by that height.
+    private func fitShortPage() {
+        guard let textHeight else { return }
+        let bottom = -max(0, min(headerHeight, scrollView.contentSize.height - textHeight * scrollView.zoomScale))
+        if abs(scrollView.contentInset.bottom - bottom) > 0.5 { scrollView.contentInset.bottom = bottom }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let height = header.map { ceil($0.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height) } ?? 0
         header?.frame = CGRect(x: 0, y: -height, width: bounds.width, height: height)
+        if header != nil, sizeWatch == nil {
+            sizeWatch = scrollView.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.fitShortPage() } }
+        }
         guard height != headerHeight else { return }
         let atTop = scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 1
         scrollView.contentInset.top += height - headerHeight
         headerHeight = height
+        fitShortPage()
         if atTop { scrollView.contentOffset.y = -scrollView.adjustedContentInset.top }
     }
 

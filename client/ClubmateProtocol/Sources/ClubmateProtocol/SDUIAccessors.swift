@@ -790,6 +790,41 @@ public enum MaterialSection: String, CaseIterable, Sendable {
     }
 }
 
+/// One row of Materials: an answer or a document of a session.
+public struct SDUIMaterial: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let section: MaterialSection
+    public let title: String
+    public let detail: String
+    public let path: String?
+    public let at: Date?
+    public let waits: Bool
+    public let gone: String?
+    public let message: Bool
+
+    public init?(_ json: JSONValue) {
+        guard let id = json["id"]?.stringValue, let title = json["title"]?.stringValue else { return nil }
+        self.id = id
+        self.title = title
+        detail = json["detail"]?.stringValue ?? ""
+        path = json["path"]?.stringValue
+        at = json["at"]?.stringValue.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: $0.contains("."))) }
+        waits = json["waits"]?.boolValue == true
+        section = MaterialSection(waiting: waits, decision: json["kind"]?.stringValue == "decision")
+        gone = json["gone"]?.stringValue
+        message = json["message"]?.boolValue == true
+    }
+
+    /// The hour of today, else the day.
+    public func time(now: Date) -> String? {
+        guard let at else { return nil }
+        if Calendar.current.isDate(at, inSameDayAs: now) {
+            return at.formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: .current))
+        }
+        return at.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US")))
+    }
+}
+
 public struct SDUIHeaderMaterials: Sendable, Equatable {
     public let session: String
     public let waiting: Int
@@ -1337,6 +1372,10 @@ extension SDUINode {
     public var titleMenu: [SDUIMenuEntry] {
         let entries = props["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
         return askPerson == nil ? entries : [SDUIMenuEntry(action: SDUIAskPerson.action, label: SDUIAskPerson.label)] + entries
+    }
+
+    public func headerSegments() -> [String] {
+        props["segments"]?.arrayValue?.compactMap(\.stringValue) ?? []
     }
 
     public var headerMaterials: SDUIHeaderMaterials? { props["materials"].flatMap(SDUIHeaderMaterials.init) }

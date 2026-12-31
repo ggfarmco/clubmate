@@ -233,14 +233,26 @@ struct TaskWays: View {
 /// What waits to be sent, or needs an answer, for the object of a page.
 struct QueueRows: View {
     let entries: [ClubmateClient.QueuedAction]
+    var bordered = false
 
     var body: some View {
         ForEach(entries) { entry in
             QueueEntryRow(entry: entry)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Color.surface1, in: .rect(cornerRadius: 22))
+                .modifier(QueueGround(bordered: bordered))
         }
+    }
+}
+
+/// The ground of a row that lies over the page. A page with a ground of the same colour needs the border.
+struct QueueGround: ViewModifier {
+    var bordered = false
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color.surface1, in: .rect(cornerRadius: 22))
+            .overlay { if bordered { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.border, lineWidth: 1) } }
     }
 }
 

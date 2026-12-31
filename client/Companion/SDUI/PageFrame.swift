@@ -82,7 +82,6 @@ struct PageFrame: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.stackEntry) private var entry
-    @Environment(\.documentReading) private var reading
     @Environment(\.sduiInset) private var inset
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
@@ -93,12 +92,7 @@ struct PageFrame: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if drawsItself, let tabs = tabsBelow {
-                let away = reading?.active == true
                 PageTabs(node: tabs, context: context)
-                    .frame(height: away ? 0 : PageTabs.height, alignment: .bottom)
-                    .clipped()
-                    .opacity(away ? 0 : 1)
-                    .accessibilityHidden(away)
             }
             content
         }
@@ -125,7 +119,7 @@ struct PageFrame: View {
     private var content: some View {
         if drawsItself {
             title
-            if isBoard { rows } else { rows.readingScroll() }
+            rows
         } else {
             let index = scrollAt
             let above = index.map { Array(parts.content[..<$0]) } ?? parts.content
@@ -160,7 +154,6 @@ struct PageFrame: View {
         }
         .modifier(FactoryJournalScroll())
         .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in scroll.moved(now) }
-        .readingScroll()
         .scrollDismissesKeyboard(.interactively)
         .dismissesLiveField()
         .environment(\.sduiInScroll, true)

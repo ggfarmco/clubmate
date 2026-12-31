@@ -464,21 +464,32 @@ struct AskAnswerBar: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            if wide { row(wide: true) }
-            row(wide: false).fixedSize(horizontal: true, vertical: false)
+            if wide { row(wide: true).modifier(BarGround(radius: 30)) }
+            row(wide: false).modifier(BarGround(radius: 30))
             VStack(spacing: 6) {
                 if footer.sent == nil { openLines(wide: false) }
                 row(wide: false, separate: true)
             }
             .padding(.vertical, 8)
+            .modifier(BarGround(radius: 22))
         }
         .font(.subheadline.weight(.semibold))
-        .padding(.leading, 18)
-        .padding(.trailing, 8)
-        .frame(minHeight: 60)
-        .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("askdoc.answer")
+    }
+
+    /// The document runs under the bar, so its text must not show through the count.
+    private struct BarGround: ViewModifier {
+        let radius: CGFloat
+
+        func body(content: Content) -> some View {
+            content
+                .padding(.leading, 18)
+                .padding(.trailing, 8)
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .background(Color.surface1, in: .rect(cornerRadius: radius))
+                .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Color.border, lineWidth: 1) }
+        }
     }
 
     private func row(wide: Bool, separate: Bool = false) -> some View {
@@ -613,10 +624,10 @@ struct LiveAskDocument: View {
     let context: SDUIContext
     @State private var ask = DocumentAsk()
     @State private var urgent = false
+    @State private var barHeight = 120.0
     @State private var figure: DocumentFigure?
     @Environment(\.chatSeat) private var seat
     @Environment(\.canCloseDecisionDoc) private var close
-    @Environment(\.documentReading) private var reading
     @Environment(\.objectQueue) private var queue
     @Environment(\.horizontalSizeClass) private var size
     @Environment(\.colorScheme) private var scheme
@@ -653,7 +664,7 @@ struct LiveAskDocument: View {
             theme.inset = PadLayout.margin
             theme.column = PadLayout.measure
         }
-        theme.bottom = 120
+        theme.bottom = barHeight
         theme.nativeChrome = true
         return theme
     }
@@ -663,9 +674,9 @@ struct LiveAskDocument: View {
                                       rev: Int(node.props["rev"]?.numberValue ?? 1), anchor: node.string("anchor"),
                                       kind: .ask, remote: true, ask: preview)
         DocumentWebView(content: content, theme: theme, size: .fill, find: seat?.find,
-                        onScroll: reading.map { value in { value.scroll($0) } },
-                        onTextTap: reading.map { value in { value.tap() } }, hardTopEdge: reading?.active == true,
                         onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
+            .background(Color.plainGround.ignoresSafeArea())
             .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
             .toolbar {
                 let items = state?.menuItems ?? []
@@ -684,8 +695,12 @@ struct LiveAskDocument: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    QueueRows(entries: queue)
-                    if !online { Text("Connect to send answers.").font(.footnote) }
+                    QueueRows(entries: queue, bordered: true)
+                    if !online {
+                        Text("Connect to send answers.")
+                            .font(.footnote)
+                            .modifier(QueueGround(bordered: true))
+                    }
                     if !navigation.typing, let draft = drafts.first {
                         let fields = AskEvent.fields(draft)
                         HStack {
@@ -694,6 +709,7 @@ struct LiveAskDocument: View {
                             Button("Send") { handle(draft) }
                                 .disabled((!online && ["other", "text"].contains(fields["op"])) || seat?.drawn?.acting != nil)
                         }
+                        .modifier(QueueGround(bordered: true))
                     } else if !navigation.typing, let state, let footer = state.footer {
                         AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: !online || seat?.drawn?.acting != nil,
                                      next: { if let target = footer.next?.target { ask.focus(target) } },
@@ -707,6 +723,11 @@ struct LiveAskDocument: View {
                 }
                 .frame(maxWidth: pad ? PadLayout.measure : .infinity)
                 .padding(.horizontal, pad ? PadLayout.margin : 12)
+                .frame(maxWidth: .infinity, alignment: .leading) // the text of the document starts at the left margin
+                .onGeometryChange(for: Double.self) { $0.size.height } action: { height in
+                    // The bar is away while the user types. The place under the text stays, so the text does not move.
+                    if !navigation.typing { barHeight = height }
+                }
             }
     }
 

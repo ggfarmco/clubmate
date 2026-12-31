@@ -20,8 +20,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     let kind: DocumentKind
     var onLink: (DocumentLink) -> Void = { _ in }
     var onHeight: (CGFloat) -> Void = { _ in }
-    var onScroll: ((DocumentScroll) -> Void)?
-    var onTextTap: (() -> Void)?
+    var onScroll: ((Double) -> Void)?
     var onPlace: ((Double) -> Void)?
     var onAsk: ((String) -> Void)?
     var onEnlarge: ((DocumentFigure) -> Void)?
@@ -58,7 +57,6 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     private static let placeScript = (try? String(contentsOf: DocumentPage.web.appendingPathComponent("place.js"), encoding: .utf8)) ?? ""
     /// A right click selects the word under the pointer. That word is not a passage that the user chose.
     private static let quoteScript = "let before = null; addEventListener('mousedown', e => { if (e.target.closest?.('button')) return; before = e.button === 2 || (e.button === 0 && e.ctrlKey) ? String(getSelection()) : null }, true); addEventListener('keydown', () => { before = null }, true); globalThis.clubmateQuote = () => { const now = String(getSelection()); return before === null || before === now ? now : '' }"
-    private static let tapScript = "let start = null; addEventListener('touchstart', e => { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null }, { passive: true, capture: true }); addEventListener('touchend', e => { const s = start; start = null; const p = e.changedTouches[0]; if (!s || !p || Date.now() - s.t > 400 || Math.hypot(p.clientX - s.x, p.clientY - s.y) > 10) return; if (e.target.closest && e.target.closest('a, button, input, textarea, select, summary, label, img, svg, [onclick], [contenteditable]')) return; if (getSelection().toString()) return; window.webkit.messageHandlers.clubmateTap.postMessage(1) }, { passive: true, capture: true })"
     #if os(iOS)
     private var headerHost: UIHostingController<AnyView>?
     private var offsetWatch: NSKeyValueObservation?
@@ -95,7 +93,6 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         }
         installFind()
         #if os(iOS)
-        configuration.userContentController.add(MessageProxy(self), contentWorld: .defaultClient, name: "clubmateTap")
         offsetWatch = webView.scrollView.observe(\.contentOffset) { [weak self] scrollView, _ in
             MainActor.assumeIsolated { self?.scrolled(scrollView) }
         }
@@ -115,6 +112,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
+        webView.scrollView.topEdgeEffect.style = .soft
         #endif
     }
 
@@ -180,10 +178,6 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         webView.findInteraction?.presentFindNavigator(showingReplace: false)
     }
 
-    func setHardTopEdge(_ hard: Bool) {
-        webView.scrollView.topEdgeEffect.style = hard ? .hard : .soft
-    }
-
     func setHeader(_ header: AnyView?) {
         guard let header else {
             headerHost = nil
@@ -219,11 +213,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             lastOffset = y
             lastTop = top
         }
-        guard let onScroll, let lastOffset else { return }
-        let inset = scrollView.adjustedContentInset
-        let offset = y + inset.top
-        let range = scrollView.contentSize.height + inset.top + inset.bottom - scrollView.bounds.height
-        onScroll(DocumentScroll(offset: offset, delta: y - lastOffset, progress: range > 0 ? min(max(offset / range, 0), 1) : 0, tracking: scrollView.isTracking || scrollView.isDecelerating))
+        if lastOffset != nil { onScroll?(y + scrollView.adjustedContentInset.top) }
     }
     #endif
 
@@ -233,9 +223,6 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         if kind == .artifact {
             webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.placeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         }
-        #if os(iOS)
-        webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.tapScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        #endif
     }
 
     func settled() async {
@@ -249,7 +236,6 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "clubmate")
         }
         #if os(iOS)
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "clubmateTap", contentWorld: .defaultClient)
         offsetWatch = nil
         #endif
         webView.navigationDelegate = nil
@@ -446,10 +432,6 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     }
 
     fileprivate func receive(_ name: String, _ body: Any) {
-        if name == "clubmateTap" {
-            onTextTap?()
-            return
-        }
         if name == "clubmatePlace" {
             if let y = body as? Double { moved(to: y) }
             return
@@ -457,7 +439,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         guard let message = body as? [String: Any] else { return }
         switch message["type"] as? String {
         case "height":
-            if let value = message["value"] as? Double { onHeight(CGFloat(value)) }
+            if let value = message["value"] as? Double {
+                onHeight(CGFloat(value))
+                #if os(iOS)
+                webView.textHeight = value
+                #endif
+            }
         case "scroll":
             if let value = message["value"] as? Double { moved(to: value) }
         case "ask":

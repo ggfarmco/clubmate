@@ -38,3 +38,22 @@ func TestEveryEndOfATurnHasOneOutcome(t *testing.T) {
 		assert.Equal(t, c.want, settle(c.f), name)
 	}
 }
+
+// The bar of a phone shows the segments and then this time, so a state that a segment or a badge says must not stand twice.
+func TestHeaderTimeDoesNotRepeatTheState(t *testing.T) {
+	for _, c := range []struct {
+		activity string
+		segments []string
+		told     bool
+		want     string
+	}{
+		{"15 min", []string{"Running", "shop"}, false, "15 min"},
+		{"asking", []string{"Asking", "shop"}, false, ""},
+		{"asking", []string{"shop"}, true, ""},
+		{"", []string{"Running"}, false, ""},
+	} {
+		if got := headerTime(c.activity, c.segments, c.told); got != c.want {
+			t.Errorf("headerTime(%q, %q, %v) = %q, want %q", c.activity, c.segments, c.told, got, c.want)
+		}
+	}
+}

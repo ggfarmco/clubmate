@@ -326,7 +326,7 @@ struct DocumentNode: View {
         if page != nil, !fit, !inScroll, held {
             Color.clear
         } else if let page, !fit, !inScroll {
-            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll($0) } }, onTextTap: reading.map { reading in { reading.tap() } }, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
+            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll(to: $0) } }, warm: true, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: sizeClass == .regular && !pad ? 680 : .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
@@ -425,6 +425,12 @@ struct HeaderNode: View {
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
         } else if WaysHeader.fits(node) {
             WaysHeader(node: node, context: context)
+        } else if seat != nil, node.headerMaterials != nil {
+            VStack(spacing: 0) {
+                let used = ChatContextLine.fits(node)
+                SessionRows(header: node, context: context, border: !used)
+                if used { ChatContextLine(header: node, context: context) }
+            }
         } else if seat != nil, ChatContextLine.fits(node) {
             VStack(spacing: 8) {
                 standard
