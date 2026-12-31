@@ -109,7 +109,6 @@ const (
 
 	flowPickedWord = "{n} picked"
 	flowReviewWord = "Review changes"
-	flowOnMac      = "on your Mac"
 
 	flowNotSent     = "Not sent: %s"
 	flowTextKept    = " Your text is still here."
@@ -565,21 +564,18 @@ func (v *flowView) row(node, label, detail, icon, action, combo string) sdui.Nod
 
 func (v *flowView) review(diff string, list *agentsapi.ReviewList) []sdui.Node {
 	word, _, ok := v.Editors.ReviewLabel(flowReviewWord)
-	if !ok {
+	if !ok || v.id.Client == flowPhone {
 		return nil
 	}
-	if list != nil && v.id.Client != flowPhone {
+	if list != nil {
 		word = flowReviewWord
 	}
-	if v.id.Client != flowPhone {
-		return []sdui.Node{v.row(flowReviewNode, word, diff, flowIconReview, actFlowReview, "r")}
-	}
-	return []sdui.Node{sdui.WithDisabled(v.row(flowReviewNode, word, strings.Join(nonEmpty(diff, flowOnMac), flowPlaceGap), flowIconReview, actFlowReview, ""))}
+	return []sdui.Node{v.row(flowReviewNode, word, diff, flowIconReview, actFlowReview, "r")}
 }
 
 func (v *flowView) reviews(diff string, list *agentsapi.ReviewList) []sdui.Node {
 	row := v.review(diff, list)
-	if len(row) == 0 || list == nil || v.id.Client == flowPhone || v.pass.Form != flowFormList {
+	if len(row) == 0 || list == nil || v.pass.Form != flowFormList {
 		return row
 	}
 	v.head.Cancel = &sdui.DecisionLink{ID: v.lead + flowPageNode, Label: agentsapi.LabelHideReviews, Action: actFlowForm}
@@ -835,6 +831,9 @@ func (v *flowView) land() {
 		return
 	}
 	p = withReviewTool(p, v.Editors)
+	if v.id.Client == flowPhone {
+		p.Hint = strings.TrimPrefix(p.Hint, landReviewHint)
+	}
 	v.head.Icon, v.head.Heading = flowIconLand, p.Title
 	if p.Question != "" {
 		v.head.Heading = p.Question
@@ -1031,7 +1030,7 @@ func (v *flowView) gate() {
 		rows = append(rows, v.reviews(diff, d.Reviews)...)
 	}
 	v.body = append(v.body, ruled(rows)...)
-	v.body = append(v.body, nonEmptyText(d.Note)...)
+	v.body = append(append(v.body, v.changesLine(d)...), nonEmptyText(d.Note)...)
 	if d.Summary != "" {
 		v.body = append(v.body, sdui.MutedText(d.SummaryBy), sdui.Markdown(d.Summary))
 	}
@@ -1043,6 +1042,14 @@ func (v *flowView) gate() {
 		v.body = append(append(v.body, sdui.MutedText("Waits for")), ruled(cards)...)
 	}
 	v.gateActions(d, e)
+}
+
+// changesLine is the size of the changes on a phone, which has no review to open.
+func (v *flowView) changesLine(d agentsapi.Decision) []sdui.Node {
+	if v.id.Client != flowPhone || !d.Review || d.DiffPending || d.Diff == "" {
+		return nil
+	}
+	return []sdui.Node{sdui.MutedText("Changes" + flowPlaceGap + d.Diff)}
 }
 
 func flowGateWords(e needEntry) string {

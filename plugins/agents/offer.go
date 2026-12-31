@@ -522,6 +522,20 @@ func offerDone(look offerLook, c *offerCard) string {
 	return line
 }
 
+// quietOffer is the line for a phone, where an offer that needs an editor of the Mac can never be taken.
+func quietOffer(c *offerCard) string {
+	switch c.Tool {
+	case contract.OfferOpen, contract.OfferQuickfix, contract.OfferReview:
+		return offerLabel(c)
+	case contract.OfferEditor:
+		if c.args.For == offerReviews {
+			return "Another tool for reviews"
+		}
+		return "Another editor for files"
+	}
+	return ""
+}
+
 func offerLabel(c *offerCard) string {
 	return strings.TrimSuffix(c.Label, oldPlacesLabel)
 }
@@ -648,5 +662,6 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 			p.Text, p.Detail, p.Button, p.Word, p.Until = handoffTaken, handoffTakenDetail, "", handoffTakenWord, ""
 		}
 	}
+	p.Quiet = quietOffer(c)
 	return sdui.ToolOffer(sid+offerNode+cmp.Or(en.ID, offerIDPrefix), p), true
 }

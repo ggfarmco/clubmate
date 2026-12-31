@@ -52,6 +52,10 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Closed report | Opening the report online also saves the form for this run and folder. New Session can open it for the first time offline. Offline Send queues the first message. Undo restores it to this form. If it has an open continuation, Open new session opens that chat. The Report link in the chat returns to the original run. |
 | Closed session with a continuation | The footer keeps dictation and shows the continuation and the action to open it. |
 | Started by (opens the parent); Reviewed (button) | start and end of transcript respectively |
+| Tool call: icon, title, change counts, status; a tap unfolds the text (diff, terminal, text), "Output truncated", then the buttons Stop, Open (document), Show all (the whole output in the sheet Output on the device). The buttons of the editor are on the Mac only. No text and no buttons: no chevron | transcript |
+| "Full diff" as plain text under a diff of more than 12 lines: opens the sheet Diff on the device | unfolded tool call |
+| Offer of an agent to open a file, places or a review, or to change the editor: one quiet line in every state, "Offered on the Mac" and what was offered ("Open total.go", "Another editor for files"), with no name of an editor | transcript |
+| Offer of an agent (place, worktree, terminal, secret, browser): a card with "offer", the text, the detail and "‹button› · On the Mac"; the button does nothing. After use: one line with the time; gone: the reason | transcript |
 | Show earlier rows; docs that wait for an answer; Repos card with its actions and Archive; Working; held round (opens its run) | transcript |
 | Result page of a finished session, folds to the transcript | instead of the transcript |
 | Loading; Couldn't Load the Transcript with Try Again; No Messages Yet | centre |

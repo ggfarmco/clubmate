@@ -90,14 +90,15 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | Title "‹page› / History"; "‹N› changes since ‹Jan 2›" or "latest 50 of ‹N› changes" | header | all |
 | "Back to page" | header; ••• on iPhone and iPad | all; ⌘Y |
 | "Restore this version", asks "Restore ‹path› to this version? The current text stays in the history."; off on the newest change and when the version has no file; not on a report | header; ••• on iPhone and iPad | all |
-| "Edit in ‹editor›"; not on a report | header; ••• on iPhone and iPad | all; key E on the Mac |
+| "Edit in ‹editor›"; not on a report | header | Mac; key E |
 | Changes in groups by day, which fold (count when folded) | list | all; left of the diff on Mac and iPad, over it on iPhone |
 | Change row: summary, "‹who› · ‹15:04›", " · current" on the newest | list | all |
 | "+‹N› −‹N›" on the change row | list | Mac only |
 | Diff: summary, "‹who› · ‹Jan 2 15:04› · +‹a› −‹b›", then each piece under its page heading with line numbers, signs and colours | page | all |
 | **No text changes**: "No text changes"; long diff: "‹N› more lines not shown" after 2000 lines; no history: "No changes yet" | page | all |
 | **Cards of the page** | | |
-| Title "‹page› / Cards"; "‹N› cards"; "Back to page"; "Edit in ‹editor›" | header; ••• on iPhone and iPad | all; key C goes back |
+| Title "‹page› / Cards"; "‹N› cards"; "Back to page" | header; ••• on iPhone and iPad | all; key C goes back |
+| "Edit in ‹editor›" | header | Mac; key E |
 | Card row: icon, name, state, a note such as another workspace; off when it cannot open here. A tap opens the card | list | all |
 | Row menu "Detach" | row menu | all |
 | "Filter cards" from 10 cards; no hit "No match for “‹query›”"; empty "No cards yet" | list | all; ↑ ↓ ↩ and `/` on the Mac |

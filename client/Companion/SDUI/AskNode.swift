@@ -145,6 +145,8 @@ struct AgentCardNode: View {
                         }.padding()
                     }.interactiveDismissDisabled()
                 }
+        case "toolOffer" where !(node.string("quiet") ?? "").isEmpty:
+            OfferedRow(offer: OfferEntry(label: node.string("quiet") ?? ""))
         default:
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(["header", "title", "text", "code", "lead", "detail", "word"], id: \.self) { key in

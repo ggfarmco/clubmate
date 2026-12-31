@@ -8,6 +8,7 @@ The Mac page and phone panel share the decision view.
 | Waiting | Oldest first, count remaining, workspace or session, icon, heading and detail. Back returns to the source. Later sets a request aside. Open goes to the source. |
 | Session | Permission options, question fields and links, ask document, text reply, browser, connect, landing review and graph run or trust decision. Some actions need the Mac. |
 | Factory | Show the card, waits, documents, changes and discussion. Approve, ask, send back to a step with a note, discuss or open review. A failed read can be retried. |
+| Review row of a gate or a landing | Mac: "Review changes" or "Open ‹editor›" with the size, key R. No row when no review tool is chosen. iPhone, iPad: no row; a gate says "Changes · ‹size›" in muted text under the documents, nothing while the size is read or unknown, and the hint of a landing does not speak of Review. |
 | Answered elsewhere | Show the result when known. Next moves past it. A failed send keeps input and shows the reason. |
 | Another person | Only the questions of the sessions: no cards, runs and new gates that wait for the owner, no other workspaces. |
 | End | Show deferred requests, other workspaces and open items. Again revisits deferred requests. Open items uses the question controls. |

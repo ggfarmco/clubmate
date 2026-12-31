@@ -329,6 +329,10 @@ public struct OfferEntry: Sendable, Equatable {
     public static let line = "Offered on the Mac"
 
     public let label: String
+
+    public init(label: String) {
+        self.label = label
+    }
 }
 
 public struct VoicePrompt: Sendable, Equatable {

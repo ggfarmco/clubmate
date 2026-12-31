@@ -371,12 +371,16 @@ func (p *pruner) hidesEntry(entry map[string]json.RawMessage) bool {
 	return len(p.hides) > 0 && json.Unmarshal(entry["action"], &action) == nil && slices.Contains(p.hides, action)
 }
 
-// tidyHidden takes the entries that this client may not run out of the menus of a header and of rows.
+// tidyHidden takes the entries that this client may not run out of the menus of a header and of rows, and out of the actions of a tool card.
 func (p *pruner) tidyHidden(n KeyedNode, set *Op) {
 	if len(p.hides) == 0 {
 		return
 	}
-	for _, prop := range []string{"menu", RowProps[n.Type]} {
+	props := []string{"menu", RowProps[n.Type]}
+	if n.Type == "toolCard" {
+		props = append(props, "actions")
+	}
+	for _, prop := range props {
 		var rows []map[string]json.RawMessage
 		if prop == "" || json.Unmarshal(n.Props[prop], &rows) != nil {
 			continue

@@ -5,7 +5,8 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Today | Place |
 |---|---|
 | Number, state, title, board | header and scrolling title. The tab bar stays hidden on the card and gate |
-| Review changes or Open ‹editor›, depending on editor and availability | ••• |
+| Review changes: opens the page Review changes (`factory.changes`) on the device, while the card has its own worktree. Never "Open ‹editor›" for such a card | ••• |
+| **A landed part with no worktree of its own**: no "Review changes" on iPhone and iPad; on the Mac the button opens the editor, as R does | ••• |
 | Open in Agents, Timeline | ••• |
 | Move, Edit, Priority, Wait for a card | ••• |
 | Move → Why (optional) | The focused field and caret stay above the keyboard when the connection notice appears, changes height or disappears. Offline, Move is disabled. Reconnecting keeps the draft until the user presses Move. |

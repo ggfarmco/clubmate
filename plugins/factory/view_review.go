@@ -75,6 +75,9 @@ func (a *app) reviewLabel(ws string, c Card, mac bool) (string, bool) {
 	if !a.seesWork() {
 		return "", false
 	}
+	if !mac {
+		return labelChanges, a.visit != nil && a.hasWorktree(c.ID)
+	}
 	label, _, ok := a.editors.State().ReviewLabel(labelChanges)
 	if a.visit != nil && a.hasWorktree(c.ID) {
 		return labelChanges, true
@@ -82,14 +85,14 @@ func (a *app) reviewLabel(ws string, c Card, mac bool) (string, bool) {
 	if !ok || !a.reviewable(ws, c) {
 		return "", false
 	}
-	if mac && a.reviewListOf(ws, c) != nil {
+	if a.reviewListOf(ws, c) != nil {
 		return labelChanges, true
 	}
 	return label, true
 }
 
 func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, mac bool) []sdui.Node {
-	if a.watches() || !a.seesWork() || !a.reviewable(ws, c) && !a.hasWorktree(c.ID) {
+	if a.watches() || !a.seesWork() || (!mac || !a.reviewable(ws, c)) && !a.hasWorktree(c.ID) {
 		return nil
 	}
 	diff := a.diffLine(ctx, b, c)

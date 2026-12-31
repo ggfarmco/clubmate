@@ -10,6 +10,8 @@ Source: plugins/agents/graphs/{view,nodeview,stepview,trustview}.go, Companion/P
 | Input and Run (⌘ Return), starting and failure | Definition footer |
 | Progress, path, move, edge, session and turn, step output and full output | Run detail. Select a step to inspect its command, directory, result and timing |
 | Approve or refuse a step, continue at the cap, stop, resume, remove | Run controls by status. Phone also has rerun |
+| **A command step runs**: "Open ‹step› output in ‹editor›" (main button, Mac only) and Stop run. On iPhone and iPad Stop run alone | Run header |
+| "Full output in ‹editor›" of a step | Step details, Mac only. iPhone and iPad show the tail of the output |
 | Answer a step or continue an edge on Mac or phone | The answer applies only to the displayed pass. A later pass asks again. |
 
 On Mac, choose **Run graph** in ⌘K to open Graphs in workspace settings. On an untrusted definition, ⌘↩ opens the review sheet. Esc and Return both cancel locally. In the sheet, ⌘↩ confirms the reviewed version. After a successful confirmation the list and definition refresh and Run replaces Trust. A changed definition still requires a new review.

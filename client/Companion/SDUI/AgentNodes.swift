@@ -388,6 +388,14 @@ struct ToolCardLine: View {
     let context: SDUIContext
     @Binding var expanded: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.chatSeat) private var seat
+    @State private var output: Output?
+    @State private var failure: String?
+
+    private struct Output: Identifiable {
+        let id = UUID()
+        let lines: [String]
+    }
 
     private struct Action: Identifiable {
         let action: String
@@ -488,11 +496,20 @@ struct ToolCardLine: View {
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                 }
+                if let failure {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(Color.danger)
+                }
                 if !actions.isEmpty {
                     FlowLayout(spacing: 8) {
                         ForEach(actions) { action in
                             Button {
-                                context.run { await $0.fire(node, .named(action.action, action.value)) }
+                                if action.action == "showAll", let ref = action.value.stringValue, ref.hasPrefix("blob:"), seat?.drawn != nil {
+                                    showAll(ref)
+                                } else {
+                                    context.run { await $0.fire(node, .named(action.action, action.value)) }
+                                }
                             } label: {
                                 Label(action.label, systemImage: action.icon ?? "arrow.up.right")
                                     .font(.footnote.weight(.semibold))
@@ -507,6 +524,39 @@ struct ToolCardLine: View {
                     }
                 }
             }
+        }
+        .sheet(item: $output) { output in
+            NavigationStack {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(output.lines.enumerated()), id: \.offset) { _, line in
+                            Text(line.isEmpty ? " " : line)
+                                .font(.mono(.footnote))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .textSelection(.enabled)
+                    .padding()
+                }
+                .navigationTitle("Output")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { self.output = nil }
+                    }
+                }
+            }
+        }
+    }
+
+    private func showAll(_ ref: String) {
+        guard let seat, let page = seat.drawn?.ref else { return }
+        failure = nil
+        Task {
+            do {
+                let data = try await seat.screens.client.blob(ref, of: page).data
+                output = Output(lines: String(decoding: data, as: UTF8.self).components(separatedBy: "\n"))
+            } catch { failure = error.localizedDescription }
         }
     }
 }

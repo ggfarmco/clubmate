@@ -260,7 +260,6 @@ action agents.graphs.page openMove
 action agents.graphs.page openTurn
 action agents.graphs.page output
 action agents.graphs.page resume
-action agents.graphs.page stepOutput
 action agents.graphs.page stop
 action agents.handoff-form retry
 action agents.handoff-form submit

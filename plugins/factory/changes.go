@@ -110,7 +110,7 @@ func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resu
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	c, err := a.changesCard(ev.WorkspaceID, ev.Params[paramCard])
-	if err != nil || !a.hasWorktree(c.ID) {
+	if err != nil {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	switch ev.Route {
@@ -126,6 +126,10 @@ func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resu
 	if ev.By.Local && a.editors.State().Review != nil {
 		ev.Action = actionReview
 		return a.origin().cardPress(ctx, ev)
+	}
+	// The review tool of the Mac also opens a landed part in the worktree of its parent; this page needs the card's own.
+	if !a.hasWorktree(c.ID) {
+		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	return sdui.Result{Nav: navTo(place{screenChanges, sdui.Params{paramCard: c.ID}})}, nil
 }

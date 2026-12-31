@@ -2156,6 +2156,8 @@ type ToolOfferProps struct {
 	Word    string `json:"word,omitempty"`
 	Until   string `json:"until,omitempty"`
 	Browser bool   `json:"browser,omitempty"`
+	// Quiet is what was offered, for a client that cannot take the offer: it draws one quiet line in place of the card.
+	Quiet string `json:"quiet,omitempty"`
 }
 
 func ToolOffer(id string, p ToolOfferProps) Node {

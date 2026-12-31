@@ -44,7 +44,7 @@ func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.N
 	p.Heading = a.gateQuestion(ws, b, at)
 	p.Left = &sdui.DecisionLeft{ID: id + "/left", Label: "#" + cardNo(c) + " left this gate", Detail: "Now at " + titleOfStep(b, c.Step), Action: actionGateCard}
 	d := a.stepContent(ctx, ws, b, c, s.ID)
-	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(gateBody(id, c.ID, s.ID, d, isFinal(s), a.gateSummary(ws, id, b, c, s.ID, false))...), sdui.HStack())
+	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(gateBody(id, c.ID, s.ID, d, false, isFinal(s), a.gateSummary(ws, id, b, c, s.ID, false))...), sdui.HStack())
 }
 
 func gateHead(b Board, c Card) sdui.DecisionProps {
@@ -94,7 +94,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if result, ok := a.resultNodes(ctx, b, s, c); ok {
 		summary = []sdui.Node{section(result...)}
 	}
-	body = append(body, gateBody(id, c.ID, s.ID, d, r.merges(s), summary)...)
+	body = append(body, gateBody(id, c.ID, s.ID, d, a.hasWorktree(c.ID), r.merges(s), summary)...)
 	body = append(body, opinions...)
 	if n, ok := a.gateWaits(ws, id, b, c, false); ok {
 		body = append(body, n)
@@ -107,7 +107,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(body...), sdui.HStack(buttons...))
 }
 
-func gateBody(id, card, step string, d agentsapi.Decision, merges bool, summary []sdui.Node) []sdui.Node {
+func gateBody(id, card, step string, d agentsapi.Decision, changes, merges bool, summary []sdui.Node) []sdui.Node {
 	row := func(node, label, detail, icon, action string) sdui.Node {
 		return sdui.WithDetail(sdui.WithFill(sdui.WithAction(sdui.Button(id+node, label, icon), action)), detail)
 	}
@@ -124,7 +124,7 @@ func gateBody(id, card, step string, d agentsapi.Decision, merges bool, summary 
 		docs = append(docs, row(node, doc.Title, doc.Rel, "doc.richtext", actionStepDoc))
 		approve = append(approve, row(node, doc.Title, joinRow(labelToApprove, doc.Rel), "doc.richtext", actionStepDoc))
 	}
-	if d.Review {
+	if d.Review && changes {
 		diff := d.Diff
 		if d.DiffPending {
 			diff = readsDiff

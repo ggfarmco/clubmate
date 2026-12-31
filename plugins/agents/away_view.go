@@ -427,6 +427,9 @@ func (p awayPage) row(it news.Item, at string) sdui.TreeItem {
 	if len(it.Acts) > 0 {
 		out.HasChildren, out.Expanded = true, !p.folded(foldRow+it.ID, false)
 		out.Children = phoneActs(it, p.Editors)
+	} else if it.Open.Kind == news.OpenDiff {
+		// The diff opens only on the Mac: a fixed row with no rows below takes no tap and has no chevron.
+		out.HasChildren, out.Fixed = true, true
 	}
 	return out
 }
@@ -437,7 +440,7 @@ func phoneActs(it news.Item, st editorapi.State) []sdui.TreeItem {
 		why = "Why it stopped, and the diff"
 	}
 	var out []sdui.TreeItem
-	if label := awayOpens(it, st); label != "" {
+	if label := awayOpens(it, st); label != "" && it.Open.Kind != news.OpenDiff {
 		out = append(out, sdui.TreeItem{ID: awayOpenID + it.ID, Label: label, Icon: "arrow.right", Caption: why, Action: true})
 	}
 	for _, act := range it.Acts {
