@@ -23,6 +23,8 @@ struct SessionStartForm: View {
     @State private var changed = false
     @State private var visibleHeight: CGFloat = 0
     @State private var titleHeight: CGFloat = 0
+    /// The first line of the title, without the place.
+    @State private var nameHeight: CGFloat = 0
     /// Where the title stands while its settings are open: they close when it moves.
     @State private var titleHeld: Bool?
     @State private var last: (draft: Draft, session: String)?
@@ -59,10 +61,11 @@ struct SessionStartForm: View {
     private var titleInText: Bool { titleHeld ?? titleFitsText }
     private var titleFitsText: Bool { typeSize.isAccessibilitySize && height != .compact && !navigation.windowIsLandscape }
 
-    /// The height left for the field: up to the title, or up to the bar that holds it.
-    private var fieldHeight: CGFloat? {
+    /// The height left for the field: up to the title, or up to the bar that holds it. The place of the title may go under the field.
+    private var fieldRoom: FieldRoom? {
         guard typeSize.isAccessibilitySize else { return nil }
-        return visibleHeight - (titleInText ? titleHeight + 16 : 8)
+        guard titleInText else { return FieldRoom(full: visibleHeight - 8, most: visibleHeight - 8) }
+        return FieldRoom(full: visibleHeight - titleHeight - 16, most: visibleHeight - nameHeight - 16)
     }
 
     var body: some View {
@@ -73,7 +76,7 @@ struct SessionStartForm: View {
         let title = SessionStartTitle(
             agent: selection.selected(in: agents)?["label"]?.stringValue, place: place.label,
             computer: companion.connection(model.ref.workspace.computer)?.computer.name ?? "",
-            wraps: titleInText
+            wraps: titleInText, nameHeight: $nameHeight
         ) {
             titleHeld = titleInText
             choosing = true
@@ -121,7 +124,7 @@ struct SessionStartForm: View {
                          dictation: AgentsPluginInfo.newSession, attachments: $attachments, focused: $focused, caret: caret,
                          session: nil, enabled: true, blocked: blocked,
                          note: changed ? "Message not sent. Send the updated draft." : node.string("note"), canSend: blocked == nil,
-                         sending: sending, maxHeight: fieldHeight, send: submit)
+                         sending: sending, room: fieldRoom, send: submit)
                 .voiceDock()
         }
         // Without the frame a tall field makes this area taller, and the field would never get its limit.
@@ -181,6 +184,7 @@ private struct SessionStartTitle: View {
     let place: String
     let computer: String
     let wraps: Bool
+    @Binding var nameHeight: CGFloat
     let press: () -> Void
 
     private var line: String { agent.map { "New session with \($0)" } ?? "New Session" }
@@ -193,6 +197,7 @@ private struct SessionStartTitle: View {
                     Text(line).font(.headline)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.captionInk)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nameHeight = $0 }
                 Text("in \(Image(systemName: "arrow.triangle.branch")) \(spot)")
                     .font(.caption)
                     .foregroundStyle(Color.captionInk)

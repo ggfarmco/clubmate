@@ -13,16 +13,35 @@ extension Color {
     static var hint: Color { Color(uiColor: .placeholderText) }
 }
 
-/// Offers its content at most this height and keeps the size that the content takes.
-private struct HeightCap: Layout {
-    let height: CGFloat
+/// The heights that the field and its rows may take: `full` leaves all free, `most` only what must stay in view. Two lines of text may go over `full`.
+struct FieldRoom: Equatable {
+    let full: CGFloat
+    let most: CGFloat
+}
+
+/// Offers the field its room. The rows around the text take their height first and the text gets the rest, so nothing here follows from a measured height.
+private struct FieldFit: Layout {
+    let room: FieldRoom?
+    let line: CGFloat
+
+    private func offer(_ width: CGFloat?, _ subviews: Subviews) -> ProposedViewSize {
+        guard let room, let field = subviews.first else { return .init(width: width, height: nil) }
+        let twoLines = field.sizeThatFits(.init(width: width, height: 0)).height + line
+        return .init(width: width, height: max(0, max(room.full, min(room.most, twoLines))))
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(.init(width: proposal.width, height: height)) ?? .zero
+        subviews.first?.sizeThatFits(offer(proposal.width, subviews)) ?? .zero
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: height))
+        subviews.first?.place(at: bounds.origin, proposal: offer(bounds.width, subviews))
+    }
+}
+
+private extension View {
+    func fits(_ room: FieldRoom?) -> some View {
+        FieldFit(room: room, line: UIFont.preferredFont(forTextStyle: .body).lineHeight) { self }
     }
 }
 
@@ -86,8 +105,8 @@ struct ComposerView: View {
     var wide = false
     /// The space beside the row on a narrow screen, when the view around it has none.
     var edge: CGFloat = 12
-    /// The height that the whole composer may take before its text scrolls.
-    var maxHeight: CGFloat?
+    /// The height that the whole composer may take before its text scrolls. In a chat the chat gives it.
+    var room: FieldRoom?
     var hint: String?
     var ask: AskComposer?
     var askChipClose: (String) -> Void = { _ in }
@@ -105,8 +124,6 @@ struct ComposerView: View {
     @State private var choosingFiles = false
     @State private var tooLarge: [String] = []
     @State private var unreadable: [String] = []
-    @State private var wholeHeight: CGFloat = 0
-    @State private var textHeight: CGFloat = 0
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.chatSeat) private var seat
     @Environment(\.ownerTab) private var tab
@@ -125,7 +142,7 @@ struct ComposerView: View {
     @Environment(\.chatFieldGrowth) private var growth
     @Environment(\.chatFieldRoom) private var chatRoom
     private var compactInput: Bool {
-        height == .compact || (maxHeight == nil && horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
+        height == .compact || (room == nil && horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
     }
 
     private var phone: Bool { PadLayout.phoneRow(navigation.layout) }
@@ -240,13 +257,7 @@ struct ComposerView: View {
         hint ?? session?.composerPlaceholder ?? "What should the agent do?"
     }
 
-    private var limited: Bool { maxHeight != nil || chatRoom != nil }
-
-    /// The height left for the text and the hint under `maxHeight`, or in the chat.
-    private var room: CGFloat? {
-        if let chatRoom { return chatRoom.most - (chatRoom.taken - textHeight) }
-        return maxHeight.map { $0 - (wholeHeight - textHeight) }
-    }
+    private var fieldRoom: FieldRoom? { chatRoom ?? room }
 
     /// The circles do not grow with the text, so at the largest text their glyphs stop too.
     private var glyphs: ClosedRange<DynamicTypeSize> { .xSmall ... (phone ? .xxxLarge : .accessibility5) }
@@ -258,14 +269,15 @@ struct ComposerView: View {
 
     /// A hint sizes the empty field, so under a limit one that is too tall gives its place to shorter words.
     @ViewBuilder private var emptyHint: some View {
-        if !limited {
+        if fieldRoom == nil {
             Text(hintWords).wholeText()
         } else {
-            HeightCap(height: ComposerTextView.limit(line: UIFont.preferredFont(forTextStyle: .body).lineHeight, singleLine: compactInput, room: room) + 1) {
-                ViewThatFits(in: .vertical) {
+            ViewThatFits(in: .vertical) {
+                if !compactInput {
                     Text(hintWords).wholeText()
                     Text(hint == nil ? "Describe the task" : "Message").wholeText()
                 }
+                Text("Message").lineLimit(1).minimumScaleFactor(0.5)
             }
         }
     }
@@ -306,7 +318,7 @@ struct ComposerView: View {
                             }
                             // The empty hint sizes the field, so a long one is read whole; a tap under its first line still focuses the editor.
                             ZStack(alignment: .topLeading) {
-                                ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, room: room, field: field)
+                                ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, fits: fieldRoom != nil, field: field)
                                 if draft.isEmpty {
                                     HStack(spacing: 6) {
                                         emptyHint.foregroundStyle(Color.hint)
@@ -316,7 +328,6 @@ struct ComposerView: View {
                                     .accessibilityHidden(true)
                                 }
                             }
-                            .onGeometryChange(for: CGFloat.self) { [limited] in limited ? $0.size.height : 0 } action: { textHeight = $0 }
                             .onGeometryChange(for: CGFloat.self) { [growth] in growth == nil ? 0 : $0.size.height } action: {
                                 growth?.wrappedValue = max(0, $0 - ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight))
                             }
@@ -390,7 +401,7 @@ struct ComposerView: View {
             .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? PadLayout.margin - 4 : edge)
             .padding(.bottom, 8)
             .chatColumn()
-            .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { wholeHeight = $0 }
+            .fits(fieldRoom)
         }
     }
 

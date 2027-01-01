@@ -18,9 +18,9 @@ struct DockRoom: Equatable {
     private static let floor: CGFloat = 64
 
     /// The height for the text of a card, or nil when so little is left that the whole card scrolls. `least` is wanted
-    /// before the chat over the card shows.
-    func text(foot: CGFloat, around: CGFloat, least: CGFloat) -> CGFloat? {
-        guard let free = [most, whole].first(where: { $0 - foot - around >= min(least, Self.floor) }) else { return nil }
+    /// before the chat over the card shows. `start` is the part of the text that must be in view over the answers.
+    func text(foot: CGFloat, around: CGFloat, least: CGFloat, start: CGFloat?) -> CGFloat? {
+        guard let free = [most, whole].first(where: { $0 - foot - around >= start ?? min(least, Self.floor) }) else { return nil }
         return min(free - foot - around, max(wish - foot - around, least))
     }
 
@@ -44,10 +44,13 @@ struct PinnedAnswers<Text: View, Foot: View>: View {
 
     /// The padding of the card around both parts.
     let around: CGFloat
+    /// At the accessibility sizes this much of the text shows over the answers, or the whole card scrolls.
+    var start: CGFloat?
     @ViewBuilder let text: Text
     @ViewBuilder let foot: Foot
 
     @Environment(\.dockRoom) private var room
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var least: CGFloat = 96
     @State private var textHeight: CGFloat?
     @State private var footHeight: CGFloat = 0
@@ -60,9 +63,16 @@ struct PinnedAnswers<Text: View, Foot: View>: View {
         let view: CGFloat?
     }
 
+    /// The soft edge must not cover the part that has to be read.
+    private var needed: CGFloat? {
+        guard typeSize.isAccessibilitySize, let start else { return nil }
+        return min(start + edge, textHeight ?? .infinity)
+    }
+
     var body: some View {
         if let room {
-            let cap = room.text(foot: footHeight, around: around + gap, least: min(least, textHeight ?? least))
+            let needed = needed
+            let cap = room.text(foot: footHeight, around: around + gap, least: max(min(least, textHeight ?? least), needed ?? 0), start: needed)
             VStack(alignment: .leading, spacing: gap) {
                 ScrollViewReader { proxy in
                     ScrollView {

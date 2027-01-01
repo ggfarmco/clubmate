@@ -8,7 +8,7 @@ extension EnvironmentValues {
     @Entry var chatEditorFocus: Binding<Bool>?
     @Entry var hideChatHeader = false
     @Entry var chatFieldGrowth: Binding<CGFloat>?
-    @Entry var chatFieldRoom: ChatFieldRoom?
+    @Entry var chatFieldRoom: FieldRoom?
     @Entry var chatSeat: ScreenSeat?
     @Entry var chatAsideAction: String?
     /// The transcript that offers Ask a person, without its rows.
@@ -16,12 +16,6 @@ extension EnvironmentValues {
     @Entry var materialTarget: Binding<String?>?
     /// Only for the header of a chat with no session menu: Stop stands there.
     @Entry var chatStop: ChatStop?
-}
-
-/// The height that the field and its rows may take, and the height that they have.
-struct ChatFieldRoom: Equatable {
-    let most: CGFloat
-    let taken: CGFloat
 }
 
 /// Asks before it stops the turn, and then stops it.
@@ -361,9 +355,10 @@ struct ChatBody: View {
     }
 
     /// At the largest text six lines are taller than the chat over the keyboard. With a queue the field has one line there.
-    private var fieldRoom: ChatFieldRoom? {
-        guard typeSize.isAccessibilitySize, height != .compact, queue.isEmpty, PadLayout.phoneRow(navigation.layout), let chatHeight else { return nil }
-        return ChatFieldRoom(most: chatHeight - headHeight - 8, taken: fieldHeight)
+    private var fieldRoom: FieldRoom? {
+        guard typeSize.isAccessibilitySize, height != .compact, PadLayout.phoneRow(navigation.layout), let chatHeight else { return nil }
+        let room = chatHeight - headHeight - 8
+        return FieldRoom(full: room, most: room)
     }
 
     /// All that is free for the rows over the field.
