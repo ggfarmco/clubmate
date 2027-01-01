@@ -328,11 +328,6 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 		var set acp.SetSessionConfigOptionRequest
 		_ = json.Unmarshal(params, &set)
 		return acp.SetSessionConfigOptionResponse{ConfigOptions: a.setConfig(set.ConfigID, set.Value)}, nil
-	case acp.MethodSessionRewind:
-		var rewind acp.RewindRequest
-		_ = json.Unmarshal(params, &rewind)
-		a.update(rewind.SessionID, map[string]any{"sessionUpdate": harness.UpdateSessionRewound, "cursorId": rewind.CursorID})
-		return struct{}{}, nil
 	case acp.MethodSessionClose, acp.MethodSessionDelete:
 		time.Sleep(time.Duration(a.script.CloseSleep) * time.Millisecond)
 		return struct{}{}, nil

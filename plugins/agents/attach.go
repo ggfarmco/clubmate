@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/harness"
 )
@@ -153,12 +154,7 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 	defer cancel()
 	dial, hangUp := context.WithTimeout(turn, attachTimeout)
 	defer hangUp()
-	extra := rec.Reads
-	if rec.Night == "" && rec.RepoPath == "" && p.caps.ExtraDirs {
-		if workspace, err := a.host.GetWorkspace(ctx, rec.Workspace); err == nil {
-			_, extra, _ = workRoot(workspace)
-		}
-	}
+	extra := extraDirs(ctx, a.host, p, rec)
 	if rec.AgentSessionID != "" && (prompted || rec.Aside != nil) {
 		err := a.resumeOn(ctx, dial, s, p, rec, extra)
 		if err == nil {
@@ -224,6 +220,16 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 	configs, failed := a.applyConfigs(ctx, s, res.ConfigOptions, withStart(starts, value))
 	reportStart(s, configs, starts, failed)
 	return p, nil
+}
+
+func extraDirs(ctx context.Context, host *pluginsdk.Host, p *agentProc, rec record) []string {
+	if rec.Night == "" && rec.RepoPath == "" && p.caps.ExtraDirs {
+		if workspace, err := host.GetWorkspace(ctx, rec.Workspace); err == nil {
+			_, extra, _ := workRoot(workspace)
+			return extra
+		}
+	}
+	return rec.Reads
 }
 
 func (a *app) readyProc(s *session) (*agentProc, record, bool) {

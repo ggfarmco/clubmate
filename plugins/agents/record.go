@@ -147,6 +147,8 @@ type turnStop struct {
 }
 
 type turnQueueSection struct {
+	// replaced is the point of the prompt that the last rewind dropped, until the next prompt takes it. The log restores it.
+	replaced     rewindPoint
 	Served       *agentsapi.Served `json:"-"`
 	Queue        []queuedPrompt    `json:"queue,omitempty"`
 	QueueSpilled bool              `json:"queueSpilled,omitempty"`

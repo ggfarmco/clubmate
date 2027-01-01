@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,9 +22,13 @@ const (
 
 var (
 	errNoRewindTurn  = errors.New("no prompt with that turn number in this session")
-	errNoRewindPoint = errors.New("this message has no rewind point: only a Claude session on claude-agent-acp 0.118.0 or later can rewind, and not to its first message, a slash command or a message sent before Clubmate restarted the agent")
-	errRewindWorking = errors.New("the agent is working: stop the turn first, then rewind")
+	errNoRewindPoint = errors.New("this message has no rewind point: only a Claude session can rewind, and not to its first message, a slash command or a message sent before Clubmate restarted the agent")
+	errRewindWorking = errors.New("the agent is working or runs a background task: stop it first, then rewind")
 )
+
+type rewindPoint struct{ cursor, thread string }
+
+func (t *turnQueueSection) forgetReplaced() { t.replaced = rewindPoint{} }
 
 type rewindArgs struct {
 	Session string `json:"session"`
@@ -36,16 +41,17 @@ type rewindReply struct {
 	Text    string `json:"text"`
 }
 
-func (s *session) applyCursor(turn int, payload json.RawMessage) {
+// applyCursor stores or takes back the rewind point that the agent announced. It tells touch each entry that it changed.
+func applyCursor(entries []*entry, turn int, payload json.RawMessage, touch func(*entry)) {
 	var u harness.CursorUpdate
 	if json.Unmarshal(payload, &u) != nil || u.CursorID == "" {
 		return
 	}
-	if u.Capabilities == nil || u.Capabilities.Rewind == nil {
-		for _, en := range s.entries {
+	if u.Capabilities == nil || u.Capabilities.Fork == nil {
+		for _, en := range entries {
 			if en.cursor == u.CursorID {
 				en.cursor = ""
-				s.touch(en)
+				touch(en)
 			}
 		}
 		return
@@ -54,7 +60,7 @@ func (s *session) applyCursor(turn int, payload json.RawMessage) {
 		return
 	}
 	var last *entry
-	for _, en := range slices.Backward(s.entries) {
+	for _, en := range slices.Backward(entries) {
 		if en.Kind == entryUser {
 			last = en
 			break
@@ -64,7 +70,18 @@ func (s *session) applyCursor(turn int, payload json.RawMessage) {
 		return
 	}
 	last.cursor = u.CursorID
-	s.touch(last)
+	touch(last)
+}
+
+// takeCursor gives the first prompt after a rewind the point of the prompt it replaces: the agent gives it none, and the
+// history before both is the same.
+func takeCursor(en *entry, text string, replaced *rewindPoint) {
+	// A steered prompt and a gate message have ids of their own.
+	if replaced.cursor == "" || en.ID != promptEntryID(en.Turn) || strings.HasPrefix(strings.TrimSpace(text), "/") {
+		return
+	}
+	en.cursor, en.cursorThread = replaced.cursor, replaced.thread
+	*replaced = rewindPoint{}
 }
 
 func reindex(index map[string]int, entries []*entry) {
@@ -84,6 +101,12 @@ func (s *session) applyRewound(payload json.RawMessage) {
 		return
 	}
 	from := s.entries[i].Turn
+	s.rec.replaced = rewindPoint{cursor: u.CursorID, thread: cmp.Or(s.entries[i].cursorThread, u.Thread)}
+	for _, en := range s.entries {
+		if en.cursor != "" && en.cursorThread == "" {
+			en.cursorThread = u.Thread
+		}
+	}
 	s.entries = slices.DeleteFunc(s.entries, func(en *entry) bool { return en.Turn >= from })
 	reindex(s.index, s.entries)
 	for id, turn := range s.openTools {
@@ -111,12 +134,12 @@ func (a *app) rewindCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 func (a *app) rewind(ctx context.Context, s *session, turn int, device string) (rewindReply, error) {
 	s.mu.Lock()
 	s.loadLocked()
-	var cursor, text string
+	var cursor, thread, text string
 	i, found := s.index[key(entryUser, promptEntryID(turn))]
 	if found {
-		cursor, text = s.entries[i].cursor, s.entries[i].Text
+		cursor, thread, text = s.entries[i].cursor, s.entries[i].cursorThread, s.entries[i].Text
 	}
-	working := s.workingLocked()
+	working := s.busyLocked()
 	s.mu.Unlock()
 	switch {
 	case !found:
@@ -130,11 +153,10 @@ func (a *app) rewind(ctx context.Context, s *session, turn int, device string) (
 	if err != nil {
 		return rewindReply{}, err
 	}
-	r, ok := p.conn.(harness.Rewinder)
-	if !ok {
+	if !p.caps.Fork {
 		return rewindReply{}, errNoRewindPoint
 	}
-	if err := r.Rewind(ctx, agentID, cursor); err != nil {
+	if err := a.forkBefore(ctx, s, p, cmp.Or(thread, agentID), cursor); err != nil {
 		return rewindReply{}, err
 	}
 	s.mu.Lock()
@@ -153,4 +175,38 @@ func (a *app) rewindAct(ctx context.Context, s *session, ev pluginsdk.UIEvent) e
 	}
 	_, err := a.rewind(ctx, s, v.Turn, ev.By.Device)
 	return err
+}
+
+// forkBefore moves the session to a copy of thread that ends before cursor. Claude cannot cut a thread for a client of
+// ACP v1, so the session takes a new one. The old one stays on disk: the older cursors point into it.
+func (a *app) forkBefore(ctx context.Context, s *session, p *agentProc, thread, cursor string) error {
+	// A turn that starts now waits here and then runs on the new thread.
+	s.attachMu.Lock()
+	defer s.attachMu.Unlock()
+	rec := s.snapshot()
+	mode, values := s.settings()
+	sp, hookDir := a.sessionParams(ctx, rec)
+	slots := a.resources.Enabled()
+	in := p.openInput(rec, sp, extraDirs(ctx, a.host, p, rec))
+	in.Fork, in.Cursor = thread, cursor
+	dial, cancel := context.WithTimeout(ctx, attachTimeout)
+	defer cancel()
+	opened, err := p.conn.Open(dial, in)
+	if err != nil {
+		return err
+	}
+	old := rec.AgentSessionID
+	if !p.register(opened.SessionID, s) {
+		a.closeThread(p, opened.SessionID)
+		return errClosed
+	}
+	p.unregister(old)
+	a.closeThread(p, old)
+	s.mu.Lock()
+	s.hookLocked(hookDir, slots)
+	s.recordLocked(s.actor(), kindNew, opened.Record)
+	s.recordLocked(actorClubmate, kindUpdate, harness.SessionRewound{SessionUpdate: harness.UpdateSessionRewound, CursorID: cursor, Thread: old})
+	s.mu.Unlock()
+	a.notes.persist(ctx, s)
+	return a.resumeModes(ctx, s, p, s.snapshot(), hookDir, opened.Record, mode, values)
 }

@@ -40,10 +40,6 @@ type Events interface {
 
 // The interfaces below are what only some agents can do. A caller asks the Conn for them.
 
-type Rewinder interface {
-	Rewind(ctx context.Context, thread, cursor string) error
-}
-
 type Compacter interface {
 	Compact(ctx context.Context, thread string) error
 }
@@ -148,6 +144,8 @@ type McpServer struct {
 type OpenInput struct {
 	Resume string
 	Fork   string
+	// Cursor, with Fork, ends the copy before that session cursor.
+	Cursor string
 	Cwd    string
 	Dirs   []string
 	// GitDirs are the git folder of the worktree and the one that all worktrees share. An agent with a sandbox of its own must let a session write there.

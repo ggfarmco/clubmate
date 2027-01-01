@@ -33,7 +33,7 @@ A harness is a program that runs an agent session, such as Claude Code or Codex.
 | `ModeLister`, `ModeLabeler` | the modes before the first session, and their names |
 | `ContextReader`, `Usage`, `LimitReader` | the context, the tokens, the limits of the account |
 | `Timed` | how to read the times of its tool calls. Without it a very short call has no known time |
-| `harness.Rewinder`, `Compacter`, `SignIner`, `QuotaReader`, `ModelLister`, `TextRunner` | calls that only some connections have |
+| `harness.Compacter`, `SignIner`, `QuotaReader`, `ModelLister`, `TextRunner` | calls that only some connections have |
 
 `Resume`, `Fork`, `Steer` and `ExtraDirs` are not interfaces: the process tells them in `Info.Caps`.
 

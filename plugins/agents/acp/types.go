@@ -16,7 +16,6 @@ const (
 	MethodSessionFork       = "session/fork"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
-	MethodSessionRewind     = "session/rewind"
 	MethodSessionClose      = "session/close"
 	MethodSessionDelete     = "session/delete"
 	MethodSessionSetMode    = "session/set_mode"
@@ -77,7 +76,6 @@ type ClientSessionCapabilities struct {
 	Compaction    *harness.Capability        `json:"compaction,omitempty"`
 	ConfigOptions *ConfigOptionsCapabilities `json:"configOptions,omitempty"`
 	Cursors       *harness.Capability        `json:"cursors,omitempty"`
-	Rewind        *harness.Capability        `json:"rewind,omitempty"`
 }
 
 type ConfigOptionsCapabilities struct {
@@ -188,6 +186,8 @@ type ForkSessionRequest struct {
 	McpServers            []harness.McpServer `json:"mcpServers"`
 	SystemPrompt          *SystemPrompt       `json:"systemPrompt,omitempty"`
 	Meta                  any                 `json:"_meta,omitempty"`
+	// CursorID cuts the copy before a session cursor. It is empty for a copy of the whole session.
+	CursorID string `json:"cursorId,omitempty"`
 }
 
 type ForkSessionResponse = NewSessionResponse
@@ -224,11 +224,6 @@ type PromptRequest struct {
 
 type PromptResponse struct {
 	StopReason string `json:"stopReason"`
-}
-
-type RewindRequest struct {
-	SessionID string `json:"sessionId"`
-	CursorID  string `json:"cursorId"`
 }
 
 type CancelRequestNotification struct {

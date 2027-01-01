@@ -174,6 +174,8 @@ type entry struct {
 	Ask         string       `json:"-"`
 	Ran         bool         `json:"-"`
 	answeredBy  string
+	// cursorThread is the agent thread of cursor, empty for the thread that the session has now.
+	cursorThread string
 	// answers says that the prompt has the answers of the user, in the words of Clubmate.
 	answers    bool
 	replied    bool
@@ -1010,6 +1012,7 @@ func (s *session) applyPrompt(e envelope) {
 		t.userPrompted = t.userPrompted || e.Actor == actorUser && !req.Relayed
 	}
 	en := s.upsert(entryUser, id, e.Turn)
+	takeCursor(en, req.text(), &s.rec.replaced)
 	if req.FromTitle != "" && !slices.Contains(s.senders, req.FromTitle) {
 		s.senders = append(s.senders, req.FromTitle)
 	}
@@ -1124,7 +1127,8 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 	case harness.UpdateSessionInfo:
 		var u harness.SessionInfoUpdate
 		if json.Unmarshal(payload, &u) == nil && !s.rec.TitleSet && u.Title != nil && *u.Title != "" && !slices.Contains(s.senders, titleOf(*u.Title)) {
-			s.rec.Title = titleOf(*u.Title)
+			// Claude names the copy that a rewind makes after its source.
+			s.rec.Title = titleOf(strings.TrimSuffix(*u.Title, " (fork)"))
 		}
 	case harness.UpdateSubagent:
 		s.announceSubagent(nil, turn, payload)
@@ -1146,7 +1150,7 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 		s.applyCompaction(head.SessionUpdate, turn, payload)
 		s.stepAt = s.at
 	case harness.UpdateCursor:
-		s.applyCursor(turn, payload)
+		applyCursor(s.entries, turn, payload, s.touch)
 	case harness.UpdateSessionRewound:
 		s.applyRewound(payload)
 	}

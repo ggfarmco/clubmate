@@ -31,7 +31,6 @@ type conn struct {
 }
 
 var (
-	_ harness.Rewinder = (*conn)(nil)
 	_ harness.SignIner = (*conn)(nil)
 )
 
@@ -50,7 +49,7 @@ func (c *conn) Init(ctx context.Context) (harness.Info, error) {
 	req := acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersion,
 		ClientCapabilities: acp.ClientCapabilities{
-			Session:     acp.ClientSessionCapabilities{Notices: can, Compaction: can, ConfigOptions: &acp.ConfigOptionsCapabilities{Boolean: can}, Cursors: can, Rewind: can},
+			Session:     acp.ClientSessionCapabilities{Notices: can, Compaction: can, ConfigOptions: &acp.ConfigOptionsCapabilities{Boolean: can}, Cursors: can},
 			Auth:        &acp.AuthCapabilities{Terminal: true},
 			Subagents:   can,
 			Elicitation: &acp.ElicitationCapabilities{Form: can, URL: can},
@@ -88,7 +87,7 @@ func (c *conn) Open(ctx context.Context, in harness.OpenInput) (harness.Opened, 
 	case in.Resume != "":
 		method, params = acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: in.Resume, Cwd: in.Cwd, AdditionalDirectories: in.Dirs, McpServers: in.MCP, Meta: start.Meta, SystemPrompt: start.SystemPrompt}
 	case in.Fork != "":
-		method, params = acp.MethodSessionFork, acp.ForkSessionRequest{SessionID: in.Fork, Cwd: in.Cwd, AdditionalDirectories: in.Dirs, McpServers: in.MCP, Meta: start.Meta, SystemPrompt: start.SystemPrompt}
+		method, params = acp.MethodSessionFork, acp.ForkSessionRequest{SessionID: in.Fork, Cwd: in.Cwd, AdditionalDirectories: in.Dirs, McpServers: in.MCP, Meta: start.Meta, SystemPrompt: start.SystemPrompt, CursorID: in.Cursor}
 	}
 	var raw json.RawMessage
 	if err := c.rpc.Call(ctx, method, params, &raw); err != nil {
@@ -179,13 +178,6 @@ func (c *conn) Close(ctx context.Context, thread string, forget bool) error {
 		errs = append(errs, c.rpc.Call(ctx, acp.MethodSessionDelete, req, nil))
 	}
 	return errors.Join(errs...)
-}
-
-func (c *conn) Rewind(ctx context.Context, thread, cursor string) error {
-	if err := c.rpc.Call(ctx, acp.MethodSessionRewind, acp.RewindRequest{SessionID: thread, CursorID: cursor}, nil); err != nil {
-		return fmt.Errorf("%s: %w", acp.MethodSessionRewind, err)
-	}
-	return nil
 }
 
 func (c *conn) SignIn(ctx context.Context, method string, _ func(harness.SignInStep) error) error {

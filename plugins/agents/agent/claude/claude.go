@@ -26,7 +26,7 @@ import (
 const (
 	ID            = "claude"
 	Package       = "@agentclientprotocol/claude-agent-acp"
-	Version       = "0.119.2"
+	Version       = "0.120.1"
 	SDK           = "@anthropic-ai/claude-agent-sdk"
 	SDKVersion    = "0.3.355"
 	Bin           = "claude-agent-acp"

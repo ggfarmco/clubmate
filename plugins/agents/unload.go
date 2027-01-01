@@ -69,6 +69,8 @@ func (s *session) unloadLocked() {
 	s.log.Flush()
 	s.transcriptState = transcriptState{index: map[string]int{}}
 	s.sent.TakeLost()
+	// The replay of the log finds the point again.
+	s.rec.forgetReplaced()
 	s.loaded = false
 }
 

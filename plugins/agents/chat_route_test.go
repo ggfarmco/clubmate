@@ -154,8 +154,8 @@ func act(t *testing.T, s *testutil.OpenScreen, node, action string, value any) c
 
 func TestTheWordsOfARewoundMessageWaitForAClient(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{
-		{"match": "REWIND", "update": map[string]any{"sessionUpdate": "cursor_update", "cursorId": "before:c1", "capabilities": map[string]any{"rewind": map[string]any{}}}},
+	f := start(t, map[string]any{"resume": true, "fork": true, "prompt": []map[string]any{
+		{"match": "REWIND", "update": map[string]any{"sessionUpdate": "cursor_update", "cursorId": "before:c1", "capabilities": map[string]any{"fork": map[string]any{}}}},
 		{"echo": true},
 	}})
 	ws := f.workspace(t, newRepo(t))

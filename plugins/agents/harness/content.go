@@ -157,11 +157,14 @@ type CursorUpdate struct {
 }
 
 type CursorCapabilities struct {
-	Rewind *Capability `json:"rewind,omitempty"`
+	Fork *Capability `json:"fork,omitempty"`
 }
 
 type SessionRewound struct {
-	CursorID string `json:"cursorId"`
+	SessionUpdate string `json:"sessionUpdate"`
+	CursorID      string `json:"cursorId"`
+	// Thread is the agent thread that the session left. The older cursors belong to it.
+	Thread string `json:"thread,omitempty"`
 }
 
 type SubagentUpdate struct {
