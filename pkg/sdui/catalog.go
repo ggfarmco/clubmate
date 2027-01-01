@@ -133,8 +133,11 @@ var (
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "hint": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "phoneOnly": isBool, "dot": oneOf(badgeTones), "dotHelp": isString, "help": isString,
 		"lead": isString, "excerpt": isString, "preview": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
-		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
-		"grid":   gridCheck,
+		"cells": maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
+		"grid":  gridCheck,
+		"devices": listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{
+			"id": nonEmptyString, "label": isString, "icon": isString, "connected": isBool, "lastSeen": timeString, "host": isString, "opens": oneOf([]string{OpensConnections}),
+		})),
 		"avatar": objectCheck([]string{"text"}, map[string]propCheck{"text": nonEmptyString, "colour": oneOf(avatarColours)}),
 	}
 	itemRequired = []string{"id", "label"}
@@ -381,7 +384,7 @@ var (
 		},
 		"list": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "notices": arrayOf(recordProps), "activity": recordProps, "materials": arrayOf(recordProps), "anchors": recordProps, "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString, "keyCursor": isBool, "cursorIdle": isBool, "lead": isString, "phoneItems": phoneItemsCheck}),
+			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "notices": arrayOf(recordProps), "activity": recordProps, "materials": arrayOf(recordProps), "anchors": recordProps, "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString, "keyCursor": isBool, "cursorIdle": isBool, "keepOrder": isBool, "lead": isString, "phoneItems": phoneItemsCheck}),
 			children:    noChildren,
 			interactive: true,
 		},

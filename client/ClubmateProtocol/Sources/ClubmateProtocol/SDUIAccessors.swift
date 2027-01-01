@@ -126,6 +126,35 @@ public struct SDUIGridLine: Sendable, Equatable, Identifiable {
     }
 }
 
+/// A device of the person of a list row, on its own line under the row.
+public struct SDUIItemDevice: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String
+    public let icon: String
+    public let connected: Bool
+    public let lastSeen: Date?
+    /// What this line is when it is the computer itself, which takes the connections.
+    public let host: String?
+    public let opensConnections: Bool
+
+    public init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+        self.id = id
+        self.label = label
+        icon = fields["icon"]?.stringValue ?? "iphone"
+        connected = fields["connected"]?.boolValue ?? false
+        lastSeen = fields["lastSeen"]?.stringValue.flatMap(Date.parseRFC3339)
+        host = fields["host"]?.stringValue
+        opensConnections = fields["opens"]?.stringValue == "connections"
+    }
+
+    public func presence(now: Date) -> String {
+        if let host { return host }
+        if connected { return "Connected" }
+        return lastSeen.map { "Last seen \(ShortAge.since($0, now: now)) ago" } ?? "Never connected"
+    }
+}
+
 public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let id: String
     public let label: String
@@ -158,6 +187,13 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let under: Bool
     public let grid: SDUIItemGrid?
     public let avatar: SDUIAvatar?
+    public let devices: [SDUIItemDevice]
+
+    /// The rows in the order of `ids`, then the new ones: a row does not move while a person reads the list.
+    public static func keeping(_ ids: [String], _ items: [SDUIItem]) -> [SDUIItem] {
+        let places = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return items.enumerated().sorted { (places[$0.element.id] ?? ids.count, $0.offset) < (places[$1.element.id] ?? ids.count, $1.offset) }.map(\.element)
+    }
 
     public static let separator = " · "
 
@@ -183,6 +219,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         under = fields["under"]?.boolValue ?? false
         grid = SDUIItemGrid(fields["grid"])
         avatar = SDUIAvatar(fields["avatar"])
+        devices = fields["devices"]?.arrayValue?.compactMap(SDUIItemDevice.init) ?? []
         detail = Self.detail(fields["detail"]?.stringValue, after: lead)
         icon = fields["icon"]?.stringValue
         badge = fields["badge"]?.stringValue
@@ -1367,6 +1404,7 @@ extension SDUINode {
     }
 
     public var pickLocal: Bool { bool("pickLocal") == true }
+    public var keepsOrder: Bool { bool("keepOrder") == true }
     public var pageKeys: Bool { bool("pageKeys") == true }
 
     public func listFilter() -> SDUIListFilter? {

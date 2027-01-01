@@ -87,6 +87,55 @@ func (o outsideBoards) mark() string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// connectedFirst has the people with a device on the line before the others. The handles keep their order in both groups.
+func (pg peoplePage) connectedFirst() []contract.PersonAccess {
+	out := slices.Clone(pg.list.People)
+	slices.SortStableFunc(out, func(a, b contract.PersonAccess) int {
+		return cmp.Compare(offline(pg.devices[a.ID]), offline(pg.devices[b.ID]))
+	})
+	return out
+}
+
+func offline(devices []deviceView) int {
+	if anyConnected(devices) {
+		return 0
+	}
+	return 1
+}
+
+func anyConnected(devices []deviceView) bool {
+	return slices.ContainsFunc(devices, func(d deviceView) bool { return d.Connected })
+}
+
+func (d deviceView) label() string { return cmp.Or(d.Name, d.Model, "Unnamed device") }
+
+func (d deviceView) icon() string {
+	switch {
+	case d.Model == macModel:
+		return "laptopcomputer"
+	case strings.Contains(strings.ToLower(d.Name+" "+d.Model), "ipad"):
+		return "ipad"
+	}
+	return "iphone"
+}
+
+func computerIcon(model string) string {
+	switch model {
+	case modelLaptop:
+		return "laptopcomputer"
+	case modelServer:
+		return "server.rack"
+	}
+	return "desktopcomputer"
+}
+
+func hostWord(model string) string {
+	if model == modelServer {
+		return "Host server"
+	}
+	return "Host Mac"
+}
+
 func presetCode(name string) string { return name[:1] }
 
 func presetLabel(name string) string {

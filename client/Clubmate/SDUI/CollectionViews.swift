@@ -176,6 +176,7 @@ struct ListNodeView: View {
     @State private var cursor: String?
     @State private var query = ""
     @State private var search: Task<Void, Never>?
+    @State private var order: [String] = []
     @FocusState private var focused: Bool
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiDispatch) private var dispatch
@@ -192,6 +193,7 @@ struct ListNodeView: View {
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.sduiSheet) private var sheet
     @Environment(\.sduiUnderRow) private var underRow
+    @Environment(\.openConnections) private var openConnections
     @Environment(\.theme) private var theme
 
     private var sheetRow: Bool { sheet && !underRow }
@@ -228,7 +230,7 @@ struct ListNodeView: View {
     }
 
     private var items: [SDUIItem] {
-        let all = allItems.filter { !$0.phoneOnly }
+        let all = SDUIItem.keeping(order, allItems.filter { !$0.phoneOnly })
         guard let rowPicked, all.contains(where: { $0.hiddenOn != nil }) else { return all }
         return SDUIItem.visible(all, on: rowPicked.page ?? all.first { $0.id == node.string("marked") }?.activity)
     }
@@ -283,10 +285,17 @@ struct ListNodeView: View {
             GridRowsView(node: node)
         } else if pageCursor {
             pagedRows
+        } else if node.keepsOrder {
+            rowsBody
+                .onChange(of: allItems.map(\.id), initial: true) { order = SDUIItem.keeping(order, allItems).map(\.id) }
         } else {
             rowsBody
         }
     }
+
+    private var people: Bool { allItems.contains { !$0.devices.isEmpty } }
+
+    private var chevrons: Bool { openConnections != nil && allItems.contains { $0.devices.contains(where: \.opensConnections) } }
 
     private var pagedRows: some View {
         rowStack
@@ -416,7 +425,9 @@ struct ListNodeView: View {
             select(item.id)
         }
         return Group {
-            if !item.cells.isEmpty {
+            if people {
+                PersonRow(item: item, ruled: ruled, selected: current, active: active, cursor: outlined, chevrons: chevrons, action: press)
+            } else if !item.cells.isEmpty {
                 CellsRow(item: item, ruled: ruled, selected: current, active: active, cursor: outlined, takes: takes, action: press)
             } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, takes: takes, action: press)
@@ -528,7 +539,9 @@ struct ListNodeView: View {
         }
         switch TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift), option: flags.contains(.option)) {
         case .move(let delta):
-            let ids = rows.map { TreeRow(id: $0.id, depth: 0, parent: nil, hasChildren: false, expanded: false) }
+            // A step picks the row, and a disabled one takes no pick: the cursor would stay before it.
+            let steps = picking || starting ? rows : rows.filter { !$0.disabled }
+            let ids = steps.map { TreeRow(id: $0.id, depth: 0, parent: nil, hasChildren: false, expanded: false) }
             guard let id = TreeCursor.move(picking || starting ? cursor ?? selected : selected, by: delta, in: ids) else { return true }
             if picking || starting {
                 cursor = id

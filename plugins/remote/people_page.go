@@ -33,6 +33,9 @@ const (
 	formNew      = "new"
 	formEdit     = "edit"
 
+	// hostLine is the line of this computer among the devices of the owner.
+	hostLine = "host"
+
 	byLink = "copy"
 	byQR   = "qr"
 
@@ -55,6 +58,7 @@ type peoplePage struct {
 	by       string
 	space    string
 	computer string
+	model    string
 	spaces   map[string]string
 	list     contract.InviteList
 	boards   []boardName
@@ -270,7 +274,8 @@ func peopleOn(title string, n sdui.Node) sdui.Screen {
 
 // peopleOf reads the page as the person who looks, so it names only the workspaces and the boards that they see.
 func (a *app) peopleOf(ctx context.Context, by contract.Subject, workspace string, withBoards bool) (peoplePage, error) {
-	pg := peoplePage{by: by.Person, computer: cmp.Or(a.ident.get().Name, "this computer"), spaces: map[string]string{}, devices: map[string][]deviceView{}}
+	comp := a.ident.get()
+	pg := peoplePage{by: by.Person, computer: cmp.Or(comp.Name, "this computer"), model: comp.Model, spaces: map[string]string{}, devices: map[string][]deviceView{}}
 	var err error
 	if pg.list, err = askCore[contract.InviteList](ctx, a.srv.ask, contract.MethodInviteList, contract.InviteListParams{By: &by, Workspace: workspace}); err != nil {
 		return pg, err
@@ -284,9 +289,11 @@ func (a *app) peopleOf(ctx context.Context, by contract.Subject, workspace strin
 	}
 	pg.space = cmp.Or(pg.spaces[workspace], "this workspace")
 	for _, d := range a.srv.devices.list() {
+		person := contract.PersonOwner
 		if d.guest() {
-			pg.devices[d.Person] = append(pg.devices[d.Person], a.viewOf(d))
+			person = d.Person
 		}
+		pg.devices[person] = append(pg.devices[person], a.viewOf(d))
 	}
 	if withBoards {
 		if pg.boards, err = a.srv.boardNames(ctx, workspace); err != nil {

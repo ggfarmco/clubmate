@@ -75,10 +75,14 @@ Source: `plugins/remote/people_view.go`, route `remote.people`. One page for all
 
 | Today | Place |
 |---|---|
-| "No people yet", "Invite somebody to work in ‹workspace› from their own computer or phone.", "Invite" and nothing else | page with nobody |
-| "‹workspace› on ‹computer›", "Invite" | head of the list |
+| "‹workspace› on ‹computer›", "Invite"; the same when nobody was invited | head of the list |
 | "‹name› on ‹device›", "Requests access to ‹workspace› on ‹computer› · ‹preset›", "Review code" | amber card for each waiting request |
-| "‹name› @‹handle›", "‹preset› · Modified · Ask about: ‹text›", "Connected" with a green dot or "Not connected"; "(you)" at an admin's own row; "Find a person" from 8 people | list |
+| The owner: "You", "Owner · All workspaces on ‹computer›"; under it this computer ("This Mac" on that Mac, "Host Mac" or "Host server" elsewhere, no dot) and each own device. It opens no page | first row of the list, always |
+| The owner for an admin: "‹computer› owner", "Connected" or "Not connected", no devices | first row of the list |
+| "‹name› @‹handle›", "‹preset› · Modified · Ask about: ‹text›"; "(you)" at an admin's own row; "Not connected" at the name of a person with no device. Connected people first, then by handle; the order stays while the page is open | list |
+| A device of a person: symbol, name, a dot with "Connected" (green), "Last seen ‹time› ago" or "Never connected"; under the name when it does not fit beside it | line under the person |
+| A press on an own device or on this computer opens Connections at that device; chevron, tooltip "Open ‹device› in Connections". Only on the Mac that has the workspace; elsewhere the line has no chevron | line under "You" |
+| "Find a person" from 8 people, the owner counted | over the list |
 | "Open invitations": "‹name› @‹handle›", "‹preset› · one use · made ‹time› ago" or "Too old", "Take back" | under the list |
 | Name, handle, preset, Ask about, "Edit access"; "Across ‹workspace›", "Boards" (for an admin also "‹1› board outside this list – ‹rights›"), "Devices"; "Remove from ‹workspace›" | page of a person |
 | The reason in place of Edit and Remove when this admin may not change the person | page of a person |

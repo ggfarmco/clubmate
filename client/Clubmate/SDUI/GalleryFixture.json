@@ -311,6 +311,25 @@
         {"type": "text", "props": {"text": "SESSIONS", "style": "muted"}},
         {
           "type": "list",
+          "id": "gallery-devices",
+          "props": {
+            "keepOrder": true,
+            "items": [
+              {"id": "owner", "label": "You", "icon": "person", "caption": "Owner · All workspaces on Studio", "detail": "Connected", "dot": "success", "disabled": true, "devices": [
+                {"id": "host", "label": "Studio", "icon": "desktopcomputer", "host": "Host Mac", "opens": "connections"},
+                {"id": "own-phone", "label": "iPhone", "icon": "iphone", "connected": true, "opens": "connections"},
+                {"id": "own-pad", "label": "iPad", "icon": "ipad", "lastSeen": "2026-12-20T10:00:00Z", "opens": "connections"}
+              ]},
+              {"id": "mira", "label": "Mira @mira", "icon": "person", "caption": "Developer", "detail": "Connected", "dot": "success", "devices": [
+                {"id": "mira-mac", "label": "MacBook Pro of Mira in the office on the second floor", "icon": "laptopcomputer", "connected": true},
+                {"id": "mira-pad", "label": "iPad", "icon": "ipad"}
+              ]},
+              {"id": "dina", "label": "Dina @dina", "icon": "person", "caption": "Observer", "detail": "Not connected"}
+            ]
+          }
+        },
+        {
+          "type": "list",
           "id": "picker",
           "props": {
             "focus": "p1",

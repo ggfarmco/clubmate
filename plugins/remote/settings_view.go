@@ -172,16 +172,12 @@ func (p settingsPage) paired() sdui.Node {
 	for _, d := range p.devices {
 		revoke := sdui.WithVariant(sdui.Button(actRevoke+"/"+d.ID, "Revoke", ""), sdui.VariantGhost)
 		revoke.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoEvent, Action: actRevoke, Title: "Revoke", Value: settingsChange{Device: d.ID}.wire(), Confirm: "Revoke this device's access to Clubmate?"}}
-		icon := "iphone"
-		if strings.Contains(strings.ToLower(d.Name+" "+d.Model), "ipad") {
-			icon = "ipad"
-		}
 		since := ""
 		if !d.PairedAt.IsZero() {
 			since = "Paired " + d.PairedAt.Local().Format("Jan 2, 2006")
 		}
 		about := sdui.MutedText(joined(d.Model, since))
-		row := sdui.HStack(sdui.VStack(sdui.HStack(sdui.Icon(icon), sdui.Text(cmp.Or(d.Name, d.Model, "Unnamed device"))), d.presence(), about), revoke)
+		row := sdui.HStack(sdui.VStack(sdui.HStack(sdui.Icon(d.icon()), sdui.Text(d.label())), d.presence(), about), revoke)
 		rows = append(rows, sdui.WithKeywords(sdui.WithID(row, "device/"+d.ID), deviceWords))
 	}
 	return sdui.SettingsMain(rows...)

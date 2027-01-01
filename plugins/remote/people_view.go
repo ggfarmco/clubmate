@@ -56,14 +56,8 @@ func shownIf(n sdui.Node, expr string) sdui.Node {
 }
 
 func (pg peoplePage) listView(now time.Time) sdui.Node {
-	invite := func(id string) sdui.Node {
-		return peopleButton(id, "Invite", sdui.VariantPrimary, peopleSheet(map[string]any{formParam: formNew}))
-	}
-	if len(pg.list.People)+len(pg.list.Requests)+len(pg.list.Invites) == 0 {
-		action := invite("inviteFirst")
-		return sdui.EmptyState("Invite somebody to work in "+pg.space+" from their own computer or phone.", sdui.EmptyProps{Title: "No people yet", Icon: "person.2", Action: &action})
-	}
-	rows := []sdui.Node{sdui.HStack(sdui.MutedText(pg.space+" on "+pg.computer), sdui.Spacer(), invite("invite"))}
+	invite := peopleButton("invite", "Invite", sdui.VariantPrimary, peopleSheet(map[string]any{formParam: formNew}))
+	rows := []sdui.Node{sdui.HStack(sdui.MutedText(pg.space+" on "+pg.computer), sdui.Spacer(), invite)}
 	for _, w := range pg.list.Requests {
 		review := peopleButton("review/"+w.Request.ID, "Review code", sdui.VariantPrimary, peopleTo(map[string]any{requestParam: w.Request.ID}, w.Person.Name))
 		rows = append(rows, sdui.WithID(sdui.Card(sdui.ToneWarning, "person.badge.clock", sdui.HStack(tight(
@@ -71,15 +65,14 @@ func (pg peoplePage) listView(now time.Time) sdui.Node {
 			sdui.MutedText("Requests access to "+pg.space+" on "+pg.computer+" · "+presetWords(w.Access)),
 		), sdui.Spacer(), review)), "request/"+w.Request.ID))
 	}
-	if len(pg.list.People) > 0 {
-		items := make([]sdui.Item, 0, len(pg.list.People))
-		for _, p := range pg.list.People {
-			items = append(items, pg.personItem(p))
-		}
-		list := sdui.WithOn(sdui.List("people", items, ""), sdui.OnSelect, peopleTo(map[string]any{personParam: sdui.X("item.id")}, ""))
-		list.Props["filter"] = map[string]any{"placeholder": "Find a person", "minRows": peopleFilterFrom}
-		rows = append(rows, list)
+	items := []sdui.Item{pg.ownerItem()}
+	for _, p := range pg.connectedFirst() {
+		items = append(items, pg.personItem(p))
 	}
+	list := sdui.WithOn(sdui.List("people", items, ""), sdui.OnSelect, peopleTo(map[string]any{personParam: sdui.X("item.id")}, ""))
+	list.Props["filter"] = map[string]any{"placeholder": "Find a person", "minRows": peopleFilterFrom}
+	list.Props["keepOrder"] = true
+	rows = append(rows, list)
 	if len(pg.list.Invites) > 0 {
 		rows = append(rows, sdui.MutedText("Open invitations"))
 	}
@@ -104,16 +97,43 @@ func (pg peoplePage) personItem(p contract.PersonAccess) sdui.Item {
 	if p.ID == pg.by {
 		label += " (you)"
 	}
-	item := sdui.Item{ID: p.ID, Label: label, Icon: "person", Caption: presetWords(p.Access), Detail: "Not connected"}
+	item := sdui.Item{ID: p.ID, Label: label, Icon: "person", Caption: presetWords(p.Access), Devices: deviceLines(pg.devices[p.ID], "")}
 	if p.About != "" {
 		item.Caption += " · Ask about: " + p.About
 	}
-	for _, d := range pg.devices[p.ID] {
-		if d.Connected {
-			item.Detail, item.Dot = "Connected", sdui.ToneSuccess
-		}
+	return withPresence(item, anyConnected(pg.devices[p.ID]))
+}
+
+// ownerItem is the owner, who opens no page here: nobody changes their access. An admin gets no word about the devices of the owner.
+func (pg peoplePage) ownerItem() sdui.Item {
+	item := sdui.Item{ID: contract.PersonOwner, Label: pg.computer + " owner", Icon: "person", Disabled: true}
+	if pg.isOwner() {
+		host := sdui.ItemDevice{ID: hostLine, Label: pg.computer, Icon: computerIcon(pg.model), Host: hostWord(pg.model), Opens: sdui.OpensConnections}
+		item.Label, item.Caption = "You", "Owner · All workspaces on "+pg.computer
+		item.Devices = append([]sdui.ItemDevice{host}, deviceLines(pg.devices[contract.PersonOwner], sdui.OpensConnections)...)
+	}
+	return withPresence(item, anyConnected(pg.devices[contract.PersonOwner]))
+}
+
+// withPresence is the state of the whole person. A client that draws the devices shows it only for a person with none.
+func withPresence(item sdui.Item, connected bool) sdui.Item {
+	item.Detail = "Not connected"
+	if connected {
+		item.Detail, item.Dot = "Connected", sdui.ToneSuccess
 	}
 	return item
+}
+
+func deviceLines(devices []deviceView, opens string) []sdui.ItemDevice {
+	out := make([]sdui.ItemDevice, 0, len(devices))
+	for _, d := range devices {
+		line := sdui.ItemDevice{ID: d.ID, Label: d.label(), Icon: d.icon(), Connected: d.Connected, Opens: opens}
+		if !d.Connected && !d.LastSeen.IsZero() {
+			line.LastSeen = &d.LastSeen
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // rightRows says what an access gives.
@@ -148,7 +168,7 @@ func (pg peoplePage) personView(p contract.PersonAccess) sdui.Node {
 			if !d.Connected {
 				seen = seen.Children[1]
 			}
-			devices = append(devices, sdui.WithID(sdui.HStack(sdui.Text(cmp.Or(d.Name, d.Model, "Unnamed device")), sdui.Spacer(), seen), "device/"+d.ID))
+			devices = append(devices, sdui.WithID(sdui.HStack(sdui.Text(d.label()), sdui.Spacer(), seen), "device/"+d.ID))
 		}
 		rows = append(rows, tight(devices...))
 	}

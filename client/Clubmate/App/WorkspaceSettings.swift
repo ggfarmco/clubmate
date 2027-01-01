@@ -591,6 +591,12 @@ private struct WorkspacePeople: View {
     @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
 
+    /// The devices of another computer are not in the Connections of this Mac.
+    private var connections: (@MainActor (String?) -> Void)? {
+        guard WorkspaceKey(workspace.id).isLocal else { return nil }
+        return { [navigator] in navigator.show(SettingsRequest(.phone, anchor: $0.map { "devices/\($0)" })) }
+    }
+
     private var missing: some View {
         WorkspaceMissing(title: "People", plugin: ThisMacIdentity.plugin, plugins: plugins) { [app] in app.retry(workspace.id) }
     }
@@ -605,6 +611,7 @@ private struct WorkspacePeople: View {
                 .environment(\.theme, theme.withGutter())
                 .environment(\.focusRouter, navigator.router)
                 .environment(\.sduiFocusSlot, ScreenSlot.people)
+                .environment(\.openConnections, connections)
                 .padding(.horizontal, SettingsMetrics.page.leading - theme.withGutter().gutter)
                 .padding(.bottom, SettingsMetrics.page.bottom)
             }

@@ -690,6 +690,7 @@
         "hasAfter",
         "hasBefore",
         "items",
+        "keepOrder",
         "keyCursor",
         "lead",
         "marked",

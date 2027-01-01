@@ -386,6 +386,7 @@ struct ListNode: View {
     @State private var cursor: String?
     @State private var choice: MenuChoice?
     @State private var query = ""
+    @State private var order: [String] = []
     @FocusState private var listFocused: Bool
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiKeysTyping) private var keysTyping
@@ -404,7 +405,7 @@ struct ListNode: View {
         var sections: [RowSection] = []
         var current = ""
         var ids: [String] = []
-        for item in node.items() {
+        for item in SDUIItem.keeping(order, node.items()) {
             if item.section {
                 if !current.isEmpty || !ids.isEmpty { sections.append(RowSection(id: current, ids: ids)) }
                 current = item.id
@@ -429,6 +430,7 @@ struct ListNode: View {
         let items = node.items()
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let longestLead = EventLabel.longestLead(items)
+        let people = items.contains { !$0.devices.isEmpty }
         let requests = node.phoneItems().map { Dictionary($0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
         VStack(alignment: .leading, spacing: 8) {
             if let filter {
@@ -471,6 +473,8 @@ struct ListNode: View {
                     } label: {
                         if let request = requests?[id] {
                             RequestLabel(facts: RequestFacts(item, request))
+                        } else if people {
+                            PersonLabel(item: item)
                         } else if item.isEvent {
                             EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil || navigation?.layout == .compact && context.opens(item))
                         } else {
@@ -484,6 +488,9 @@ struct ListNode: View {
             .modifier(PickerKeys(on: picker, focused: $listFocused, press: press))
         }
         .menuConfirm($choice, node: node, context: context)
+        .onChange(of: node.keepsOrder ? items.map(\.id) : [], initial: true) { _, ids in
+            if !ids.isEmpty { order = SDUIItem.keeping(order, items).map(\.id) }
+        }
         .onChange(of: node.string("selected"), initial: true) { _, value in
             selected = value
         }

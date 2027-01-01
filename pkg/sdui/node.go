@@ -56,7 +56,24 @@ type Item struct {
 	Under       bool        `json:"under,omitempty"`
 	Grid        *ItemGrid   `json:"grid,omitempty"`
 	Avatar      *Avatar     `json:"avatar,omitempty"`
+
+	Devices []ItemDevice `json:"devices,omitempty"`
 }
+
+// ItemDevice is a device of the person of a row, drawn on its own line under the row.
+type ItemDevice struct {
+	ID        string     `json:"id"`
+	Label     string     `json:"label"`
+	Icon      string     `json:"icon,omitempty"`
+	Connected bool       `json:"connected,omitempty"`
+	LastSeen  *time.Time `json:"lastSeen,omitempty"`
+	// Host says what this line is when it is the computer itself, which takes the connections.
+	Host  string `json:"host,omitempty"`
+	Opens string `json:"opens,omitempty"`
+}
+
+// OpensConnections is for a device that its owner manages on the page Connections.
+const OpensConnections = "connections"
 
 type Avatar struct {
 	Text   string `json:"text"`

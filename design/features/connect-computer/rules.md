@@ -7,6 +7,7 @@ Source of truth for the build of invitations, people, rights and the Connections
 | Decision | Source |
 |---|---|
 | People, invitations, the approval of a request, rights and removal are in the settings of the workspace, on a page People below Folders. A board has no settings for access | user |
+| People shows everybody who can enter the workspace, the owner with their own devices first, and which of their devices are connected now (1 Jan 2027). An admin sees only whether the owner is connected | user |
 | Rights are two parts: across the workspace, and per board. A preset (Observer, Participant, Developer) fills them; each can be changed, and the preset then says "Modified" | user |
 | On a board only roles are given. A role given to a person who does not see the board gives the access in the same step, after a warning | user |
 | Connections replaces Devices: one list, the same rows, two headings, one button Open invitation… for every invitation | user |
