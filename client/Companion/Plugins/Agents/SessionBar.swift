@@ -73,12 +73,15 @@ extension SDUINode {
 }
 
 /// What the bar has no room for: what waits, the card or the access of the session, and its buttons. A session without them has no row.
+/// The chat goes on under the rows, so each part stands on glass of its own.
 struct SessionRows: View {
     let header: SDUINode
     let context: SDUIContext
     @Environment(\.sduiInset) private var inset
     @Environment(\.sectionLine) private var sectionLine
     @Environment(\.chatStop) private var stop
+
+    static let glass: Glass = .regular.tint(Color.surface1.opacity(0.85))
 
     private var facts: String {
         [sectionLine, header.string("facts") ?? header.string("meta")].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
@@ -96,6 +99,7 @@ struct SessionRows: View {
                     FlowLayout(spacing: 6) {
                         ForEach(Array(badges.enumerated()), id: \.offset) { _, badge in
                             BadgeView(text: badge.text, tone: badge.tone)
+                                .glassEffect(Self.glass, in: .capsule)
                         }
                     }
                 }
@@ -104,6 +108,9 @@ struct SessionRows: View {
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                         .lineLimit(2)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .glassEffect(Self.glass, in: .rect(cornerRadius: 14))
                         .accessibilityIdentifier("chat.facts")
                 }
                 if !buttons.isEmpty || stop != nil {
@@ -114,10 +121,10 @@ struct SessionRows: View {
                 }
             }
             .environment(\.sduiInset, 0)
+            .environment(\.glassButtons, true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, inset)
             .padding(.vertical, 8)
-            Divider()
         }
     }
 }

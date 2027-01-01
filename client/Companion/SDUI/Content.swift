@@ -414,7 +414,6 @@ struct SparkChart: View {
 }
 
 struct HeaderNode: View {
-    @Environment(\.hideChatHeader) private var hideChatHeader
     let node: SDUINode
     let context: SDUIContext
     @State private var confirming: SDUINode?
@@ -427,9 +426,7 @@ struct HeaderNode: View {
     @Environment(\.chatStop) private var stop
 
     var body: some View {
-        if hideChatHeader && node.isPageHeader {
-            EmptyView()
-        } else if let page, node.isPageHeader {
+        if let page, node.isPageHeader {
             pageHeader(page)
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
         } else if WaysHeader.fits(node) {

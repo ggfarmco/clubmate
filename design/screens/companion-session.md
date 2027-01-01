@@ -13,7 +13,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Badges: Needs you or what it asks, error, landing, review, "‹n› open", "Ungated", countdown of held answers | First row under the bar, only when there is one. |
 | Card and step, AFK, notifications, access and, after a jump from another section, that section. Two lines at most | Next row under the bar, only when there is one. An older Mac sends no such field: then the whole `meta` line stands here. |
 | Buttons of the header: Reviewed, Open review, the repos pill, and Stop only in a session with no ••• | Next row, only when there is one. |
-| Space between the rows and the chat: a line under the last row, then the text of the chat fades in over 14 pt. With no row the chat goes under the bar | Top of the transcript. |
+| The chat goes on under the bar and the rows to the top of the screen, with or without rows. The system blurs it there and it grows dim, so the title stays readable. No line and no ground of the page colour. Each badge, the line of facts and each button stand on glass of their own; any other row (why the session stopped with Retry, a landing, the header of an aside) is a glass card | Top of the transcript. |
 | The chat goes on under the field, the cards and the rows over the field, to the end of the screen. It fades there, so the words under the field stay readable. At its end the last message stands over them and is not faded, also when the queue is scrolled | Bottom of the transcript. |
 | The rows hide while the user types on a landscape iPhone, or on any device when a message waits in the outbox | Under the bar. |
 | Read an earlier message | Show earlier messages in the transcript. The client asks for another page with ui.rows. |

@@ -6,7 +6,6 @@ import CompanionKit
 extension EnvironmentValues {
     @Entry var chatPanes: PaneKeys?
     @Entry var chatEditorFocus: Binding<Bool>?
-    @Entry var hideChatHeader = false
     @Entry var chatFieldGrowth: Binding<CGFloat>?
     @Entry var chatFieldRoom: FieldRoom?
     @Entry var chatSeat: ScreenSeat?
@@ -226,24 +225,10 @@ struct ChatBody: View {
             let end = children.last?.node.type == "composer" ? children.count - 1 : children.count
             let panes = paneKeys(history: children[index].node, composer: end < children.count ? children[end].node : nil)
             VStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    ForEach(children.prefix(index)) { child in
-                        SDUINodeView(node: child.node, context: context)
-                    }
-                }
-                .environment(\.hideChatHeader, navigation.typing && (height == .compact || !queue.isEmpty))
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
                 SDUINodeView(node: children[index].node, context: context)
                     .id(children[index].id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .scrollEdgeEffectStyle(.soft, for: .vertical)
-                    .overlay(alignment: .top) {
-                        if headHeight > 0 {
-                            LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: Self.headFade)
-                                .allowsHitTesting(false)
-                        }
-                    }
                     .environment(\.transcriptActive, transcriptActive && !keyboard.showHelp && !materials)
                     .environment(\.chatPanes, panes)
                     .overlay(alignment: .leading) {
@@ -251,6 +236,8 @@ struct ChatBody: View {
                             PaneBar(label: "Transcript has keyboard focus", id: "transcript.focus")
                         }
                     }
+                    // The chat goes on under the rows of the header to the top of the screen, and the system blurs it there.
+                    .safeAreaBar(edge: .top, spacing: 0) { head(children.prefix(index)) }
                     // The chat goes on under the field to the end of the screen.
                     .safeAreaBar(edge: .bottom, spacing: 0) { footEdge }
                     .safeAreaInset(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
@@ -284,6 +271,38 @@ struct ChatBody: View {
         } else {
             SDUINodeView(node: tree, context: context)
         }
+    }
+
+    private var hidesHeader: Bool { navigation.typing && (height == .compact || !queue.isEmpty) }
+
+    private func head(_ rows: ArraySlice<SDUIChild>) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows.flatMap(Self.headRows)) { row in
+                if row.node.isPageHeader, hidesHeader {
+                    EmptyView()
+                } else if row.node.headerMaterials != nil {
+                    SDUINodeView(node: row.node, context: context)
+                } else {
+                    SDUINodeView(node: row.node, context: context).modifier(HeadCard())
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        // The title and the rows stand on the text of the chat.
+        .background { Self.shade(.top) }
+    }
+
+    /// The chat grows dim under a bar, to the end of the screen.
+    private static func shade(_ edge: VerticalEdge) -> some View {
+        LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(0.8), location: 0.5)],
+                       startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom)
+            .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
+            .allowsHitTesting(false)
+    }
+
+    private static func headRows(_ row: SDUIChild) -> [SDUIChild] {
+        guard row.node.type == "stack", row.node.string("direction") != "horizontal" else { return [row] }
+        return row.node.identifiedChildren.flatMap(headRows)
     }
 
     /// The system blurs the chat from the first text in a bar down, also from a row of the queue that is scrolled out of view over the foot.
@@ -339,13 +358,8 @@ struct ChatBody: View {
                     .padding(.horizontal, PadLayout.on(size) ? PadLayout.margin : 16).chatColumn().voiceDock()
             }
         }
-        .background {
-            // The words under the field stand on the text of the chat.
-            LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(0.8), location: 0.5)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-        }
+        // The words under the field stand on the text of the chat.
+        .background { Self.shade(.bottom) }
     }
 
     /// Two lines of the chat stay in view over the rows, but the rows never get less than one of them. A long draft takes the place of the chat, not of the rows.
@@ -389,7 +403,7 @@ struct ChatBody: View {
     /// The space over and under all the rows.
     private static let dockEdge: CGFloat = 12
     private static let dockRow: CGFloat = 44 + dockEdge
-    /// The text of the chat fades in under the rows of the header.
+    /// The blur under the header goes on this far into the text of the chat.
     private static let headFade: CGFloat = 14
 
     private func dock(_ children: ArraySlice<SDUIChild>) -> some View {
@@ -418,6 +432,19 @@ struct ChatBody: View {
         .chatColumn()
         .environment(\.sduiInScroll, true)
         .padding(.vertical, Self.dockEdge / 2)
+    }
+}
+
+/// A row with words of its own over the chat, such as why the session stopped. With no ground it would stand on the text of the chat.
+private struct HeadCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .environment(\.sduiInset, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            .glassEffect(SessionRows.glass, in: .rect(cornerRadius: 20))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
     }
 }
 
