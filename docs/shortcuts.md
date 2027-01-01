@@ -495,7 +495,7 @@ In Agents the transcript moves like the tree: the focused block has a 2 pt accen
 | ⇥, ⇧⇥ | Queue focused: next, previous message or button of an open message; after the last to the prompt, before the first to the transcript | `SDUI/Agents/WaitingViews.swift`, `ClubmateKit/AgentsKeys.swift` (`WaitingStop`) |
 | Space, ↩ | Queue focused: open or close the message, press the button | `SDUI/Agents/WaitingViews.swift` |
 | ↑, ↓ | Queue focused, on an open message: scroll its text | same |
-| Esc, ⌃J | Queue focused: to the transcript, to the prompt | `SDUI/Agents/AgentsFocus.swift` |
+| Esc, ⌃J | Queue focused: to the transcript of the same column (to the tree when the session has no messages), to its prompt | `SDUI/Agents/AgentsFocus.swift` |
 | ⌃H, ⌃L | Agents, transcript focused: one column left, right, as from the prompt (see § App and windows) | `SDUI/Agents/AgentsFocus.swift`, `ClubmateKit/AgentsKeys.swift` |
 | Esc, ⌃[ | Agents, transcript focused: after g, end the wait; else step out to the tree (from an aside's transcript, to its parent's transcript first) | `SDUI/Agents/AgentsFocus.swift` |
 | ⌘\ | Ask aside: about the passage selected in an agent message (also the first item of the message's right-click menu), else about the focused answer (the bar on an agent message), else about the whole last answer (also when the bar is on any other block); it opens beside the session (Agents section, a session that can have asides) | `SDUI/Agents/TranscriptView.swift`, `SDUI/MarkdownView.swift` |
@@ -673,7 +673,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃H, ⌃L | The same as ⌥⌘←, ⌥⌘→: the list, the session, also from the composer, where ⌃H no longer deletes backward (Session menu, Go to List / Session (Alternate)) |
 | i, a | Transcript focused (2 pt accent bar at its leading edge): focus the composer, the draft is kept |
 | Space, ⇧Space | Transcript focused: page down, page up |
-| j k ↓ ↑, l → h ←, ↩ | Transcript focused: next, previous block (2 pt accent bar at the block's leading edge; focus arrives on the newest block), unfold, fold, fold or unfold. The same rules as the Mac (CompanionKit `TranscriptCursorRows`, ClubmateProtocol `TranscriptCursor`); on the iPad layout an actions group lists its first 3 actions as blocks, and l / h show all or 3 |
+| j k ↓ ↑, l → h ←, ↩ | Transcript focused: next, previous block (2 pt accent bar at the block's leading edge; focus arrives on the newest block), unfold, fold, fold or unfold. The same rules as the Mac (CompanionKit `TranscriptCursorRows`, ClubmateProtocol `TranscriptCursor`); on the iPad layout an actions group lists its first 3 actions as blocks and then the row "Show all N", and there l / h show all or 3; a group of up to 3 has only its actions |
 | gg, G | Transcript focused: first block (Show earlier runs too), newest block. While the bar is on an older block, new rows do not move the bar and a note "↓ N new · G" shows above the composer for 4 s (rows loaded above by Show earlier are not counted) |
 | ⌘C | Transcript focused: copy the focused block as Markdown |
 | 1 2 3, y n | Transcript focused: answer the pending permission card, as ⌥1 ⌥2 ⌥3 (y Allow once, n Reject once) |

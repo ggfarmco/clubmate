@@ -198,9 +198,8 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, sdui.WithLines(sdui.TitleText(c.Title), titleLines))
 	}
 	state := a.stateBlock(ws, id, b, c, line, asks, op, f, mac)
-	if lead := c.leadText(); lead != "" && state.quiet {
-		body = append(body, sdui.WithLines(sdui.MutedText(lead), leadLines))
-	}
+	lead, about := a.leadPlace(ws, id, b, c, line, state.quiet, mac)
+	body = append(body, lead...)
 	switch {
 	case isWaitForm(f.Kind):
 		body = append(body, a.waitFormNode(ws, id, b, c, f, mac))
@@ -209,8 +208,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	case formOnTop(f.Kind):
 		body = append(body, a.cardForm(ws, id, b, c, f, mac))
 	}
-	body = append(body, state.nodes...)
-	body = append(body, a.askRows(ws, id, c)...)
+	body = slices.Concat(body, state.nodes, about, a.askRows(ws, id, c))
 	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
 		body = append(body, n)
 	}
@@ -258,7 +256,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	rows := a.blocksOf(ws, id, b, c, q.Get(queryAll) == allPlaces, mac)
 	body = slices.Concat(body, rows.documents, rows.decisions, rows.places)
 	body = append(body, a.threadBlock(ws, id, b, c, mac))
-	if n, ok := a.aboutNode(ws, id, parent, c, isPart); ok {
+	if n, ok := a.aboutNode(ws, id, parent, c, isPart, mac); ok {
 		body = append(body, n)
 	}
 	if mac && (f.Kind == formAskRun || f.Kind == formWithout) {
@@ -291,6 +289,24 @@ type cardState struct {
 	act    string
 	quiet  bool
 	landed bool
+}
+
+// leadPlace is the start of the description: above the state of the card, or below it when the card waits for the user.
+func (a *app) leadPlace(ws, id string, b Board, c Card, line lineWords, quiet, mac bool) (above, below []sdui.Node) {
+	switch {
+	case !mac && a.waitsForUser(ws, b, c, line):
+		return nil, leadRow(id, c)
+	case !mac:
+		return leadRow(id, c), nil
+	case quiet && c.leadText() != "":
+		return []sdui.Node{sdui.WithLines(sdui.MutedText(c.leadText()), leadLines)}, nil
+	}
+	return nil, nil
+}
+
+// waitsForUser says that the card is stuck or needs the user, as the state in its header does.
+func (a *app) waitsForUser(ws string, b Board, c Card, line lineWords) bool {
+	return a.stuckCard(ws, b, c) || a.cardNeedsYou(ws, c) || line.Primary
 }
 
 func (a *app) stateBlock(ws, id string, b Board, c Card, line, asks lineWords, op opinionsView, f pageForm, mac bool) cardState {

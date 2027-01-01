@@ -192,6 +192,7 @@ struct ItemLabel: View {
     var whole = false
     @Environment(\.sduiRowHeight) private var rowHeight
     @Environment(\.rowFaintInk) private var faintInk
+    @Environment(\.listColumn) private var column
 
     var body: some View {
         HStack(spacing: 12) {
@@ -200,41 +201,56 @@ struct ItemLabel: View {
             } else if let icon = item.icon, !icon.isEmpty {
                 if rowHeight != nil, let glyph = SessionGlyph(statusIcon: icon, needsYou: item.badge?.isEmpty == false) {
                     SessionGlyphView(glyph: glyph)
+                } else if column {
+                    RowIcon(systemImage: icon, tint: Color.tone(item.tone), fill: Color.toneFill(item.tone)?.opacity(0.18))
                 } else {
                     Image(systemName: icon)
                         .foregroundStyle(Color.tone(item.tone) ?? Color.captionInk)
                         .frame(width: 28)
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.label)
-                    .lineLimit(whole ? nil : 2)
-                    .truncationMode(item.truncate.mode)
-                    .foregroundStyle(faint ? AnyShapeStyle(faintInk) : AnyShapeStyle(muted ? Color.captionInk : .primary))
-                if let detail = item.detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(Color.tone(detailTone) ?? Color.captionInk)
-                        .lineLimit(1)
-                }
-                if let caption = item.caption {
-                    Text(caption)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                        .lineLimit(whole ? nil : rowHeight == nil ? 2 : 1)
-                }
+            if let preview = item.preview {
+                Text(preview)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.captionInk)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .accessibilityLabel(item.label + ". " + preview)
+            } else {
+                words
             }
             Spacer(minLength: 8)
             if let badge = item.badge, !badge.isEmpty {
                 BadgeView(text: badge, tone: badgeTone)
             }
-            if opens {
+            if opens, !column {
                 RowChevron(always: true)
             }
         }
         .padding(.vertical, rowHeight == nil ? 8 : 0)
         .frame(minHeight: rowHeight ?? (item.caption == nil ? 52 : 56))
         .contentShape(.rect)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.label)
+                .lineLimit(whole ? nil : 2)
+                .truncationMode(item.truncate.mode)
+                .foregroundStyle(faint ? AnyShapeStyle(faintInk) : AnyShapeStyle(muted ? Color.captionInk : .primary))
+            if let detail = item.detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(Color.tone(detailTone) ?? Color.captionInk)
+                    .lineLimit(1)
+            }
+            if let caption = item.caption {
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(Color.captionInk)
+                    .lineLimit(whole ? nil : rowHeight == nil ? 2 : 1)
+            }
+        }
     }
 }
 
@@ -292,16 +308,19 @@ struct MenuEntries: View {
             if entry.divider, index > 0 { Divider() }
             if entry.children.isEmpty || entry.disabled {
                 Button(role: entry.red ? .destructive : nil) { choose(entry) } label: {
+                    if let icon = entry.icon { Image(systemName: icon) }
                     Text(entry.label)
                     if let detail = entry.detail { Text(detail) }
                 }
                 .disabled(entry.disabled)
             } else {
-                Menu(entry.label) {
+                Menu {
                     ForEach(entry.children) { child in
                         Toggle(child.label, isOn: Binding(get: { child.disabled }, set: { _ in choose(child) }))
                             .disabled(child.disabled)
                     }
+                } label: {
+                    if let icon = entry.icon { Label(entry.label, systemImage: icon) } else { Text(entry.label) }
                 }
             }
         }
@@ -453,7 +472,7 @@ struct ListNode: View {
                         } else if item.isEvent {
                             EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil || navigation?.layout == .compact && context.opens(item))
                         } else {
-                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item), whole: node.id == "people")
+                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item) || node.string("action") == "openDoc", whole: node.id == "people")
                         }
                     }
                     .buttonStyle(.plain)

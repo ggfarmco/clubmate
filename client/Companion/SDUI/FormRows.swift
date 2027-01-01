@@ -2,13 +2,59 @@ import SwiftUI
 
 import CompanionKit
 
+/// How the keys of the text fields of one card stand: all at one width beside their fields, or all above them.
+struct FieldKeys: Equatable {
+    let width: CGFloat
+    let stacked: Bool
+}
+
+extension SDUINode {
+    /// The key of a row that is a key and its control.
+    var propertyKey: SDUINode? {
+        guard type == "stack", string("direction") == "horizontal", children.count > 1, let first = children.first, first.type == "text", first.string("style") == "muted" else { return nil }
+        return first
+    }
+}
+
 /// Rows with rules between them. A text about the row over it has no rule.
 struct FormRows: View {
     let rows: [SDUIChild]
     let context: SDUIContext
     var padding: CGFloat = 16
+    @Environment(\.fieldKeys) private var outer
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric private var fieldLabel: CGFloat = 80
+    @State private var room = 0.0
+    @State private var keyWidth = 0.0
+    @State private var hintWidth = 0.0
+
+    /// The keys and hints of the text fields of the card, also those in the rows that fold.
+    private static func fields(_ rows: [SDUIChild]) -> [(key: String, hint: String)] {
+        rows.flatMap { row -> [(key: String, hint: String)] in
+            if let fold = row.node.fold { return fields(fold.body.identifiedChildren) }
+            guard let key = row.node.propertyKey, let field = row.node.children.last, field.type == "textField" else { return [] }
+            return [(key.string("text") ?? "", field.string("placeholder") ?? "")]
+        }
+    }
+
+    private func keys(_ fields: [(key: String, hint: String)]) -> FieldKeys? {
+        guard !fields.isEmpty else { return nil }
+        let width = max(fieldLabel, keyWidth)
+        return FieldKeys(width: width, stacked: textSize.isAccessibilitySize || room > 0 && width + 12 + hintWidth > room)
+    }
+
+    private func widest(_ words: [String], _ width: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(words.enumerated()), id: \.offset) { Text($0.element) }
+        }
+        .fixedSize()
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width.wrappedValue = $0 }
+    }
 
     var body: some View {
+        // A card in a card keeps the decision of the outer one.
+        let fields = outer == nil ? Self.fields(rows) : []
+
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0, row.node.children.first?.type != "icon" { Divider().padding(.leading, padding) }
@@ -22,6 +68,18 @@ struct FormRows: View {
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.sduiInset, 0)
         .environment(\.sduiFormRow, true)
+        .environment(\.fieldKeys, outer ?? keys(fields))
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 - 2 * padding }
+        .background(alignment: .topLeading) {
+            if !fields.isEmpty {
+                // The hint is measured also when the field has a value, so typing does not move the card.
+                ZStack(alignment: .topLeading) {
+                    widest(fields.map(\.key), $keyWidth)
+                    widest(fields.map(\.hint), $hintWidth)
+                }
+                .hidden()
+            }
+        }
     }
 }
 
@@ -138,4 +196,5 @@ struct NameRow {
 
 extension EnvironmentValues {
     @Entry var nameRow: NameRow?
+    @Entry var fieldKeys: FieldKeys?
 }

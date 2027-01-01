@@ -132,7 +132,7 @@ private struct TableGroupRow: View {
     var body: some View {
         let label = row.cells.first?.text ?? ""
         HStack(spacing: 0) {
-            Disclosure(hasChildren: row.hasChildren, expanded: row.expanded, toggle: toggle)
+            Disclosure(hasChildren: row.hasChildren, expanded: row.expanded, reserve: row.depth > 0, toggle: toggle)
                 .padding(.leading, CGFloat(row.depth) * theme.indent)
             Text(label)
                 .font(theme.uiSmall)

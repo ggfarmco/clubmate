@@ -369,22 +369,6 @@
                   "text": "Nothing in the thread yet"
                  },
                  "type": "text"
-                },
-                {
-                 "id": "touch/card:fc_00000000000000d1/thread",
-                 "props": {
-                  "action": "open",
-                  "items": [
-                   {
-                    "caption": "moves and posts",
-                    "icon": "clock.arrow.circlepath",
-                    "id": "timeline:fc_00000000000000d1",
-                    "label": "Open timeline"
-                   }
-                  ],
-                  "pickLocal": true
-                 },
-                 "type": "list"
                 }
                ],
                "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/stack#0",

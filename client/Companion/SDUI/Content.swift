@@ -64,14 +64,20 @@ struct DiffLinesNode: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The row has no room for its long texts, so each says its `short` form.
+    @Entry var sduiShort = false
+}
+
 struct TextNode: View {
     let node: SDUINode
     @State private var expanded = false
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiFlush) private var flush
+    @Environment(\.sduiShort) private var short
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
-    private var text: String { node.string("text") ?? "" }
+    private var text: String { (short ? node.string("short") : nil) ?? node.string("text") ?? "" }
 
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 1 ? min($0, 50) : nil }
@@ -111,6 +117,7 @@ struct TextNode: View {
                 .lineLimit(expanded ? nil : lines)
                 .truncationMode(.tail)
                 .textSelection(.enabled)
+                .modifier(TitleInText(title: node.string("style") == "title" ? text : nil))
                 .padding(node.string("style") == "block" ? desk == nil ? 10 : 16 : 0)
                 .frame(maxWidth: node.string("style") == "block" ? .infinity : nil, alignment: .leading)
                 .background(node.string("style") == "block" ? desk == nil ? Color.raisedGround : .surface1 : .clear, in: .rect(cornerRadius: desk == nil ? 8 : 22))
@@ -428,16 +435,7 @@ struct HeaderNode: View {
         } else if WaysHeader.fits(node) {
             WaysHeader(node: node, context: context)
         } else if seat != nil, node.headerMaterials != nil {
-            VStack(spacing: 0) {
-                let used = ChatContextLine.fits(node)
-                SessionRows(header: node, context: context, border: !used)
-                if used { ChatContextLine(header: node, context: context) }
-            }
-        } else if seat != nil, ChatContextLine.fits(node) {
-            VStack(spacing: 8) {
-                standard
-                ChatContextLine(header: node, context: context)
-            }
+            VStack(spacing: 0) { SessionRows(header: node, context: context) }
         } else {
             standard
         }
@@ -497,10 +495,10 @@ struct HeaderNode: View {
                     .font(.footnote)
                     .foregroundStyle(Color.dangerInk)
             }
-            if let field = node.headerField {
+            if let field = node.headerField, field.node.string("search") == nil {
                 SDUINodeView(node: field.node, context: context)
             }
-            let bar = split.shown.filter { seat == nil || $0.id != ChatContextLine.handoff(node)?.id } + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
+            let bar = split.shown + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
             let beforeStop = bar.first { ["asideFull", "asideBeside"].contains($0.node.string("action")) }?.id
             if !bar.isEmpty {
                 FlowLayout(spacing: 8) {
@@ -535,6 +533,7 @@ struct HeaderNode: View {
                 .font(.title2.weight(.bold))
                 // The node does not say who wrote the title: ours needs the room, a user's stays short.
                 .lineLimit(3)
+                .modifier(TitleInText(title: node.string("title")))
         }
     }
 
@@ -571,6 +570,22 @@ private struct HeaderTitleField: View {
                 text = value
                 form.values[field] = .string(value)
             }
+    }
+}
+
+/// A line of short units of ours, such as "At usage limit · back 04:00". When it is too wide, it breaks between the units and drops the dot there.
+struct UnitLine: View {
+    let text: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).lineLimit(1)
+            FlowLayout(spacing: 10, rowSpacing: 2) {
+                ForEach(Array(text.components(separatedBy: " · ").enumerated()), id: \.offset) { _, unit in
+                    Text(unit).multilineTextAlignment(.leading)
+                }
+            }
+        }
     }
 }
 
@@ -623,5 +638,6 @@ struct EmptyNode: View {
                 }
             }
         }
+        .frame(maxHeight: node.bool("center") == true ? .infinity : nil)
     }
 }

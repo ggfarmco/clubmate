@@ -115,6 +115,7 @@ type transcriptView struct {
 	Pickers      []sdui.Picker           `json:"pickers,omitempty"`
 
 	ReviewStates map[string]map[int64]string `json:"-"`
+	NoMaterials  bool                        `json:"-"`
 
 	pos cursor
 }
@@ -393,6 +394,7 @@ func (s *session) viewOf(fromTurn int, since *cursor, always func(*entry) bool, 
 	v := transcriptView{Session: s.rec.hideStart(), Modes: slices.Clone(s.modes), Configs: slices.Clone(s.configs), Usage: s.usage, Commands: slices.Clone(s.commands), Turns: slices.Clone(s.turns), ReviewStates: maps.Clone(s.reviewStates)}
 	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed, v.Session.HubAsks = nil, nil, nil, false, nil
 	v.Session.PermAskedAt, v.Session.LastEnd = nil, nil
+	v.NoMaterials = !hasMaterials(s.loaded, s.rec, s.presented, s.entries, s.opens, s.askDocs)
 	high := s.log.High()
 	if since != nil && (since.seq > high || since.seq < s.rewoundAt) {
 		since = nil

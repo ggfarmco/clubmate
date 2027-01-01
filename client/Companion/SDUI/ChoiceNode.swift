@@ -12,6 +12,7 @@ struct ChoiceNode: View {
 
     @State private var own = SDUIFormState()
     @State private var focusOther = false
+    @Environment(\.holdsField) private var holdsField
     @FocusState private var otherFocused: Bool
     @Environment(\.sduiForm) private var shared
     @Environment(\.sduiInset) private var inset
@@ -70,6 +71,7 @@ struct ChoiceNode: View {
         }
         .onChange(of: otherFocused) { _, now in
             desk?.typing(other?.id, now)
+            holdsField?(now ? other?.id : nil)
             if !now { form.flush() }
         }
     }
@@ -246,6 +248,7 @@ struct ChoiceNode: View {
         TextField(other.placeholder ?? "", text: Binding(get: { otherText ?? "" }, set: { type($0, in: other) }), axis: .vertical)
             .lineLimit(1...Self.otherLines)
             .focused($otherFocused)
+            .id(other.id)
             .onAppear {
                 guard focusOther else { return }
                 focusOther = false

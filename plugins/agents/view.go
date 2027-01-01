@@ -606,9 +606,9 @@ func header(sc screen) sdui.Node {
 			Segments:   segments,
 			Details:    headerDetails(sc),
 			Context:    headerContext(sc.View.Usage, sc.handoffEnd()),
-			Materials:  headerMaterials(rec),
+			Materials:  headerMaterials(sc.View),
 			Compact:    true,
-			Menu:       sc.Row.menu(),
+			Menu:       headerMenu(sc.Row.menu()),
 		}, buttons...)
 		top = sdui.WithID(top, sid)
 		if sc.AskPeople {
@@ -637,10 +637,7 @@ func problemRow(sc screen) []sdui.Node {
 		problem = append(problem, failureButton(sid, act))
 	}
 	if limited && !sc.NeedsAuth && !sc.Continue && handoffRefused(rec) == nil {
-		// The header of a phone has the same button right above.
-		hand := failureButton(sid, failureAction{ID: recoverContinue, Label: handoffAct, Icon: handoffIcon, action: actContinue})
-		hand.When = &sdui.When{Input: "pointer"}
-		problem = append(problem, hand)
+		problem = append(problem, failureButton(sid, failureAction{ID: recoverContinue, Label: handoffAct, Icon: handoffIcon, action: actContinue}))
 	}
 	return []sdui.Node{sdui.HStack(problem...)}
 }
@@ -917,15 +914,17 @@ func modeOptions(v transcriptView) []sdui.Option {
 
 func composerPlaceholder(sc screen) string {
 	rec := sc.View.Session
-	agent := agentLabel(rec.Agent)
+	agent, asks := agentLabel(rec.Agent), asked(sc)
+	held := sc.View.AskDock != nil && sc.View.AskDock.Kind == askDockKindHeld
+	waits := wayOf(sendFacts{Running: turnActive(rec), Steers: sc.Steers, Queued: held}) == sendWait
 	switch {
 	case rec.isAside() && !turnActive(rec):
 		return asidePlaceholder
-	case asked(sc):
+	case asks && !waits:
 		return "Answer " + agent
-	case sc.Row.Landing != nil && sc.Row.Landing.Hint != "":
+	case !asks && sc.Row.Landing != nil && sc.Row.Landing.Hint != "":
 		return sc.Row.Landing.Hint
-	case turnActive(rec) && !sc.Steers:
+	case waits:
 		return "Queue a message"
 	case rec.OpenCount > 0:
 		return "Message " + agent + withAnswers

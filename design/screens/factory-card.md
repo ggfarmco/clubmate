@@ -5,6 +5,7 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Today | Place |
 |---|---|
 | Number, state, title, board | header and scrolling title. The tab bar stays hidden on the card and gate |
+| Description: its first paragraph, at most 3 lines, with an arrow; a tap opens the full text with Accept when. Only Accept when is there: the row says "Accept when". No text and no conditions: no row | under the title; under the question or the reason while the card needs you or is stuck |
 | Review changes: opens the page Review changes (`factory.changes`) on the device, while the folder of the card's own worktree is on the disk. Never "Open ‹editor›" for such a card | ••• |
 | **A landed part or card whose folder is gone**: no "Review changes" on iPhone and iPad; on the Mac the button opens the editor, as R does | ••• |
 | Open in Agents, Timeline | ••• |
@@ -19,8 +20,10 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Gate: Open to approve, Discuss / Open discussion, Send back | body and gate page |
 | Send back shows all return steps. Picking one keeps the reason. The discussion note fills the field only for the revision that opened the form | gate page |
 | Doc states: Undo and Send now for 5 s, Ask again, Answer here | body |
-| Documents, Decisions, Description, route and time (All steps), thread field | At 1116 pt of page width, the steps, Timeline, Documents, Decisions and Description scroll separately in a 320 pt column on the right. Smaller windows and accessibility text keep one column. The thread field stays at the bottom. For an open question, iPhone replaces the field with answer controls. iPad keeps both. The arrow sends only the thread comment |
-| Thread on the card: Show all on a long post, Open timeline; Documents: Show N more files / Show all files and versions | body |
+| Documents, Decisions, Description, route and time (All steps), thread field | At 1116 pt of page width, the steps, Timeline, Documents, Decisions and Description scroll separately in a 320 pt column on the right. Smaller windows and accessibility text keep one column. A row that opens a page has an arrow. The thread field stays at the bottom. For an open question, iPhone replaces the field with answer controls. iPad keeps both. The arrow sends only the thread comment |
+| One row Timeline, under the row of the steps | body |
+| About this card: the facts of a part; not there without facts | bottom |
+| Thread on the card: Show all on a long post; Documents: Show N more files / Show all files and versions | body |
 | Opinions, Parts, Attached to (a tap opens the place, its menu has Detach), the pull request block | body, only when there is one |
 | Questions to people, Take back, "Waits for ‹name›", the list after @ and the line over the field: as on the Mac, `factory-card-mac.md` | body, thread field |
 | Timeline: All entries / Moves only, Show earlier / Show later, Ask / Ask again / Ask someone else | page |

@@ -291,7 +291,7 @@ func openReviewButton(sid string, st editorapi.State) sdui.Node {
 
 // openReviewAt has the action twice: the core takes a button that this device may not press away only by its `on`, and the header of the Mac finds the button by the prop.
 func openReviewAt(id string, st editorapi.State) sdui.Node {
-	n := sdui.WithHelp(sdui.WithVariant(sdui.WithAction(sdui.Button(id, openReviewLabel, "checklist"), actOpenReview), sdui.VariantGhost), st.ReviewHint())
+	n := sdui.WithHelp(sdui.WithVariant(sdui.WithAction(sdui.Button(id, openReviewLabel, openReviewIcon), actOpenReview), sdui.VariantGhost), st.ReviewHint())
 	return onEvent(n, sdui.OnTap, sdui.Event(actOpenReview))
 }
 

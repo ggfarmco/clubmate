@@ -60,6 +60,7 @@ public enum Destination: Hashable, Codable, Sendable {
         switch self {
         case .session, .run, .askDoc, .decide: .agents
         case .task: .backlog
+        case .screen(ScreenRoute.run, let params) where params["run"] != nil: .agents
         case .screen(let route, _): ScreenRoute.tab(route)
         case .section(FactoryPluginInfo.id, _): .factory
         case .section, .macDetails: .more
@@ -126,6 +127,7 @@ public enum ScreenRoute {
         "cron": ("cron.list", "cron.job", "id"),
         "triggers": ("triggers.list", "triggers.trigger", "id"),
         "processes": ("processes.list", "processes.list", "session"),
+        graphsSection: (graphs, run, "graph"),
     ]
 
     public static func section(_ route: String) -> String {
@@ -133,8 +135,14 @@ public enum ScreenRoute {
     }
 
     public static func isList(_ route: String) -> Bool {
-        list(of: section(route)) == route
+        list(of: section(route)) == route || columns[route] != nil
     }
+
+    /// The lists of More that the iPad keeps in its left column, each with the parameter that names the row of a page.
+    private static let columns: [String: String] = Dictionary(uniqueKeysWithValues: ["cron", "triggers", "processes", graphsSection].compactMap { pages[$0] }.map { ($0.list, $0.param) })
+        .merging([audit: "record", factoryHome: "board", gates: "gate"]) { $1 }
+
+    static func columnParam(_ route: String) -> String? { columns[route] }
 
     public static func list(of section: String) -> String? {
         CompanionTab.allCases.compactMap(\.route).first { self.section($0) == section } ?? pages[section]?.list
@@ -142,13 +150,18 @@ public enum ScreenRoute {
 
     static func tab(_ route: String) -> CompanionTab? {
         switch section(route) {
-        case AgentsPluginInfo.id: .agents
+        case AgentsPluginInfo.id: [graphs, run, gates, gate].contains(route) ? .more : .agents
         case FactoryPluginInfo.id: .factory
         case WikiPluginInfo.id: .wiki
         case BacklogPluginInfo.id: .backlog
         case DocsPluginInfo.id: nil
         default: .more
         }
+    }
+
+    /// The row of More that this page belongs to.
+    public static func row(_ route: String) -> String {
+        [graphs, run].contains(route) ? graphsSection : section(route)
     }
 
     static func page(_ section: String, _ item: String?) -> Destination? {
@@ -174,6 +187,17 @@ extension Destination {
     public var moved: Destination {
         guard case .section(let id, let item) = self else { return self }
         return ScreenRoute.page(id, item) ?? self
+    }
+
+    /// A list of More that stands in the left column of the iPad. The same route with a row is the page of that row.
+    public var isColumnList: Bool {
+        let place = place
+        return ScreenRoute.columnParam(place.route).map { place.params[$0] == nil } ?? false
+    }
+
+    /// The page is a list, not a page of one of its rows.
+    public var isList: Bool {
+        ScreenRoute.isList(place.route) && (ScreenRoute.columnParam(place.route) == nil || isColumnList)
     }
 
     /// The row of the tab's list that this page belongs to.
@@ -265,6 +289,37 @@ public struct StackEntry: Hashable, Codable, Sendable {
         try container.encode(destination.place, forKey: .place)
         try container.encodeIfPresent(origin, forKey: .origin)
         try container.encodeIfPresent(workspace, forKey: .workspace)
+    }
+}
+
+/// The path of a tab on the iPad: the pages of the left column, one over the other, and the pages at the right.
+public struct ColumnPath: Equatable, Sendable {
+    /// Where each page of the left column ends: that page is the last entry before the index.
+    public let ends: [Int]
+    private let path: [StackEntry]
+
+    /// The Inbox is a page of the column only beside its page; a list of More also when the column is hidden.
+    public init(_ path: [StackEntry], tab: CompanionTab, inbox: Bool) {
+        self.path = path
+        var ends: [Int] = []
+        if tab == .more, path.first?.destination.isColumnList == true { ends.append(1) }
+        if inbox, let index = path.firstIndex(where: { $0.destination == .inbox }) { ends.append(index + 1) }
+        self.ends = ends
+    }
+
+    public var decks: [StackEntry] { ends.map { path[$0 - 1] } }
+    public var end: Int { ends.last ?? 0 }
+    public var detail: [StackEntry] { Array(path.dropFirst(end)) }
+
+    /// What is left when the pages of the column from this one on close.
+    public func closing(_ deck: Int) -> [StackEntry] {
+        ends.indices.contains(deck) ? Array(path.prefix(ends[deck] - 1)) : path
+    }
+
+    /// The row of the list of More that the first page at the right belongs to.
+    public var row: String? {
+        guard ends.first == 1, let list = path.first?.destination, list.isColumnList, path.count > 1 else { return nil }
+        return ScreenRoute.columnParam(list.place.route).flatMap { path[1].destination.place.params[$0] }
     }
 }
 

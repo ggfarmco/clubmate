@@ -65,6 +65,8 @@ On Mac the Materials popover uses `agents.materials`. Select a document to open 
 
 On Mac, each unsent comment and note has its own draft in the document. Comments use the document submit action. Question notes and document notes use the tap action. Both actions can wait in the queue. Cancel restores the draft. Answers use the change action and require a connection.
 
+Text in a field that you have not saved stays on this device while you type: the answer field, Other, a question note, a comment and the document note. After Back, another session, the background or a kill, the document opens with the field open and the text in it. It is no answer: the count, the draft row and the agent do not see it. Save, Return and leaving the field save it, Cancel drops it, and Send answers and Skip the rest save it first. A pick in a single-select question drops the text of Other.
+
 On Mac, Back in the header (click, ⌘[ or ⌥Q) saves the focused field before returning to the previous page, including offline. On Mac, Send answers first saves the pending answers shown in the document. If an edit fails, the draft stays on this device and the agent receives no final answer. This also applies to a document opened from a card or Needs you.
 
 Change answers, Ask again and Answer here are not there for a person without the right to prompt agents. A person who only lacks the team key keeps them, and a press names the key.

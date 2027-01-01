@@ -14,15 +14,16 @@ import (
 )
 
 const (
-	landWord     = "Land"
-	askingWord   = "Waits for you"
-	pastTitle    = "Earlier runs"
-	workingCount = "%d working"
-	workingWord  = "working"
-	failedCount  = "%d failed"
-	childWord    = "child session"
-	cardStepWord = "session"
-	runningWord  = "running"
+	landWord      = "Land"
+	askingWord    = "Waits for you"
+	pastTitle     = "Earlier runs"
+	workingCount  = "%d working"
+	workingWord   = "working"
+	failedCount   = "%d failed"
+	childWord     = "child session"
+	awaitingCount = "awaiting %d %s"
+	cardStepWord  = "session"
+	runningWord   = "running"
 )
 
 var (
@@ -136,20 +137,20 @@ func (d macDraw) place(row sessionRow, name string) string {
 	return d.plus.label(row.Rec.Worktree, row.Branch)
 }
 
-func (d macDraw) children(row sessionRow) string {
+func (d macDraw) children(row sessionRow) int {
 	n := 0
 	for _, kid := range d.index.tree.kids[row.Rec.ID] {
 		n += boolInt(!kid.isAside() && !d.pick.lifted[kid.ID])
 	}
-	if n == 0 {
-		return ""
-	}
-	return counted(n, childWord)
+	return n
 }
 
 func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
 	words := tickingRowWords(row, d.now)
-	if short, ok := macStateWords[displayStatus(*row.Rec, row.Children)]; ok && words.Word == "" && words.Line == "" {
+	display := displayStatus(*row.Rec, row.Children)
+	short, childState := macStateWords[display]
+	childState = childState && words.Word == "" && words.Line == ""
+	if childState {
 		item.Detail = short
 	}
 	state := cmp.Or(words.Line, item.Detail)
@@ -159,9 +160,21 @@ func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
 	case len(row.Rec.repoEntries()) > 0:
 		state = item.Detail
 	}
-	parts := []string{upperFirst(state), d.children(row), d.place(row, item.Label)}
+	total := ""
+	if n := d.children(row); n > 0 {
+		total = counted(n, childWord)
+		// The state of the children names their count itself, so the row does not say it again.
+		if childState && state == short {
+			item.Help = strings.Join(nonEmpty(item.Help, total), "\n")
+			total = ""
+			if display == childrenRunning {
+				state = fmt.Sprintf(awaitingCount, n, plural(n, "child", "children"))
+			}
+		}
+	}
+	parts := []string{upperFirst(state), total, d.place(row, item.Label)}
 	if words := row.Rec.EndWords.Text; words != "" && state == words {
-		parts = []string{doneWord, d.children(row), words}
+		parts = []string{doneWord, total, words}
 	}
 	// The line of a doc names the doc, which is not Clubmate's word: that row stays one line.
 	if words.Word != docWord {
@@ -452,7 +465,9 @@ func (d macDraw) source(s macSource) sdui.TreeItem {
 	}
 	below := ""
 	if !strings.HasPrefix(latest.ID, runPrefix) {
-		below = d.children(row)
+		if n := d.children(row); n > 0 {
+			below = counted(n, childWord)
+		}
 	}
 	item.Second = strings.Join(nonEmpty(sourceWords[s.Kind], state, broke, below, d.place(row, item.Label)), " · ")
 	return item

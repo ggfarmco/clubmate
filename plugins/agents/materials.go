@@ -206,8 +206,9 @@ func showsDoc(en *entry) bool {
 	})
 }
 
-func headerMaterials(rec record) *sdui.HeaderMaterials {
-	return &sdui.HeaderMaterials{Session: rec.ID, Waiting: len(waitingDocs(rec)) + len(rec.AskDocs)}
+func headerMaterials(v transcriptView) *sdui.HeaderMaterials {
+	rec := v.Session
+	return &sdui.HeaderMaterials{Session: rec.ID, Waiting: len(waitingDocs(rec)) + len(rec.AskDocs), None: v.NoMaterials}
 }
 
 func (d documentRoutes) materials(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {

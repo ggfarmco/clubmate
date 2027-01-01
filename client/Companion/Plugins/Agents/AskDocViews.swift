@@ -251,7 +251,6 @@ extension AskDocRecordView {
 
 struct AskDockView: View {
     let dock: AskDock
-    let keys: Bool
     let undoKey: Bool
     let act: (AskAction) -> Void
     let next: (String) -> Void
@@ -381,15 +380,7 @@ struct AskDockView: View {
         switch action.op {
         case "undo":
             Button { act(action) } label: {
-                HStack(spacing: 6) {
-                    Label(action.label, systemImage: AskActionGlyph.symbol(action.op))
-                    if keys, let key = action.key {
-                        Text(key)
-                            .font(.caption)
-                            .foregroundStyle(Color.captionInk)
-                            .accessibilityHidden(true)
-                    }
-                }
+                Label(action.label, systemImage: AskActionGlyph.symbol(action.op))
             }
             .buttonStyle(.glass)
             .lineLimit(1)
@@ -427,10 +418,9 @@ struct AskDocBarView: View {
                     Text(bar.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    Text(bar.line)
+                    UnitLine(text: bar.line)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
-                        .wholeText()
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
@@ -540,16 +530,7 @@ struct AskAnswerBar: View {
                     .accessibilityIdentifier("askdoc.answer.next")
                 }
                 if let change {
-                    Button(action: cancel) {
-                        HStack(spacing: 6) {
-                            Text(change.cancel)
-                            if wide, let key = change.cancelKey {
-                                Text(key)
-                                    .font(.caption)
-                                    .foregroundStyle(Color.captionInk)
-                            }
-                        }
-                    }
+                    Button(change.cancel, action: cancel)
                     .buttonStyle(.glass)
                     .lineLimit(1)
                     .fixedSize()
@@ -585,10 +566,9 @@ struct AskAnswerBar: View {
                     AskDots(bars: footer.bars)
                 }
                 if let second = wide || urgent ? footer.second(urgent: urgent) : footer.short ?? footer.comments {
-                    Text(second)
+                    UnitLine(text: second)
                         .font(.caption)
                         .foregroundStyle(urgent ? Color.warningInk : Color.captionInk)
-                        .wholeText()
                         .accessibilityIdentifier("askdoc.answer.left")
                 }
             }
@@ -601,8 +581,7 @@ struct AskAnswerBar: View {
                 Image(systemName: "checkmark")
                     .foregroundStyle(Color.successInk)
                     .accessibilityHidden(true)
-                Text(wide ? sent.line : sent.short ?? String(sent.line.prefix { $0 != "·" }).trimmingCharacters(in: .whitespaces))
-                    .wholeText()
+                UnitLine(text: wide ? sent.line : sent.short ?? String(sent.line.prefix { $0 != "·" }).trimmingCharacters(in: .whitespaces))
             }
             .font(.subheadline.weight(.semibold))
             Text(sent.next.map { sent.nextLabel + " " + $0.label.trimmingCharacters(in: CharacterSet(charactersIn: "→ ")) } ?? sent.none)
@@ -651,6 +630,10 @@ struct LiveAskDocument: View {
         return (node.props["draftEdits"]?.objectValue ?? [:]).sorted { $0.key < $1.key }.compactMap { $0.value.stringValue }
     }
 
+    private var typed: [String] {
+        (node.props["typedEdits"]?.objectValue ?? [:]).values.compactMap(\.stringValue)
+    }
+
     private var preview: String? {
         guard let id = node.id, let raw = node.string("ask"),
               var body = (try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)))?.objectValue else { return nil }
@@ -679,7 +662,7 @@ struct LiveAskDocument: View {
                                       rev: Int(node.props["rev"]?.numberValue ?? 1), anchor: node.string("anchor"),
                                       kind: .ask, remote: true, ask: preview)
         DocumentWebView(content: content, theme: theme, size: .fill, find: seat?.find,
-                        onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
+                        onAsk: handle, ask: ask, typed: typed, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
             .ignoresSafeArea(.container, edges: [.top, .bottom])
             .background(Color.plainGround.ignoresSafeArea())
             .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
@@ -719,10 +702,18 @@ struct LiveAskDocument: View {
                         AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: !online || seat?.drawn?.acting != nil,
                                      next: { if let target = footer.next?.target { ask.focus(target) } },
                                      send: {
-                            if footer.send?.ready == true { post("send") }
-                            else if let target = footer.next?.target { urgent = true; ask.focus(target, urgent: true) }
-                        }, skip: { post("skipRest") }, nextSession: {
-                            if let id = footer.sent?.next?.session { navigation.openSession(id) }
+                            Task {
+                                let saved = await ask.commit()
+                                if footer.send?.ready == true { post("send") }
+                                else if !saved, let target = footer.next?.target { urgent = true; ask.focus(target, urgent: true) }
+                            }
+                        }, skip: {
+                            Task {
+                                _ = await ask.commit()
+                                post("skipRest")
+                            }
+                        }, nextSession: {
+                            if let id = footer.sent?.next?.session { navigation.openSession(id, in: seat?.screens.key) }
                         }, back: { if close == nil { navigation.pop() } }, change: state.change, cancel: { post("cancelChange") })
                     }
                 }
@@ -741,16 +732,21 @@ struct LiveAskDocument: View {
     private func handle(_ json: String) {
         let fields = AskEvent.fields(json)
         let op = fields["op"] ?? ""
+        let edit = node.id.flatMap { DocumentEdit($0, json) }
+        if let edit, edit.isTyped {
+            context.draft?(edit.key, edit.isDropped ? .null : .string(json))
+            return
+        }
         if op == "copy" { UIPasteboard.general.string = fields["text"]; return }
         if op == "back" { if close == nil { navigation.pop() }; return }
-        if op == "asideOpen", let id = fields["session"] { navigation.openSession(id); return }
+        if op == "asideOpen", let id = fields["session"] { navigation.openSession(id, in: seat?.screens.key); return }
         let action: String
         switch op {
         case "comment": action = "submit"
         case "note", "docNote": action = "tap"
         default: action = "change"
         }
-        if let id = node.id, let edit = DocumentEdit(id, json) {
+        if let edit {
             context.draft?(edit.key, .string(json))
             if action == "change" && !online { return }
         }

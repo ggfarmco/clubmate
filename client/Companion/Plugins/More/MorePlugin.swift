@@ -23,6 +23,17 @@ struct MorePlugin: CompanionPluginUI {
         return AnyView(ContentUnavailableView("No Section Selected", systemImage: "ellipsis.circle", description: Text("Pick a section to open it.")))
     }
 
+    /// The right part while a list of More is at the left and nothing is picked.
+    @MainActor
+    static func emptyDetail(of list: Destination, context: PluginContext) -> AnyView {
+        let route = list.place.route
+        if route == ScreenRoute.factoryHome { return FactoryPlugin().makeEmptyDetail(context: context) }
+        let word = ["cron.list": "Job", "triggers.list": "Trigger", "processes.list": "Group", ScreenRoute.graphs: "Graph", ScreenRoute.gates: "Gate"][route] ?? "Record"
+        let section = route == ScreenRoute.audit ? ScreenRoute.auditSection : route == ScreenRoute.gates ? GateEntry.section : ScreenRoute.row(route)
+        let icon = context.shownWorkspace.flatMap { context.connection.workspaceUI($0.id).sections.first { $0.id == section }?.icon } ?? PhoneSections.settings(section)?.icon
+        return AnyView(ContentUnavailableView("No \(word) Selected", systemImage: icon ?? "ellipsis.circle", description: Text("Pick a \(word.lowercased()) to open it.")))
+    }
+
     @MainActor
     func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
         switch destination {
@@ -70,13 +81,13 @@ private struct MoreSectionsList: View {
     }
 
     var body: some View {
-        let sections = PhoneSections.more(ui.sections, tabs: context.navigation.tabs(context.model))
+        let sections = PhoneSections.more(ui.sections, tabs: context.navigation.tabs(context.model), has: has)
         List(selection: context.navigation.listSelection(.more)) {
             QueueSection(now: now)
             OfflineRow(connection: context.connection)
             BeforeUpdateRow()
             Group {
-                if hasPeople {
+                if has(ScreenRoute.people) {
                     let destination = Destination(route: ScreenRoute.people, params: [:])
                     let selected = context.navigation.layout != .compact && context.navigation.isTop(destination)
                     Section {
@@ -98,12 +109,14 @@ private struct MoreSectionsList: View {
                     }
                 }
                 Section {
-                    ForEach(sections, id: \.id) { section in
+                    ForEach(sections) { section in
                         let selected = context.navigation.layout != .compact && context.navigation.selected(.more) == section.id
                         HStack(spacing: 12) {
                             RowIcon(systemImage: section.icon, tint: selected ? .accentColor : nil)
                             Text(section.title)
-                                .lineLimit(1)
+                                .wholeText()
+                            Spacer(minLength: 8)
+                            RowChevron()
                         }
                         .frame(minHeight: 44)
                         .tag(section.id)
@@ -128,15 +141,16 @@ private struct MoreSectionsList: View {
                 EmptyView()
             } else if ui.sections.isEmpty {
                 ProgressView()
-            } else if sections.isEmpty, !hasPeople {
+            } else if sections.isEmpty, !has(ScreenRoute.people) {
                 ContentUnavailableView("Nothing Else Here", systemImage: "ellipsis.circle", description: Text("Plugins with their own screens on the \(context.connection.computer.word) show here."))
             }
         }
     }
 
-    private var hasPeople: Bool {
+    /// The computer gives this person the route.
+    private func has(_ route: String) -> Bool {
         guard let workspace = context.navigation.workspace(for: context.connection)?.id else { return false }
-        return host.computers[context.connection.computer.id]?.has(ScreenRoute.people, in: workspace) == true
+        return host.computers[context.connection.computer.id]?.has(route, in: workspace) == true
     }
 }
 

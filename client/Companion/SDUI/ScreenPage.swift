@@ -266,6 +266,7 @@ struct ScreenPage: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.tabShown) private var tabShown
     @Environment(\.ownerTab) private var ownerTab
+    @Environment(\.listColumn) private var listColumn
     @Environment(\.stackEntry) private var entry
     @Environment(\.sectionLine) private var sectionLine
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -291,6 +292,12 @@ struct ScreenPage: View {
         return navigation.factoryPages.position(entry, in: StackKey(workspace, tab: ownerTab))
     }
 
+    /// A form has its own Cancel. While it loads, or when the page has no form, the sheet gives one.
+    private var barCancels: Bool {
+        guard isSheet, form == nil else { return false }
+        return captures || seat.drawn?.tree == nil || seat.drawn?.tree?.closing != nil
+    }
+
     private var behaves: ScreenBehaviour { screens.routes.behaviour(of: ref.route) }
     private var isList: Bool { CompanionKit.ScreenRoute.isList(ref.route) }
     private var reads: Bool { Destination(ref).reads }
@@ -308,7 +315,7 @@ struct ScreenPage: View {
             .navigationTitle(unless: isRoot, barTitle)
             .modifier(PageTitleBar(title: title, caption: caption, place: titlePlace))
             .toolbar {
-                if isSheet, !closesItself, form == nil, seat.drawn?.tree == nil {
+                if barCancels {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 }
             }
@@ -346,6 +353,9 @@ struct ScreenPage: View {
             .modifier(ScreenAsks(seat: seat))
             .modifier(ScreenChat(on: behaves.chat != nil, connection: connection, workspace: ref.workspace.workspace, visible: isShown))
             .onChange(of: seat.drawn?.title, initial: true) { _, title in if let seen = seat.drawn { screens.name(seen.ref, title) } }
+            .onChange(of: sendAll != nil, initial: true) { _, asks in
+                if behaves.answers != nil, let entry { navigation.answering(asks, entry) }
+            }
             .onChange(of: seat.sheet) { _, sheet in navigation.recordIdea(sheet, over: ref) }
             .sheet(isPresented: Binding(get: { seat.code != nil }, set: { if !$0 { seat.code = nil } }), onDismiss: { seat.follow(.dismiss) }) {
                 if let code = seat.code { InvitationCode(link: code) }
@@ -357,7 +367,7 @@ struct ScreenPage: View {
                             .id(ObjectIdentifier(owner))
                     }
                     .environment(\.screenSheet, true)
-                    .environment(\.sheetClosesItself, false)
+                    .environment(\.captures, false)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -383,7 +393,7 @@ struct ScreenPage: View {
     }
 
     @Environment(\.screenSheet) private var isSheet
-    @Environment(\.sheetClosesItself) private var closesItself
+    @Environment(\.captures) private var captures
     @Environment(ClientHost.self) private var host
 
     private var form: FormParts? { seat.drawn?.tree.flatMap(FormParts.init) }
@@ -470,15 +480,34 @@ struct ScreenPage: View {
             ChatBody(tree: tree, context: context, seat: seat)
         } else if let form = FormParts(tree) {
             ScreenForm(parts: form, context: context, cancel: cancel(form))
+        } else if let send = sendAll {
+            nodes(tree.leaving(out: send))
+                .environment(\.livePage, true)
+                .environment(\.textTitle, textTitle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    PageActionBar { ActionRow(buttons: [send], context: context, spread: false) }
+                        .environment(\.sduiQuiet, true)
+                }
         } else {
-            nodes(tree)
-                .environment(\.livePage, !isList)
+            let page = (isSheet ? tree.closing : nil) ?? tree
+            nodes(listColumn || navigation.layout == .compact && Destination(ref).isColumnList ? marked(page) : page)
+                .modifier(PageSearch(node: isSheet ? nil : tree.pageSearch, context: context))
+                .environment(\.livePage, !Destination(ref).isList)
+                .environment(\.textTitle, textTitle)
                 .environment(\.sduiPage, reads ? SDUIPage(title: title, find: seat.find) : nil)
                 .environment(\.documentHeld, reads && !isPushed)
                 .environment(\.sduiColumn, behaves.layout == .task ? 760 : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .modifier(PullToRefresh(refresh: pull))
         }
+    }
+
+    /// The button that sends the answers of every form of the page. It is off until something is picked.
+    private var sendAll: SDUINode? {
+        guard let answers = behaves.answers, let tree = seat.drawn?.tree, var send = tree.node(answers + "/send") else { return nil }
+        if OpenAnswers(tree).batch["sessions"]?.arrayValue?.isEmpty != false { send.props["disabled"] = .bool(true) }
+        return send
     }
 
     // Notices and queued notes can shift a focused field after the keyboard has settled.
@@ -497,7 +526,7 @@ struct ScreenPage: View {
     }
 
     private func cancel(_ form: FormParts) -> (() -> Void)? {
-        guard isSheet, !closesItself else { return nil }
+        guard isSheet else { return nil }
         return { press(form.cancel) }
     }
 
@@ -524,9 +553,18 @@ struct ScreenPage: View {
 
     private func picked(_ tree: SDUINode) -> SDUINode {
         guard isRoot, navigation.layout != .compact, let page = ownerTab.flatMap({ navigation.path($0).first?.destination.row }) else { return tree }
-        return tree.replacingFirst("tree") { list in
+        return selecting(page, in: tree)
+    }
+
+    /// The row of the page at the right; no page there leaves no row selected.
+    private func marked(_ tree: SDUINode) -> SDUINode {
+        selecting(ownerTab.flatMap { navigation.columns($0).row }, in: tree)
+    }
+
+    private func selecting(_ row: String?, in tree: SDUINode) -> SDUINode {
+        tree.replacingFirst(tree.firstNode(type: "tree") == nil ? "list" : "tree") { list in
             var list = list
-            list.props["selected"] = .string(page)
+            list.props["selected"] = row.map(JSONValue.string)
             return list
         }
     }
@@ -632,10 +670,15 @@ struct ScreenPage: View {
     private var barTitle: String {
         if let form, form.title != nil { return form.barTitle ?? "" }
         if behaves.layout == .task { return "#" + (ref.params["id"] ?? "") }
-        // The page over a card shows this title in its Back button.
-        if behaves.layout == .chat || behaves.layout == .card { return title }
-        guard !reads, seat.drawn?.tree?.firstNode(type: "header")?.string("title") == title else { return title }
-        return navigation.sectionTitle(CompanionKit.ScreenRoute.section(ref.route), in: screens.key)
+        if behaves.layout == .chat { return title }
+        return title
+    }
+
+    /// The name of the page in its text. A page in a frame shows its name by itself.
+    private var textTitle: String? {
+        guard !reads, form == nil, ![.task, .chat, .decision].contains(behaves.layout), let tree = seat.drawn?.tree else { return nil }
+        if let keys = tree.firstNode(type: "keys"), keys.bool("quiet") == true, keys.children.contains(where: { PageParts($0) != nil }) { return nil }
+        return tree.titleInText(title)
     }
 
     /// A note over a chat starts where the text of the chat starts.
@@ -651,7 +694,8 @@ struct ScreenPage: View {
 
     /// An HTML page has no place for our title in its text on the iPhone, so there the bar keeps the large one.
     private var titlePlace: PageTitleBar.Place {
-        guard reads else { return .bar(isList && !isSheet ? .automatic : .inline) }
+        if textTitle != nil { return .text }
+        guard reads else { return .bar(Destination(ref).isList && ref.route != CompanionKit.ScreenRoute.audit && !isSheet ? .automatic : .inline) }
         let tree = seat.drawn?.tree
         let artifact = tree.map { $0.pageDocument?.document.string("kind") == "artifact" } ?? DocLink.isHTML(ref.params["path"] ?? ref.params["page"] ?? "")
         if artifact, !PadLayout.on(sizeClass) { return .bar(.large, subtitle: caption) }
@@ -669,6 +713,7 @@ struct ScreenPage: View {
         case .push(let destination):
             if behaves.copies, case .screen(ref.route, let params) = destination, params["path"] == ref.params["path"] { return seat.open(ScreenRef(workspace: ref.workspace, route: ref.route, params: params)) }
             guard !navigation.isTop(destination) else { return }
+            if listColumn, let ownerTab { return navigation.setDetail([StackEntry(destination, workspace: workspace)], tab: ownerTab) }
             if isRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
             navigation.push(destination, from: destination.tab == ownerTab ? nil : navigation.origin(), in: workspace)
         case .replace(let destination) where isSheet && behaves.after == .tab:
@@ -688,7 +733,7 @@ struct ScreenPage: View {
             seat.move = nil
             dismiss()
             host.start(session, by: action) { [navigation] in
-                if navigation.workspaceKey == key, navigation.isTop(destination) { navigation.pop() }
+                if navigation.shownWorkspace == key, navigation.isTop(destination) { navigation.pop() }
             }
             navigation.follow(destination, in: key)
         case .follow(let destination, let key, _):
@@ -910,14 +955,21 @@ struct ScreenAsks: ViewModifier {
     }
 }
 
+private extension SDUINode {
+    func leaving(out node: SDUINode) -> SDUINode {
+        var copy = self
+        copy.children = children.filter { $0.id != node.id }.map { $0.leaving(out: node) }
+        return copy
+    }
+}
+
 extension ScreenModel {
     var section: String { CompanionKit.ScreenRoute.section(ref.route).capitalized }
 }
 
 extension EnvironmentValues {
     @Entry var screenSheet = false
-    /// The sheet has a button that closes it, so its page draws no Cancel.
-    @Entry var sheetClosesItself = false
+    @Entry var captures = false
     @Entry var embeds: ScreenEmbeds?
     /// The tree is a page of its own, not a list or a part of another page.
     @Entry var livePage = false

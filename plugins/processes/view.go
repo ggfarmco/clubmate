@@ -99,7 +99,7 @@ type ownerGroup struct {
 
 func groupsView(sessions []group, nodes []pluginsdk.ProcessNode) sdui.Node {
 	cpu := sessionCPU(sessions, nodes)
-	items := []sdui.Item{{ID: allID, Label: "All", Detail: strconv.Itoa(len(nodes)), Activity: contract.ActivityID(sectionID, allID)}}
+	items := []sdui.Item{{ID: allID, Label: "All", Icon: "list.bullet", Detail: strconv.Itoa(len(nodes)), Activity: contract.ActivityID(sectionID, allID)}}
 	for _, s := range sessions {
 		items = append(items, sdui.Item{ID: s.ID, Label: s.Title, Icon: cmp.Or(ownerIcons[s.Owner], defaultGlyph), Detail: cpu[s.ID], Truncate: "tail", Activity: contract.ActivityID(sectionID, groupLocal+s.ID)})
 	}
@@ -168,7 +168,7 @@ func (m viewModel) header() sdui.Node {
 	options := sdui.WithIconOnly(sdui.WithVariant(sdui.Button("show-options", "Options", "slider.horizontal.3"), sdui.VariantGhost))
 	options.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoToggle, State: optionsID}}
 	options.Bind = map[string]sdui.Expr{"label": optionsID + " ? 'Hide options' : 'Options'"}
-	filter := sdui.WithLive(sdui.TextField(filterID, m.filter, "Filter"))
+	filter := sdui.WithSearch(sdui.WithLive(sdui.TextField(filterID, m.filter, "Filter")), "Search processes")
 	filter.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoReplace, Route: routeList, Params: params}}
 	return sdui.WithID(sdui.Header(m.scope, sdui.HeaderProps{Meta: meta}, filter, kill, options), "header")
 }

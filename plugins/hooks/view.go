@@ -42,7 +42,7 @@ const (
 	dotGlyph     = "●"
 	maxCellRunes = 160
 	wordYours    = "Yours · edit here"
-	wordElsewhr  = "Set elsewhere · read-only"
+	wordElsewhr  = "Other · read-only"
 	wordNoneElse = "None from plugins, managed settings or Clubmate."
 	wordNoYours  = "No hooks of yours here."
 	wordCommand  = "command"

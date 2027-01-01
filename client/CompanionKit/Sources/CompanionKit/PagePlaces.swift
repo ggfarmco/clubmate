@@ -10,6 +10,7 @@ extension ScreenRoute {
     public static let openItems = "agents.open"
     public static let newSession = "agents.new"
     public static let inbox = "agents.inbox"
+    public static let graphs = "agents.graphs.list"
     public static let run = "agents.graphs.page"
     public static let gate = "agents.gates.page"
     public static let gates = "agents.gates.list"
@@ -26,7 +27,8 @@ extension ScreenRoute {
     static let section = "app.section"
 
     private static let own = "app."
-    private static let auditSection = "secrets.audit"
+    public static let auditSection = "secrets.audit"
+    static let graphsSection = "agents.graphs"
     private static let awaySection = "agents.away"
 
     /// No plugin can draw this page.

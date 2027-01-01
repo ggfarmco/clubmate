@@ -23,6 +23,8 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     var onScroll: ((Double) -> Void)?
     var onPlace: ((Double) -> Void)?
     var onAsk: ((String) -> Void)?
+    /// Edits that the person typed in an ask doc and did not save. The page takes them when it opens.
+    var typed: [String] = []
     var onEnlarge: ((DocumentFigure) -> Void)?
     var menuItem: DocumentMenuItem? {
         didSet {
@@ -360,7 +362,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
 
     private func applyAsk(_ content: DocumentContent) async {
         guard kind == .ask, let ask = content.ask else { return }
-        await call("return await window.clubmate.setAsk(json)", ["json": ask])
+        await call("return await window.clubmate.setAsk(json, typed)", ["json": ask, "typed": typed])
         await markMenuItem()
     }
 
@@ -376,12 +378,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         await call("return window.clubmate.askRefused(event)", ["event": event])
     }
 
-    func commitAsk() async -> Bool {
-        guard kind == .ask, let onAsk else { return false }
+    func commitAsk() async -> Int? {
+        guard kind == .ask, let onAsk else { return nil }
         await settled()
-        guard let edits = try? await webView.callAsyncJavaScript("return window.clubmate.askCommit()", contentWorld: .page) as? [String] else { return false }
+        guard let edits = try? await webView.callAsyncJavaScript("return window.clubmate.askCommit()", contentWorld: .page) as? [String] else { return nil }
         for edit in edits { onAsk(edit) }
-        return true
+        return edits.count
     }
 
     func askMenu(_ op: String) async {

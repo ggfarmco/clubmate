@@ -29,6 +29,12 @@ extension LiveScreen {
     var isActing: Bool { pending.contains { !$0.queued } }
 
     func set(_ key: String, _ value: JSONValue) {
+        if key.contains(DocumentEdit.separator) {
+            // A saved edit takes the place of the typed one.
+            let old = DocumentEdit.isTyped(key) ? key : DocumentEdit.typedKey(key)
+            if let text = local.fields[old], value == .null || old != key { clear([old: text]) }
+            if value == .null { return changed() }
+        }
         if let holder = copy?.tree.holder(of: key) {
             type(key, value, on: holder)
         } else {

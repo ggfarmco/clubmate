@@ -520,7 +520,7 @@ func (e *Engine) NeedCard(run string) (sdui.Node, bool) {
 	if ps, ok := a.pending[r.ID+"/"+need.Node]; ok {
 		p = pendingOf(ps)
 	}
-	return approvalCard(r, need, p, a.home), true
+	return approvalCard(r, need, p), true
 }
 
 func (a *app) recheckError(ctx context.Context, run string, move int) {

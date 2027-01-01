@@ -100,8 +100,11 @@ func mainView(j *Job, titles, statuses map[string]string, cat agentpick.Catalog,
 	if branch, ok := worktree(j); ok {
 		rows = append(rows, automation.Property("Worktree", branch, ""))
 	}
-	rows = append(rows, automation.Property("Owner", automation.OwnerLabel(j.Owner, titles), ""), automation.Property("Does", "", ""))
-	does := automation.Does(j.ID, j.Command, j.Args, titles, words)[1:]
+	rows = append(rows, automation.Property("Owner", automation.OwnerLabel(j.Owner, titles), ""))
+	does := automation.Does(j.ID, j.Command, j.Args, titles, words)
+	// The diagram under the row says it on the Mac. A phone does not draw the diagram.
+	rows = append(rows, automation.ForInput(automation.Property("Does", "", ""), "pointer"), automation.ForInput(does[0], "touch"))
+	does = does[1:]
 	if len(j.History) == 0 {
 		does = append(does, automation.Property("Runs", noRuns(j, now), ""))
 		return sdui.VStack(header, sdui.Scroll(sdui.VStack(automation.Properties(rows...), doesFlow(j, titles, statuses, words), sdui.Form(doesFormID, does...))))

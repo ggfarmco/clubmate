@@ -172,11 +172,8 @@ struct VoiceModeEntry: View {
     @Environment(VoiceMode.self) private var mode
 
     var body: some View {
-        if let target = navigation.voiceTarget(model), !mode.running, model.connection(target.computer)?.voiceModeAvailable == true {
-            Button {
-                navigation.voiceCall = true
-                Task { await mode.start(computer: target.computer, workspace: target.workspace, session: session) }
-            } label: {
+        if let target = navigation.voiceModeTarget(model, mode) {
+            Button { navigation.startVoiceMode(mode, at: target, session: session) } label: {
                 Image(systemName: "waveform")
                     .font(.body.weight(.semibold))
                     .frame(width: VoiceButton.inComposer, height: VoiceButton.inComposer)
@@ -187,5 +184,18 @@ struct VoiceModeEntry: View {
             .accessibilityLabel("Start voice mode")
             .accessibilityIdentifier("voice.mode.start")
         }
+    }
+}
+
+extension AppNavigation {
+    /// Where voice mode can start; none while a call runs or when the Mac does not allow it.
+    func voiceModeTarget(_ model: CompanionModel, _ mode: VoiceMode) -> VoiceTarget? {
+        guard !mode.running, let target = voiceTarget(model), model.connection(target.computer)?.voiceModeAvailable == true else { return nil }
+        return target
+    }
+
+    func startVoiceMode(_ mode: VoiceMode, at target: VoiceTarget, session: String) {
+        voiceCall = true
+        Task { await mode.start(computer: target.computer, workspace: target.workspace, session: session) }
     }
 }

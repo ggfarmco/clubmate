@@ -30,14 +30,6 @@ private struct CaptureSheet: View {
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dismiss) private var dismiss
 
-    private var route: String {
-        switch kind {
-        case .session: ScreenRoute.newSession
-        case .task: ScreenRoute.backlogNew
-        case .card: "factory.idea"
-        }
-    }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -51,19 +43,38 @@ private struct CaptureSheet: View {
                 .padding(.vertical, height == .compact ? 2 : nil)
                 if kind == .card && context.connection.state != .online {
                     ContentUnavailableView("Connect to create a card", systemImage: "wifi.slash")
+                        .navigationTitle(kind.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                        }
                 } else {
-                    ScreenDestination(context: context, route: route, params: [:])
-                        .id(route)
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    ScreenDestination(context: context, route: kind.route, params: [:])
+                        .id(kind.route)
                 }
             }
         }
         .environment(\.screenSheet, true)
-        .environment(\.sheetClosesItself, true)
+        .environment(\.captures, true)
+    }
+}
+
+extension CaptureKind {
+    var route: String {
+        switch self {
+        case .session: ScreenRoute.newSession
+        case .task: ScreenRoute.backlogNew
+        case .card: "factory.idea"
+        }
+    }
+
+    /// The name of the form before its page is there.
+    var title: String {
+        switch self {
+        case .session: "New Session"
+        case .task: "New Task"
+        case .card: "New card"
+        }
     }
 }
 

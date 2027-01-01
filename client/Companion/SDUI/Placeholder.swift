@@ -17,25 +17,19 @@ struct SDUIPlaceholder: View {
     }
 }
 
-struct MacOnlyCaption: View {
-    @Environment(\.computerWord) private var computer
+/// A drawing of the Mac. Here it gives its facts, the steps or the count of runs, or nothing.
+struct MacDrawing: View {
     static let types: Set<String> = ["graph", "flow", "lanes", "runstrip"]
 
-    let type: String
-    @Environment(\.sduiInset) private var inset
-
-    static func ghostOnly(_ node: SDUINode) -> Bool {
-        guard node.type == "flow", let cards = node.props["cards"]?.arrayValue, !cards.isEmpty else { return false }
-        return cards.allSatisfy { $0["ghost"]?.boolValue == true }
-    }
+    let node: SDUINode
+    let context: SDUIContext
 
     var body: some View {
-        Label("Drawn on the \(computer)", systemImage: "macbook")
-            .font(.footnote)
-            .foregroundStyle(Color.faint)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, inset)
-            .accessibilityIdentifier("sdui.macOnly.\(type)")
+        if let title = node.string("title"), ["runstrip", "lanes"].contains(node.type), !title.isEmpty {
+            DrawnRunsSummary(node: node, title: title)
+        } else if node.type == "graph", node.props["nodes"]?.arrayValue?.isEmpty == false {
+            GraphNodeList(node: node, context: context)
+        }
     }
 }
 
@@ -103,20 +97,16 @@ struct DrawnRunsSummary: View {
     var body: some View {
         let statuses = node.props["runs"]?.arrayValue?.compactMap { $0["status"]?.stringValue } ?? []
         let count = node.props["count"]?.numberValue.map(Int.init) ?? node.props["runs"]?.arrayValue?.count
-        VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    heading(count)
-                    Spacer(minLength: 0)
-                    legend(statuses)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    heading(count)
-                    legend(statuses)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                heading(count)
+                Spacer(minLength: 0)
+                legend(statuses)
             }
-            MacOnlyCaption(type: node.type)
-                .environment(\.sduiInset, 0)
+            VStack(alignment: .leading, spacing: 4) {
+                heading(count)
+                legend(statuses)
+            }
         }
         .padding(.horizontal, inset)
         .accessibilityIdentifier("sdui.\(node.type).summary")

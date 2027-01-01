@@ -175,5 +175,5 @@ func (q questionRoutes) open(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 			add(rec.ID)
 		}
 	}
-	return sdui.Screen{Tree: withEvents(openQueueView(page))}, nil
+	return sdui.Screen{Tree: withEvents(openQueueView(page)), Meta: sdui.ScreenMeta{Title: page.title()}}, nil
 }

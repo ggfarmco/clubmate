@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 struct ConnectRepoCard: View {
@@ -515,7 +516,17 @@ struct ReposCardView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 12) { headerTitle }
-                    headerNote.wholeText()
+                    if fold.collapsed(card) {
+                        // Each count travels with its whole label.
+                        FlowLayout(spacing: 12, rowSpacing: 2) {
+                            ForEach(Array(card.summary.enumerated()), id: \.offset) { _, item in
+                                Text(item.text).foregroundStyle(Color.stateTone(item.tone) ?? Color.captionInk)
+                            }
+                        }
+                        .font(.subheadline)
+                    } else {
+                        headerNote.wholeText()
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
@@ -563,11 +574,9 @@ struct ReposCardView: View {
                         .overlay(Circle().strokeBorder(Color.faint, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 2) {
                         RepoName(name: row.name, font: .body.weight(.semibold))
-                        Text(row.state)
+                        UnitLine(text: row.state)
                             .font(.subheadline)
                             .foregroundStyle(Color.stateTone(row.tone) ?? Color.captionInk)
-                            .multilineTextAlignment(.leading)
-                            .wholeText()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if row.tone == "warning" {

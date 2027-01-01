@@ -743,19 +743,9 @@ func (v *flowView) question() {
 	case single:
 		v.counter = &sdui.FormCounter{Fields: v.needs, Picked: flowPickedWord}
 	case len(fields) > 1:
-		v.counter = &sdui.FormCounter{Fields: v.questionIDs(el.Fields), Send: agentsapi.AskSendSome}
+		v.counter = &sdui.FormCounter{Fields: questionIDs(v.lead, el.Fields), Send: agentsapi.AskSendSome}
 	}
 	v.actions = []sdui.Node{send}
-}
-
-func (v *flowView) questionIDs(fields []elicitField) []string {
-	var ids []string
-	for i, f := range fields {
-		if !isCustom(fields, f) {
-			ids = append(ids, fieldNode(v.lead, i))
-		}
-	}
-	return ids
 }
 
 func (v *flowView) askDoc() {

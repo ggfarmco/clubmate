@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 struct PageParts {
@@ -153,6 +154,7 @@ struct PageFrame: View {
                 .padding(.vertical, 12)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .modifier(FillsScroll(on: (body ?? above.last?.node)?.centresEmpty == true))
         }
         .modifier(FactoryPageScroll())
         .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in scroll.moved(now) }
@@ -169,13 +171,12 @@ struct PageFrame: View {
     @ViewBuilder
     private var heading: some View {
         title
-        if scroll.stateBelow, let words = parts.header.headerStateLine {
-            words
-                .font(.footnote)
-                .wholeText()
+        if scroll.stateBelow {
+            PageStateLines(header: parts.header)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, pad ? PadLayout.margin : 16)
                 .padding(.top, 4)
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("page.state")
         }
     }
@@ -385,10 +386,40 @@ struct PageFrameBar: ViewModifier {
     }
 }
 
+/// The state of a header that is too wide for the bar: the state on its own line, then the meta and the badges as whole units.
+private struct PageStateLines: View {
+    let header: SDUINode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let state = header.headerState {
+                UnitLine(text: state.words).foregroundStyle(Color.tone(state.tone) ?? Color.captionInk)
+            }
+            let meta = header.string("meta") ?? ""
+            let badges = header.headerBadges()
+            if !meta.isEmpty || !badges.isEmpty {
+                FlowLayout(spacing: 6, centred: true) {
+                    if !meta.isEmpty {
+                        UnitLine(text: meta).foregroundStyle(Color.captionInk)
+                    }
+                    ForEach(Array(badges.enumerated()), id: \.offset) { _, badge in
+                        BadgeView(text: badge.text, tone: badge.tone)
+                    }
+                }
+            }
+        }
+        .font(.footnote)
+    }
+}
+
+private extension SDUIHeaderState {
+    var words: String { [place, text].compactMap(\.self).joined(separator: " · ") }
+}
+
 private extension SDUINode {
     /// State, meta and badges of a page header, as one line.
     var headerStateLine: Text? {
-        let state = headerState.map { state in Text([state.place, state.text].compactMap(\.self).joined(separator: " · ")).foregroundStyle(Color.tone(state.tone) ?? Color.captionInk) }
+        let state = headerState.map { state in Text(state.words).foregroundStyle(Color.tone(state.tone) ?? Color.captionInk) }
         let meta = string("meta").flatMap { $0.isEmpty ? nil : Text($0).foregroundStyle(Color.captionInk) }
         let badges = headerBadges().map { Text($0.text).foregroundStyle(Color.tone($0.tone) ?? Color.captionInk) }
         let words = [state, meta].compactMap(\.self) + badges

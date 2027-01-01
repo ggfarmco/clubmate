@@ -11,6 +11,10 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | Click on a cron notification opens the page of the job | notification | Mac; what a tap opens on the phone is `unverified` |
 | Settings search finds the Cron row | Settings search field | Mac |
 | **List** | | |
+| The list stands in the left column over More; the picked job is at the right, its row is marked. With the left column hidden or in portrait the list opens over the page | list | iPad |
+| Row: icon in a circle, title, detail under it, no arrow. On iPhone and in a narrow window: icon with no circle, arrow | list | iPhone, iPad |
+| Bar of the list: system back to More, name of the section, Inbox; on iPad the workspace under the name and no voice button | bar | iPhone, iPad |
+| **Nothing picked**: "No Job Selected", "Pick a job to open it." | right part | iPad |
 | Back chip with the workspace name; title "Cron"; primary button "New job" (plus) that asks an agent for a job | list header | Mac |
 | Title "Cron"; no "New job" button. A new job starts from the page "How cron works" | navigation bar | iPhone, iPad |
 | Row "Workspace of this page · the window shows ‹other›" with "Show in window" when Settings shows another workspace than the window | above the list | Mac |
@@ -18,7 +22,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | Job rows, sorted by name. No groups, no filter, no sort choice | list | all |
 | Row facts: name; next run as `15:04` within 24 h, else `Jan 2 15:04`, in the time zone of the job; "paused" when paused | list row | all |
 | Row icon: clock; pause.circle when paused; red xmark.circle when the last run failed | list row | all |
-| Row marked by default: the job opened last in this run of the app, else the first job, else the help page | list | all; the phone shows the list first and opens a page on tap |
+| Row marked by default: the job opened last in this run of the app, else the first job, else the help page | list | Mac; iPhone and iPad mark no row before a tap |
 | Row menu: "Run now" ("Run once" while paused), "Pause" / "Resume", "Edit", "Duplicate", "Delete" | right click; long press on the phone | all |
 | Swipe left: the first two enabled entries without a confirmation ("Run now", "Pause" or their paused forms) | list row | iPhone, iPad |
 | Row menu "Edit" opens the form of the job | right click | Mac |
@@ -28,6 +32,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | **Job page: header** | | |
 | Back chip "Cron" | header | Mac; the system back button on iPhone and iPad |
 | Icon clock or pause.circle; title = job name | header | all |
+| The name stands in the text; it moves to the bar when the header leaves the page. The buttons of the header scroll with it | header, bar | iPhone, iPad |
 | Badges "paused"; "failed" (danger); "missed 1 run" / "missed %d runs" (warning) | header | all |
 | "Ask an agent" (sparkles, primary): opens a new session draft "Change the cron job “‹name›” (‹id›): " | header | Mac only; the Settings page adds it, not the plugin |
 | Active job: "Run now" (play.fill), "Pause". Paused job: "Resume", "Run once". The first one is primary for the plugin, but the Mac draws it secondary because "Ask an agent" is primary | header | all; primary only on iPhone and iPad |
@@ -48,7 +53,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | "Worktree" (only for a job that starts an agent): "new worktree ‹branch›", "the owner's worktree" or "the main checkout" | property row | all |
 | "Owner": session title, or "nobody — failures go to the inbox" | property row | all |
 | **Job page: what it does** | | |
-| "Does" diagram: schedule → action card → where ok and failed runs go. Action card: "Start an agent", "Prompt a session", "Emit an event", a command title with "plugin command", or "A command that is no longer installed" | under the rows | Mac; the caption "Drawn on the ‹Mac or server›" on iPhone and iPad |
+| "Does" diagram: schedule → action card → where ok and failed runs go. Action card: "Start an agent", "Prompt a session", "Emit an event", a command title with "plugin command", or "A command that is no longer installed" | under the rows | Mac; on iPhone and iPad the row "Does" says it in words: "Start an agent · Claude · Default · new session", "Send a prompt to ‹session›" or the title of the command |
 | Diagram: ok and failed counts on the ports; the prompted session as a card with its status and "prompted Jan 2" (click opens the session), or "a closed session"; ends "Runs", "Inbox" or the owner | diagram | Mac |
 | Diagram tooltips: "ok: the prompt reached the session"; "failed runs go to the owner session"; "ok runs go to the owner session"; "ok runs stay in Runs below"; "failed and missed runs post to the inbox; ok runs stay in Runs" | diagram, pointer | Mac |
 | Diagram is dim and the ok edge says "paused" while the job is paused | diagram | Mac |
@@ -59,17 +64,22 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | "No runs yet. The first one is in …." or "No runs yet." | in place of the runs | all |
 | "Runs · N" with counts for ok, failed, missed, running and skipped | runs header | all |
 | Runs are folded at first; a click or `h` opens them | runs header | Mac; always open on iPhone and iPad |
-| Time line: one dot for each run with a tooltip (time · status · result), a "now" line, a dashed "next" ring while the job is on, hatched "paused" spans; a click selects a run | in Runs | Mac; the caption "Drawn on the ‹Mac or server›" on iPhone and iPad |
+| Time line: one dot for each run with a tooltip (time · status · result), a "now" line, a dashed "next" ring while the job is on, hatched "paused" spans; a click selects a run | in Runs | Mac; iPhone and iPad have the title "Runs · ‹n›" and the legend, no line |
 | Table When, Status, Result; newest first; at most 100 runs | in Runs | all |
 | Equal runs in a row are one line ("16:20 – 15:46", "ok ×18", "same result: …") that opens and closes | table | all |
 | Run statuses: ok, failed, missed, skipped | table | all |
 | Result words: "started ‹session›"; "prompted ‹session› · its turn N started"; "emitted “x”"; "… · done"; "not run — ‹reason›"; "its session was deleted"; "its session is closed" | table | all |
 | Skip reasons: "the session was busy"; "no app was open to approve it"; "Clubmate was closed or the Mac asleep; the policy skips it"; "the previous run was still running"; "its owner session is closed"; "Clubmate could not tell whether its owner session is open" | table | all |
-| "Show log" on a failed run: selects the run and opens its JSON | table | all |
-| "Show the latest run as JSON" / "Show the selected run as JSON", and "Hide the latest run's JSON" / "Hide the selected run's JSON" | under the table | all |
+| "Show log" on a failed run: opens the page of that run | table | all |
+| "Show the latest run as JSON": opens the page of the latest run | under the table | all |
+| **Run page** (`cron.run {id, run}`), opened by a tap on a run, "Show log" or "Show the latest run as JSON" | | |
+| Header: icon and name of the job, badge of the result, time of the run; "Open session" when Clubmate still knows its session | header | all |
+| Rows "When", "Result"; the JSON of the run, always open | body | all |
+| Back goes to the page from which the run was opened | bar | iPhone, iPad |
+| The job was deleted or the run is no longer in its history: "Not Found" | page | iPhone, iPad |
 | "Sort" menu with the three columns; a choice gives the error alert "Couldn't Do That" | above the table | iPhone, iPad |
 | **Edit form** (in place of the rows, header with pencil) | | |
-| "Save" (primary; secondary on the Mac beside "Ask an agent"), "Cancel" | header | all |
+| "Save" (primary; secondary on the Mac beside "Ask an agent"), "Cancel" | Mac: header. iPhone and iPad: the bar of the sheet, "Cancel" left and "Save" right, with the name of the job over the fields | all |
 | "Name", placeholder "What the job does" | field | all |
 | "Schedule", placeholder "0 9 * * 1-5, 15m or 2026-11-02T09:00:00+01:00" | field | all |
 | "Time zone", placeholder "Local time; used by cron expressions" | field | all |
@@ -133,7 +143,7 @@ On the iPhone and the iPad the open page is in the pages of the tab, and copies 
 ## Does nothing or is missing on the phone
 
 - The Agent button sends its action with no value and the plugin drops it with no message (`plugins/cron/edit.go:273-276`). So the agent, the model and the effort of a job cannot be changed on the phone.
-- The "Does" diagram and the time line of runs show only "Drawn on the ‹Mac or server›". The facts that only the diagram has (which session was prompted and when, where failed runs go) are not in the rows.
+- The "Does" diagram and the time line of runs. The row "Does" says what the job starts; when the session was prompted last and where failed runs go are not in the rows.
 - No "New job" on the list and no "Ask an agent" on the job page.
 - "Sort" on the runs table gives an error; "Sort" on the help table does nothing.
 - "Duplicate" gives no page: from the list nothing opens. On the job page the phone probably selects the original again (`unverified`).

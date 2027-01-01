@@ -133,7 +133,7 @@ extension AppNavigation {
         let panes = menu.live.keys?.panes
         guard canEscape else {
             if let panes { return panes.escape() }
-            if escapesDeck { closeDeck(listTab) }
+            if escapesDeck { closeInbox(listTab) }
             return
         }
         let fromList = menu.panes.listFocused && !readingView
@@ -143,10 +143,10 @@ extension AppNavigation {
 
     func openInbox() {
         readingView = false
-        if deck(listTab) == nil, !isTop(.inbox) { push(.inbox) }
+        if !inboxInColumn(listTab), !isTop(.inbox) { push(.inbox) }
     }
 
-    var escapesDeck: Bool { deck(listTab) != nil && isTop(.inbox) }
+    var escapesDeck: Bool { inboxInColumn(listTab) && isTop(.inbox) }
 }
 
 struct KeyedAction {

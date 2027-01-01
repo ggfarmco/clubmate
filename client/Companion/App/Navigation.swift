@@ -112,6 +112,18 @@ final class AppNavigation {
 
     var voiceDock: CGRect? { voiceDocks.last?.frame }
 
+    /// Where the tab bar of each tab begins, on the screen.
+    private var tabBars: [CompanionTab: CGFloat] = [:]
+
+    /// The top of the tab bar that shows under the page or under the list.
+    var tabBar: CGFloat? {
+        (layout == .compact ? !hidesTabBar(listTab) : listShown) ? tabBars[listTab] : nil
+    }
+
+    func noteTabBar(_ top: CGFloat, of tab: CompanionTab) {
+        if tabBars[tab] != top { tabBars[tab] = top }
+    }
+
     private struct OpenIdea {
         let owner: ScreenRef
         let sheet: ScreenRef
@@ -201,6 +213,9 @@ final class AppNavigation {
 
     var path: [StackEntry] { path(listTab) }
 
+    /// The workspace of the page on the screen: an entry of the Inbox can be from another one.
+    var shownWorkspace: WorkspaceKey? { path.last?.workspace ?? workspaceKey }
+
     func tabs(_ model: CompanionModel) -> [CompanionTab] {
         if let known = knownTabs.tabs(for: workspaceKey, live: liveTabs(model)?.tabs) { return known }
         let partial = CompanionPlugins.tabs(computer.flatMap { model.connection($0) }, sections: [])
@@ -238,22 +253,29 @@ final class AppNavigation {
         layout != .compact && room == .beside && columnState(tab) == .listDetail
     }
 
-    func deck(_ tab: CompanionTab) -> Int? {
-        guard besideList(tab) else { return nil }
-        return path(tab).firstIndex { $0.destination == .inbox }.map { $0 + 1 }
+    /// One stack on the iPhone and in a narrow window; two columns else.
+    func columns(_ tab: CompanionTab) -> ColumnPath {
+        ColumnPath(path(tab), tab: layout == .compact ? .agents : tab, inbox: besideList(tab))
     }
 
-    func detail(_ tab: CompanionTab) -> [StackEntry] {
-        Array(path(tab).dropFirst(deck(tab) ?? 0))
-    }
+    func detail(_ tab: CompanionTab) -> [StackEntry] { columns(tab).detail }
+
+    func inboxInColumn(_ tab: CompanionTab) -> Bool { columns(tab).decks.last?.destination == .inbox }
 
     func setDetail(_ entries: [StackEntry], tab: CompanionTab) {
-        setPath(path(tab).prefix(deck(tab) ?? 0) + entries, tab: tab)
+        setPath(path(tab).prefix(columns(tab).end) + entries, tab: tab)
     }
 
-    func closeDeck(_ tab: CompanionTab) {
-        guard let start = deck(tab) else { return }
-        setPath(Array(path(tab).prefix(start - 1)), tab: tab)
+    /// The Inbox alone closes: the list under it keeps its page.
+    func closeInbox(_ tab: CompanionTab) {
+        if inboxInColumn(tab) { backInColumn(tab) }
+    }
+
+    /// The back arrow of the left column: its last page closes with all that it opened.
+    func backInColumn(_ tab: CompanionTab, to deck: Int? = nil) {
+        let columns = columns(tab)
+        guard !columns.ends.isEmpty else { return }
+        setPath(columns.closing(deck ?? columns.ends.count - 1), tab: tab)
     }
 
     func setPath(_ entries: [StackEntry], tab: CompanionTab) {
@@ -324,9 +346,11 @@ final class AppNavigation {
         case .task(let number):
             return "#\(number)"
         case .screen(let route, let params):
+            if let kind = CaptureKind.allCases.first(where: { $0.route == route }) { return kind.title }
             if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
             if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
-            return route == ScreenRoute.people ? "People" : sectionTitle(ScreenRoute.section(route), in: key)
+            if route == ScreenRoute.people { return "People" }
+            return namedSection(String(route[..<(route.lastIndex(of: ".") ?? route.endIndex)]), in: key) ?? sectionTitle(ScreenRoute.section(route), in: key)
         case .decide:
             return Self.decideTitle
         case .inbox:
@@ -340,8 +364,10 @@ final class AppNavigation {
         }
     }
 
-    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String {
-        key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title } ?? id.prefix(1).uppercased() + id.dropFirst()
+    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? (id == AgentsPluginInfo.openQueue ? "Open" : id.prefix(1).uppercased() + id.dropFirst()) }
+
+    private func namedSection(_ id: String, in key: WorkspaceKey?) -> String? {
+        PhoneSections.settings(id)?.title ?? key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title }
     }
 
     var belowTitle: String { path.dropLast().last.map(title) ?? tab.title }
@@ -400,7 +426,7 @@ final class AppNavigation {
             return
         }
         guard path.last?.destination != destination || path.last?.workspace ?? current != key else { return }
-        closeDeck(listTab)
+        closeInbox(listTab)
         push(destination, from: origin(kind: .notification), in: key)
     }
 
@@ -453,7 +479,7 @@ final class AppNavigation {
     }
 
     func tapped(_ tab: CompanionTab) {
-        guard deck(tab) == nil else { return closeDeck(tab) }
+        guard columns(tab).ends.isEmpty else { return backInColumn(tab) }
         if !path(tab).isEmpty { popToRoot(tab) }
     }
 
@@ -477,7 +503,9 @@ final class AppNavigation {
         shownSession = id
     }
 
-    func openSession(_ id: String) {
+    /// A session that a page names lives in the workspace of that page. One of another workspace opens over the page.
+    func openSession(_ id: String, in key: WorkspaceKey? = nil) {
+        if let key, key != workspaceKey { return push(.session(id), from: origin(), in: key) }
         if tab != .agents { switchTab(.agents) }
         select(id, tab: .agents)
         asksUnfold(path.last?.destination)
@@ -488,7 +516,7 @@ final class AppNavigation {
             readingView = false
             listOver = false
         }
-        closeDeck(stacks.tab)
+        closeInbox(stacks.tab)
         stacks.tab = tab
     }
 
@@ -531,21 +559,17 @@ final class AppNavigation {
 
     func pushFromInbox(_ destination: Destination, in key: WorkspaceKey) {
         let origin = Origin(tab: nil, title: "Inbox", kind: .inbox)
-        if deck(listTab) != nil {
+        if inboxInColumn(listTab) {
             return setDetail([StackEntry(destination, origin: origin, workspace: key == workspaceKey ? nil : key)], tab: listTab)
         }
-        if stacks.workspace != key {
-            switchWorkspace(computer: key.computer, workspace: key.workspace)
-            if !isTop(.inbox) { push(.inbox) }
-        }
-        push(destination, from: origin)
+        push(destination, from: origin, in: key)
     }
 
     func openWaiting(_ item: NeedsYouItem) {
         readingView = false
         if besideList(listTab) {
             openInbox()
-        } else if stacks.workspace == item.place, !isTop(.inbox) {
+        } else if !isTop(.inbox) {
             push(.inbox)
         }
         pushFromInbox(item.destination, in: item.place)
@@ -560,11 +584,11 @@ final class AppNavigation {
         switch destination {
         case .inbox:
             reach(.inbox)
-        case .section where workspaceKey != key:
+        case .section where shownWorkspace != key:
             switchWorkspace(computer: key.computer, workspace: key.workspace)
             reset(.agents, destination)
         case .section:
-            push(destination, from: origin())
+            push(destination, from: origin(), in: key)
         default:
             guard !isTop(destination) else { return }
             push(destination, from: origin(), in: key)
@@ -588,7 +612,7 @@ final class AppNavigation {
     var overlays: Bool { overlays(listTab) }
 
     func overlays(_ tab: CompanionTab) -> Bool {
-        layout != .compact && room == .over && !path(tab).isEmpty
+        layout != .compact && room == .over && !detail(tab).isEmpty
     }
 
     var listShown: Bool { listShown(listTab, shown: true) }
@@ -630,7 +654,7 @@ final class AppNavigation {
     }
 
     var askColumn: Bool {
-        guard let askAside, askColumnFits, path(.agents).last?.destination == askAside.doc, let key = workspaceKey else { return false }
+        guard let askAside, askColumnFits, let doc = path(.agents).last, doc.destination == askAside.doc, let key = doc.workspace ?? workspaceKey else { return false }
         return screens?.screens(key)?.isOpen(askAside.aside) == true
     }
 
@@ -681,7 +705,7 @@ final class AppNavigation {
     }
 
     var canGoBack: Bool {
-        path.count > (layout == .compact || deck(listTab) != nil ? 0 : 1)
+        path.count > (layout == .compact || !columns(listTab).ends.isEmpty ? 0 : 1)
     }
 
     func back() {
@@ -719,7 +743,7 @@ final class AppNavigation {
 
     private func select(computer: String, workspace: String) {
         if stacks.workspace != WorkspaceKey(computer: computer, workspace: workspace) {
-            closeDeck(stacks.tab)
+            closeInbox(stacks.tab)
             stacks.select(computer: computer, workspace: workspace)
         }
         guard let pending, pending.computer == computer, pending.workspace == nil || pending.workspace == workspace else { return }
@@ -770,7 +794,7 @@ final class AppNavigation {
         case .session(let id), .run(let id): id
         case .task(let id): String(id)
         case .section(let id, _): id
-        case .screen(let route, _): ScreenRoute.section(route)
+        case .screen(let route, _): ScreenRoute.row(route)
         default: nil
         }
     }

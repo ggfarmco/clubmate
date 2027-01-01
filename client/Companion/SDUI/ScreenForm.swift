@@ -37,9 +37,11 @@ struct FormParts {
             return
         }
         guard let form = Self.form(in: tree), let foot = form.children.lastIndex(where: Self.isFoot),
-              let cancel = form.children[foot].children.first(where: Self.dismisses), let submit = form.children[foot].children.first(where: { !Self.dismisses($0) }) else { return nil }
+              let cancel = form.children[foot].children.first(where: Self.dismisses), let submit = Self.submit(in: form.children[foot]) else { return nil }
         var body = form
-        body.children.remove(at: foot)
+        // Another way to send the form stays under its fields.
+        body.children[foot].children.removeAll { $0.id == cancel.id || $0.id == submit.id }
+        if body.children[foot].children.isEmpty { body.children.remove(at: foot) }
         title = body.children.first.flatMap(Self.title)
         if title != nil { body.children.removeFirst() }
         (self.form, self.cancel, self.submit) = (body, cancel, submit)
@@ -48,16 +50,22 @@ struct FormParts {
 
     private static func form(in tree: SDUINode) -> SDUINode? {
         if tree.type == "form" { return tree }
-        return tree.type == "scroll" && tree.children.count == 1 ? form(in: tree.children[0]) : nil
+        return ["scroll", "keys"].contains(tree.type) && tree.children.count == 1 ? form(in: tree.children[0]) : nil
     }
 
     private static func isFoot(_ node: SDUINode) -> Bool {
-        node.type == "stack" && node.string("direction") == "horizontal" && node.children.count == 2 && node.children.allSatisfy { $0.type == "button" } && node.children.contains(where: dismisses)
+        node.type == "stack" && node.string("direction") == "horizontal" && node.children.count > 1 && node.children.allSatisfy { $0.type == "button" } && node.children.contains(where: dismisses)
     }
 
-    private static func dismisses(_ button: SDUINode) -> Bool { button.string("action") == "dismiss" }
+    private static func submit(in foot: SDUINode) -> SDUINode? {
+        let others = foot.children.filter { !dismisses($0) }
+        return others.count == 1 ? others[0] : others.first { $0.string("variant") == "primary" }
+    }
 
-    private static func title(of row: SDUINode) -> String? {
+    fileprivate static func dismisses(_ button: SDUINode) -> Bool { button.string("action") == "dismiss" }
+
+    fileprivate static func title(of row: SDUINode) -> String? {
+        if row.type == "header", row.children.isEmpty { return row.string("title") }
         guard row.type == "stack", row.children.map(\.type) == ["icon", "text"], row.children[1].string("style") == "title" else { return nil }
         return row.children[1].string("text")
     }
@@ -237,6 +245,20 @@ struct AskedForm: ViewModifier {
 }
 
 extension SDUINode {
+    /// A form with nothing to send, without its title and its Cancel: the bar of the sheet has them.
+    var closing: SDUINode? {
+        if type == "keys", children.count == 1, let inner = children[0].closing {
+            var keys = self
+            keys.children = [inner]
+            return keys
+        }
+        guard type == "form", let last = children.last, FormParts.dismisses(last) else { return nil }
+        var form = self
+        form.children.removeLast()
+        if form.children.first.flatMap(FormParts.title) != nil { form.children.removeFirst() }
+        return form
+    }
+
     var askedForm: SDUINode? { children.first { $0.type == "form" } }
 }
 

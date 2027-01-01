@@ -132,7 +132,7 @@ var (
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "hint": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "phoneOnly": isBool, "dot": oneOf(badgeTones),
-		"lead": isString, "excerpt": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
+		"lead": isString, "excerpt": isString, "preview": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
 		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
 		"grid":   gridCheck,
 		"avatar": objectCheck([]string{"text"}, map[string]propCheck{"text": nonEmptyString, "colour": oneOf(avatarColours)}),
@@ -424,7 +424,7 @@ var (
 			interactive: true,
 		},
 		"textField": {
-			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "label": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool, "mentions": listOf(mentionCheck)},
+			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "label": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "search": nonEmptyString, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool, "mentions": listOf(mentionCheck)},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -477,7 +477,7 @@ var (
 				"keysIn":    objectCheck([]string{"form", "keys"}, map[string]propCheck{"form": nonEmptyString, "keys": isString}),
 				"pick":      objectCheck([]string{"node", "hints"}, map[string]propCheck{"node": nonEmptyString, "hints": isString, "entries": arrayOf(keyEntry), "keys": isString, "keysShort": isString}),
 				"menu":      listOf(menuEntryCheck),
-				"materials": objectCheck([]string{"session"}, map[string]propCheck{"session": nonEmptyString, "waiting": countNumber}),
+				"materials": objectCheck([]string{"session"}, map[string]propCheck{"session": nonEmptyString, "waiting": countNumber, "none": isBool}),
 				"state":     objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones), "idle": isBool}),
 				"askPerson": askPersonCheck,
 			},
@@ -1377,7 +1377,7 @@ func historyMenuCheck(c *validator, v any) error {
 }
 
 func menuEntryCheck(c *validator, v any) error {
-	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck, "help": isString, "detail": isString, "offline": oneOf([]string{OfflineQueue, OfflineRefuse}), "swipe": swipeCheck, "when": whenCheck})(c, v)
+	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck, "help": isString, "detail": isString, "offline": oneOf([]string{OfflineQueue, OfflineRefuse}), "swipe": swipeCheck, "when": whenCheck, "icon": isString, "place": oneOf([]string{MenuEnd, MenuLast})})(c, v)
 }
 
 func whenCheck(c *validator, v any) error {

@@ -52,9 +52,12 @@ extension TranscriptNode {
             switch part {
             case .node(let child): add(child)
             case .tools(let cards):
-                let open = FoldStore.shared.isOpen(part.id, false, scope: scope)
-                result.append(TranscriptBlock(id: part.id, kind: .actions, folds: true, expanded: open))
-                for card in cards.prefix(open ? cards.count : preview) { add(card, parent: part.id) }
+                let rows = ToolGroupRows(cards, group: part.id, preview: preview)
+                let open = FoldStore.shared.isOpen(rows.id, false, scope: scope)
+                let block = TranscriptBlock(id: rows.id, kind: .actions, folds: true, expanded: open)
+                if rows.headed { result.append(block) }
+                for card in rows.shown(open) { add(card, parent: rows.folds ? rows.id : nil) }
+                if !rows.headed, rows.folds { result.append(block) }
             }
         }
         return result
@@ -107,7 +110,9 @@ extension TranscriptNode {
             if let scroll = page.scroll {
                 let top = -scroll.adjustedContentInset.top
                 let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
-                let y = scroll.contentOffset.y + CGFloat(direction) * scroll.bounds.height * 0.9
+                // The chat goes on under the bar and the field, so a page is only what stands between them.
+                let page = scroll.bounds.inset(by: scroll.adjustedContentInset).height
+                let y = scroll.contentOffset.y + CGFloat(direction) * page * 0.9
                 scroll.setContentOffset(CGPoint(x: 0, y: max(top, min(bottom, y))), animated: false)
             }
         }
@@ -136,7 +141,10 @@ extension TranscriptNode {
         case .cursor(let id): cursor = id
         case .bottom: return seek(false, in: rows, proxy)
         case .top: return seek(true, in: rows, proxy)
-        case .expand(let id): FoldStore.shared.set(id, true, scope: scope)
+        case .expand(let id):
+            FoldStore.shared.set(id, true, scope: scope)
+            // The row of a wide group stands under its calls: the page stays where they open.
+            if preview > 0, rows.contains(where: { $0.id == id && $0.kind == .actions }) { return }
         case .collapse(let id, let next):
             cursor = next
             FoldStore.shared.set(id, false, scope: scope)
@@ -158,7 +166,7 @@ extension TranscriptNode {
             return item.string("text") ?? item.string("title") ?? ""
         }
         for part in parts {
-            if case .tools(let cards) = part, id == part.id { return cards.map { content($0.node) }.joined(separator: "\n\n") }
+            if case .tools(let cards) = part, id == ToolGroupRows(cards, group: part.id, preview: preview).id { return cards.map { content($0.node) }.joined(separator: "\n\n") }
         }
         return node.identifiedChildren.first { $0.id == id }.map { content($0.node) }
     }

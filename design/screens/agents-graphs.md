@@ -5,11 +5,13 @@ Source: plugins/agents/graphs/{view,nodeview,stepview,trustview}.go, Companion/P
 | Today | Place |
 |---|---|
 | Inspect a node or move on iPhone or iPad | The title follows the graph or run while details are open and after closing them |
-| Definitions, broken files, trust warnings, help and grouped runs with status | Mac sidebar and Agents dock. Phone opens a run from Agents |
+| Definitions, broken files, trust warnings, help and grouped runs with status | Mac: workspace settings. iPhone and iPad: More › Graphs, on the iPad with the picked graph beside the list. A run opens also from Agents |
 | Description, path, diagram, node details and close, review trust, confirm or cancel | Definition. Invalid file shows the error. A changed file needs review again |
 | Input and Run (⌘ Return), starting and failure | Definition footer |
 | Progress, path, move, edge, session and turn, step output and full output | Run detail. Select a step to inspect its command, directory, result and timing |
 | Approve or refuse a step, continue at the cap, stop, resume, remove | Run controls by status. Phone also has rerun |
+| Permission of a step: "Run a command?", the command, "‹step› · a step of ‹run›", Allow once, Always allow (only in the main checkout, with a plain command), Reject | Card on the run page, Mac, iPhone and iPad; also on the page of a gate, for a landing whose run waits |
+| "in ‹folder› · the main checkout · not in the allow list · Reject ends the step with error · rejected" | Muted text under that card. No folder when the step runs at the root of the run's folder; the path from that root when it runs below it; the whole path when it runs outside it. "the main checkout" only when it runs exactly there |
 | **A command step runs**: "Open ‹step› output in ‹editor›" (main button, Mac only) and Stop run. On iPhone and iPad Stop run alone | Run header |
 | "Full output in ‹editor›" of a step | Step details, Mac only. iPhone and iPad show the tail of the output |
 | Answer a step or continue an edge on Mac or phone | The answer applies only to the displayed pass. A later pass asks again. |

@@ -13,6 +13,8 @@
   const fields = new Map();
   const restored = new Map();
   const reported = new Set();
+  // Text that the person typed and did not save yet. The device keeps it, so it comes back after the page left.
+  const typing = new Map();
   let chartId = 0;
 
   const L = (key, fallback = '') => S?.labels?.[key] ?? fallback;
@@ -77,7 +79,10 @@
     return svg;
   };
 
-  const kbd = (text) => h('kbd', 'k', text);
+  const kbd = (text) => (native() ? null : h('kbd', 'k', text));
+  const tip = (label, key) => (native() || !key ? null : `${label} ${key}`);
+  // A key stands in the tooltip and in a menu, never on a button. A device without a pointer gets no hint of a key.
+  const keyHint = (...text) => (native() ? null : h('span', 'hint', ...text));
   const spacer = () => h('span', 'ask-spacer');
   const keep = (event) => event.preventDefault();
 
@@ -173,6 +178,38 @@
     ta.style.height = `${Math.max(ta.scrollHeight + 2, 34)}px`;
   };
 
+  const editEvent = (key, text, previous) => {
+    const event = specOf(key).event(idOf(key), text);
+    if (['comment', 'note', 'docNote'].includes(event.op)) event.previous = previous;
+    return event;
+  };
+
+  const noteTyped = (key, f) => {
+    const text = f.ta.value;
+    if (text.trim() === f.base.trim()) return dropTyped(key);
+    const previous = typing.get(key)?.previous ?? f.base.trim();
+    typing.set(key, { text, previous });
+    emit({ ...editEvent(key, text, previous), typed: true });
+  };
+
+  const dropTyped = (key) => {
+    if (typing.delete(key)) emit({ ...editEvent(key, '', ''), typed: true, dropped: true });
+  };
+
+  const typedKey = (edit) => ({ comment: `c:${edit.b}`, note: `n:${edit.q}`, other: `o:${edit.q}`, text: `t:${edit.q}`, docNote: 'd:' })[edit.op];
+
+  const restoreTyped = (edits) => {
+    typing.clear();
+    if (ro()) return;
+    for (const edit of edits) {
+      const key = typedKey(edit);
+      const place = key && { c: () => blockEl(edit.b), n: () => qById(edit.q), o: () => qById(edit.q)?.other, t: () => qById(edit.q), d: () => S.docNote }[key[0]]();
+      if (!place) continue;
+      typing.set(key, { text: edit.text, previous: edit.previous });
+      if (!specOf(key).persistent) ui.open.add(key);
+    }
+  };
+
   const closeEditor = (key) => {
     ui.open.delete(key);
     fields.delete(key);
@@ -187,8 +224,9 @@
     const changed = text !== f.base.trim() || (explicit && restored.get(key) === text);
     if (changed) {
       ui.urgent = false;
-      const event = spec.event(idOf(key), text);
-      if (['comment', 'note', 'docNote'].includes(event.op)) event.previous = f.base.trim();
+      const event = editEvent(key, text, typing.get(key)?.previous ?? f.base.trim());
+      // The saved edit takes the place of the typed one on the device.
+      typing.delete(key);
       // When the native screen owns drafts, its queue and Undo drive the preview.
       if (S.localEdits) {
         const prior = S.localEdits.find((e) => e.op === event.op && e.q === event.q && e.b === event.b);
@@ -198,7 +236,7 @@
         spec.patch(idOf(key), text);
       } else change(event, () => spec.patch(idOf(key), text), send);
       f.base = text;
-    }
+    } else dropTyped(key);
     if (spec.persistent) {
       if (explicit) f.ta.blur();
       if (changed) renderSoon(explicit);
@@ -241,6 +279,7 @@
   const cancel = (key) => {
     const f = fields.get(key);
     if (!f) return;
+    dropTyped(key);
     if (specOf(key).persistent) {
       f.ta.value = f.base;
       f.ta.blur();
@@ -256,7 +295,7 @@
     if (!f) {
       const ta = h('textarea', { rows, spellcheck: 'false' });
       f = { ta, base: spec.value(idOf(key)) };
-      ta.value = f.base;
+      ta.value = typing.get(key)?.text ?? f.base;
       ta.addEventListener('keydown', (event) => {
         event.stopPropagation();
         if (event.isComposing) return;
@@ -270,11 +309,14 @@
         }
       });
       ta.addEventListener('blur', () => commit(key, false));
-      ta.addEventListener('input', () => autosize(ta));
+      ta.addEventListener('input', () => {
+        autosize(ta);
+        noteTyped(key, f);
+      });
       fields.set(key, f);
     } else if (spec.persistent && document.activeElement !== f.ta) {
       f.base = spec.value(idOf(key));
-      f.ta.value = f.base;
+      f.ta.value = typing.get(key)?.text ?? f.base;
     }
     f.ta.placeholder = placeholder;
     f.ta.readOnly = ro();
@@ -293,8 +335,8 @@
 
   const buttons = (key, saveLabel, cancelLabel) =>
     h('div', 'cm-btns',
-      h('button', { class: 'btn primary', type: 'button', onmousedown: keep, onclick: () => commit(key, true) }, saveLabel, kbd('↩')),
-      h('button', { class: 'btn quiet', type: 'button', onmousedown: keep, onclick: () => cancel(key) }, cancelLabel, kbd('⎋')));
+      h('button', { class: 'btn primary', type: 'button', title: tip(saveLabel, '↩'), onmousedown: keep, onclick: () => commit(key, true) }, saveLabel),
+      h('button', { class: 'btn quiet', type: 'button', title: tip(cancelLabel, '⎋'), onmousedown: keep, onclick: () => cancel(key) }, cancelLabel));
 
   const asideMark = (aside) => {
     if (!aside) return null;
@@ -317,11 +359,20 @@
 
   const ring = (q) => h('span', { class: `ring${q.answered || q.skipped ? ' done' : ''}` }, String(q.number));
 
+  // The pick replaces Other, so text that waits in its field goes too.
+  const leaveOther = (q) => {
+    const key = `o:${q.id}`;
+    if (!fields.has(key)) return;
+    dropTyped(key);
+    closeEditor(key);
+  };
+
   const pickOption = (q, value) => {
     if (ro()) return;
     ui.urgent = false;
     ui.focusQ = q.id;
     ui.optFocus = value;
+    if (q.kind !== 'multi') leaveOther(q);
     const on = q.kind !== 'multi' || !qById(q.id).options.find((o) => o.value === value).picked;
     change({ op: 'pick', q: q.id, value }, () => patch.pick(q.id, value, on));
     renderAll();
@@ -331,6 +382,7 @@
     if (ro()) return;
     ui.urgent = false;
     ui.focusQ = q.id;
+    leaveOther(q);
     const on = !qById(q.id).none.picked;
     change({ op: 'none', q: q.id }, () => patch.none(q.id, on));
     renderAll();
@@ -391,14 +443,14 @@
     const key = `n:${q.id}`;
     if (ui.open.has(key)) {
       return h('div', 'cq-noteblock',
-        h('div', 'cq-notehead', icon('note'), L('noteHead'), h('span', 'hint', '↩ ', L('save', 'Save').toLowerCase(), ' · ⎋')),
+        h('div', 'cq-notehead', icon('note'), L('noteHead'), keyHint('↩ ', L('save', 'Save').toLowerCase(), ' · ⎋')),
         editor(key, L('notePlaceholder'), 1));
     }
     if (q.note) {
       return h('button', { class: 'cq-note', type: 'button', disabled: ro(), onclick: () => { ui.focusQ = q.id; openEditor(key); } }, icon('note'), q.note);
     }
     if (ro()) return null;
-    return h('button', { class: 'cq-addnote', type: 'button', onclick: () => { ui.focusQ = q.id; openEditor(key); } }, icon('note'), L('addNote'), kbd('c'));
+    return h('button', { class: 'cq-addnote', type: 'button', title: tip(L('addNote'), 'c'), onclick: () => { ui.focusQ = q.id; openEditor(key); } }, icon('note'), L('addNote'));
   };
 
   const foldedQuestion = (q) => {
@@ -452,7 +504,7 @@
     doc.querySelectorAll('section.cm-ask[data-q]').forEach((section) => {
       const q = qById(section.dataset.q);
       if (!q) return;
-      const editing = ui.open.has(`o:${q.id}`) || ui.open.has(`n:${q.id}`);
+      const editing = ui.open.has(`o:${q.id}`) || ui.open.has(`n:${q.id}`) || typing.has(`t:${q.id}`);
       const focused = ui.focusQ === q.id;
       const folded = q.folded != null && (q.answered || q.skipped) && !focused && !editing;
       section.className = `cm-ask cm-b${folded ? ' is-folded' : ''}${focused ? ' is-focus' : ''}${q.skipped ? ' is-skipped' : ''}${ro() ? ' ro' : ''}`;
@@ -480,7 +532,7 @@
     const [who, rest] = headParts(head);
     const kids = [h('div', 'cm-ch', h('b', null, who), rest.replace(/^ · /, '')), null];
     if (editing) {
-      kids[0].append(h('span', 'hint', '↩ ', L('save', 'Save').toLowerCase(), ' · ⇧↩ ', '⎋'));
+      kids[0].append(keyHint('↩ ', L('save', 'Save').toLowerCase(), ' · ⇧↩ ', '⎋') ?? '');
       kids[1] = [editor(key, '', 2), buttons(key, L('save', 'Save'), L('cancel', 'Cancel'))];
     } else {
       kids[1] = h('div', 'cm-ct', comment.text);
@@ -564,7 +616,7 @@
     const r = S.reject;
     if (!r || ro()) return null;
     return h('button', { class: 'ask-iconbtn ask-reject', type: 'button', title: [r.label, r.key].filter(Boolean).join(' '), 'aria-label': r.label, onclick: reject },
-      icon('reject'), h('span', 'lbl', r.label), r.key ? kbd(r.key) : null);
+      icon('reject'), h('span', 'lbl', r.label));
   };
 
   const renderHead = () => {
@@ -661,8 +713,8 @@
       put(foot, icon('check'),
         h('span', 'cnt', s.line),
         spacer(),
-        ...(s.next ? [h('span', 'mut', s.nextLabel), h('button', { class: 'btn primary', type: 'button', onclick: () => emit({ op: 'next' }) }, h('span', 'nl', s.next.label), kbd('N'))] : [h('span', 'mut', s.none)]),
-        h('button', { class: 'btn', type: 'button', onclick: () => emit({ op: 'back' }) }, h('span', 'long', s.back), h('span', 'short', L('backShort', 'Back')), kbd('⌘[')));
+        ...(s.next ? [h('span', 'mut', s.nextLabel), h('button', { class: 'btn primary', type: 'button', title: tip(s.next.label, 'N'), onclick: () => emit({ op: 'next' }) }, h('span', 'nl', s.next.label))] : [h('span', 'mut', s.none)]),
+        h('button', { class: 'btn', type: 'button', title: tip(s.back, '⌘['), onclick: () => emit({ op: 'back' }) }, h('span', 'long', s.back), h('span', 'short', L('backShort', 'Back'))));
       foot.firstChild.classList.add('ok');
       return;
     }
@@ -671,13 +723,13 @@
     put(foot, change ? icon('pen') : h('span', 'bars', ...(f.bars ?? []).map(bar)),
       h('span', 'cnt', f.count),
       f.comments ? h('span', 'mut', `· ${f.comments}`) : null,
-      f.next ? h('button', { class: 'btn', type: 'button', onclick: () => focusTarget(f.next.target, false) }, icon('down'), h('span', 'long', f.next.label), h('span', 'short', f.next.short ?? f.next.label), kbd('N')) : null,
+      f.next ? h('button', { class: 'btn', type: 'button', title: tip(f.next.label, 'N'), onclick: () => focusTarget(f.next.target, false) }, icon('down'), h('span', 'long', f.next.label), h('span', 'short', f.next.short ?? f.next.label)) : null,
       spacer(),
       h('span', { class: `left${ui.urgent ? ' urgent' : ''}`, title: ui.urgent ? f.moved : null }, left),
       change
-        ? h('button', { class: 'btn quiet cancel', type: 'button', onclick: cancelChange }, change.cancel, change.cancelKey ? kbd(change.cancelKey) : null)
-        : h('button', { class: 'btn quiet skip', type: 'button', onclick: () => emit({ op: 'skipRest' }) }, f.skip),
-      h('button', { class: `btn primary${f.send.ready ? '' : ' dim'}`, type: 'button', 'aria-label': f.send.a11y, onclick: send }, f.send.label, kbd('⌘↩')));
+        ? h('button', { class: 'btn quiet cancel', type: 'button', title: tip(change.cancel, change.cancelKey), onclick: cancelChange }, change.cancel)
+        : h('button', { class: 'btn quiet skip', type: 'button', onclick: skipRest }, f.skip),
+      h('button', { class: `btn primary${f.send.ready ? '' : ' dim'}`, type: 'button', 'aria-label': f.send.a11y, title: tip(f.send.label, '⌘↩'), onclick: send }, f.send.label));
   };
 
   const renderToast = () => {
@@ -765,12 +817,18 @@
 
   const send = () => {
     if (ro()) return;
+    commitFields(emit);
     const open = questions().filter(isOpenQ);
     if (open.length && S.footer?.send?.ready === false) {
       focusTarget(open[0].block, true);
       return;
     }
     emit({ op: 'send' });
+  };
+
+  const skipRest = () => {
+    commitFields(emit);
+    emit({ op: 'skipRest' });
   };
 
   const nextOpen = () => {
@@ -1278,7 +1336,7 @@
     const d = S.dismiss;
     if (!d || S.reject) return;
     const ta = h('textarea', { rows: 3, spellcheck: 'false' });
-    const confirm = h('button', { class: 'btn danger', type: 'button', disabled: true, onclick: () => submit() }, d.confirm, kbd('⌘↩'));
+    const confirm = h('button', { class: 'btn danger', type: 'button', disabled: true, title: tip(d.confirm, '⌘↩'), onclick: () => submit() }, d.confirm);
     const submit = () => {
       const reason = ta.value.trim();
       if (!reason) return;
@@ -1305,7 +1363,7 @@
       h('label', null, d.field),
       ta,
       h('div', 'btns',
-        h('button', { class: 'btn quiet', type: 'button', onclick: closeSheet }, d.cancel, kbd('⎋')),
+        h('button', { class: 'btn quiet', type: 'button', title: tip(d.cancel, '⎋'), onclick: closeSheet }, d.cancel),
         confirm)));
     sheet.hidden = false;
     ta.focus();
@@ -1362,7 +1420,7 @@
 
   C.hooks.topBlock = () => [...doc.querySelectorAll('[data-b], .cm-ask')].find((x) => x.offsetParent !== null && x.getBoundingClientRect().bottom > 0);
 
-  C.setAsk = (json) => {
+  C.setAsk = (json, typed = []) => {
     const next = typeof json === 'string' ? JSON.parse(json) : json;
     const same = S?.request === next.request;
     if (same && next.rev < S.rev) return false;
@@ -1379,6 +1437,7 @@
         if (Object.hasOwn(patch, edit.op)) patch[edit.op](edit.b ?? edit.q, edit.text);
       }
     }
+    if (!same) restoreTyped(typed.map((edit) => JSON.parse(edit)));
     received = JSON.stringify(next);
     echoes = same && !ro() ? echoes.filter((echo) => echo.rev > next.rev) : [];
     echoes.forEach((echo) => echo.apply());

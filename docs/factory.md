@@ -931,7 +931,7 @@ On the Mac a card page has one main column, at most 720 pt wide, which starts wh
 The page answers three things in this order: the state block, what the card waits for or made (documents, decisions, parts), and three pages behind rows:
 
 - **Timeline** (F, `timeline:<fc>`): the event rows of the Journal under day headings, the newest first, 50 entries and a Show earlier row (an earlier page has a Show later row at its top, which goes back towards the newest), with the post form under them; a link to one entry (`?at=`) reads from that entry on, the oldest first. All entries or Moves only is a control in the header; F switches it there. On the Mac the header of these pages has only the name of the page, and the card's number and title stand once, over the text. The card page itself shows only the newest posts.
-- **Description** (`text:<fc>`): the text and Accept when, whole. While an agent works with nothing to ask, the card page has the first lines of the text under the title.
+- **Description** (`text:<fc>`): the text and Accept when, whole. On the Mac, while an agent works with nothing to ask, the card page has the first lines of the text under the title, and a row Description at the bottom opens the page. On the iPhone and the iPad the first lines are always on the card, under the title, or under what it asks or why it is stuck, and they are the row that opens the page.
 - **All steps** (`steps:<fc>`): the whole route with the time and the spend. The card page has a short route: the steps around the card. On the phone one row leads to this page.
 
 Each of them has `‹ #N` back to the card, and Esc and ⌘[ do the same.

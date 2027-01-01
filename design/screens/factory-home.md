@@ -26,6 +26,8 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 
 No badge, menu, drag or manual order on a row.
 
-On iPhone and iPad the sheet New card has Cancel before its other buttons. After a start of the app the sheet stays closed, and New card opens it with the draft that was left, including offline. Add card needs a connection. After creation the sheet stays closed.
+On iPhone and iPad Needs you with nothing in it, "Nothing waits for you" or "No card is stuck", is an icon and one line in the middle of the page.
+
+On iPhone and iPad the sheet New card has Cancel and Add card in its bar and its title once. After a start of the app the sheet stays closed, and New card opens it with the draft that was left, including offline. Add card needs a connection. After creation the sheet stays closed.
 
 A person who is not the owner sees only their boards, Needs you with their own count, New card only with a board that takes cards from them, New board only with the right to change all boards, and Daily retro only with Read code and sessions on all boards.

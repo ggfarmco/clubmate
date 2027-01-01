@@ -13,8 +13,17 @@ struct SessionBarTitle: View {
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
+    private var units: [String] {
+        header.headerSegments() + [header.string("time")].compactMap(\.self)
+    }
+
     private var state: String {
-        (header.headerSegments() + [header.string("time")].compactMap(\.self)).joined(separator: " · ")
+        units.joined(separator: " · ")
+    }
+
+    /// The state with all its units, then with fewer: a narrow bar drops whole units from the end. The details have them all.
+    private var fits: [String] {
+        units.indices.reversed().map { units.prefix($0 + 1).joined(separator: " · ") }
     }
 
     var body: some View {
@@ -34,9 +43,11 @@ struct SessionBarTitle: View {
                                 .imageScale(.small)
                                 .foregroundStyle(Color.tone(header.headerStatusTone) ?? Color.captionInk)
                         }
-                        Text(state)
-                            .monospacedDigit()
-                            .foregroundStyle(Color.captionInk)
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(fits, id: \.self) { Text($0) }
+                        }
+                        .monospacedDigit()
+                        .foregroundStyle(Color.captionInk)
                     }
                     .font(pad ? .subheadline : .caption)
                 }
@@ -56,12 +67,15 @@ struct SessionBarTitle: View {
     }
 }
 
+extension SDUINode {
+    /// The button Hand off of a session header. A chat has it in the session menu.
+    var headerHandoff: SDUIChild? { headerButtons.first { $0.node.id?.hasSuffix("/handoff") == true } }
+}
+
 /// What the bar has no room for: what waits, the card or the access of the session, and its buttons. A session without them has no row.
 struct SessionRows: View {
     let header: SDUINode
     let context: SDUIContext
-    /// Under the rows, when no Context line follows.
-    let border: Bool
     @Environment(\.sduiInset) private var inset
     @Environment(\.sectionLine) private var sectionLine
     @Environment(\.chatStop) private var stop
@@ -71,7 +85,7 @@ struct SessionRows: View {
     }
 
     private var buttons: [SDUIChild] {
-        header.headerOverflow().shown.filter { $0.id != ChatContextLine.handoff(header)?.id } + [header.headerStop, header.headerCorner].compactMap(\.self)
+        header.headerOverflow().shown.filter { $0.id != header.headerHandoff?.id } + [header.headerStop, header.headerCorner].compactMap(\.self)
     }
 
     var body: some View {
@@ -103,7 +117,53 @@ struct SessionRows: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, inset)
             .padding(.vertical, 8)
-            if border { Divider() }
+            Divider()
+        }
+    }
+}
+
+struct SessionDetailsSheet: View {
+    let header: SDUINode
+    @Environment(\.dismiss) private var dismiss
+
+    private var why: String? { header.headerHandoff?.node.string("help") }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(header.string("title") ?? "")
+                        .font(.headline)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("session.title")
+                    ForEach(Array(header.headerDetails().enumerated()), id: \.offset) { _, row in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(row.label)
+                                .font(.footnote)
+                                .foregroundStyle(Color.captionInk)
+                            value(row)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } footer: {
+                    if let why { Text(why) }
+                }
+            }
+            .navigationTitle("Session details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private func value(_ row: SDUIHeaderDetail) -> some View {
+        Text(row.value).monospacedDigit()
+        if row.label == "Context", let used = header.headerContext {
+            ProgressView(value: Double(min(used.fill, 100)), total: 100)
+                .tint(Color.tone(used.tone) ?? Color.accent)
+                .accessibilityHidden(true)
         }
     }
 }

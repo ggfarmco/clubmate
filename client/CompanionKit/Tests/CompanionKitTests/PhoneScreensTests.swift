@@ -42,7 +42,7 @@ final class PhoneScreensTests: XCTestCase {
         XCTAssertEqual(data.groups.map { data.roots($0).count }, [2, 1])
         let closed = try XCTUnwrap(data.groups.last.flatMap { data.roots($0).first })
         XCTAssertTrue(data.menus[closed.id]?.contains { $0.action == "delete" } == true)
-        XCTAssertEqual(data.dock.map(\.id), ["gates", "graphs", "times"])
+        XCTAssertEqual(data.dock.map(\.id), ["times"])
         XCTAssertEqual(PhoneSessions.destination("run:abc"), .run("abc"))
     }
 

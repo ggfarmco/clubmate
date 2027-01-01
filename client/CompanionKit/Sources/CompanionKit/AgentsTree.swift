@@ -380,6 +380,7 @@ public struct PhoneSessions {
     public init(_ node: SDUINode) {
         groups = (node.props["phoneGroups"]?.arrayValue ?? []).compactMap { try? $0.decode(Group.self) }.filter { $0.count > 0 }
         waiting = Set(groups.first { $0.key == "needsYou" }?.rows ?? [])
+        // The computer also sends Land gates and Graphs, for older apps. Here they are rows of More and have no destination.
         let links = (node.props["phoneDock"]?.arrayValue ?? []).compactMap { try? $0.decode(AgentDockRow.self) }.filter { Self.destination($0.id) != nil }
         dock = links.filter { $0.id != "open" }
         var ordered = groups.map(Section.sessions)
@@ -502,8 +503,6 @@ public struct PhoneSessions {
     public static func destination(_ key: String) -> Destination? {
         switch key {
         case "open": return .section(id: AgentsPluginInfo.openQueue, item: nil)
-        case "graphs": return .screen(route: "agents.graphs.list", params: [:])
-        case "gates": return .screen(route: ScreenRoute.gates, params: [:])
         case "times": return .screen(route: ScreenRoute.times, params: [:])
         case "away": return .screen(route: ScreenRoute.away, params: [:])
         default:

@@ -64,8 +64,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 |---|---|
 | Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron when space permits; on iPad with two or more computers the name of the computer under it | top left; on iPad also over the page when the list is hidden |
 | Large tab title that moves into the top bar on scroll | iPhone. At accessibility text sizes in a compact tab root, the workspace menu keeps the status dot and fits the workspace name to the window. It omits the chevron and shortens the name if needed to leave room for the title. Tap for the full workspace name. |
-| Inbox tray, amber dot when something waits (⇧⌘I) | top right |
-| Voice button (starts the assistant), between Inbox and +, only while Voice input is on and Dictation only is off on that Mac. On a narrow bar Inbox and the mic go into "…" first, + stays | top right |
+| Inbox tray, amber dot when something waits, no number (⇧⌘I). It never goes into the "…" of the bar: a long workspace name is cut first (iPad: 96 pt; 56 pt from the text size xLarge up. iPhone and a narrow window: at most 96 pt, less in a window under 402 pt) | top right; on iPad also in the list of a section of More |
+| Voice button (starts the assistant), only while Voice input is on and Dictation only is off on that Mac | iPhone and a narrow window: top right, between Inbox and +. iPad with two columns: only in the bar of the right part, also with nothing picked |
 | +: "New Session" (⌘N), "New Task" (⌘N) or "New Card" (no key); Wiki and More have none | top right |
 | When the Mac can do it, + in Agents and in Backlog opens the Capture sheet, with the matching row picked; else the form of the tab | top right |
 | Usage line, the nearest limit of the Mac or "Usage limits"; a tap opens the sheet (`usage.md`). In Agents and in Backlog, for the owner | above the list |
@@ -88,7 +88,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Today | Place |
 |---|---|
 | Back chevron; swipe from the edge (⌘[) | top left |
-| Back button with a name (at most 12 characters) when the page came from another tab, the Inbox or a notification | top left |
+| Back button of the app when the page came from another tab, the Inbox or a notification: only the arrow on iPhone and a narrow iPad, with a name (at most 12 characters) on a wide one. VoiceOver and the menu always say the name | top left |
 | Long press on back: the list of the pages below | menu |
 | Line under the title: "‹tab› · ‹workspace›", "Wiki · ‹page›" or "File · ‹file name›"; its menu has "Show in ‹tab›" | page header |
 | Banner over a session when another request waits: title, Mac, "‹n› more"; a tap opens it | top of a session |
@@ -103,11 +103,12 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Needs you" with a count; each request is its own card (`companion-needs-you.md`) | list |
 | **The Mac of a request is offline**: "‹Mac› is offline", "Answer when it's back." | row |
 | "Stuck" with "Mark read" | list |
-| "While you were away" | row |
-| Earlier ones by day; a day folds; "×‹n›" for the same one repeated; what you answered | list |
+| "While you were away"; the row of another workspace opens over the Inbox, the workspace in use stays | row |
+| Open a row of another workspace or Mac | It opens over the Inbox. Back returns to the Inbox, then to the page before; the tabs and the name of the workspace do not change |
+| Earlier ones by day; a day and a group fold, the arrow turns; "×‹n›" for the same one repeated; what you answered | list |
 | "Nothing else needs you" | under the last request |
 | Swipe: "Mark as Read" | row |
-| "Clear" | ••• menu |
+| "Clear"; asks first: "Clear Inbox" | ••• menu |
 | **Empty**: "Nothing Needs You", "Questions, permission requests and finished runs from your Macs land here while the app is open." | list |
 | **Nothing picked**: "Nothing Open", "Pick a row of the Inbox." | iPad, page |
 
@@ -130,7 +131,9 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Queued": actions that wait for the Mac or need an answer; notes that you can dismiss (see `connection-and-queue.md`) | top of the list |
 | "Before the update", ‹n›: what the older app did not send ("Saved drafts and actions" when an older draft is among it); opens its sheet. The sheet also opens by itself one time | under "Queued" and the Offline row |
 | "People": the people of the workspace (`settings-pages.md`); only for a person who may manage them | list, above the sections |
-| A row for each section that has no tab (see the next table) | list |
+| A row for each section that has no tab (see the next table) | list; on iPhone each row that opens a page ends in an arrow |
+| A tap on Processes, Cron, Triggers, Graphs, Land gates, Secrets audit or Factory (with no tab of its own) puts the list of the section over More: system back arrow, name of the section with the workspace under it, Inbox, list button. The arrow or a second tap on the tab More gives More back. The picked row is marked; People and This Mac leave More in the column | iPad, left column |
+| **Section open, nothing picked**: icon of the section, "No Job Selected" / "Pick a job to open it."; the same with Trigger, Graph, Gate, Group, Record; Factory: "No Card Selected" | iPad, page |
 | "This Mac": "Online · usage Codex · 7d 84%"; opens the details of the Mac | list |
 | **Loading**: a spinner; **failed**: "Can't Load Sections" | list |
 | **No other section**: "Nothing Else Here", "Plugins with their own screens on the Mac show here." | list |
@@ -145,22 +148,23 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Wiki: the plugin's screens on the phone's own line, in a list with search | tab |
 | Factory: a tree from the Mac, with a native list with search | tab, or More |
 | Cron, Triggers, Processes: the plugin's screens on the phone's own line | More |
-| Secrets audit: a tree from the Mac | More |
+| Secrets audit: the plugin's screens on the phone's own line | More |
 | A section of another plugin that has a place in the dock of the Mac | More |
 | Docs: no section; a document opens as a page from a session, a card or a link | page |
-| Graphs, Gates, Time and tokens, While you were away: not in More; links in Agents and the Inbox open them | page |
+| Graphs, Land gates: the plugin's screens on the phone's own line, between Triggers and Secrets audit. The Mac has them in the settings of the workspace | More |
+| Time and tokens, While you were away: not in More; links in Agents and the Inbox open them | page |
 | **Absent**: Terminals. The phone cannot draw a terminal (`PhoneSections.swift:4`) | – |
 | **Absent**: VS Code, lazygit. They run in a window of the Mac (`PhoneSections.swift:4`) | – |
 | **Absent**: Hooks. The plugin says `phone: false` | – |
 | **Absent**: branch switch, new worktree, remove worktree, clean up, add folder. No screen asks for them; the new session page picks a worktree or a branch | – |
 | **Absent**: command palette, workspace switcher grid, dock, popups, open and rename workspace | – |
 
-## A screen on the phone's own line (Wiki, Cron, Triggers, Processes, a document)
+## A screen on the phone's own line (Wiki, Cron, Triggers, Processes, Secrets audit, a document)
 
 | Today | Place |
 |---|---|
 | Each device has its own open page; nothing moves the page of another device | page |
-| Title: the name of the page; the name of the section when the page has a header of its own | bar |
+| Title: the page's own name, never the name of its section. A page that says its name in its text has it only there, and the bar shows it after it left the page; a list has a large title on iPhone | text, bar |
 | Long press on a row: its menu; swipe: its actions. An action that cannot run is grey, with the reason under it | row |
 | A form opens as a sheet; what was typed stays on the device until Save or Cancel | sheet |
 | **Loading**: a spinner; a page with a copy shows at once | page |
@@ -171,7 +175,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | **The plugin refuses the page**: "Can't Load ‹title›" ("Can't Open Document" for a document or a wiki page), the reason, "Try Again"; a kept page stays under these words | page |
 | **Action failed**: "Couldn't Do That", the reason, "OK" | alert |
 
-## A section from the Mac (Factory, Secrets audit, other plugins)
+## A section from the Mac (Factory, other plugins)
 
 | Today | Place |
 |---|---|
@@ -197,15 +201,14 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| Capture sheet "New": "Write or dictate a thought", then rows from the Mac: "Send to board" (with a menu of boards), "Add to backlog", "Start agent"; "Options", "Cancel" (⌥⌘N) | sheet. The code of the sheet has no mic of Clubmate; the user dictates with the keyboard of iOS |
+| Capture sheet: Card, Task, Session, and the live form of the picked one (`docs/capture.md`). One button "Cancel" on the left, also while the form loads, fails or is offline; the title names the thing: "New card", "New Task", "New Session" (⌥⌘N) | sheet. The code of the sheet has no mic of Clubmate; the user dictates with the keyboard of iOS |
 | "Put back “…”", "Not sent", "Sent"; "Open Settings" when the microphone is blocked | sheet |
-| Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task and each other page with no mic of its own | pages, top right |
-| Assistant mic that floats, with a free strip under the content so the last row scrolls clear of it. Hidden while the keyboard is up | a graph run, the queue of open items; bottom left |
+| Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task, a graph run, the queue of open items and each other page with no mic of its own | pages, top right |
 | Dictation mic: the first button of the message field of a session and of New Session. These pages have no mic in the bar | message field |
 | **Mac offline**: the mic is crossed out; a tap shows "Mac offline" for 2 s | each mic |
-| **Voice input off on that Mac**: no mic and no wave button on any page. A change on the Mac shows at once, with no restart | all pages |
-| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no wave button, no free strip. A change on the Mac shows at once and ends a call and the assistant | all pages |
-| Voice panel: status, what it heard, "Yes" / "No", countdown before it sends, "Open Voice session", "Cancel" / "Close", "Open Settings"; it goes away after 4 s | over the page |
+| **Voice input off on that Mac**: no mic and no way to start voice mode on any page. A change on the Mac shows at once, with no restart | all pages |
+| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no way to start voice mode. A change on the Mac shows at once and ends a call and the assistant | all pages |
+| Voice panel: status, what it heard, "Yes" / "No", countdown before it sends, "Open Voice session", "Cancel" / "Close", "Open Settings"; it goes away after 4 s | over the page, above the tab bar |
 | Voice mode: a full screen like a call: mute, "Unmute", "Wake", "Continue", "Minimise", end | full screen |
 
 ## iPad only

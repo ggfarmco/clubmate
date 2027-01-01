@@ -149,6 +149,8 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let lead: String?
     public let excerpt: String?
     public let excerptTone: String?
+    /// The start of a longer text that the row opens. A Companion shows it in place of the label and the caption.
+    public let preview: String?
     public let strong: Bool
     public let cells: [SDUIItemCell]
     public let under: Bool
@@ -173,6 +175,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         lead = fields["lead"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         excerpt = fields["excerpt"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         excerptTone = fields["excerptTone"]?.stringValue
+        preview = fields["preview"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         strong = fields["strong"]?.boolValue ?? false
         cells = fields["cells"]?.arrayValue?.compactMap(SDUIItemCell.init) ?? []
         under = fields["under"]?.boolValue ?? false
@@ -416,6 +419,15 @@ public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
     public let now: String?
     public let detail: String?
     public let swipe: SDUISwipe?
+    /// Only a phone and an iPad draw it.
+    public let icon: String?
+    public let place: Place?
+
+    /// Where a phone and an iPad put an entry of the session menu: after their own settings, or at the very end.
+    public enum Place: String, Sendable {
+        case end
+        case last
+    }
 
     public var id: String { [action, item].compactMap(\.self).joined(separator: ":") }
 
@@ -443,12 +455,14 @@ public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
         now = fields["now"]?.stringValue
         detail = fields["detail"]?.stringValue
         swipe = fields["swipe"].flatMap(SDUISwipe.init)
+        icon = fields["icon"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        place = fields["place"]?.stringValue.flatMap(Place.init)
     }
 
     init(action: String, label: String) {
         self.action = action
         self.label = label
-        (confirm, key, clientAction, item, now, detail, swipe) = (nil, nil, nil, nil, nil, nil, nil)
+        (confirm, key, clientAction, item, now, detail, swipe, icon, place) = (nil, nil, nil, nil, nil, nil, nil, nil, nil)
         (disabled, divider, destructive, plain) = (false, false, false, false)
         children = []
     }
@@ -832,10 +846,13 @@ public struct SDUIMaterial: Identifiable, Equatable, Sendable {
 public struct SDUIHeaderMaterials: Sendable, Equatable {
     public let session: String
     public let waiting: Int
+    /// The Mac says that the list is empty. False when it does not know, or is too old to say.
+    public let none: Bool
 
     public init?(_ json: JSONValue) {
         guard let fields = json.objectValue, let session = fields["session"]?.stringValue else { return nil }
         self.session = session
+        none = fields["none"]?.boolValue ?? false
         waiting = fields["waiting"]?.numberValue.map(Int.init) ?? 0
     }
 }

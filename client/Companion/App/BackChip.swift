@@ -7,6 +7,7 @@ struct BackChip: View {
     let below: [String]
     let back: () -> Void
     let jump: (Int) -> Void
+    @Environment(AppNavigation.self) private var navigation
 
     var body: some View {
         Menu {
@@ -17,13 +18,15 @@ struct BackChip: View {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.backward")
                     .font(.system(size: 20, weight: .semibold))
-                Text(label)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if navigation.layout != .compact {
+                    Text(label)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             .padding(.vertical, 8)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
+            .padding(.horizontal, navigation.layout == .compact ? 0 : 14)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(.capsule)
         } primaryAction: {
             back()
@@ -44,7 +47,7 @@ struct BackChipModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let path = navigation.path(tab)
-        if let index = path.lastIndex(of: entry), index > navigation.deck(tab) ?? 0 || navigation.layout == .compact, case .chip(let label) = BackControl(entry) {
+        if let index = path.lastIndex(of: entry), index > navigation.columns(tab).end || navigation.layout == .compact, case .chip(let label) = BackControl(entry) {
             content
                 .environment(\.backChipShown, true)
                 .navigationBarBackButtonHidden(true)

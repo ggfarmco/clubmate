@@ -90,7 +90,8 @@ Source: `plugins/secrets/{screens,view,view_sheet,view_signer,view_import,view_r
 | "Keep" 30 days, 90 days, 1 year | under the list | Mac |
 | "Export": path and "Export"; off with no record | top, right | Mac |
 | **None**: "No records yet"; **no match**: "No records match these filters." with "Clear filters"; on the phone "No records match this filter." | list | all |
-| "Pick a record." | right part | iPad |
+| The list stands in the left column over More with the Inbox in its bar; the picked record is at the right, its row is marked. **Nothing picked**: "No Record Selected", "Pick a record to open it." | left column, right part | iPad |
+| The page of a record has the name of the secret as its title | text, bar | iPhone, iPad |
 | Row "Secrets audit" (key) | More | iPhone, iPad |
 
 ## Where the state lives

@@ -38,7 +38,7 @@ struct AgentsPlugin: CompanionPluginUI {
             guard context.connection.state != .unauthorized else { return makeEmptyDetail(context: context) }
             return AnyView(ScreenDestination(context: context, route: place.route, params: place.params))
         case .section("agents.graphs", let page):
-            return AnyView(ScreenDestination(context: context, route: page == nil ? "agents.graphs.list" : ScreenRoute.run,
+            return AnyView(ScreenDestination(context: context, route: page == nil ? ScreenRoute.graphs : ScreenRoute.run,
                 params: page.map { ["graph": $0] } ?? [:]))
         case .section("agents.times", nil):
             return AnyView(ScreenDestination(context: context, route: ScreenRoute.times, params: [:]))

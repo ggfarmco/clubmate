@@ -95,7 +95,7 @@ func keptDocs(rec record) []gatedDoc {
 func (f materialFacts) decisions() []material {
 	var out []material
 	for _, en := range f.asked {
-		if en.Elicitation == nil || en.Elicitation.Mode == harness.QuestionURL || en.Response == nil || en.Response.Action != harness.AnswerAccept || en.answeredBy != "" {
+		if !decided(en) {
 			continue
 		}
 		question, _ := en.Elicitation.firstQuestion()
@@ -123,6 +123,21 @@ func (f materialFacts) decisions() []material {
 	}
 	slices.SortStableFunc(out, latestFirst)
 	return out
+}
+
+// decided says that the user answered this question of the agent.
+func decided(en *entry) bool {
+	return en.Elicitation != nil && en.Elicitation.Mode != harness.QuestionURL && en.Response != nil && en.Response.Action == harness.AnswerAccept && en.answeredBy == ""
+}
+
+// hasMaterials says whether materialsOf would list a row. It reads no file, since each draw of the header asks it. A transcript that is not loaded may hold one.
+func hasMaterials(loaded bool, rec record, presented map[int][]presentedDoc, entries, opens []*entry, docs askdoc.List) bool {
+	return !loaded || len(rec.UnreadDocs)+len(rec.AskDocs)+len(presented) > 0 ||
+		slices.ContainsFunc(docs, func(d *askDocState) bool { return d.State == askdoc.Answered }) ||
+		slices.ContainsFunc(opens, func(en *entry) bool {
+			return slices.ContainsFunc(en.Items, func(it openItem) bool { return it.State == itemAnswered })
+		}) ||
+		slices.ContainsFunc(entries, decided)
 }
 
 func askAnswerLine(d *askDocState) string {

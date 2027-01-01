@@ -7,6 +7,8 @@ extension EnvironmentValues {
     @Entry var chatPanes: PaneKeys?
     @Entry var chatEditorFocus: Binding<Bool>?
     @Entry var hideChatHeader = false
+    @Entry var chatFieldGrowth: Binding<CGFloat>?
+    @Entry var chatFieldRoom: ChatFieldRoom?
     @Entry var chatSeat: ScreenSeat?
     @Entry var chatAsideAction: String?
     /// The transcript that offers Ask a person, without its rows.
@@ -14,6 +16,12 @@ extension EnvironmentValues {
     @Entry var materialTarget: Binding<String?>?
     /// Only for the header of a chat with no session menu: Stop stands there.
     @Entry var chatStop: ChatStop?
+}
+
+/// The height that the field and its rows may take, and the height that they have.
+struct ChatFieldRoom: Equatable {
+    let most: CGFloat
+    let taken: CGFloat
 }
 
 /// Asks before it stops the turn, and then stops it.
@@ -43,6 +51,13 @@ struct ChatBody: View {
     @State private var keyboard = ChatKeyboard()
     @State private var chatHeight: CGFloat?
     @State private var dockHeight: CGFloat?
+    @State private var cardHeight: CGFloat = 0
+    /// The rows beside the card of a request, by their ids. Measured apart from the card, whose height follows from them.
+    @State private var rowHeights: [String: CGFloat] = [:]
+    @State private var fieldHeight: CGFloat = 0
+    /// What the draft adds to the height of a field with one line.
+    @State private var fieldGrowth: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
     /// The rows between the bar and the chat. Zero when the chat goes under the bar.
     @State private var headHeight: CGFloat = 0
     @State private var materials = false
@@ -127,7 +142,7 @@ struct ChatBody: View {
             .environment(\.chatStop, hasMenu ? nil : stop)
             .onChange(of: keyboard.stop) { if let stop, !stop.offline { stopping = true } }
             .onChange(of: canStop) { _, can in if !can { stopping = false } }
-            .environment(\.sduiInset, PadLayout.on(size) ? 28 : 16)
+            .environment(\.sduiInset, PadLayout.on(size) ? PadLayout.margin : 16)
             .toolbar {
                 if let header, header.headerMaterials != nil {
                     ToolbarItem(placement: .principal) {
@@ -153,7 +168,7 @@ struct ChatBody: View {
                         ChatMenu(header: header, composer: composer, context: context, stop: PadLayout.on(size) ? nil : stop)
                     }
                 }
-                if let info = header?.headerMaterials {
+                if let info = header?.headerMaterials, !info.none {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { materials = true } label: {
                             Image(systemName: "doc.on.doc")
@@ -226,11 +241,11 @@ struct ChatBody: View {
                 SDUINodeView(node: children[index].node, context: context)
                     .id(children[index].id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .scrollEdgeEffectStyle(.soft, for: .vertical)
                     .overlay(alignment: .top) {
                         if headHeight > 0 {
                             LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 14)
+                                .frame(height: Self.headFade)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -241,35 +256,13 @@ struct ChatBody: View {
                             PaneBar(label: "Transcript has keyboard focus", id: "transcript.focus")
                         }
                     }
-                if end > index + 1 || !queue.isEmpty {
-                    // Keep the same field mounted when validation or the keyboard changes the available height.
-                    ScrollView {
-                        dock(children[(index + 1)..<end])
-                            .environment(\.chatDockLimit, dockLimit)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
-                    .frame(maxHeight: min(dockHeight ?? .infinity, dockLimit ?? .infinity))
-                    .layoutPriority(1)
-                }
-                if keyboard.leader {
-                    CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
-                } else if keyboard.newer > 0 {
-                    CursorNote(text: TranscriptNote.newer(keyboard.newer), id: "transcript.new")
-                }
-                if seat.answeredElsewhere { AnsweredElsewhereBanner() }
-                if end < children.count {
-                    SDUINodeView(node: children[end].node, context: context)
-                        .environment(\.chatEditorFocus, $editorFocused)
-                        .environment(\.chatPanes, panes)
-                        .voiceDock()
-                        .layoutPriority(2)
-                } else if seat.drawn?.ref.route == CompanionKit.ScreenRoute.session {
-                    ComposerMic().frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16).voiceDock()
-                }
+                    // The chat goes on under the field to the end of the screen.
+                    .safeAreaBar(edge: .bottom, spacing: 0) { footEdge }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
+            // Without the frame a tall field makes the chat taller, and the field would never get its limit.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteChatHeight($0) }
             .environment(\.chatKeyboard, keyboard)
             .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.chatSession ?? "", panes: panes,
                 canStop: stop?.offline == false)))
@@ -298,20 +291,137 @@ struct ChatBody: View {
         }
     }
 
-    private var dockLimit: CGFloat? { chatHeight.map { $0 * SDUIWaiting.share } }
+    /// The system blurs the chat from the first text in a bar down, also from a row of the queue that is scrolled out of view over the foot.
+    /// So the foot is no bar, and this bar with no height holds an empty text at the place of the first row.
+    private var footEdge: some View {
+        Text(verbatim: " ").font(.caption)
+            .padding(.top, 20)
+            .frame(maxWidth: .infinity)
+            .frame(height: 0, alignment: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// The limit of the rows over the field is a share of this height, and the height is a sum of rows. A sum that differs only
+    /// in its last bit must not count as a change: the page then lays itself out again without end, and the app hangs.
+    private func noteChatHeight(_ height: CGFloat) {
+        if let chatHeight, abs(chatHeight - height) < 0.1 { return }
+        chatHeight = height
+    }
+
+    /// All that stands over the end of the chat: the cards and rows that wait, the notes and the field.
+    private func foot(_ children: [SDUIChild], after index: Int, end: Int, panes: PaneKeys?) -> some View {
+        VStack(spacing: 0) {
+            if end > index + 1 || !queue.isEmpty {
+                // Keep the same field mounted when validation or the keyboard changes the available height.
+                ScrollView {
+                    dock(children[(index + 1)..<end])
+                        .environment(\.chatDockLimit, dockLimit)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
+                .frame(maxHeight: min(dockHeight ?? .infinity, dockMost ?? .infinity))
+                .layoutPriority(1)
+            }
+            if keyboard.leader {
+                CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
+            } else if keyboard.newer > 0 {
+                CursorNote(text: TranscriptNote.newer(keyboard.newer), id: "transcript.new")
+            }
+            if seat.answeredElsewhere { AnsweredElsewhereBanner() }
+            if end < children.count {
+                SDUINodeView(node: children[end].node, context: context)
+                    .environment(\.chatEditorFocus, $editorFocused)
+                    .environment(\.chatFieldGrowth, $fieldGrowth)
+                    .environment(\.chatFieldRoom, fieldRoom)
+                    .environment(\.chatPanes, panes)
+                    .voiceDock()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
+                    .layoutPriority(2)
+            } else if seat.drawn?.ref.route == CompanionKit.ScreenRoute.session {
+                ComposerMic().frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, PadLayout.on(size) ? PadLayout.margin : 16).chatColumn().voiceDock()
+            }
+        }
+        .background {
+            // The words under the field stand on the text of the chat.
+            LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(0.8), location: 0.5)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// Two lines of the chat stay in view over the rows, but the rows never get less than one of them. A long draft takes the place of the chat, not of the rows.
+    private var dockLimit: CGFloat? {
+        guard let chatHeight, let dockFree else { return nil }
+        let reading = line * 2 + TranscriptNode.margin + Self.headFade / 2
+        return min(chatHeight * SDUIWaiting.share, max(Self.dockRow, dockFree + fieldGrowth - reading))
+    }
+
+    /// At the largest text six lines are taller than the chat over the keyboard. With a queue the field has one line there.
+    private var fieldRoom: ChatFieldRoom? {
+        guard typeSize.isAccessibilitySize, height != .compact, queue.isEmpty, PadLayout.phoneRow(navigation.layout), let chatHeight else { return nil }
+        return ChatFieldRoom(most: chatHeight - headHeight - 8, taken: fieldHeight)
+    }
+
+    /// All that is free for the rows over the field.
+    private var dockFree: CGFloat? { chatHeight.map { max(0, $0 - headHeight - fieldHeight) } }
+
+    /// The other rows over the field keep a queued message in view beside the card of a request. Over the keyboard only its start.
+    private var beside: CGFloat {
+        let shown = Set(tree.children.compactMap(\.id) + (queue.isEmpty ? [] : [Self.queueRow]))
+        let rows = rowHeights.filter { shown.contains($0.key) && $0.value > 0 }.values
+        return min(rows.reduce(0) { $0 + $1 + Self.dockGap }, (navigation.typing ? 44 : 76) + Self.dockGap)
+    }
+
+    private var room: DockRoom {
+        guard let chatHeight, let dockFree else { return DockRoom(wish: .infinity, most: .infinity, whole: .infinity) }
+        let taken = beside + Self.dockEdge
+        return DockRoom(wish: chatHeight * Self.requestShare - taken, most: dockFree - taken, whole: dockFree - Self.dockEdge)
+    }
+
+    private var dockMost: CGFloat? {
+        guard dockedQuestion != nil, let chatHeight, let dockFree else { return dockLimit }
+        return min(dockFree, max(chatHeight * Self.requestShare, cardHeight + beside + Self.dockEdge))
+    }
+
+    private static let queueRow = "queue"
+    private static let requestShare: CGFloat = 0.6
+    private static let dockGap: CGFloat = 8
+    /// The space over and under all the rows.
+    private static let dockEdge: CGFloat = 12
+    private static let dockRow: CGFloat = 44 + dockEdge
+    /// The text of the chat fades in under the rows of the header.
+    private static let headFade: CGFloat = 14
 
     private func dock(_ children: ArraySlice<SDUIChild>) -> some View {
-        VStack(spacing: 8) {
+        let pad = PadLayout.on(size)
+        let request = dockedQuestion
+        return VStack(spacing: Self.dockGap) {
             ForEach(children) { child in
-                SDUINodeView(node: child.node, context: context)
-                    // The queue has its own 16 pt at each side, so its text is as wide as the composer.
-                    .frame(maxWidth: PadLayout.on(size) ? (child.node.type == "waiting" ? 812 : 780) : .infinity)
+                if child.id == request {
+                    VStack(spacing: 8) { SDUINodeView(node: child.node, context: context) }
+                        .environment(\.dockRoom, room)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                } else {
+                    SDUINodeView(node: child.node, context: context)
+                        // The queue has 16 pt of its own at each side.
+                        .padding(.horizontal, pad && child.node.type == "waiting" ? PadLayout.margin - 16 : 0)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[child.id] = $0 }
+                }
             }
-            QueueRows(entries: queue)
-                .environment(\.alignQueueUndoAtTop, true)
+            if !queue.isEmpty {
+                VStack(spacing: Self.dockGap) { QueueRows(entries: queue) }
+                    .environment(\.alignQueueUndoAtTop, true)
+                    .padding(.horizontal, pad ? PadLayout.margin : 0)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[Self.queueRow] = $0 }
+            }
         }
+        .chatColumn()
         .environment(\.sduiInScroll, true)
-        .padding(.vertical, 6)
+        .padding(.vertical, Self.dockEdge / 2)
     }
 }
 
@@ -339,11 +449,10 @@ private struct ChatMenu: View {
                     if button.confirmation() != nil { confirming = button } else { SDUIPress.run(button, context: context, form: nil) }
                 }
             }
-            MenuEntries(entries: header.titleMenu.filter { $0.action != ChatStop.action }) { entry in
-                context.choose(entry, item: entry.item ?? header.id ?? "", in: header, confirm: &confirm)
-            }
+            entries(nil)
             if let composer {
-                Menu("Session Settings") {
+                if places { Divider() }
+                Menu {
                     let modes = composer.props["modes"]?.arrayValue?.compactMap(SDUIOption.init) ?? []
                     if !modes.isEmpty {
                         Picker("Mode", selection: Binding(get: { composer.string("mode") ?? "" }, set: { value in
@@ -369,8 +478,16 @@ private struct ChatMenu: View {
                         Button("Agent roles") { seat.sheet = ScreenRef(workspace: seat.screens.ref, route: CompanionKit.ScreenRoute.agentRoles) }
                             .accessibilityIdentifier("chat.agentRoles")
                     }
+                } label: {
+                    Label("Session Settings", systemImage: "slider.horizontal.3")
                 }
                 .disabled(seat?.screens.computer.line == nil)
+            }
+            if places {
+                Divider()
+                entries(.end)
+                Divider()
+                entries(.last)
             }
         } label: {
             Label("Session", systemImage: "ellipsis")
@@ -378,6 +495,15 @@ private struct ChatMenu: View {
         .background { Color.clear.stopConfirmation(stop) }
         .menuConfirm($confirm, node: header, context: context)
         .modifier(HeaderConfirm(button: $confirming, context: context, form: nil))
+    }
+
+    /// An older Mac does not say where its entries stand.
+    private var places: Bool { header.titleMenu.contains { $0.place != nil } }
+
+    private func entries(_ place: SDUIMenuEntry.Place?) -> some View {
+        MenuEntries(entries: header.titleMenu.filter { $0.action != ChatStop.action && $0.place == place }) { entry in
+            context.choose(entry, item: entry.item ?? header.id ?? "", in: header, confirm: &confirm)
+        }
     }
 
     /// Only the owner of the computer gets the roles, and an older computer has no such screen.

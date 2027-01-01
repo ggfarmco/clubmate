@@ -316,15 +316,18 @@ func (s scene) journalView(ctx context.Context) sdui.Node {
 	counts = append(counts, s.filterWords(s.ws, f.scope())...)
 
 	body := bothInputs(s.id, func(id string, touch bool) sdui.Node { return s.journalHead(id, joinRow(counts...), f, all, touch) })
+	empty := func(text string) []sdui.Node {
+		return bothInputs(s.id+"/empty", func(_ string, touch bool) sdui.Node { return emptyPage(text, "clock", touch) })
+	}
 	switch {
 	case f.View == viewHistory && cards > 0:
 		body = append(body, drawn)
 	case f.View == viewHistory && !f.scope().narrowed():
-		body = append(body, sdui.Empty(period.empty))
+		body = append(body, empty(period.empty)...)
 	case (f.View == viewHistory || len(lines) == 0) && (f.scope().narrowed() || len(all) > 0):
-		body = append(body, sdui.Empty("Nothing here with this filter and period"))
+		body = append(body, empty("Nothing here with this filter and period")...)
 	case len(lines) == 0:
-		body = append(body, sdui.Empty("No card has moved yet"))
+		body = append(body, empty("No card has moved yet")...)
 	default:
 		body = append(body, bothInputs(s.id+"/lines", func(id string, touch bool) sdui.Node {
 			return sdui.WithAction(sdui.List(id, s.journalItems(s.ws, b, f, lines, !touch), ""), actionEntry).WithFocus("none")
