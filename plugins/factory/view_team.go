@@ -164,7 +164,7 @@ func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	add := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/add", "Add", "plus"), actionAdd), sdui.VariantSecondary)
 	add = dialogButton(add, mac, f.Kind == formAdd, func() sdui.Node { return addForm(id) })
-	head := a.boardHeader(ws, id, b, sdui.HeaderProps{})
+	head := a.viewsHeader(ws, id, b, mac)
 	rows := a.teamRows(ws, b, id)
 	body := []sdui.Node{pageHeading(nameTeam, a.teamCounts(ws, b), mac, add)}
 	if f.Kind == formResult {

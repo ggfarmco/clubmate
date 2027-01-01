@@ -7,7 +7,7 @@ Source: `plugins/factory/view_board.go`, `view_boardmenu.go`, `rules_tile.go`, `
 | Search (Filter boards) | pages list |
 | Needs you, Daily retro, boards with "N working", New board | pages list |
 | New Card (+) | top of the list, or the Board header when the list is hidden. Add card closes the sheet and pushes the result. Back returns to the source |
-| Board · Team · Workflow · Journal | under the header. Each tab replaces the current view locally and opens its saved copy offline |
+| Board · Team · Workflow · Journal | in the line of the title on the Mac, on all four pages; under the header on the iPhone and the iPad. Each tab replaces the current view locally and opens its saved copy offline |
 | No cards yet, on an empty board | board |
 | Columns, including rails for empty columns and Done | Rails use 44 pt. Open columns share the remaining width when each gets at least 260 pt. Otherwise they use 320 pt, limited by the viewport. Gaps are 8 pt. Each column scrolls independently under fixed board tabs. Back and changes in window width keep expanded columns and the visible cards |
 | Open a tile | A card opens locally, including saved copies offline, also while it waits for an approval |

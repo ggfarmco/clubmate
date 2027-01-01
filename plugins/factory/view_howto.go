@@ -129,7 +129,7 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	_, merges := finalStep(b)
 	switches := switchable(b) && f.Kind != formChange && !open
 	keys := workflowActions(workflowKeyFacts{Board: b.ID, Mac: mac, Form: f.Kind, Picture: picture, Steps: mac && !open, Checks: checkable(b), Merges: merges, Suggested: suggested(b) != nil, Switches: switches})
-	head := a.boardHeader(ws, id, b, sdui.HeaderProps{}, pictureEntry(id, mac && (picture || flowFree(f.Kind)), picture)...)
+	head := a.viewsHeader(ws, id, b, mac, pictureEntry(id, mac && (picture || flowFree(f.Kind)), picture)...)
 	if picture {
 		return pageKeys(id, keys, a.pictureView(ws, id, b, flow.rules, head))
 	}

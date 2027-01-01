@@ -248,6 +248,17 @@ func (a *app) boardHeader(ws, id string, b Board, props sdui.HeaderProps, action
 	return []sdui.Node{sdui.WithInline(header), boardViews(b, id)}
 }
 
+// viewsHeader is boardHeader with the views where the Board page has them: in the line of the title with a pointer, under it with touch.
+func (a *app) viewsHeader(ws, id string, b Board, mac bool, actions ...sdui.Node) []sdui.Node {
+	nodes := a.boardHeader(ws, id, b, sdui.HeaderProps{}, actions...)
+	if !mac {
+		return nodes
+	}
+	header := nodes[0]
+	header.Children = append(slices.Clone(header.Children), nodes[1:]...)
+	return []sdui.Node{header}
+}
+
 func boardViews(b Board, page string) sdui.Node {
 	kind, _ := pageOf(page)
 	items := []sdui.Item{
