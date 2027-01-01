@@ -114,6 +114,8 @@ public enum AppShortcuts {
             Shortcut("popup.find", ["cmd+f"], "Find in the doc", when: "Popup shows a doc"),
             Shortcut("popup.find-step", ["return", "shift+return", "cmd+g", "cmd+shift+g"], "Next, previous match", when: "Find bar open"),
             Shortcut("popup.find-close", ["esc"], "Close the find bar", when: "Find bar open"),
+            Shortcut("popup.threads", ["up", "down", "return"], "Pick a thread and open it", when: "Thread list open"),
+            Shortcut("popup.leave", ["esc"], "Leave the field, then fold the thread", when: "Thread open in a doc"),
             Shortcut("doc.diagram", ["+", "-", "0", "esc"], "Enlarged diagram: zoom in, out, fit, close", when: "Markdown doc"),
         ]),
         ShortcutGroup(id: "settings", title: "Settings window", shortcuts: [

@@ -101,6 +101,7 @@ const (
 	DocsOpen                = "docs.open"
 	DocsPresent             = "docs.present"
 	DocsRead                = "docs.read"
+	DocsVersion             = "docs.version"
 	EditorCodeRoot          = "editor.code-root"
 	EditorOpen              = "editor.open"
 	EditorQuickfix          = "editor.quickfix"

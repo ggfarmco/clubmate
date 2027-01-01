@@ -657,6 +657,7 @@ final class WorkspaceScreens {
     @ObservationIgnored var searched: String?
     @ObservationIgnored let status: () -> LinkStatus
     @ObservationIgnored let queue: Outbox
+    @ObservationIgnored let storage: any ClientStorage
 
     init(ref: WorkspaceRef, key: String, storage: any ClientStorage, queue: Outbox, parts: TreeParts, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
         self.ref = ref
@@ -665,6 +666,7 @@ final class WorkspaceScreens {
         self.store = store
         self.status = status
         self.queue = queue
+        self.storage = storage
         place = ClubmateClient.Place(window: "main", storage: storage)
         client = ClientWorkspace(ref: ref, env: ScreenEnv(idiom: "desktop", width: "regular", input: "pointer"), caps: ClientWorkspace.caps(nodes: SDUINodeView.types), storage: storage, queue: queue, parts: parts) { [weak self] in self?.follow($0, $1) }
         prefetch = Prefetch(client, storage: storage)
@@ -1059,6 +1061,11 @@ final class WorkspaceScreens {
     private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {
         let slot = seats.first { $0.value.holds(model) }?.key
         switch effect {
+        case .acted, .refused:
+            if let slot, seat(slot).onAnswer?(effect) == true { return }
+        default: break
+        }
+        switch effect {
         case .push(let to, _) where behaviour(to).once.contains("row") && to.params["row"] != nil:
             // A jump is consumed once. Keep the existing chat subscription and its draft.
             var target = to
@@ -1142,6 +1149,8 @@ final class ScreenSeat {
     @ObservationIgnored private var unfolding = false
     private(set) var limits: [String: Int] = [:]
     @ObservationIgnored weak var banner: EventBanner?
+    /// Takes the answer to a press before the banner does. False: the answer goes its usual way.
+    @ObservationIgnored var onAnswer: ((ScreenEffect) -> Bool)?
 
     var search = AgentSearch()
     var impact: ImpactSelection?

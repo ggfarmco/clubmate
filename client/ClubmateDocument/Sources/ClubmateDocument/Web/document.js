@@ -387,12 +387,15 @@
     doc.addEventListener('click', (event) => {
       const svg = event.target.closest?.('.mermaid-diagram')?.querySelector('svg');
       if (!svg || document.documentElement.classList.contains('fit') || event.target.closest('a')) return;
+      // The end of a selection in the diagram is not a click on it.
+      const selection = getSelection();
+      if (!selection.isCollapsed && svg.contains(selection.anchorNode)) return;
       open(svg);
     });
     return { close, open, measure, comment, isOpen: () => !root.hidden };
   })();
 
-  const setBody = async (html) => {
+  const setBody = async (html, sum) => {
     const gen = ++generation;
     body = html;
     const next = document.createElement('main');
@@ -419,6 +422,7 @@
       if (result.svg) {
         const figure = document.createElement('div');
         figure.className = 'mermaid-diagram';
+        figure.dataset.source = source;
         figure.innerHTML = result.svg;
         pre.replaceWith(figure);
       } else {
@@ -431,12 +435,16 @@
         errors.push({ index, message: result.error, fig: pre.closest('figure')?.dataset.fig ?? null });
       }
     }
+    while (hooks.typed?.()) await hooks.typed();
+    if (gen !== generation) return false;
     diagrams = used;
     lightbox.close();
     const y = window.scrollY;
     hooks.beforeBody?.();
-    doc.replaceChildren(...next.childNodes);
-    place ??= Math.max(y, 0);
+    const putBack = hooks.keepReview?.();
+    doc.replaceChildren(...next.childNodes); doc.dataset.sum = sum;
+    const back = putBack?.();
+    place ??= Math.max(back ?? y, 0);
     settle();
     errors.forEach((error) => (hooks.mermaidError ? hooks.mermaidError(error) : post({ type: 'mermaidError', index: error.index, message: error.message })));
     hooks.afterBody?.();
@@ -451,7 +459,7 @@
     column();
     diagrams = new Map();
     configure();
-    return setBody(body);
+    return setBody(body, doc.dataset.sum);
   };
 
   const scrollTo = (anchor) => {
@@ -473,5 +481,5 @@
   column();
   configure();
   window.clubmate = { setBody, setTheme, scrollTo, track, hooks, post, lightbox, doc, column };
-  window.clubmate.ready = setBody(body);
+  window.clubmate.ready = setBody(body, doc.dataset.sum);
 })();

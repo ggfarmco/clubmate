@@ -1,6 +1,6 @@
 # Docs, Mac, iPhone and iPad
 
-Source: `plugins/docs/view.go`, `screens.go`, `live.go`; `pkg/docrender`, `pkg/docext`; `client/Clubmate` (`PopupPanel.swift`, `App/PopupWindow.swift`, `App/ClientHost.swift`, `SDUI/ScreenPane.swift`, `App/WorkspaceSession.swift`, `App/ClubmateApp.swift`); `client/Companion/SDUI/ScreenPage.swift`; `client/Companion/Plugins/Agents/SessionDetailView.swift`; `client/CompanionKit/Sources/CompanionKit/Docs.swift`, `TabNavigation.swift`; `client/ClubmateDocument`; `docs/shortcuts.md`.
+Source: `plugins/docs/view.go`, `screens.go`, `live.go`; `pkg/docrender`, `pkg/docext`; `client/Clubmate` (`PopupPanel.swift`, `App/PopupWindow.swift`, `App/ClientHost.swift`, `SDUI/ScreenPane.swift`, `App/WorkspaceSession.swift`, `App/ClubmateApp.swift`); `client/Companion/SDUI/ScreenPage.swift`; `client/Companion/Plugins/Agents/SessionDetailView.swift`; `client/CompanionKit/Sources/CompanionKit/Docs.swift`, `TabNavigation.swift`; `client/ClubmateDocument`; for the threads also `SDUI/DocumentReview*.swift` and `ClubmateDocument/Web/review*.js`; `docs/shortcuts.md`.
 
 The Mac rows were looked at in the app, apart from cards and web links; the iPhone and iPad rows are read from the code. `‹…›` is a value. Ask docs (questions, comments, options) are a separate page of the agents plugin. They share the web view and are not in this list.
 
@@ -31,6 +31,8 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Zoom level, such as "125%", only when it is not 100%; a click or ⌘0 resets it | header | Mac |
 | "Find" | header; bar on iPhone and iPad | all; ⌘F |
 | "Pop out", "Close" | header | Mac |
+| "‹N› threads" with a dot for a new answer, and arrows to the thread before and after in reading order; only on a document that takes questions. At "0 threads" the arrows are off | header | Mac |
+| List of threads, 402 wide: "All threads", "Open", "Resolved" with their number; a row has the first words of the question, the number of messages, the state, the passage and "Place changed"; "Draft" for a question whose place is gone. Empty: "No threads yet", "Select a passage to start a conversation." | popover of the count | Mac |
 | Voice button | bar | iPhone, iPad |
 | "Show in ‹tab›" when there is one; "Find in Page" when a back chip shows | ••• | iPhone, iPad |
 | "Ask a person" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
@@ -46,7 +48,19 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Artifact (`.html`, `.htm`): runs with its scripts | body | all |
 | Local images, up to 2 MB each and 8 MB for one doc; more than that: the image's text and "image too large" | body | all |
 | Select and copy text | body | all; `unverified` on iPhone and iPad |
-| Margin, outline, stale notice, comments, diff, history, edit button: do not exist | – | none |
+| Outline, stale notice, notes, diff, history, edit button: do not exist | – | none |
+| **Questions under a passage** (`.md` and `.markdown`; not a wiki page, a stored copy or the document of a question; needs the right to prompt agents) | | |
+| Bubble at the end of the selected passage, "Ask about this passage". A click or the first letter opens the field | body | Mac |
+| Field: "Ask about this passage…", paperclip, "Ask". Pictures by paste, drop or paperclip stand above the text, each with ×; an error such as "Could not attach trace.png. Image is over 8 MB." stands at its file | under the passage | Mac |
+| Card: questions and answers, "Reply…", "Resolve". Under a paragraph, a list item, a whole table, a code block or the caption of a diagram. One card is open at a time; its passage is underlined | under the passage | Mac |
+| States of an answer: "Asking Claude…", "Answering" with "Stop answer", after two minutes the last activity and the minutes, "Stopped" or the reason with "Retry" | card | Mac |
+| Long answer: six lines and "Show ‹N› more lines", "Show less" | card | Mac |
+| Pictures of a question and of an answer as tiles; a click opens the viewer of the chat; "Image not loaded", "Image not found" | card | Mac |
+| "Thread menu": "Open session", "Delete thread" (asks first) | ••• of the first message | Mac |
+| Resolved: history, "Resolved", "Reopen", no field | card | Mac |
+| Mark: bubble with the number of messages, dot for a new answer, check when resolved; "‹N› threads" for threads on one line | margin, or the end of the passage when the page is narrow | Mac |
+| **No author**, **no copy possible**: the reason and "Choose session". **Offline**: "Offline · Draft kept on this Mac" | field | Mac |
+| **Place gone**: the quote and "Place changed" over the card | card, list | Mac |
 | **Links** | | |
 | Another doc | body | Mac: same popup, Back returns; iPhone, iPad: a new page |
 | Same doc with `#heading`: moves there | body | all |
@@ -64,7 +78,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Text runs under the bar and under the tab bar. The tab bar shrinks on scroll down | page | iPhone, iPad |
 | Reading View (⌃⌘F): no bars, no list | page | iPad |
 | **Live changes** | | |
-| The file changed: the text is replaced and the scroll place stays. An artifact starts again and loses its state | body | all; the scroll place on iPhone and iPad is `unverified` |
+| The file changed: the text is replaced and the scroll place stays. An open card, a field with its cursor and the marks stay too. An artifact starts again and loses its state | body | all; the scroll place on iPhone and iPad is `unverified` |
 | **States** | | |
 | **File deleted or moved while open**. "File no longer exists" and the file path replace the text. When the file returns to the same path, the page shows its current contents automatically. | body | all |
 | **Slow or cut core**: the document that was open last is there at once, also after a restart of the app. Its pictures come when the core answers; until then their text stands there | body | Mac |
@@ -78,12 +92,15 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | A saved document opens at the linked heading even when first saved at another heading or at the start. A plain link opens at the start. All other parameters must match. | links after offline restart | iPhone, iPad |
 | Follow a document link offline. A saved target opens in the source workspace. If missing, Try Again retries the connection. Back returns to the source in one step and cancels the wait. | link in a document | iPhone, iPad |
 | **Offline**: a doc that was open before shows its copy with "Offline · as of ‹time›" under the title, also after a restart; another one says "Page Not Saved on This iPhone", "Reconnect to ‹computer› to open ‹doc›.", "Try Again", and loads by itself when the computer is back | page | iPhone, iPad |
-| Confirmations, forms, badges and unread marks: none | – | none |
+| Confirmation: only "Delete this thread?" | window | Mac |
+| Esc leaves one thing at a time: list, large picture or diagram, find bar, menu, field, card, document | window | Mac |
 
 ## Where the view state lives
 
 - The open document and its Back list are the stack `docs` of `Place`, one for each workspace, in the storage of the app on the Mac. They are there after a restart.
 - Zoom, the text of Find, and the hidden or popped-out window are in the memory of the app.
+- Drafts, questions that are not confirmed, and which thread is open: in the storage of the app on the Mac, for each document and person. Pictures of drafts are files beside it. Folded answers, the filter of the list and the scroll place are in memory.
+- Threads, messages, pictures, and what was read: in the agents plugin, for each person.
 - The plugin keeps, in memory, only which documents are open on a client (for the file watch), the last 16 docs that phones read, and the version number of each.
 - Stored in the plugin: `delta/docs/<workspace>/…`, the counters for `docs.list {since}`.
 - ⌘K leaves out the document that is open and lists it again after it closes.

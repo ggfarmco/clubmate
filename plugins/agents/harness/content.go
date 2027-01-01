@@ -114,6 +114,14 @@ type Cost struct {
 	Currency string  `json:"currency"`
 }
 
+// Since is what a session spent after it reported last. The reports are running totals; a smaller one says that the count began again.
+func (c Cost) Since(last float64) float64 {
+	if c.Amount < last {
+		return c.Amount
+	}
+	return c.Amount - last
+}
+
 type CompactionUpdate struct {
 	CompactionID string         `json:"compactionId"`
 	Status       string         `json:"status"`

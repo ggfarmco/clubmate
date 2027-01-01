@@ -341,7 +341,7 @@ final class TestHarness {
             guard let file = request.file else { throw TestModeError("drop needs a file") }
             let url = URL(filePath: file)
             guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { throw TestModeError("no file \(file)") }
-            try drop([url], at: point, in: window)
+            try await drop([url], at: point, in: window)
             try await settle()
             return result(nil)
         default:
@@ -419,14 +419,21 @@ final class TestHarness {
         NSApp.postEvent(event, atStart: false)
     }
 
-    private func drop(_ urls: [URL], at point: NSPoint, in window: NSWindow) throws {
+    private func drop(_ urls: [URL], at point: NSPoint, in window: NSWindow) async throws {
         let info = TestDraggingInfo(window: window, location: point, urls: urls)
         defer { info.release() }
         let names = urls.map(\.lastPathComponent).joined(separator: ", ")
         let targets = Self.dropTargets(in: window.contentView?.superview, at: point)
         for target in targets {
             guard let entered = Self.dragging(target, "draggingEntered:", info, as: UInt.self), entered != 0 else { continue }
-            guard (Self.dragging(target, "draggingUpdated:", info, as: UInt.self) ?? entered) != 0 else {
+            // A web page answers after the call, and its answer comes with a later move of the pointer.
+            var accepted = entered
+            for _ in 0..<20 {
+                accepted = Self.dragging(target, "draggingUpdated:", info, as: UInt.self) ?? entered
+                if accepted != 0 { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard accepted != 0 else {
                 _ = Self.dragging(target, "draggingExited:", info, as: Void.self)
                 throw TestModeError("the drop target refused \(names)")
             }

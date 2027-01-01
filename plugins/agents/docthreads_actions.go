@@ -1,0 +1,117 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/docthreads"
+)
+
+var errThreadPerson = errors.New("only a person uses the conversations of a document")
+
+// threadPress is the value of each press but a question.
+type threadPress struct {
+	Thread  string `json:"thread"`
+	Message string `json:"message"`
+	Session string `json:"session"`
+}
+
+// threadAct is a press of a person on the threads of one document.
+type threadAct struct {
+	pluginsdk.UIEvent
+	by, path string
+	press    threadPress
+}
+
+type threadFunc func(ctx context.Context, a threadAct) (sdui.Result, error)
+
+// acts are the presses on a thread. Each goes through the node of the author and names its thread in the value, so the first question does not
+// wait for the node of its own thread.
+func (r threadRoutes) acts() map[string]threadFunc {
+	return map[string]threadFunc{
+		"ready": r.warm, "ask": r.ask, "retry": r.retry, "stop": r.stop, "delete": r.remove, "openSession": r.openAuthor,
+		"resolve": r.resolve, "reopen": r.reopen, "seen": r.seen, "author": r.choose,
+	}
+}
+
+func (r threadRoutes) byPerson(act threadFunc) pluginsdk.ActionFunc {
+	return func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+		if !pluginsdk.IsPerson(ctx) || !ev.IsPerson() {
+			return sdui.Result{}, errThreadPerson
+		}
+		a := threadAct{UIEvent: ev, by: pluginsdk.AuthorOf(ctx), path: ev.Params[paramPath]}
+		if a.path == "" {
+			return sdui.Result{}, pluginsdk.ErrGone
+		}
+		if len(ev.Value) > 0 {
+			if err := json.Unmarshal(ev.Value, &a.press); err != nil {
+				return sdui.Result{}, fmt.Errorf("%s value: %w", ev.Action, err)
+			}
+		}
+		if err := r.ready(ctx); err != nil {
+			return sdui.Result{}, err
+		}
+		res, err := act(ctx, a)
+		var refused *docthreads.Refusal
+		if errors.As(err, &refused) {
+			err = pluginsdk.WithReason(refused.Code, refused)
+		}
+		return res, err
+	}
+}
+
+func (r threadRoutes) warm(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Warm(ctx, a.WorkspaceID, a.path)
+}
+
+func (r threadRoutes) ask(ctx context.Context, a threadAct) (sdui.Result, error) {
+	q := docthreads.Question{Workspace: a.WorkspaceID, By: a.by, Path: a.path}
+	if err := json.Unmarshal(a.Value, &q); err != nil {
+		return sdui.Result{}, fmt.Errorf("ask value: %w", err)
+	}
+	if err := r.threads.Ask(ctx, q); err != nil {
+		return sdui.Result{}, err
+	}
+	return sdui.Result{Value: map[string]string{"thread": q.Thread, "message": q.Message, "digest": q.Digest}}, nil
+}
+
+func (r threadRoutes) retry(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Retry(ctx, a.WorkspaceID, a.by, a.path, a.press.Thread, a.press.Message)
+}
+
+func (r threadRoutes) stop(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Stop(ctx, a.WorkspaceID, a.by, a.press.Thread, a.press.Message)
+}
+
+func (r threadRoutes) remove(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Delete(ctx, a.WorkspaceID, a.by, a.press.Thread)
+}
+
+func (r threadRoutes) openAuthor(ctx context.Context, a threadAct) (sdui.Result, error) {
+	session, err := r.threads.Author(ctx, a.WorkspaceID, a.by, a.press.Thread)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: routeSession, Params: sdui.Params{paramSession: session}}}}, nil
+}
+
+func (r threadRoutes) resolve(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Resolve(ctx, a.WorkspaceID, a.by, a.press.Thread)
+}
+
+func (r threadRoutes) reopen(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Reopen(ctx, a.WorkspaceID, a.by, a.press.Thread)
+}
+
+func (r threadRoutes) seen(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Seen(ctx, a.WorkspaceID, a.by, a.press.Thread, a.press.Message)
+}
+
+// choose gives the document to another session, or only the thread that the press names.
+func (r threadRoutes) choose(ctx context.Context, a threadAct) (sdui.Result, error) {
+	return sdui.Result{}, r.threads.Choose(ctx, a.WorkspaceID, a.by, a.path, a.press.Thread, a.press.Session)
+}

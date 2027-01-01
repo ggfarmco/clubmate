@@ -188,6 +188,16 @@ const (
 type Ended struct {
 	End        TurnEnd
 	StopReason string
+	// Usage is nil when the agent did not count this turn.
+	Usage *TurnUsage
+}
+
+// TurnUsage is the tokens of one turn. Input is without the cached ones.
+type TurnUsage struct {
+	Input      int `json:"input"`
+	Output     int `json:"output"`
+	CacheRead  int `json:"cacheRead"`
+	CacheWrite int `json:"cacheWrite"`
 }
 
 // Cut says that the process went away before the agent ended the turn.

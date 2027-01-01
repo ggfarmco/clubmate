@@ -101,6 +101,8 @@
   const reveal = () => {
     const range = ranges[index];
     if (!range) return;
+    // A folded answer opens for its match.
+    range.startContainer.parentElement?.dispatchEvent(new CustomEvent('clubmate-found', { bubbles: true }));
     range.startContainer.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     const rect = range.getBoundingClientRect();
     if (rect.top < 0 || rect.bottom > window.innerHeight) {

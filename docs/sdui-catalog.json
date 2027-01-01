@@ -388,20 +388,21 @@
       "version": 1,
       "props": [
         "action",
+        "acts",
         "anchor",
         "anchorRev",
         "ask",
         "askPerson",
         "column",
+        "data",
         "html",
         "kind",
+        "live",
         "offline",
         "path",
         "rev",
+        "review",
         "size"
-      ],
-      "required": [
-        "html"
       ],
       "children": {
         "min": 0,

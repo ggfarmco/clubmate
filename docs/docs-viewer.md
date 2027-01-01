@@ -9,6 +9,7 @@ The `docs` plugin (`plugins/docs`) shows a Markdown or mermaid file rendered, or
 | `docs.open` | `{path, session?, gated?, from?}` (`path` may end in `#anchor`) | yes (MCP `docs_open`) | no | `{path, note?, delivered?}`. Agents get a note about the offer. Direct opens report whether a client showed the file. |
 | `docs.read` | `{path}` | no | yes | `{path, title, html, rev, kind}` |
 | `docs.list` | `{session?, ifNoneMatch?, since?}` | no | yes | `{docs: [{path, rel, kind, modified, agent}], truncated, etag}`, or `{unchanged: true, etag}`, or with `since` `{docs, removed, order?, cursor, delta, truncated}`; see § Docs list |
+| `docs.version` (hidden) | `{path}` | no | no | `{path, sum, text}`: the source as it is in the file now, and its SHA-256, for [Review in place](#review-in-place) |
 | `docs.names` (hidden) | none | no | no | `{items}`: the docs of `docs.list` with no limit of 2000, for [⌘K](command-palette.md#names) |
 
 - A relative `path` in `docs.open` is resolved against the worktree of `session` (default the calling agent session, from `agents.sessions` field `worktree`), else the workspace's first folder (home, never a switched worktree). In `docs.read` it is resolved against that folder.
@@ -49,7 +50,7 @@ The plugin declares section `docs` with `rail: false`, so it has no dock slot, a
 
 - `docs.doc {path, anchor?, grant?}`: a vertical `stack` of a `header` (the file name, since the doc's own `# heading` is the first line of the page) and a `document` id `doc` (`path`, `rev`, `size: fill`, `anchor`, `kind: artifact` for an artifact). Images are `blob:<sha256>` addresses that the client loads with `ui.blob`.
 - `docs.recent`: the docs of `docs.list` (at most 500); a row pushes `docs.doc`.
-- Esc and ⌘W close the popup while it has focus (also in its popped-out window); ⌘W does not reach the terminal or window under it. While a diagram is enlarged (§ Zoom), Esc closes only the diagram.
+- Esc and ⌘W close the popup while it has focus (also in its popped-out window); ⌘W does not reach the terminal or window under it. While a diagram is enlarged (§ Zoom), Esc closes only the diagram. With [threads](#review-in-place) one press leaves one thing, the top one first.
 - ⇧⌘J (Switch Popup Focus) leaves the popup for where focus was before it and comes back: the panel hides on the way out (the plugin is not told; doc, Back stack and zoom stay) and shows on the way in; a popped-out window stays open and only key focus moves. An opened doc shows a hidden panel again.
 - The Mac keeps the open doc, its Back list and the last text on this Mac, so the popup is back at once after a restart, also while the core is slow. The images are not kept: their alt text shows until the core answers. When the plugin stops, the doc stays under a strip with the reason and Restart.
 - When the user opens a doc (`docs.open` from the app, or a link in the popup; never an agent or another plugin), the plugin publishes `docs.shown {workspace, path}`; the Mac records it as [recent](command-palette.md#recent-things) only when the user's own action caused it.
@@ -60,6 +61,35 @@ The plugin declares section `docs` with `rail: false`, so it has no dock slot, a
 - A `#anchor` is split off a path only when the part before it is a doc (`a.md#intro`; `notes#1.md` stays a file name). The doc loads at that heading, or at the top when no element has that id; a live reload keeps the scroll position, also in an artifact and after the web process was restarted. A new `rev` with the same `html` draws nothing again.
 - Actions on `docs.doc`: `openDoc` (value the path with an optional `#anchor`) answers with a push of the doc, or with a replace when it is the same doc at another anchor; on a phone a wiki page opens as `wiki.page`; `openFile` opens the file in the editor.
 - When the open file is deleted or renamed away, the screen keeps its header and shows `File no longer exists` with the path as hint; it shows the doc again when the file comes back.
+
+## Review in place
+
+On the Mac a person selects a passage of a Markdown document, asks, and reads the answer under it. A read-only copy of the session behind the document answers, also while that session works or after it closed. The document does not change. Words, sizes and keys: `design/features/review-in-place/rules.md`; the buttons for edits, notes and people of those pages do not exist yet.
+
+**Which documents.** `plugins/docs/review.go` puts `review {route, params: {path}, sum}` on the `document` of `docs.doc` for a `.md` or `.markdown` file, when the reader has `agent.prompt`. A page of the wiki, a stored copy of a Factory document and the document of a question have none. Without the field the page is as before. An embedded page, the iPhone and the iPad do not open it.
+
+**Who owns what.**
+
+| Part | Owns |
+|---|---|
+| `plugins/agents/internal/docthreads` (module docthreads) | Threads, messages, pictures, the state of the answer, what was read, the author of a document, the id of the copy. See [agents](agents.md#threads-of-a-document) |
+| `ClubmateDocument/Web/review*.js` | The bubble, the fields, the card, the marks, where a passage is now, the order of the threads |
+| `SDUI/DocumentReviewHost.swift` (`ReviewFeed`) | The second live screen, presses, refusals at their question |
+| `SDUI/DocumentReviewDrafts.swift` (`ReviewBook`) | Drafts, sent questions that no frame confirmed yet, which thread is open. One book for a document and a person, shared by the panel and the own window |
+| `SDUI/DocumentReviewPictures.swift`, `DocumentReviewShelf.swift` | Pictures of drafts as files on this Mac; upload, tiles, large view |
+| `SDUI/DocumentReviewList.swift` | The count, the arrows and the list in the header |
+
+**Place.** A thread keeps the blocks, the offsets, the quote and up to 200 characters on each side, as the person saw them. Only `review-anchor.js` says where the passage is now: with the same `sum` and the same words at the offsets it takes the offsets; else the quote when it stands once in the text; else the quote with its neighbours when they stand once; else nothing. The result is not stored, so a file that goes back brings the thread back. A thread with no place shows its quote and "Place changed" and stays in the list. The card stands after the last selected paragraph, after the list item, under a whole table or code block, and after the caption of a diagram. `sum` comes with the HTML, never with the threads: the two frames arrive at different times.
+
+**A question.** The page shows it at once. The app stores it on this Mac with its thread id, message id and `digest` (SHA-256 of the text and of the pictures in order) before it leaves. It counts as arrived only when thread, message and digest match, in the reply or in a frame. A refusal brings words and pictures back to the field with the reason. After a cut line the first fresh frame decides, and a repeat has the same ids, so a question is never asked twice; the core refuses the same id with other content as `changed`. A draft belongs to its exact selection: only the same start and end open it again, and a phrase with the same start gets a field of its own.
+
+**Live reload.** A new body takes the cards off and puts the same elements back, so a field keeps its text, cursor and undo. The open card, or else the first block in view, stays where it was. An arriving answer never scrolls, opens a card or takes the focus. While the mouse button is down nothing on the page moves (`P.steady`), so a click meets its target.
+
+**Read.** An answer counts as read when its card is open and in view in the window that has the keys. Until then the mark and the header have a dot.
+
+**Long answers** show six lines and "Show N more lines". An answer that came before the eyes of the person stays whole until the document opens again. Find opens the fold of its match.
+
+**Pictures.** Paste, drop or the paperclip, up to 10 in a question, with or without text, with the upload, the 8 MB limit and the viewer of the chat. The page loads a sent picture through `clubmate-document:`, and the host asks the core for `blob:picture/<thread>/<sha256>`, which only the owner of the thread gets.
 
 ## Document of a question
 

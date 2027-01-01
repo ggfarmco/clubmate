@@ -25,6 +25,7 @@ struct DocumentNodeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.chatScreen) private var screen
     @State private var ask = DocumentAsk()
+    @State private var review = ReviewFeed()
 
     private var kind: DocumentKind {
         node.string("kind").flatMap(DocumentKind.init(rawValue:)) ?? .markdown
@@ -35,7 +36,7 @@ struct DocumentNodeView: View {
     }
 
     private var content: DocumentContent {
-        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, remote: !(node.bool("offline") ?? false), ask: asks ? askState : nil)
+        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, remote: !(node.bool("offline") ?? false), ask: asks ? askState : nil, sum: node.props["review"]?["sum"]?.stringValue)
     }
 
     private var fit: Bool {
@@ -59,9 +60,10 @@ struct DocumentNodeView: View {
     var body: some View {
         let content = content
         let key = placeKey
-        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil, typed: asks ? typed : [], menuItem: menuItem) { link in
+        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil, review: node.props["review"] == nil ? nil : review.page, typed: asks ? typed : [], menuItem: menuItem) { link in
             open(link)
         }
+        .modifier(DocumentReviewHost(node: node, feed: review))
         .frame(maxWidth: .infinity, maxHeight: fit ? nil : .infinity)
         .background {
             if asks { PaneMarker(slot: AskDocFocus.marker) }

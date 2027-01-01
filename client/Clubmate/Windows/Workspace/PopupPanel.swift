@@ -35,7 +35,7 @@ private struct SlotPopup: ViewModifier {
                         case .popOut: popOut()
                         case .close: session.closePopup()
                         case .switchFocus: session.switchPopupFocus()
-                        case .resetZoom, .find: break
+                        case .resetZoom, .previousThread, .nextThread, .threads, .find: break
                         }
                     }
                 }
@@ -122,6 +122,9 @@ enum PopupAction: String {
     case close
     case switchFocus
     case resetZoom
+    case previousThread
+    case nextThread
+    case threads
     case find
 }
 
@@ -160,7 +163,7 @@ struct PopupPanel: View {
         let key = PopupKeys.key(
             keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
             command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift),
-            document: session.popupTree(slot)?.hasPageDocument == true, lightbox: zoom.lightbox, finding: find.visible
+            document: session.popupTree(slot)?.hasPageDocument == true, lightbox: zoom.lightbox, finding: find.visible, leaving: session.popupThreads.takesEscape
         )
         switch key {
         case .close: perform(.close)
@@ -172,6 +175,7 @@ struct PopupPanel: View {
         case .findNext: Task { await find.next() }
         case .findPrevious: Task { await find.previous() }
         case .closeFind: find.hide()
+        case .leave: return session.popupThreads.leave(from: event.window?.firstResponder)
         case nil: return false
         }
         return true
@@ -190,6 +194,7 @@ struct PopupContent: View {
 
     private var zoom: DocumentZoom { session.popupZoom }
     private var find: DocumentFind { session.popupFind }
+    private var threads: DocumentThreads { session.popupThreads }
     private var paged: Bool { session.popupTree(slot)?.hasPageDocument == true }
 
     var body: some View {
@@ -197,11 +202,16 @@ struct PopupContent: View {
             .environment(\.headerTrailingInset, measured ?? chromeWidth)
             .environment(\.documentZoom, zoom)
             .environment(\.documentFind, find)
+            .environment(\.documentThreads, threads)
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: theme.spacing.s) {
                     ForEach(buttons, id: \.id) { button in
-                        SDUINodeView(node: button)
-                            .environment(\.buttonKeyHint, button.id == PopupAction.resetZoom.rawValue ? Self.resetZoomHint : nil)
+                        if button.id == PopupAction.threads.rawValue {
+                            DocumentThreadsButton(threads: threads)
+                        } else {
+                            SDUINodeView(node: button)
+                                .environment(\.buttonKeyHint, button.id == PopupAction.resetZoom.rawValue ? Self.resetZoomHint : nil)
+                        }
                     }
                 }
                 .padding(.horizontal, theme.gutter)
@@ -227,6 +237,11 @@ struct PopupContent: View {
         if zoom.scale != 1, paged {
             buttons.append(SDUINode(type: "button", id: PopupAction.resetZoom.rawValue, props: ["label": .string("\(Int((zoom.scale * 100).rounded()))%"), "variant": .string("ghost")]))
         }
+        if paged, threads.isHere {
+            buttons.append(Self.button(.previousThread, label: "Previous thread", icon: "chevron.up", shortcut: nil, disabled: threads.count == 0))
+            buttons.append(Self.button(.nextThread, label: "Next thread", icon: "chevron.down", shortcut: nil, disabled: threads.count == 0))
+            buttons.append(SDUINode(type: "button", id: PopupAction.threads.rawValue))
+        }
         if paged { buttons.append(Self.button(.find, label: "Find", icon: "magnifyingglass", shortcut: "cmd+f")) }
         // A page that only says that the document is gone needs no window.
         if !poppedOut, session.popupTree(slot)?.type != "empty" { buttons.append(Self.button(.popOut, label: "Pop out", icon: "rectangle.portrait.on.rectangle.portrait", shortcut: Self.popOutKey)) }
@@ -242,11 +257,14 @@ struct PopupContent: View {
         let perform = perform
         let zoom = zoom
         let find = find
+        let threads = threads
         return SDUIDispatch(slot: slot, workspaceID: session.workspaceID, sink: { event in
             await MainActor.run {
                 switch PopupAction(rawValue: event.nodeId) {
                 case .resetZoom: zoom.apply(.fit)
                 case .find: find.show()
+                case .previousThread: threads.step(-1)
+                case .nextThread: threads.step(1)
                 case let action?: perform(action)
                 case nil: break
                 }
@@ -258,8 +276,9 @@ struct PopupContent: View {
     static let popOutKey = "cmd+shift+o"
     static let resetZoomHint = "⌘0"
 
-    private static func button(_ action: PopupAction, label: String, icon: String, shortcut: String?) -> SDUINode {
+    private static func button(_ action: PopupAction, label: String, icon: String, shortcut: String?, disabled: Bool = false) -> SDUINode {
         var props: [String: JSONValue] = ["label": .string(label), "icon": .string(icon), "variant": .string("ghost"), "iconOnly": .bool(true)]
+        if disabled { props["disabled"] = .bool(true) }
         if let shortcut { props["shortcut"] = .string(shortcut) }
         return SDUINode(type: "button", id: action.rawValue, props: props)
     }

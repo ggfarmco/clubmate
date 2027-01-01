@@ -1,10 +1,13 @@
 package runtime
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
 	"time"
+
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -13,6 +16,7 @@ const (
 	provedFor  = time.Hour
 
 	modelUnknown = 404
+	ownModel     = "default"
 )
 
 type Login struct {
@@ -93,4 +97,33 @@ func (s schedule) after(key string, proved bool, now time.Time) schedule {
 		delay = min(s.delay*2, retryMax)
 	}
 	return schedule{key: key, next: now.Add(delay), delay: delay}
+}
+
+// RealModel names the model behind "default": a copy does not read the settings of the user, so there the word can mean another one.
+func RealModel(o harness.ConfigOption, value string) string {
+	own, ok := o.Choice(value)
+	if value != ownModel || !ok {
+		return value
+	}
+	for _, c := range o.Choices() {
+		if c.Value != ownModel && own.Description != "" && (c.Name == own.Description || c.Value == own.Description) {
+			return c.Value
+		}
+	}
+	return value
+}
+
+// copyModel is the model of the author. When the agent offers it no more, its own default stands in, but only when the history surely fits:
+// a smaller window would make the agent shorten it.
+func copyModel(o harness.ConfigOption, past Past, window func(model string) int) (value string, swapped, fits bool) {
+	if value = RealModel(o, past.Model); value != "" && o.Valid(value) {
+		return value, false, true
+	}
+	value = o.Current()
+	return value, true, past.Used > 0 && past.Used < window(RealModel(o, value))
+}
+
+func modelName(o harness.ConfigOption, value string) string {
+	c, _ := o.Choice(RealModel(o, value))
+	return cmp.Or(c.Name, value)
 }

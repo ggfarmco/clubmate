@@ -24,6 +24,8 @@ import (
 	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/callpolicy"
+	"clubmate/plugins/agents/internal/copyspend"
+	"clubmate/plugins/agents/internal/docthreads"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/agents/internal/limits"
@@ -114,6 +116,9 @@ type app struct {
 	roles        *roles.Book
 	callPolicies *callpolicy.Policies
 	codexService *runtime.Service
+	readers      *runtime.Readers
+	copySpend    *copyspend.Book
+	docThreads   *docthreads.Service
 
 	sessionRevs delta.Observed
 	runNeeds    runNeeds
@@ -385,6 +390,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			logError("refresh Inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 			go forgetNews(a.news, p.Workspace)
 			go a.grants.DropWorkspace(p.Workspace)
+			go a.docThreads.ForgetWorkspace(a.host.Own("delete the questions about documents of a deleted workspace"), p.Workspace)
 			go a.questions.Forget(p.Workspace)
 			for _, tracker := range sessionsTrackers(p.Workspace) {
 				logError("forget sessions", a.sessionRevs.Forget(ctx, tracker))

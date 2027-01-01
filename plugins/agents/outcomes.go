@@ -488,10 +488,7 @@ type costMeter struct {
 }
 
 func (m *costMeter) add(amount float64) float64 {
-	delta := amount
-	if amount >= m.last {
-		delta = amount - m.last
-	}
+	delta := harness.Cost{Amount: amount}.Since(m.last)
 	m.total += delta
 	m.last = amount
 	return delta

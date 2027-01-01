@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"path/filepath"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/copyspend"
+	"clubmate/plugins/agents/internal/docthreads"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/editorcall"
@@ -20,6 +24,10 @@ func (a *app) wire() {
 	a.limitWait = limitWaits{core: a, usage: &a.usage, host: a.host, quit: a.quit}
 	a.setupChecks = setupChecks{core: a, stateDir: a.stateDir, host: a.host, groups: a.groups, login: runtime.NewLoginWatch(&a.setupChecks, usageLimitPrefixes)}
 	a.codexService = runtime.NewService(startCodexService(a), codexServiceQuiet)
+	a.readers = runtime.NewReaders(runtime.ReaderPorts{
+		Start: readerStart{side: a.sideConn, installing: a.setupChecks.installingFor, host: a.host, stateDir: a.stateDir}.start, Refuse: nightOutcome,
+		Meter: quotasPart(a).copyMeter, Quota: a.usage.Observe, Window: threadWindows{a.allSessions}.of,
+	})
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
 	a.grants = hub.NewGrants(a.host)
@@ -49,6 +57,17 @@ func (a *app) wire() {
 		h.Route(route, i.impactScreen)
 		h.On(route, "submit", i.submitImpact)
 	}
+	a.copySpend = copyspend.New(h)
+	masks := threadMasks{book: &a.masks}
+	a.docThreads = docthreads.New(docthreads.Ports{
+		Reader:    threadReader{readers: a.readers, lookup: a.lookup, mask: masks.text, logPath: func(id string) string { return logPath(a.stateDir, id) }},
+		Authors:   threadAuthors{list: a.list, lookup: a.lookup, docs: a.docsCommand, host: h},
+		Documents: threadDocs{h}, Store: h, Pictures: threadPictures{h}, Journals: threadJournals{dir: filepath.Dir(logPath(a.stateDir, ""))},
+		Spend: threadSpend{book: a.copySpend, usage: &a.usage},
+		Dir:   filepath.Join(a.stateDir, docThreadsDir), Mask: masks.stream, Changed: threadRedraw{h}.changed,
+		After: pluginsdk.After, Log: logError, Now: time.Now, Quit: a.quit, Gone: threadSpaces{h}.gone,
+	})
+	threadRoutes{threads: a.docThreads, loaded: a.loaded, quit: a.quit}.add(h)
 	bell := inboxRoutes{app: a, store: a.news.Store, host: h, people: &a.cardNeeds.people}
 	h.Route(routeInbox, bell.screen)
 	h.On(routeInbox, "opened", bell.opened)

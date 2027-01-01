@@ -199,6 +199,7 @@ func (a *app) docPresented(mode string, p docsapi.Presented) {
 	s.mu.Unlock()
 	if shown {
 		s.changed(changeUpdate, false)
+		go threadTeller{a.docThreads}.shown(a.host.Own("keep who showed a document"), p.Workspace, p.Path, p.Session)
 	}
 }
 
@@ -439,7 +440,6 @@ type codeLink struct {
 var codeLine = regexp.MustCompile(`^(.+?)(?::(\d+)(?::(\d+))?(?:-\d+)?|#L(\d+)(?:-L\d+)?)$`)
 
 func docRefs(markdown, root string) refs {
-	src := []byte(markdown)
 	links, imageLinks, codeLinks := map[string]string{}, map[string]string{}, map[string]codeLink{}
 	var cards []sdui.DocCard
 	var images []sdui.ImageRef
@@ -470,35 +470,7 @@ func docRefs(markdown, root string) refs {
 			cards = append(cards, docCard(file, root))
 		}
 	}
-	_ = ast.Walk(goldmark.DefaultParser().Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
-		}
-		switch n := n.(type) {
-		case *ast.Link:
-			dest := string(n.Destination)
-			if u, err := url.Parse(dest); err == nil && u.Scheme == "" {
-				add(dest)
-			} else if !strings.Contains(dest, "://") {
-				addCode(dest)
-			}
-		case *ast.CodeSpan:
-			var code bytes.Buffer
-			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-				switch c := c.(type) {
-				case *ast.Text:
-					code.Write(c.Value(src))
-				case *ast.String:
-					code.Write(c.Value)
-				}
-			}
-			if !bytes.ContainsAny(code.Bytes(), " \t\n") {
-				add(code.String())
-			}
-			return ast.WalkSkipChildren, nil
-		}
-		return ast.WalkContinue, nil
-	})
+	eachTarget(markdown, add, addCode, nil)
 	r := refs{cards: cards, images: images}
 	if len(links) > 0 {
 		r.links = links
@@ -510,6 +482,49 @@ func docRefs(markdown, root string) refs {
 		r.codeLinks = codeLinks
 	}
 	return r
+}
+
+// eachTarget gives what a message names, in the order of the text: links and code spans that can be paths, and links to a line of code.
+// image gets the pictures that the message draws, and can be nil.
+func eachTarget(markdown string, named, code, image func(target string)) {
+	src := []byte(markdown)
+	_ = ast.Walk(goldmark.DefaultParser().Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.Link:
+			dest := string(n.Destination)
+			if u, err := url.Parse(dest); err == nil && u.Scheme == "" {
+				named(dest)
+			} else if !strings.Contains(dest, "://") {
+				code(dest)
+			}
+		case *ast.Image:
+			if image != nil {
+				image(string(n.Destination))
+			}
+		case *ast.CodeSpan:
+			if span := codeSpanText(n, src); !strings.ContainsAny(span, " \t\n") {
+				named(span)
+			}
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	})
+}
+
+func codeSpanText(n *ast.CodeSpan, src []byte) string {
+	var span bytes.Buffer
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		switch c := c.(type) {
+		case *ast.Text:
+			span.Write(c.Value(src))
+		case *ast.String:
+			span.Write(c.Value)
+		}
+	}
+	return span.String()
 }
 
 func resolveCode(target, root string) (codeLink, bool) {
@@ -619,6 +634,7 @@ func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 		return docGateResult{}, nil
 	}
 	doc := gatedDoc{Workspace: cmd.WorkspaceID, For: cmp.Or(args.For, args.Session), Path: args.Path, Mode: args.Mode, Title: args.Title}
+	go threadTeller{a.docThreads}.shown(pluginsdk.After(ctx), cmd.WorkspaceID, args.Path, doc.For)
 	held, err := a.doneHolds(ctx, s)
 	if err != nil {
 		return nil, err

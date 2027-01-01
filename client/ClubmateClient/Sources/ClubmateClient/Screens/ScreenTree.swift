@@ -41,6 +41,8 @@ final class ScreenNode {
     }
 
     var isTranscript: Bool { type == "transcript" }
+    /// A document with questions. Only its presses carry drafts, and only they go one after another.
+    var isAskDoc: Bool { type == "document" && props["ask"] != nil }
     var asksApart: Bool { parent?.type == "button" }
     var isFramed: Bool { props["frame"] != nil }
 

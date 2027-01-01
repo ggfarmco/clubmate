@@ -8,8 +8,10 @@ public struct DocumentContent: Equatable, Sendable {
     public let kind: DocumentKind
     public let remote: Bool
     public let ask: String?
+    /// The SHA-256 of the text that `html` was drawn from. A question about a passage names it.
+    public let sum: String?
 
-    public init(path: String, html: String, rev: Int, anchor: String? = nil, kind: DocumentKind = .markdown, remote: Bool = true, ask: String? = nil) {
+    public init(path: String, html: String, rev: Int, anchor: String? = nil, kind: DocumentKind = .markdown, remote: Bool = true, ask: String? = nil, sum: String? = nil) {
         self.path = path
         self.html = html
         self.rev = rev
@@ -17,6 +19,7 @@ public struct DocumentContent: Equatable, Sendable {
         self.kind = kind
         self.remote = remote
         self.ask = ask
+        self.sum = sum
     }
 }
 
@@ -36,6 +39,7 @@ enum DocumentPage {
         case load
         case replaceBody
         case setAsk
+        case setSum
         case scroll
         case none
     }
@@ -46,7 +50,8 @@ enum DocumentPage {
         guard let old, old.path == new.path, old.kind == new.kind else { return .load }
         if old.rev != new.rev, old.html != new.html { return new.kind == .artifact ? .load : .replaceBody }
         if new.kind == .ask, old.ask != new.ask { return .setAsk }
-        return new.anchor != nil && new.anchor != old.anchor ? .scroll : .none
+        if new.anchor != nil, new.anchor != old.anchor { return .scroll }
+        return old.sum != new.sum ? .setSum : .none
     }
 
     static func html(_ content: DocumentContent, theme: DocumentTheme, size: DocumentSize) -> String {
@@ -55,6 +60,7 @@ enum DocumentPage {
             .replacingOccurrences(of: "{{size}}", with: (size == .fit ? "fit" : "fill") + (content.kind == .ask ? " ask" : ""))
             .replacingOccurrences(of: "{{scale}}", with: size == .fit ? "maximum-scale=1, user-scalable=no" : "minimum-scale=1, maximum-scale=4")
             .replacingOccurrences(of: "{{theme}}", with: theme.css)
+            .replacingOccurrences(of: "{{sum}}", with: content.sum ?? "")
         guard let body = page.range(of: "{{body}}") else { return page }
         return page.replacingCharacters(in: body, with: content.html)
     }

@@ -196,10 +196,12 @@ struct ImageViewerSheet: View {
     let path: String
     let rel: String?
     let size: CGSize?
+    /// For a path that is no name for a person.
+    var title: String?
 
     var body: some View {
         PictureLoader(path: path, message: message) { shown in
-            let name = path.split(separator: "/").last.map(String.init) ?? path
+            let name = title ?? path.split(separator: "/").last.map(String.init) ?? path
             ZoomSheet(title: name, detail: rel.flatMap { $0 == name ? nil : $0 }, image: shown?.picture, missing: shown?.absence, scale: NSScreen.main?.backingScaleFactor ?? 2, size: size)
         }
     }

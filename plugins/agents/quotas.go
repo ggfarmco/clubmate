@@ -115,6 +115,9 @@ func (q quotaDesk) meter(ag agent.Agent) func(agentSession, session string, upda
 	return q.usage.ObserveClaude
 }
 
+// copyMeter reads only the limit windows: its spend goes to its author through copyspend, which must not count twice.
+func (q quotaDesk) copyMeter(body json.RawMessage) { q.usage.ObserveClaude("", "", body) }
+
 func (a *app) ready() bool {
 	select {
 	case <-a.loaded:
@@ -137,7 +140,7 @@ func (a *app) quotaReader(ctx context.Context, ag agent.Agent) (harness.QuotaRea
 	if !here {
 		return nil, nil, limits.ErrNoSource
 	}
-	conn, done, err := a.sideConn(ctx, ag, a.stateDir, func(bool) {})
+	conn, done, err := a.sideConn(ctx, ag, a.stateDir, func(bool) {}, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -156,13 +159,13 @@ func anyRoute(stateDir string, ag agent.Agent) (agent.Agent, bool) {
 	return ag, !ok || in.Installed(stateDir)
 }
 
-// sideConn starts a process of the agent with no session and no MCP server, in root.
-func (a *app) sideConn(ctx context.Context, ag agent.Agent, root string, installing func(bool)) (harness.Conn, func(), error) {
+// sideConn starts a process of the agent with no session and no MCP server, in root. Without events nobody hears what it tells.
+func (a *app) sideConn(ctx context.Context, ag agent.Agent, root string, installing func(bool), events harness.Events) (harness.Conn, func(), error) {
 	l, err := launcherFor(ctx, a.stateDir, ag, "", root, nil, a.envDrop.droppedFor(ag), true, installing)
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err := startProc(l, ag.ID(), root, func(p *agentProc, _ string) { a.groups.Remove(p.pgid) }, nil)
+	p, err := startProc(l, ag.ID(), root, func(p *agentProc, _ string) { a.groups.Remove(p.pgid) }, nil, events)
 	if err != nil {
 		return nil, nil, err
 	}

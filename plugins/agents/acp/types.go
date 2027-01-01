@@ -223,7 +223,16 @@ type PromptRequest struct {
 }
 
 type PromptResponse struct {
-	StopReason string `json:"stopReason"`
+	StopReason string       `json:"stopReason"`
+	Usage      *PromptUsage `json:"usage,omitempty"`
+}
+
+// PromptUsage is the tokens of the turn that ended, not of the session.
+type PromptUsage struct {
+	InputTokens       int `json:"inputTokens"`
+	OutputTokens      int `json:"outputTokens"`
+	CachedReadTokens  int `json:"cachedReadTokens"`
+	CachedWriteTokens int `json:"cachedWriteTokens"`
 }
 
 type CancelRequestNotification struct {

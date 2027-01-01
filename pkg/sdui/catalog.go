@@ -175,7 +175,7 @@ var (
 	imageRefsCheck = listOf(imageRefCheck)
 
 	documentSizes = []string{"fill", "fit"}
-	documentKinds = []string{"markdown", "artifact", "ask"}
+	documentKinds = []string{"markdown", "artifact", "ask", "review"}
 
 	asideStates   = []string{"open", "thinking", "asks", "sent"}
 	columnAligns  = []string{"left", "right"}
@@ -411,8 +411,7 @@ var (
 		"icon":     {required: []string{"name"}, props: map[string]propCheck{"name": isString, "tone": oneOf(badgeTones)}, children: noChildren},
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines, "taskLinks": stringMap, "cardLinks": cardLinksCheck}, children: noChildren},
 		"document": {
-			required:    []string{"html"},
-			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool, "column": positive, "askPerson": askPersonCheck},
+			props:       map[string]propCheck{"html": isString, "data": nonEmptyString, "live": isString, "acts": documentActs, "review": documentReview, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool, "column": positive, "askPerson": askPersonCheck},
 			children:    noChildren,
 			interactive: true,
 			check:       documentCheck,
@@ -956,6 +955,19 @@ func isString(_ *validator, v any) error {
 	return nil
 }
 
+var (
+	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	documentActs   = listOf(objectCheck([]string{"action"}, map[string]propCheck{"action": actionCheck}))
+	documentReview = objectCheck([]string{"route", "params", "sum"}, map[string]propCheck{"route": nonEmptyString, "params": objectCheck([]string{"path"}, map[string]propCheck{"path": nonEmptyString}), "sum": sumCheck})
+)
+
+func sumCheck(_ *validator, v any) error {
+	if s, ok := v.(string); !ok || !sumPattern.MatchString(s) {
+		return errors.New("must be a SHA-256 in hex")
+	}
+	return nil
+}
+
 // askPersonCheck holds what a client gives to the form that asks a person. A node without the property offers no such entry.
 var askPersonCheck = objectCheck(nil, map[string]propCheck{"session": nonEmptyString, "doc": nonEmptyString})
 
@@ -1055,7 +1067,41 @@ func boardColumnCheck(c *validator, n Node) error {
 	return nil
 }
 
+// reviewDocumentCheck is for the threads of a document (kind "review"): they come as data, and the page they belong to has the HTML.
+func reviewDocumentCheck(n Node) error {
+	if _, ok := n.Props["data"]; !ok {
+		return errors.New("a review document needs data")
+	}
+	for _, prop := range []string{"html", "ask", "action", "path", "review"} {
+		if _, ok := n.Props[prop]; ok {
+			return fmt.Errorf("a review document takes no %s", prop)
+		}
+	}
+	return nil
+}
+
+func plainDocumentCheck(n Node) error {
+	if _, ok := n.Props["html"]; !ok {
+		return errors.New(`missing required prop "html"`)
+	}
+	for _, prop := range []string{"data", "live", "acts"} {
+		if _, ok := n.Props[prop]; ok {
+			return fmt.Errorf("only a review document takes %s", prop)
+		}
+	}
+	if _, ok := n.Props["review"]; ok && n.Props["kind"] != DocumentMarkdown {
+		return errors.New("only a markdown document takes review")
+	}
+	return nil
+}
+
 func documentCheck(_ *validator, n Node) error {
+	if n.Props["kind"] == DocumentReview {
+		return reviewDocumentCheck(n)
+	}
+	if err := plainDocumentCheck(n); err != nil {
+		return err
+	}
 	path, _ := n.Props["path"].(string)
 	if n.Props["kind"] == DocumentArtifact && path != "" && !strings.HasPrefix(path, "/") {
 		return fmt.Errorf("an artifact's path %q must be absolute", path)

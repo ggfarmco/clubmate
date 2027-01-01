@@ -17,6 +17,7 @@ type docView struct {
 	kind   string
 	html   string
 	gone   bool
+	review *sdui.ReviewOf
 	// asks offers to put a question about this document to a person.
 	asks bool
 	// guest hides the paths of the owner's computer.
@@ -34,7 +35,7 @@ func (v docView) tree() sdui.Node {
 		return sdui.VStack(header, sdui.EmptyState(goneText, sdui.EmptyProps{Icon: "doc.questionmark", Hint: hint}))
 	}
 	rev := int(crc32.ChecksumIEEE([]byte(v.html)) & 0x7fffffff)
-	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind, Column: columnOf(v.kind)})
+	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind, Column: columnOf(v.kind), Review: v.review})
 	if v.asks {
 		doc = sdui.WithAskPerson(doc, "", v.path)
 	}

@@ -87,6 +87,7 @@ func (d *docs) docScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		o.refs = d.cards.Draw(ctx, o.ws.ID, func(ctx context.Context) { d.redraw(ctx, o.ws.ID, routeDoc) })
 		doc, kind := render(src, abs, o.allow, o.refs, blobRef)
 		v.html, v.kind, meta.Title = doc.HTML, kind, titleOf(doc, abs, v.name)
+		v.review = d.reviewOf(ctx, o.ws, abs, src)
 	}
 	return sdui.Screen{Tree: v.tree(), Meta: meta}, nil
 }

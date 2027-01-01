@@ -12,15 +12,19 @@ enum ComposerUpload {
     private static let imageLimit = 8 << 20
 
     static func send(_ file: URL, over client: ClientWorkspace, waits: () -> Void) async throws -> JSONValue {
-        let data = try await Task.detached { try Data(contentsOf: file, options: .mappedIfSafe) }.value
-        let image = ComposerPaste.isImage(file)
-        guard !image || data.count <= imageLimit else { throw UploadError.tooLarge(limit: imageLimit) }
+        let data = try await read(file)
         let ref = try await send(data, over: client, waits: waits)
-        return .object(["name": .string(file.lastPathComponent), "ref": .string(ref), "kind": .string(image ? "image" : "file")])
+        return .object(["name": .string(file.lastPathComponent), "ref": .string(ref), "kind": .string(ComposerPaste.isImage(file) ? "image" : "file")])
+    }
+
+    static func read(_ file: URL) async throws -> Data {
+        let data = try await Task.detached { try Data(contentsOf: file, options: .mappedIfSafe) }.value
+        guard !ComposerPaste.isImage(file) || data.count <= imageLimit else { throw UploadError.tooLarge(limit: imageLimit) }
+        return data
     }
 
     /// The computer keeps the parts that came, so a new line goes on where the old one stopped.
-    private static func send(_ data: Data, over client: ClientWorkspace, waits: () -> Void) async throws -> String {
+    static func send(_ data: Data, over client: ClientWorkspace, waits: () -> Void) async throws -> String {
         var cut = ContinuousClock.now, tried: ClientLine?, told = false
         while true {
             let line = client.line

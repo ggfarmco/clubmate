@@ -245,6 +245,16 @@ action agents.discuss talkStep
 action agents.discuss talkSteps
 action agents.discuss talkWay
 action agents.discuss talkWhole
+action agents.doc-threads ask
+action agents.doc-threads author
+action agents.doc-threads delete
+action agents.doc-threads openSession
+action agents.doc-threads ready
+action agents.doc-threads reopen
+action agents.doc-threads resolve
+action agents.doc-threads retry
+action agents.doc-threads seen
+action agents.doc-threads stop
 action agents.folders submit
 action agents.gates.page approve
 action agents.gates.page continue
@@ -950,6 +960,7 @@ command capture.look
 command capture.propose
 command docs.list
 command docs.read
+command docs.version
 command remote.device-colour
 command remote.device-name
 command remote.device-push-token
@@ -983,6 +994,7 @@ screen agents.code
 screen agents.context
 screen agents.decide
 screen agents.discuss
+screen agents.doc-threads
 screen agents.folders
 screen agents.gates.list
 screen agents.gates.page

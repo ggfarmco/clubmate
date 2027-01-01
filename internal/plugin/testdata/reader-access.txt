@@ -449,6 +449,7 @@ command docs.list work.see
 command docs.open work.see
 command docs.present work.see
 command docs.read work.see
+command docs.version work.see
 command factory.reveal board.watch
 command git.branches work.see
 command git.worktree-op-status work.see

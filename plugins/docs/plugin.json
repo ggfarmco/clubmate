@@ -86,6 +86,26 @@
         }
       },
       {
+        "id": "docs.version",
+        "right": "work.see", "repeat": "safe",
+        "title": "Version of a doc",
+        "hidden": true,
+        "description": "The text of a document as it is in the file now, and its SHA-256. The threads of a document keep both as the version that a question is about.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "File to read; absolute, or relative to the workspace's first folder."}
+          },
+          "required": ["path"]
+        },
+        "result": {
+          "properties": {
+            "path": {"type": "string", "description": "Absolute path, symlinks resolved."},
+            "sum": {"type": "string", "description": "SHA-256 of the text, in hex. The document screen gives the same sum with the page."},
+            "text": {"type": "string", "description": "The source text."}
+          }
+        }
+      },
+      {
         "id": "docs.list",
         "right": "work.see", "repeat": "safe",
         "title": "List docs",

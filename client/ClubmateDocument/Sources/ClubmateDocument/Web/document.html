@@ -2,15 +2,24 @@
 <html class="{{size}}">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: clubmate-document:; font-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, {{scale}}">
 <link rel="stylesheet" href="document.css">
 <link rel="stylesheet" href="ask.css">
+<link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="review-pictures.css">
 <style id="theme">{{theme}}</style>
 </head>
 <body>
-<main id="doc">{{body}}</main>
+<main id="doc" data-sum="{{sum}}">{{body}}</main>
 <script src="document.js"></script>
 <script src="ask.js"></script>
+<script src="review-anchor.js"></script>
+<script src="review-field.js"></script>
+<script src="review-post.js"></script>
+<script src="review-pictures.js"></script>
+<script src="review-nav.js"></script>
+<script src="review-long.js"></script>
+<script src="review.js"></script>
 </body>
 </html>

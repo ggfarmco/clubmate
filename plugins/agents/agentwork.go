@@ -288,7 +288,7 @@ func (a *app) asksSignIn(ctx context.Context, ag agent.Agent) (bool, error) {
 			return false, fmt.Errorf("%s has to be installed again", ag.Label())
 		}
 	}
-	conn, done, err := a.sideConn(ctx, ag, a.stateDir, func(bool) {})
+	conn, done, err := a.sideConn(ctx, ag, a.stateDir, func(bool) {}, nil)
 	if err != nil {
 		return false, err
 	}

@@ -10,15 +10,17 @@ public enum PopupKey: Equatable, Sendable {
     case findNext
     case findPrevious
     case closeFind
+    /// The page of the document leaves a field or folds a card.
+    case leave
 }
 
 public enum PopupKeys {
     public static let escape: UInt16 = 53
     public static let returnKey: UInt16 = 36
 
-    public static func key(keyCode: UInt16, characters: String?, command: Bool, control: Bool, option: Bool, shift: Bool, document: Bool, lightbox: Bool, finding: Bool = false) -> PopupKey? {
+    public static func key(keyCode: UInt16, characters: String?, command: Bool, control: Bool, option: Bool, shift: Bool, document: Bool, lightbox: Bool, finding: Bool = false, leaving: Bool = false) -> PopupKey? {
         if keyCode == escape, !command, !control, !option, !shift {
-            return lightbox ? nil : finding ? .closeFind : .close
+            return lightbox ? nil : finding ? .closeFind : leaving ? .leave : .close
         }
         if keyCode == returnKey, shift, finding, !command, !control, !option {
             return .findPrevious

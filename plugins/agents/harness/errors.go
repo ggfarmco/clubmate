@@ -9,8 +9,12 @@ import (
 // ErrAbsent says that the agent is not installed here, so there is nothing to report.
 var ErrAbsent = errors.New("the agent is not installed on this computer")
 
+// ErrNoSession says that the agent has no history under this id. Another fault never looks like it.
+var ErrNoSession = errors.New("the agent does not have this session any more")
+
 const (
 	CodeAuthRequired  = -32000
+	CodeNoSession     = -32002
 	CodeQuotaExceeded = -32003
 	CodeInternal      = -32603
 )

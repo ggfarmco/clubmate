@@ -74,9 +74,12 @@ private struct PopupWindowRoot: View {
 
     @Environment(\.theme) private var theme
 
+    /// The window lives on after it closes. It is empty then: a page out of sight would take the thread buttons and Esc of the page in the panel.
+    private var slot: String? { session.popupPoppedOut ? session.popup : nil }
+
     var body: some View {
         Group {
-            if let slot = session.popup {
+            if let slot {
                 PopupContent(session: session, slot: slot, poppedOut: true, perform: perform)
                 .onChange(of: heading(slot), initial: true) { _, heading in title(heading) }
             } else {
@@ -86,7 +89,7 @@ private struct PopupWindowRoot: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background)
         .keyMonitor(active: true) { event in
-            guard let slot = session.popup else { return false }
+            guard let slot else { return false }
             return PopupPanel.handle(event, session: session, slot: slot, perform: perform)
         }
     }
@@ -95,7 +98,7 @@ private struct PopupWindowRoot: View {
         switch action {
         case .close: close()
         case .switchFocus: session.switchPopupFocus()
-        case .popOut, .resetZoom, .find: break
+        case .popOut, .resetZoom, .previousThread, .nextThread, .threads, .find: break
         }
     }
 

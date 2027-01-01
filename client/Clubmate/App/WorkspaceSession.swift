@@ -43,6 +43,7 @@ final class WorkspaceSession {
     @ObservationIgnored var popupHost: PopupWindowHost?
     let popupZoom = DocumentZoom()
     let popupFind = DocumentFind()
+    let popupThreads = DocumentThreads()
     let mainFind = DocumentFind()
     private(set) var store: WindowShell?
     let launchRecord: LaunchRecord?

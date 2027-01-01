@@ -272,7 +272,7 @@ extension LiveScreen {
                 Task { await self.enqueue(act, press, object, title, cant) }
             } else if let admitted {
                 saving = Task { [saving] in
-                    if act.seen != nil || node.type == "document" { await saving?.value }
+                    if act.seen != nil || node.isAskDoc { await saving?.value }
                     await self.act(act, press, verb, cant, admitted)
                 }
             }
@@ -291,7 +291,7 @@ extension LiveScreen {
         // The queue already took these fields. A replay must not claim the next draft.
         let sheet = queued && node?.form?.cancels == true
         let fields = node.flatMap { node in
-            pressed == nil && (sheet || ["composer", "document"].contains(node.type)) ? nil : submitted(node, act.value)
+            pressed == nil && (sheet || node.type == "composer" || node.isAskDoc) ? nil : submitted(node, act.value)
         } ?? [:]
         let new = PendingAct(
             id: act.requestId, node: isOwn ? act.node : "", source: isOwn ? act.source : "", object: object, isOwn: isOwn, mark: act.seen, overlay: overlay, fields: fields,
@@ -326,7 +326,7 @@ extension LiveScreen {
     }
 
     private func submitted(_ node: ScreenNode, _ value: JSONValue?) -> [String: JSONValue] {
-        if node.type == "document" {
+        if node.isAskDoc {
             // A single choice and None of these both replace Other. Multi picks can coexist with it.
             // Capture the old draft now so a newer edit survives a delayed reply.
             if let raw = value?.stringValue, let event = try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)),
@@ -410,7 +410,7 @@ extension LiveScreen {
         let fields = pending.first { $0.id == act.requestId }?.fields ?? [:]
         if act.seen != nil, let seen = local.seen(by: act.source, of: fields) ?? pending.first(where: { $0.id == act.requestId })?.mark { (act.seen, act.value) = (seen, act.value?.seeing(seen)) }
         do {
-            let document = act.action == "ask" && copy?.tree.nodes[act.node]?.type == "document"
+            let document = act.action == "ask" && copy?.tree.nodes[act.node]?.isAskDoc == true
             let event = document ? act.value?.stringValue.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) } : nil
             let final = event?["op"]?.stringValue == "send"
             let edits = final ? answers(act.node) : fields
@@ -467,7 +467,7 @@ extension LiveScreen {
         guard !workspace.isEnded else { return refuse(act.requestId, press, .notStored) }
         let mine = pending.first { $0.id == act.requestId }
         let fields = mine?.fields ?? [:]
-        let edit = node?.type == "document" ? DocumentEdit(act.node, act.value?.stringValue) : nil
+        let edit = node?.isAskDoc == true ? DocumentEdit(act.node, act.value?.stringValue) : nil
         let text = edit?.text ?? act.value?.stringValue ?? words(fields)
         let before = local
         var left = local
@@ -688,7 +688,7 @@ extension ScreenTree {
     func holder(of field: String) -> ScreenNode? {
         if let node = nodes[field], ScreenField.ids(of: node).contains(field) { return node }
         if let split = field.range(of: DocumentEdit.separator), let node = nodes[String(field[..<split.lowerBound])],
-           node.type == "document", node.props["ask"] != nil { return node }
+           node.isAskDoc { return node }
         return nodes.values.first { ScreenField.ids(of: $0).contains(field) }
     }
 }

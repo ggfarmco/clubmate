@@ -285,7 +285,9 @@ extension HostRegistry {
             }
         }
         sync()
+        DocumentReviewDrafts.shared.forget(computer: id)
         // A screen that closes gives its text to the disk once more.
         try? await outbox.forget(id)
+        ReviewShelf.forget(computer: id)
     }
 }

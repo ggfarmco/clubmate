@@ -925,7 +925,15 @@ const (
 	DocumentMarkdown = "markdown"
 	DocumentArtifact = "artifact"
 	DocumentAsk      = "ask"
+	DocumentReview   = "review"
 )
+
+// ReviewOf is where the threads of a document are. Sum is the SHA-256 of the text that the page was drawn from.
+type ReviewOf struct {
+	Route string
+	Path  string
+	Sum   string
+}
 
 // PageColumn is the width of the text of a document that is read as a page (DocumentProps.Column).
 const PageColumn = 680
@@ -942,6 +950,21 @@ type DocumentProps struct {
 	Action    string
 	Offline   bool
 	Column    int
+	Review    *ReviewOf
+}
+
+// ReviewNode is one thread of a document, or the author of the document, as JSON. live is the part of an answer that still comes: it
+// stands apart from data so that a frame carries only the new words.
+func ReviewNode(id, data, live string, acts ...string) Node {
+	props := withOptional(map[string]any{"kind": DocumentReview, "data": data}, "live", live)
+	if len(acts) > 0 {
+		list := make([]any, 0, len(acts))
+		for _, act := range acts {
+			list = append(list, map[string]any{"action": act})
+		}
+		props["acts"] = list
+	}
+	return Node{Type: "document", ID: id, Props: props}
 }
 
 func Document(id string, p DocumentProps) Node {
@@ -958,6 +981,9 @@ func Document(id string, p DocumentProps) Node {
 	}
 	if p.Column != 0 {
 		props["column"] = p.Column
+	}
+	if r := p.Review; r != nil {
+		props["review"] = map[string]any{"route": r.Route, "params": map[string]any{"path": r.Path}, "sum": r.Sum}
 	}
 	return Node{Type: "document", ID: id, Props: props}
 }

@@ -1,0 +1,66 @@
+/* The previews stand above the text and the errors below it, though the page puts both into one box. */
+.review-editor { display: flex; flex-direction: column; }
+.review-editor > * { flex: none; }
+.review-editor > .review-tiles { display: contents; }
+.review-editor .review-chips { order: -1; }
+.review-editor .review-picture-error, .review-editor .review-picture-hint, .review-editor .review-dropzone { order: 1; }
+.review-editor > .review-buttons { order: 2; }
+
+.review-chips, .review-pictures { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.review-chips { --tile: 40px; margin-bottom: 8px; }
+.review-card .review-chips { margin-top: 5px; }
+.review-pictures { --tile: 80px; margin-top: 7px; }
+.review-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px; border: 1px solid var(--border); border-radius: 5px; }
+
+.review .review-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(var(--tile) * var(--aspect, 1));
+  height: var(--tile);
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.review-tile img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.review-tile::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--border); border-radius: inherit; }
+.review-tile:hover:enabled::after { border-color: var(--border-strong); }
+.review-tile.loading, .review-tile.unavailable { background: var(--code-bg); }
+.review-tile.loading img { opacity: 0; }
+.review-tile:is(.loading, .busy)::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 13px;
+  height: 13px;
+  margin: auto;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: review-turn 0.8s linear infinite;
+}
+.review-tile.busy img { opacity: 0.4; }
+.review .review-pictures .review-tile.unavailable { width: 132px; }
+.review-chips .review-tile.unavailable { font-size: 0; }
+@keyframes review-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .review-tile::before { animation: none !important; } }
+
+.review-picture { display: inline-flex; flex-direction: column; gap: 3px; width: min-content; }
+.review-picture-name { width: 100%; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+.review :is(.review-remove, .review-attach) { display: grid; flex: none; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+.review .review-attach { width: 24px; height: 24px; margin-right: auto; }
+.review :is(.review-remove, .review-attach):hover { background: var(--hover); color: var(--text); }
+
+.review-picture-error, .review-picture-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 11px; }
+.review-picture-error { color: var(--danger); }
+.review-picture-hint { color: var(--muted); }
+
+.review-editor.drop { border-style: dashed; border-color: var(--accent); background: var(--code-bg); }
+.review-dropzone { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; color: var(--accent); font-size: 12px; pointer-events: none; }

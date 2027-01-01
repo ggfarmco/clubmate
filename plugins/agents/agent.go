@@ -88,7 +88,7 @@ type ring struct {
 	buf []byte
 }
 
-func startProc(l launch, agent, root string, onExit func(p *agentProc, reason string), onUsage func(agentSession, session string, update json.RawMessage)) (*agentProc, error) {
+func startProc(l launch, agent, root string, onExit func(p *agentProc, reason string), onUsage func(agentSession, session string, update json.RawMessage), events harness.Events) (*agentProc, error) {
 	if err := procgroups.Check(); err != nil {
 		return nil, err
 	}
@@ -130,9 +130,12 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 			}
 		}
 	}()
+	if events == nil {
+		events = p
+	}
 	p.conn = l.connect(harness.Stream{In: stdinW, Out: stdoutR, BadLine: func(line []byte) {
 		fmt.Fprintf(os.Stderr, "agents: %s: skipped non-JSON line: %.200s\n", agent, line)
-	}}, p)
+	}}, events)
 	go func() { defer release(); p.wait(stdoutR, stderrR, stderrDone) }()
 	return p, nil
 }

@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/harness"
+	"clubmate/plugins/agents/internal/copyspend"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -121,18 +122,22 @@ func (s *session) keepCost(closed bool) {
 	s.changed(changeUsage, false)
 }
 
-func (a *app) spendCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.SpendArgs) (any, error) {
+func (a *app) spendCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.SpendArgs) (any, error) {
 	out := agentsapi.Spend{Sessions: []agentsapi.SpendSession{}, Weeks: a.usage.Weeks(time.Now())}
 	have := make(map[string]int64, len(args.Have))
 	for _, h := range args.Have {
 		have[h.Session] = h.Rev
+	}
+	copies, err := a.copySpend.Of(ctx, cmd.WorkspaceID)
+	if err != nil {
+		return nil, err
 	}
 	for _, row := range cardTree(a.list(cmd.WorkspaceID)) {
 		s := a.session(row.Session)
 		if s == nil {
 			continue
 		}
-		if err := s.spendInto(&row, have[row.Session]); err != nil {
+		if err := s.spendInto(&row, have[row.Session], copies[row.Session]); err != nil {
 			logError("read the spend of a session", err)
 			row.Missing = true
 		}
@@ -141,8 +146,14 @@ func (a *app) spendCommand(_ context.Context, cmd pluginsdk.CommandRun, args age
 	return out, nil
 }
 
-func (s *session) spendInto(row *agentsapi.SpendSession, have int64) error {
-	row.Rev = s.log.Rev()
+// spendInto adds what the copies of the session spent on questions about its documents. Rev grows with the log and with each write of the
+// copies, since one piece can grow while the log of a closed author stands.
+func (s *session) spendInto(row *agentsapi.SpendSession, have int64, copies copyspend.Record) error {
+	size := s.log.Rev()
+	row.Rev = size
+	if size >= 0 {
+		row.Rev += copies.Writes
+	}
 	row.Missing = row.Rev <= 0
 	if row.Missing {
 		return nil
@@ -151,10 +162,14 @@ func (s *session) spendInto(row *agentsapi.SpendSession, have int64) error {
 		row.Same = true
 		return nil
 	}
-	pieces, open, err := s.spent.upTo(s.log.Path(), row.Rev)
+	pieces, open, err := s.spent.upTo(s.log.Path(), size)
 	if err != nil {
 		return err
 	}
+	for _, p := range copies.Pieces {
+		pieces = append(pieces, agentsapi.SpendPiece{From: p.From, At: p.At, USD: p.USD})
+	}
+	slices.SortStableFunc(pieces, func(a, b agentsapi.SpendPiece) int { return a.At.Compare(b.At) })
 	row.Pieces, row.Open = pieces, open
 	return nil
 }

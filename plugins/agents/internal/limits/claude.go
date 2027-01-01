@@ -217,6 +217,16 @@ func (u *Tracker) ObserveClaude(agentSession, session string, update json.RawMes
 	u.changedShares(now, tree, len(windows) > 0)
 }
 
+// Spend adds to the share of a session what work in its name spent outside its own process.
+func (u *Tracker) Spend(session string, usd float64) {
+	now := time.Now()
+	tree := u.lineage()
+	u.mu.Lock()
+	u.shareLocked().spend(session, usd, now)
+	u.mu.Unlock()
+	u.changedShares(now, tree, false)
+}
+
 // stateLocked is the answer from before the quotas. The store builds of the Companion read it.
 func (u *Tracker) stateLocked(now time.Time) State {
 	out := State{Account: u.claude.id, Email: u.claude.email, Windows: map[string]Window{}}

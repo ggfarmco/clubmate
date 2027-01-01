@@ -137,7 +137,7 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 	}
 	quotas := quotasPart(a)
 	l.onQuota = quotas.observer(id)
-	p, err := startProc(l, id, root, a.procExited, quotas.meter(ag))
+	p, err := startProc(l, id, root, a.procExited, quotas.meter(ag), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -358,6 +358,7 @@ func (a *app) stopAll() {
 			wg.Go(p.shutdown)
 		}
 		wg.Go(a.codexService.Stop)
+		wg.Go(a.readers.Close)
 		wg.Wait()
 		for _, s := range sessions {
 			s.flushLog()

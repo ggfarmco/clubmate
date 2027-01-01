@@ -16,6 +16,30 @@ final class DocumentWKWebView: WKWebView {
         guard passing, let next = nextResponder else { return super.scrollWheel(with: event) }
         next.scrollWheel(with: event)
     }
+
+    /// WebKit gives ⌘V to the page before the menu sees it.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.keyCode == 9, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, takesPaste() { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    private func takesPaste() -> Bool {
+        guard window?.firstResponder === self, let review = page?.review, let field = review.field else { return false }
+        return review.onBoard(.general, field)
+    }
+
+    /// Paste of the menu. WebKit has this method and does not declare it, so Swift cannot call super.
+    @objc func paste(_ sender: Any?) {
+        guard !takesPaste(), let method = class_getMethodImplementation(WKWebView.self, #selector(paste(_:))) else { return }
+        unsafeBitCast(method, to: (@convention(c) (AnyObject, Selector, Any?) -> Void).self)(self, #selector(paste(_:)), sender)
+    }
+
+    /// The page says where the files are while they move. An empty key is that place.
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard page?.review?.onBoard(sender.draggingPasteboard, "") == true else { return super.performDragOperation(sender) }
+        super.draggingExited(sender)
+        return true
+    }
     #endif
 
     #if os(macOS)

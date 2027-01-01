@@ -91,7 +91,7 @@ func (c *conn) Open(ctx context.Context, in harness.OpenInput) (harness.Opened, 
 	}
 	var raw json.RawMessage
 	if err := c.rpc.Call(ctx, method, params, &raw); err != nil {
-		return harness.Opened{}, fmt.Errorf("%s: %w", method, err)
+		return harness.Opened{}, sessionFault(method, err)
 	}
 	opened := harness.Opened{}
 	err := json.Unmarshal(raw, &opened)
@@ -113,7 +113,20 @@ func (c *conn) Prompt(ctx context.Context, thread string, p harness.Prompt) (har
 	}
 	var res acp.PromptResponse
 	err := c.rpc.Call(ctx, acp.MethodSessionPrompt, acp.PromptRequest{SessionID: thread, Prompt: p.Blocks}, &res)
-	return harness.Ended{End: turnEnd(ctx, err), StopReason: res.StopReason}, err
+	ended := harness.Ended{End: turnEnd(ctx, err), StopReason: res.StopReason}
+	if u := res.Usage; u != nil {
+		ended.Usage = &harness.TurnUsage{Input: u.InputTokens, Output: u.OutputTokens, CacheRead: u.CachedReadTokens, CacheWrite: u.CachedWriteTokens}
+	}
+	return ended, err
+}
+
+// sessionFault keeps the words of the agent and says apart if the history is gone.
+func sessionFault(method string, err error) error {
+	var fault *harness.Error
+	if errors.As(err, &fault) && fault.Code == harness.CodeNoSession {
+		return fmt.Errorf("%s: %w: %w", method, harness.ErrNoSession, err)
+	}
+	return fmt.Errorf("%s: %w", method, err)
 }
 
 func turnEnd(ctx context.Context, err error) harness.TurnEnd {
@@ -175,7 +188,11 @@ func (c *conn) Close(ctx context.Context, thread string, forget bool) error {
 		errs = append(errs, c.rpc.Call(ctx, acp.MethodSessionClose, req, nil))
 	}
 	if forget && c.caps.Delete != nil {
-		errs = append(errs, c.rpc.Call(ctx, acp.MethodSessionDelete, req, nil))
+		err := c.rpc.Call(ctx, acp.MethodSessionDelete, req, nil)
+		if err != nil {
+			err = sessionFault(acp.MethodSessionDelete, err)
+		}
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

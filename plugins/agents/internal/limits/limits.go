@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -391,10 +392,7 @@ func (u *Tracker) costLocked(agentSession string, amount float64, now time.Time)
 	if u.costs == nil {
 		u.costs = map[string]costMark{}
 	}
-	delta := amount
-	if prev, ok := u.costs[agentSession]; ok && amount >= prev.Amount {
-		delta = amount - prev.Amount
-	}
+	delta := harness.Cost{Amount: amount}.Since(u.costs[agentSession].Amount)
 	u.costs[agentSession] = costMark{Amount: amount, At: now.Unix()}
 	maps.DeleteFunc(u.costs, func(_ string, m costMark) bool { return now.Sub(time.Unix(m.At, 0)) > costMarkTTL })
 	return delta

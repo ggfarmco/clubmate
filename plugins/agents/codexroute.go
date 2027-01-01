@@ -143,7 +143,7 @@ func startCodexService(a *app) func(ctx context.Context) (runtime.ServiceProcess
 			return runtime.ServiceProcess{}, err
 		}
 		ag := codex.Direct{}
-		conn, stop, err := a.sideConn(ctx, ag, root, a.setupChecks.installingFor(ag.ID()))
+		conn, stop, err := a.sideConn(ctx, ag, root, a.setupChecks.installingFor(ag.ID()), nil)
 		if err != nil {
 			return runtime.ServiceProcess{}, err
 		}

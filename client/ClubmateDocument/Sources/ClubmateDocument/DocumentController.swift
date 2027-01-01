@@ -26,6 +26,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     /// Edits that the person typed in an ask doc and did not save. The page takes them when it opens.
     var typed: [String] = []
     var onEnlarge: ((DocumentFigure) -> Void)?
+    weak var review: DocumentReview?
     var menuItem: DocumentMenuItem? {
         didSet {
             webView.item = menuItem.map { item in (item.title, item.icon, { [weak self] in self?.runMenuItem() }) }
@@ -266,7 +267,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             }
             switch change {
             case .replaceBody:
-                await call("return await window.clubmate.setBody(html)", ["html": next.content.html])
+                await call("return await window.clubmate.setBody(html, sum)", ["html": next.content.html, "sum": next.content.sum ?? ""])
                 await applyAsk(next.content)
                 await finder?.refresh()
                 if next.content.anchor != previous?.content.anchor {
@@ -275,7 +276,10 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             case .setAsk:
                 await applyAsk(next.content)
             case .scroll:
+                await setSum(next.content)
                 await scroll(to: next.content.anchor)
+            case .setSum:
+                await setSum(next.content)
             case .load, .none:
                 break
             }
@@ -301,6 +305,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         if kind != .artifact {
             await call("return await window.clubmate.ready", [:])
             await applyAsk(request.content)
+            review?.loaded()
             #if os(macOS)
             field = nil
             if kind == .ask { await call("window.clubmate.askFields()", [:]) }
@@ -364,6 +369,16 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         guard kind == .ask, let ask = content.ask else { return }
         await call("return await window.clubmate.setAsk(json, typed)", ["json": ask, "typed": typed])
         await markMenuItem()
+    }
+
+    private func setSum(_ content: DocumentContent) async {
+        await call("window.clubmate.doc.dataset.sum = sum", ["sum": content.sum ?? ""])
+    }
+
+    func review(_ script: String, _ arguments: [String: Any]) async {
+        guard kind == .markdown else { return }
+        await settled()
+        await call("window.clubmate.review.\(script)", arguments)
     }
 
     func askFocus(_ target: String, urgent: Bool) async {
@@ -462,6 +477,8 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             if let event = message["event"], JSONSerialization.isValidJSONObject(event), let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]), let json = String(data: data, encoding: .utf8) {
                 onAsk?(json)
             }
+        case "review":
+            review?.receive(message)
         case "menuItem":
             runMenuItem()
         case "field":
