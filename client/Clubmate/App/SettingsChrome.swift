@@ -392,7 +392,6 @@ struct SettingsLabelRow<Icon: View, Control: View, Below: View>: View {
     @ViewBuilder let control: Control
     @ViewBuilder let below: Below
 
-    @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -410,11 +409,8 @@ struct SettingsLabelRow<Icon: View, Control: View, Below: View>: View {
                 }
             }
             .layoutValue(key: SettingsRowPart.self, value: .title)
-            HStack(spacing: theme.spacing.l) {
-                if navigator.returnRuns, navigator.focus?.row == anchor { KeyCapLabel(label: "↩") }
-                control
-            }
-            .layoutValue(key: SettingsRowPart.self, value: .control)
+            HStack(spacing: theme.spacing.l) { control }
+                .layoutValue(key: SettingsRowPart.self, value: .control)
             if caption.contains(where: { !$0.text.isEmpty }) {
                 SettingsCaption(caption, dot: dot)
             }

@@ -50,7 +50,7 @@ Source: `client/Clubmate/App/{DevicesSettings,ConnectionSheets,Connecting}.swift
 | "Invitations include both. Clubmate uses the first one that answers." | open fold, when both work |
 | "A phone lost the key of this Mac": "Show code", a QR code with no time limit that gives no access | open fold, when a device is paired |
 | **Push to phone** (fold, "‹workspace› on · ‹workspace› off"; hidden when there is no workspace) | |
-| One switch for each workspace of this Mac; the first says "Questions, finished turns and stopped runs". Spinner until the state is known; its error in red | open fold |
+| "Questions, finished turns and stopped runs" once above the list; one switch for each workspace of this Mac. Spinner until the state is known; its error in red | open fold |
 | Offline the switch keeps its confirmed value through reconnect | open fold |
 | **Relay** (fold, phones only, while access is on): "On, for when Tailscale can’t reach this Mac", "Off", or the failure; no failure while the switch is off | |
 | Switch "Connect through Clubmate relay"; "Relay server" with the host of a relay that was set by hand; the state with a dot; "Make a new relay key", which asks first | open fold |

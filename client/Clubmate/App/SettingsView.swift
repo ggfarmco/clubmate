@@ -278,14 +278,13 @@ private struct SettingsSidebar: View {
                 .buttonStyle(.plain)
                 .focusable(false)
                 .help("Clear (⎋)")
-            } else if !searchFocused.wrappedValue {
-                KeyCapLabel(label: "⌘F")
             }
         }
         .font(theme.ui)
         .padding(theme.spacing.field)
         .frame(height: theme.control + 2)
         .fieldChrome(focused: searchFocused.wrappedValue)
+        .help(KeyEntryLabel.tooltip("Search settings", key: "⌘F"))
         .testNode("settings.search", role: "field", label: navigator.query)
     }
 }
@@ -374,13 +373,7 @@ private struct SettingsResults: View {
     var body: some View {
         let selected = navigator.hits.indices.contains(navigator.cursor) ? navigator.hits[navigator.cursor].id : nil
         VStack(spacing: 0) {
-            SettingsPageHeader(title: "Search results") {
-                HStack(spacing: theme.spacing.xl) {
-                    hint("↑↓", "select")
-                    hint("↩", "open")
-                    hint("⎋", "clear")
-                }
-            }
+            SettingsPageHeader(title: "Search results") { EmptyView() }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -405,14 +398,6 @@ private struct SettingsResults: View {
                 .onChange(of: selected) { _, id in if let id { proxy.scrollTo(id) } }
             }
         }
-    }
-
-    private func hint(_ key: String, _ text: String) -> some View {
-        HStack(spacing: theme.spacing.s) {
-            KeyCapLabel(label: key)
-            Text(text).font(theme.uiSmall).foregroundStyle(theme.muted)
-        }
-        .fixedSize()
     }
 
     private func label(_ group: SettingsHitGroup) -> some View {
@@ -457,18 +442,12 @@ private struct SettingsHitRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Group {
                     if hit.entry.page == .shortcuts {
-                        TrailingOrBelow(spacing: theme.spacing.l, head: { title }, tail: {
-                            HStack(spacing: theme.spacing.l) {
-                                value
-                                if selected { KeyCapLabel(label: "↩") }
-                            }
-                        })
+                        TrailingOrBelow(spacing: theme.spacing.l, head: { title }, tail: { value })
                     } else {
                         HStack(spacing: theme.spacing.l) {
                             title.layoutPriority(1)
                             Spacer(minLength: theme.spacing.l)
                             value.lineLimit(1).truncationMode(.label)
-                            if selected { KeyCapLabel(label: "↩") }
                         }
                     }
                 }

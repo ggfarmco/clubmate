@@ -200,12 +200,9 @@ func (d deviceView) presence() sdui.Node {
 }
 
 func (p settingsPage) push() sdui.Node {
-	rows := []sdui.Node{sdui.MutedText("Push to phone")}
-	for i, r := range p.rules {
+	rows := []sdui.Node{sdui.MutedText("Push to phone"), sdui.MutedText("Questions, finished turns and stopped runs")}
+	for _, r := range p.rules {
 		var under []sdui.Node
-		if i == 0 {
-			under = append(under, sdui.MutedText("Questions, finished turns and stopped runs"))
-		}
 		control := settingsToggle(actPushOn+"/"+r.ID, actPushOn, r.On, settingsChange{Workspace: r.ID})
 		if r.Err != "" {
 			control = sdui.Spacer()

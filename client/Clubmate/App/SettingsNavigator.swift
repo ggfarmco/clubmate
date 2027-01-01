@@ -88,10 +88,7 @@ enum WorkspaceSettingsLevel: Equatable {
 @Observable
 final class SettingsNavigator {
     private(set) var page: SettingsPage
-    private(set) var focus: SettingsFocus? {
-        didSet { offerReturn() }
-    }
-    private(set) var returnRuns = false
+    private(set) var focus: SettingsFocus?
     private(set) var landing: String?
     private(set) var reveal: String?
     private(set) var open: Set<String> = []
@@ -281,7 +278,6 @@ final class SettingsNavigator {
         } else if let focus, !rows.rows.contains(focus.row) {
             self.focus = nil
         }
-        offerReturn()
     }
 
     func scroll(to anchor: String) {
@@ -366,11 +362,6 @@ final class SettingsNavigator {
 
     private func firstSafe(_ row: String) -> SettingsControlRef? {
         shown.controls.first { $0.row == row && $0.safe && $0.box.run != nil }
-    }
-
-    private func offerReturn() {
-        let runs = focus.map { $0.control == nil && firstSafe($0.row) != nil } ?? false
-        if runs != returnRuns { returnRuns = runs }
     }
 
     private var focused: SettingsControlRef? {

@@ -88,7 +88,7 @@ A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) work
 | ⌘F | Search the settings: the field at the top of the sidebar takes the keyboard with the last query selected |
 | ↑ ↓ | In the page list: the page above, below. In the search field: the result above, below. On a row: the row above, below. On a focused stepper or segmented control: its value |
 | ⇥ ⇧⇥, → ← | The next, previous control of the page. The first ⇥ (or →) goes from the page list into the page |
-| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow connections to this Mac, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in, an import) prints none and needs ⇥ first |
+| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control; a row whose control cuts something off, asks to confirm or starts work at once (Allow connections to this Mac, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in, an import) needs ⇥ first |
 | ⎋ | One step back: close the resource limit form, clear the search, or leave the row for the page list. On the workspace page it also goes one level up: an object → its list → the overview |
 | On the workspace page | ⇥ goes through the header (back, New) and then into the list of Cron, Graphs, Hooks, Land gates or Processes; there ↑ ↓ choose and ↩ opens. ⎋ or ← leaves the list, the next ⎋ goes one level up |
 | In Folders of the workspace page | ↑ ↓ (j k) move, ↩ opens the folder's first session in the window (a folder with no session opens its menu; Add folder: do it), m opens its menu, ⎋ goes back. ⇥ ⇧⇥ go to the header (back, Add folder) and from its end back to the list; while a header button has the ring, ↩ presses it |
@@ -355,7 +355,7 @@ A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-age
 | ⌥↩, ⌥-click | Nothing on rows: a click or ↩ follows "Where a thing opens" (§ App and windows) |
 | m | Open the menu of the row under the cursor; j k, ↩ and ⎋ work in the menu, which has no letter keys |
 | ⌘⌫ | Remove the row under the cursor, always asking first: in Agents a session (Delete Session), an ended run (Remove run) or a gate (Delete gate); the row's menu entry with `key: cmd+delete`. On the iPad the same key in a plugin tree (Graphs, Gates) asks the same way |
-| gc, / | Focus the sidebar's first text field, when it has one (Agents and Backlog: the search field); the field shows a `/` key cap while it is empty and not focused |
+| gc, / | Focus the sidebar's first text field, when it has one (Agents and Backlog: the search field) |
 | g1–g9 | Agents: open the Nth numbered session or graph run, as ⌃⌘1–⌃⌘9; while g waits, the numbered rows show their digit |
 | gl | Agents: the last session, and back, as ⌃⇥ |
 | gn, gN | Agents: next, previous session that needs you, as ⌃⌘J, ⌃⇧⌘J |

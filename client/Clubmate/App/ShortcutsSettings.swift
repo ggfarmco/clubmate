@@ -114,13 +114,11 @@ struct ShortcutsSettings: View {
                     .textFieldStyle(.plain)
                     .focused($searchFocused)
                     .onSubmit { searchFocused = false }
-                if !searchFocused {
-                    KeyCapLabel(label: "/")
-                }
             }
             .padding(theme.spacing.field)
             .frame(height: theme.control)
             .fieldChrome(focused: searchFocused)
+            .help(KeyEntryLabel.tooltip("Search actions", key: "/"))
             .frame(minWidth: 0, maxWidth: .infinity)
             ByKeyButton(byKey: byKey) {
                 edit = nil

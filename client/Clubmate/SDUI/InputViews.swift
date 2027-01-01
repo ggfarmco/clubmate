@@ -667,10 +667,8 @@ struct TextFieldNodeView: View {
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
                 TextField("", text: binding).searchHint(hint, taken: pillWidth, shown: text.isEmpty)
-                if !focused, text.isEmpty, (treeHold?.pending ?? 0) == 0 {
-                    KeyCapLabel(label: SidebarField.key)
-                }
             }
+            .help(KeyEntryLabel.tooltip(hint, key: SidebarField.key))
         } else {
             TextField("", text: binding).wrappingFieldHint(hint, shown: text.isEmpty) { focused = true }
         }

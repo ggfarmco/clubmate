@@ -477,6 +477,9 @@ private struct PushToPhone: View {
         let workspaces = (app.workspaceStore?.workspaces ?? []).filter { WorkspaceKey($0.id).isLocal }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if !workspaces.isEmpty {
             SettingsFold(page: .phone, title: NativeSetting.push.title, summary: summary(workspaces), leads: true) {
+                SettingsCaption(NativeSetting.push.caption)
+                    .padding(.horizontal, SettingsMetrics.inset)
+                    .padding(.bottom, theme.spacing.m)
                 SettingsSurface {
                     ForEach(workspaces, id: \.id) { workspace in
                         row(workspace, first: workspace.id == workspaces.first?.id)
@@ -496,7 +499,7 @@ private struct PushToPhone: View {
 
     private func row(_ workspace: Workspace, first: Bool) -> some View {
         let rule = rules.rule(workspace.id)
-        return SettingsLabelRow(anchor: first ? NativeSetting.push.anchor : "push/\(workspace.id)", title: workspace.name, caption: [SettingsText(first ? NativeSetting.push.caption : "")], cut: true) {
+        return SettingsLabelRow(anchor: first ? NativeSetting.push.anchor : "push/\(workspace.id)", title: workspace.name, cut: true) {
             EmptyView()
         } control: {
             if let on = rule.on {
