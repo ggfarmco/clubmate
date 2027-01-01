@@ -118,12 +118,14 @@ struct SwitcherGridView: View {
                         .foregroundStyle(theme.muted)
                         .accessibilityHidden(true)
                 }
-                Text(workspace.map { app.placeName($0) ?? $0 } ?? "Open")
+                let computer = workspace.flatMap(app.computer)
+                if let computer { ComputerGlyph(computer: computer, size: theme.uiSize + 1, quiet: !highlighted) }
+                PlaceName(name: workspace.map { app.workspace($0)?.name ?? $0 } ?? "Open", computer: computer, quiet: !highlighted)
                     .font(theme.ui)
                     .foregroundStyle(highlighted ? theme.foreground : theme.muted)
-                    .lineLimit(1)
                 if let workspace {
                     UnreadBadge(count: app.notifications.count(workspace))
+                        .fixedSize()
                 }
             }
         }

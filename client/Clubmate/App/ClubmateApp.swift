@@ -206,7 +206,13 @@ private struct WorkspaceCommands: Commands {
                 .keyboardShortcut(AppShortcuts.openHome)
                 Divider()
                 ForEach(recents, id: \.id) { workspace in
-                    Button(app.placeName(workspace.id) ?? workspace.name) { windows.open(workspace.id, in: windowID) }
+                    Button { windows.open(workspace.id, in: windowID) } label: {
+                        if let computer = app.computer(of: workspace.id) {
+                            Label(app.placeName(workspace.id) ?? workspace.name, systemImage: computer.symbol)
+                        } else {
+                            Text(workspace.name)
+                        }
+                    }
                 }
                 if !recents.isEmpty { Divider() }
                 Button("Clear Menu") { app.settings.recentsClearedAt = Date() }

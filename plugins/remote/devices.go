@@ -27,6 +27,9 @@ const (
 	seenPersistAt = time.Minute
 )
 
+// macModel is the model that the Mac app gives for itself when it pairs.
+const macModel = "Mac"
+
 var errUnknownDevice = errors.New("unknown device")
 
 // device joins what the core says about a pairing with what this plugin shows about it.

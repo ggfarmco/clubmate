@@ -557,14 +557,15 @@ final class AppModel {
         return host.commands(in: workspace)
     }
 
-    /// The name of the computer of a workspace. Nil on this Mac.
-    func computer(of workspace: String) -> String? {
-        WorkspaceKey(workspace).isLocal ? nil : hosts.host(workspace)?.name
+    /// The computer of a workspace. Nil on this Mac.
+    func computer(of workspace: String) -> PlaceComputer? {
+        guard !WorkspaceKey(workspace).isLocal, let host = hosts.host(workspace) else { return nil }
+        return PlaceComputer(name: host.name, symbol: host.symbol)
     }
 
     /// Two computers can have workspaces with the same name, so the name of the other one stands beside it.
     func placeName(_ id: String) -> String? {
-        workspace(id).map { workspace in [workspace.name, computer(of: id)].compactMap(\.self).joined(separator: " · ") }
+        workspace(id).map { workspace in [workspace.name, computer(of: id)?.name].compactMap(\.self).joined(separator: PlaceComputer.separator) }
     }
 
     func newFolders(_ id: String) -> [Workspace.Folder] {

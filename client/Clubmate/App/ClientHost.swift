@@ -165,6 +165,8 @@ final class ClientHost {
     private(set) var computer: String? {
         didSet { if computer != oldValue, !spaces.isEmpty { endScreens() } }
     }
+    /// The glyph of another computer: a server, a laptop or a desktop.
+    private(set) var symbol = ""
     private(set) var line: ClientLine?
     /// Why this Mac still has the id that it had before. The old text stays, and nothing of it goes out.
     private(set) var switchFailure: String?
@@ -187,6 +189,7 @@ final class ClientHost {
     @ObservationIgnored private let parts = TreeParts()
     /// Tells the views that the screens they hold are replaced.
     private var epoch = 0
+    @ObservationIgnored private var identify: (@MainActor (ComputerInfo) throws -> String?)?
     @ObservationIgnored private var started = false
     private var ended = false
     @ObservationIgnored private var joined: (channel: any CoreChannel, signedIn: ClientSignedIn)?
@@ -228,6 +231,11 @@ final class ClientHost {
         paired = shelf.storage?.pairing(with: computer.id)
         attempts = nil
         connection = Connection(computer: computer, store: store, identity: identity, device: .mac, app: Self.app, policy: policy)
+        symbol = computer.symbol
+        identify = { [id = computer.id] info in
+            try store.identify(id, as: info)
+            return store.computers.first { $0.id == id }?.symbol
+        }
     }
 
     func start() {
@@ -447,11 +455,24 @@ final class ClientHost {
         learning.ask()
         guard remote != nil else { return }
         Task { [lastNotice] in await line.listen(to: Topic.notifyPosted, after: lastNotice) }
+        Task { await meet(channel) }
         guard signedIn.subject.isOwner else { return dropUsage() }
         usage.onAnswer = { [weak self] in self?.keepCatalog([SubscriptionUsageModel.topic: $0]) }
         Task {
             await line.listen(to: SubscriptionUsageModel.topic)
             loadUsage()
+        }
+    }
+
+    /// The sign-in does not say what kind of computer it is. This command does, and a core of before this app knows it too.
+    private func meet(_ channel: any CoreChannel) async {
+        struct Met: Decodable { let computer: ComputerInfo }
+        do {
+            let met = try await channel.command("remote.macs", workspace: nil, args: .object(["macs": .array([])])).decode(Met.self).computer
+            guard !ended, met.id == remote else { return }
+            if let symbol = try identify?(met) { self.symbol = symbol }
+        } catch {
+            clientLog.error("cannot read what kind of computer it is: \(error)")
         }
     }
 

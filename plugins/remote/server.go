@@ -225,8 +225,11 @@ func (s *server) macs(ctx context.Context, d device, macs []macInfo) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.identity.ensureColour(ctx, s.devices.usedColours()); err != nil {
-		return err
+	// A Mac tells no other Macs, so a colour picked for it could be one that a phone shows already.
+	if d.Model != macModel {
+		if _, err := s.identity.ensureColour(ctx, s.devices.usedColours()); err != nil {
+			return err
+		}
 	}
 	if changed {
 		s.changed()

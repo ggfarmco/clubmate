@@ -50,7 +50,7 @@ struct Dock: View {
     }
 
     private var name: CGFloat {
-        min(DockText.width(workspace.name, theme: theme), DockText.longest(theme, remote: workspace.remote))
+        min(DockText.width(workspace.title, theme: theme), DockText.longest(theme, remote: workspace.computer != nil))
     }
 
     private func slots(_ order: [String]) -> Slots {
@@ -72,7 +72,7 @@ struct Dock: View {
         Divider()
         ForEach(workspace.open) { open in
             Toggle(isOn: Binding { open.current } set: { _ in if !open.current { act(.open(open.id)) } }) {
-                Text(open.name)
+                if let symbol = open.symbol { Label(open.name, systemImage: symbol) } else { Text(open.name) }
                 if let detail = open.detail { Text(detail) }
             }
         }
@@ -129,6 +129,8 @@ struct DockWorkspace: Equatable {
     struct Open: Equatable, Identifiable {
         let id: String
         let name: String
+        /// The glyph of the other computer. Nil on this Mac.
+        let symbol: String?
         let needYou: Int
         let running: Int
         let current: Bool
@@ -140,10 +142,13 @@ struct DockWorkspace: Equatable {
     }
 
     var name: String
-    /// The name says the computer too, so it needs more room.
-    var remote = false
+    /// Nil on this Mac.
+    var computer: PlaceComputer?
     var dot: String?
     var open: [Open] = []
+
+    /// It says the computer too, so it needs more room.
+    var title: String { [name, computer?.name].compactMap(\.self).joined(separator: PlaceComputer.separator) }
 }
 
 extension DockModel {
@@ -159,24 +164,38 @@ struct DockSwitcher<Items: View>: View {
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
-    private var label: String {
-        DockModel.cut(workspace.name) { DockText.width($0, theme: theme) <= room }
+    private func cut(_ name: String, to room: CGFloat) -> String {
+        DockModel.cut(name) { DockText.width($0, theme: theme) <= room }
+    }
+
+    /// With little room the longer name is cut first, then both, so each can be told.
+    private var label: Text {
+        guard let computer = workspace.computer else { return Text(cut(workspace.name, to: room)).foregroundStyle(theme.foreground) }
+        var name = workspace.name, place = computer.name
+        if DockText.width(workspace.title, theme: theme) > room {
+            let both = room - DockText.width(PlaceComputer.separator, theme: theme)
+            let own = DockText.width(name, theme: theme), far = DockText.width(place, theme: theme)
+            name = cut(name, to: max(both / 2, both - far))
+            place = cut(place, to: max(both / 2, both - own))
+        }
+        return Text(name).foregroundStyle(theme.foreground)
+            + Text(PlaceComputer.separator).foregroundStyle(theme.muted)
+            + Text(place).foregroundStyle(theme.text2)
     }
 
     private var help: String {
-        var lines = [workspace.name]
+        var lines = [workspace.title]
         if waiting { lines.append("A section in More needs you") }
         lines.append("All workspaces \(ShortcutOverrides.shared.label(AppShortcuts.workspaceSwitcher) ?? "⌃⌘W")")
         return lines.joined(separator: "\n")
     }
 
     var body: some View {
-        let label = label
         Menu { items } label: {
             HStack(spacing: theme.spacing.s) {
                 if let dot = workspace.dot { MacDot(colour: dot) }
-                Text(label)
-                    .foregroundStyle(theme.foreground)
+                if let computer = workspace.computer { ComputerGlyph(computer: computer, size: DockText.glyph(theme)) }
+                label
                     .lineLimit(1)
                     .fixedSize()
                     .overlay(alignment: .topTrailing) {
@@ -200,7 +219,7 @@ struct DockSwitcher<Items: View>: View {
         .fixedSize()
         .onHover { hovering = $0 }
         .help(help)
-        .accessibilityLabel((["Workspace", workspace.name] + (waiting ? ["a section in More needs you"] : [])).joined(separator: ", "))
+        .accessibilityLabel((["Workspace", workspace.title] + (waiting ? ["a section in More needs you"] : [])).joined(separator: ", "))
     }
 }
 
@@ -208,6 +227,8 @@ struct DockSwitcher<Items: View>: View {
 enum DockText {
     static let chevron: CGFloat = 10
     private static let cells = 12
+
+    static func glyph(_ theme: Theme) -> CGFloat { theme.uiSize }
 
     static func width(_ s: String, theme: Theme) -> CGFloat {
         TextLines.width(s, font: theme.nsFont(size: theme.uiSize - 1, bold: false))
@@ -220,6 +241,7 @@ enum DockText {
     static func fixed(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {
         var fixed = 2 * theme.spacing.m + theme.spacing.s + chevron
         if workspace.dot != nil { fixed += 8 + theme.spacing.s }
+        if workspace.computer != nil { fixed += glyph(theme) + theme.spacing.s }
         return fixed
     }
 }

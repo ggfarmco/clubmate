@@ -51,7 +51,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "Open folder" (⌘O): the folder panel of macOS, disk of this Mac only, button "Open" | page |
 | Agent setup row: title, detail, a button that fixes it; only when a setup step is left | page |
 | Home row "Home · agents across all projects" (⇧⌘H), with "open" when a window has it | page |
-| "Recent": name, folders, "open"; on hover a trash button "Remove workspace" | list |
+| "Recent": name, folders, "open"; on hover a trash button "Remove workspace". A workspace of another computer has the glyph of that computer (server, laptop, desktop) before the name, under the house of Home, and "‹workspace› · ‹computer›" with the computer in a quieter ink; it has no trash button. A long name of the workspace and of the computer are cut each by itself; the tooltip has both in full | list |
 | **Starting**: placeholder rows | list |
 | ↑ ↓ j k ⌃J ⌃N ⌃K ⌃P choose, ↩ opens, ⇧⌘N new terminal | keys |
 
@@ -105,8 +105,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), a chevron, amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
-| Its menu: "Home", "Start"; the open workspaces with a check and "‹n› need you" or "‹n› run"; "All workspaces" (⌃⌘W); "New workspace"; "Workspace settings"; "More" | menu |
+| Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with the glyph of that computer before it and room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), a chevron, amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
+| Its menu: "Home", "Start"; the open workspaces with a check, the glyph of the computer for one of another computer, and "‹n› need you" or "‹n› run"; "All workspaces" (⌃⌘W); "New workspace"; "Workspace settings"; "More" | menu |
 | "More" submenu: sections that are not in the dock, with "needs you" and keys; "Show in dock" | submenu |
 | Icons of the sections; default order Agents, Factory, Wiki, Backlog, Terminals; keys ⌘1 to ⌘9 | dock |
 | Icon: tooltip "‹title› ⌘‹n›"; line under the front one; amber dot when it needs you; the digits show while ⌘ is held for 0.5 s | dock |
@@ -137,7 +137,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Today | Place |
 |---|---|
 | "About Clubmate", "Check for Updates", "Install “‹cli›” Command…", "Keep Mac Awake Until Turned Off" / "Turn Off Keep Awake" (⌥⌘A), "Pair iPhone or iPad", Settings | Clubmate |
-| "New" (⌘N), "Quick Session" (⌥⌘N), "New Home Terminal" (⇧⌘N), "Open Folder" (⌘O), "Open Recent" (Home, at most 10 workspaces, "Clear Menu"), "Open Doc" (⇧⌘D), "Switch Popup Focus" (⇧⌘J) | File |
+| "New" (⌘N), "Quick Session" (⌥⌘N), "New Home Terminal" (⇧⌘N), "Open Folder" (⌘O), "Open Recent" (Home, at most 10 workspaces, each of another computer with the glyph of that computer, "Clear Menu"), "Open Doc" (⇧⌘D), "Switch Popup Focus" (⇧⌘J) | File |
 | "Add Folder to Workspace", "Rename Workspace", "Close Workspace", "Remove Workspace" | File |
 | "Close Session", "Close Terminal" or "Close Page", by what is open (⌥⌘⌫); "Close Pane" or "Close Window" (⌘W); "Close Window" (⇧⌘W) | File |
 | "Command Palette" (⌘K), "Toggle Chat" (⌘B), "Toggle Sidebar" (⌃⌘S), "Session and Editor" (⌘J), "Pane on the Left", "Pane on the Right" (⌥⌘← ⌥⌘→) | View |
@@ -167,7 +167,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Switcher grid (⌃⌘W): a thumbnail of each open workspace, "‹workspace› · ‹computer›" for one of another computer, a house for Home, unread count, × "Close from this window", last tile "Open"; arrows or h j k l, ↩, ⎋, ⌫ closes one | overlay |
+| Switcher grid (⌃⌘W): a thumbnail of each open workspace, "‹workspace› · ‹computer›" with the glyph of the computer for one of another computer, a house for Home, unread count, × "Close from this window", last tile "Open"; arrows or h j k l, ↩, ⎋, ⌫ closes one | overlay |
 | Plugin popup, 80 % of the window: "Find" (⌘F), "Pop out" (⇧⌘O) to its own window, zoom in % (⌘= ⌘- ⌘0), "Close" (⎋, ⌘W); a click outside closes; ⇧⌘J moves the keys between popup and page | popup |
 | Graph over the whole window | popup |
 | File picker "Attach file": "Indexing", "No files", "No matches", "More results — keep typing", "Index capped at 200 000 files" | overlay |

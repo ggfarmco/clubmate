@@ -280,6 +280,7 @@ private struct RecentPlaceholder: View {
             line(font: theme.ui, width: Self.names[index % Self.names.count])
             line(font: theme.uiSmall, width: Self.folders[index % Self.folders.count])
         }
+        .padding(.leading, theme.welcomeGlyph + theme.gutter)
         .padding(.horizontal, theme.gutter)
         .padding(.vertical, theme.gutter / 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,6 +298,11 @@ private struct RecentPlaceholder: View {
     private static let folders: [CGFloat] = [220, 180, 240, 200]
 }
 
+private extension Theme {
+    /// The column of the glyphs: the house of Home, and below it the computer of each workspace that is not on this Mac.
+    var welcomeGlyph: CGFloat { typeSize + 2 }
+}
+
 private struct HomeRow: View {
     let workspace: Workspace
     let open: Bool
@@ -311,6 +317,7 @@ private struct HomeRow: View {
             HStack(spacing: theme.gutter) {
                 Image(systemName: "house")
                     .foregroundStyle(theme.muted)
+                    .frame(width: theme.welcomeGlyph)
                     .accessibilityHidden(true)
                 (Text("Home").foregroundStyle(theme.foreground)
                     + Text(" · agents across all projects").foregroundStyle(theme.muted))
@@ -341,7 +348,7 @@ private struct HomeRow: View {
 private struct RecentRow: View {
     let workspace: Workspace
     /// Nil on this Mac.
-    let computer: String?
+    let computer: PlaceComputer?
     let showsPaths: Bool
     let open: Bool
     var highlighted = false
@@ -354,16 +361,23 @@ private struct RecentRow: View {
     var body: some View {
         HStack(spacing: theme.gutter) {
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text([workspace.name, computer].compactMap(\.self).joined(separator: " · "))
+                PlaceName(name: workspace.name, computer: computer)
                     .font(theme.ui)
                     .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
+                    .overlay(alignment: .leading) {
+                        if let computer {
+                            ComputerGlyph(computer: computer, size: theme.welcomeGlyph)
+                                .offset(x: -theme.welcomeGlyph - theme.gutter)
+                        }
+                    }
                 Text(folders)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
                     .lineLimit(1)
                     .truncationMode(.label)
             }
+            .help([workspace.name, computer?.name].compactMap(\.self).joined(separator: PlaceComputer.separator) + "\n" + folders)
+            .padding(.leading, theme.welcomeGlyph + theme.gutter)
             Spacer(minLength: theme.gutter)
             if open {
                 Text("open")

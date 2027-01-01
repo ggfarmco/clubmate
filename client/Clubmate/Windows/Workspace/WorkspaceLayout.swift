@@ -318,12 +318,12 @@ private struct DockBand: View {
         let open = windows.window(holding: store.workspaceID).flatMap { windows.window($0)?.workspaces } ?? []
         let remote = app.remoteDevices.status
         return DockWorkspace(
-            name: app.placeName(store.workspaceID) ?? "",
-            remote: !WorkspaceKey(store.workspaceID).isLocal,
+            name: app.workspace(store.workspaceID)?.name ?? "",
+            computer: app.computer(of: store.workspaceID),
             dot: WorkspaceKey(store.workspaceID).isLocal && remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
             open: open.filter { app.workspace($0)?.home != true }.map { id in
                 let tally = app.notifications.agents[id]
-                return DockWorkspace.Open(id: id, name: app.placeName(id) ?? id, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
+                return DockWorkspace.Open(id: id, name: app.placeName(id) ?? id, symbol: app.computer(of: id)?.symbol, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
             }
         )
     }

@@ -233,7 +233,7 @@
         "title": "Tell this Mac about the phone's other Macs",
         "hidden": true,
         "scope": "app",
-        "description": "Keep the names and colours of the other Macs that the paired phone or iPad that calls knows, at most 64; this Mac takes a colour that none of them has and shows them in remote.status. A call from anything else is refused. Returns {computer: {id, name, colour, model}, tunnel: {url, key, kid}}: tunnel is the relay path that the phone keeps for this Mac, absent while the relay path is off.",
+        "description": "Keep the names and colours of the other Macs that the paired phone or iPad that calls knows, at most 64; this Mac takes a colour that none of them has and shows them in remote.status. A paired Mac calls it with none, to learn what kind of computer this is; no colour is taken then. A call from anything else is refused. Returns {computer: {id, name, colour, model}, tunnel: {url, key, kid}}: tunnel is the relay path that the phone keeps for this Mac, absent while the relay path is off.",
         "args": {
           "properties": {
             "macs": {"type": "array", "description": "The phone's other Macs.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "colour": {"type": "string"}}}}
