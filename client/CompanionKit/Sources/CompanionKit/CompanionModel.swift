@@ -48,7 +48,8 @@ public final class CompanionModel {
     @ObservationIgnored public let device: DeviceIdentity
     @ObservationIgnored public let policy: HostPolicy
     @ObservationIgnored public let store: ComputerStore
-    @ObservationIgnored private var wentBackground = false
+    /// Also true at the launch: iOS can start the app in the background, long before the user opens it.
+    @ObservationIgnored private var wentBackground = true
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored let cursors: UserDefaults?
     @ObservationIgnored let folds: UserDefaults?

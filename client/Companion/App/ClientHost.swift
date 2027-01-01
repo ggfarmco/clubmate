@@ -107,7 +107,7 @@ final class ClientHost {
         model.willReplace = { [weak self] in try await self?.willReplace($0, isRevoked: $1) ?? {} }
         model.willForget = { [weak self] in try self?.willForget($0) }
         model.line = { [weak self] in self?.computers[$0]?.channel }
-        model.lineStatus = { [weak self] in self?.computers[$0].flatMap { $0.isCut || $0.line != nil ? $0.status : nil } }
+        model.lineStatus = { [weak self] in self?.computers[$0].flatMap { $0.isCut || $0.line != nil || $0.status.state.isClosed ? $0.status : nil } }
         model.life = { [weak self] in self?.follow($0) }
         Task { await open() }
     }

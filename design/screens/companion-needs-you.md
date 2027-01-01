@@ -63,6 +63,6 @@ A wait with no known start has no age.
 | Requests that came only as a notification: the title ("Permission needed"), the message, the age; no › | after the other cards, one card each |
 | An answered request stays with a check and "Answered" or "Answered elsewhere" until the user leaves | its place |
 | "Nothing else needs you" with the last answer | in place of the section |
-| "‹Mac› is offline", cards at 60 %, "Answer when it's back." | own section for each Mac |
+| "‹Mac› is offline" (for the first 15 s "Connecting to ‹Mac›"), cards at 60 %, "Answer when it's back." | own section for each Mac |
 | "Stuck ‹n›", "Mark read"; swipe right "Mark as Read"; one block, not cards | next section |
 | While you were away, days, Clear, empty page | `companion-shell.md` § Inbox |

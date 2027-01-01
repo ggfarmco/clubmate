@@ -47,7 +47,7 @@ struct WikiHomeDetail: View {
         Group {
             if let list, list.tree != nil, list.defaultParam?.isEmpty != false {
                 ContentUnavailableView("No Wiki Pages Yet", systemImage: "book", description: Text("Agents write here as they work. Pages show in the tree."))
-            } else if let screens, list?.status == .missing {
+            } else if let screens, list?.status == .missing, context.connection.isCut {
                 ScreenMissing(title: "Wiki", screens: screens, connection: context.connection)
             } else {
                 ProgressView()

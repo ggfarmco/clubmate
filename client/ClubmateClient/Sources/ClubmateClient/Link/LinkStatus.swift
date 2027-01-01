@@ -27,7 +27,7 @@ public struct LinkStatus: Sendable, Equatable {
         /// This device cannot prove the pairing, and the computer said nothing about its access.
         case unpaired
 
-        var isClosed: Bool {
+        public var isClosed: Bool {
             switch self {
             case .revoked, .unpaired: true
             case .offline, .connecting, .online: false

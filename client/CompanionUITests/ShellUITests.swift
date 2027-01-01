@@ -87,7 +87,7 @@ final class ShellUITests: XCTestCase {
         field.typeText("Keep this draft")
         let text = try XCTUnwrap(field.value as? String)
         XCTAssertTrue(text.contains("Keep this draft"))
-        XCTAssertTrue(app.descendants(matching: .any)["screen.copy"].firstMatch.waitForExistence(timeout: 25))
+        XCTAssertTrue(app.descendants(matching: .any)["screen.copy"].firstMatch.waitForExistence(timeout: 45))
         app.buttons["Send"].firstMatch.tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 8))
         app.terminate()
@@ -116,12 +116,12 @@ final class ShellUITests: XCTestCase {
         let text = app.webViews.staticTexts["Part 1"].firstMatch
         let offline = app.descendants(matching: .any)["screen.copy"]
         XCTAssertTrue(text.waitForExistence(timeout: 15))
-        XCTAssertTrue(offline.waitForExistence(timeout: 15))
+        XCTAssertTrue(offline.waitForExistence(timeout: 30))
         app.terminate()
         app.launchArguments = shared + ["-offline", "0"]
         app.launch()
         XCTAssertTrue(text.waitForExistence(timeout: 15))
-        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        XCTAssertTrue(offline.waitForExistence(timeout: 25))
         add(XCTAttachment(screenshot: XCUIScreen.main.screenshot()))
     }
     #endif

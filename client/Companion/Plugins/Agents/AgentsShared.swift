@@ -85,7 +85,7 @@ struct ConnectionUnavailableView: View {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)
             }
-        case .offline(let reason):
+        case .offline(let reason) where connection.isCut:
             ContentUnavailableView {
                 Label("\(connection.computer.name) Is Offline", systemImage: "wifi.slash")
             } description: {
@@ -97,7 +97,7 @@ struct ConnectionUnavailableView: View {
                 }
                     .buttonStyle(.glass)
             }
-        case .connecting, .online:
+        case .offline, .connecting, .online:
             ProgressView("Connecting to \(connection.computer.name)")
         }
     }

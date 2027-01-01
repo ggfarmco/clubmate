@@ -3,8 +3,8 @@ import SwiftUI
 import CompanionKit
 
 extension ComputerConnection {
-    /// The list is a copy from before: the row Offline stands over it.
-    var isCut: Bool { link.state != .online && (showsBanner || state == .online) }
+    /// The list is a copy from before: the row Offline stands over it. Until the app has tried for `bannerGrace`, no screen says so.
+    var isCut: Bool { link.state.isClosed || link.state != .online && (showsBanner || state == .online) }
 }
 
 extension View {

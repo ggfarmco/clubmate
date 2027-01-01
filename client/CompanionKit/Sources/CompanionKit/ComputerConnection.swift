@@ -85,7 +85,8 @@ public final class ComputerConnection: CommandRunner {
     public static let backoff: [Duration] = [1, 2, 5, 10, 30].map { .seconds($0) }
     public static let pingInterval: Duration = .seconds(15)
     private static let reportTimeout: Duration = .seconds(180)
-    public static let bannerGrace: Duration = .seconds(5)
+    /// The app tries by itself for this long before a screen says that the computer does not answer: 5 tries, about 7.5 s of pauses and the time of each try.
+    public static let bannerGrace: Duration = .seconds(15)
     public nonisolated static let workspaceRefreshEvery: Duration = .milliseconds(2500)
 
     public private(set) var computer: Computer
@@ -689,7 +690,11 @@ public final class ComputerConnection: CommandRunner {
 
     /// The workspace dot, the offline row and More all use this status.
     public var link: LinkStatus {
-        guard state != .unauthorized, let line = lineStatus?() else { return feed }
+        guard state != .unauthorized, let line = lineStatus?() else {
+            var own = feed
+            if !showsBanner, own.state == .offline(nil) { own.state = .connecting }
+            return own
+        }
         return line
     }
 

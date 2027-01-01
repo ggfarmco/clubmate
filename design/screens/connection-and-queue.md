@@ -6,14 +6,15 @@ Source: `client/Companion/App/ConnectionView.swift`, `OfflineRow.swift`, `MacIde
 
 | Today | Place |
 |---|---|
-| Offline row, after a short grace: "No connection to ‹computer› since ‹time›", the reason and "Retry", or "Connecting to ‹computer›…"; a tap reconnects. The row also shows when only the line of the new screens is down, for example when the versions do not fit | first row of Agents, Backlog, More and the other lists |
+| For the first 15 s after the app opens or the connection breaks, the app tries again by itself and no screen speaks of a problem: lists and kept pages look as usual, a page with nothing saved and the Inbox say "Connecting to ‹computer›". An access that ended shows at once | every screen |
+| Offline row, after those 15 s: "No connection to ‹computer› since ‹time›", the reason and "Retry", or "Connecting to ‹computer›…"; a tap reconnects. The row also shows when only the line of the new screens is down, for example when the versions do not fit | first row of Agents, Backlog, More and the other lists |
 | "Was ‹computer› updated? Open Settings › Connections there. It says how to connect this device again.", under the reason, while the pairing comes from an older Clubmate and did not connect since | the same row; Connection sheet |
 | The workspace dot is a ring when the screen connection is offline, including a version mismatch | Workspace menu button |
 | If the queue or the local storage cannot open, the sheet shows "Can't Open This Mac's Data", the reason, "Try Again" and "Done" | Connection sheet |
 | Stethoscope "Check connection": opens the Connection sheet | right end of the Offline row |
 | "Access revoked — pair again" (the Mac refused the access), "Relay access revoked — pair again" or "Pairing lost — pair again" (no access key on this device, the Mac does not recognise it, or a new pairing did not finish), with "Pair again"; opens pairing | the same row |
 | "No connection to ‹computer›", "This iPhone can't read its access key": before the first unlock, or the key cannot be read; it tries again by itself | the same row |
-| Nothing saved yet: "‹Mac› Is Offline", reason or "Check that the Mac is awake and Tailscale is connected.", "Try Again"; "Access Revoked" or "Pairing Lost", "Pair Again"; "Connecting to ‹Mac›…" | whole page |
+| Nothing saved yet: "‹Mac› Is Offline", reason or "Check that the Mac is awake and Tailscale is connected.", "Try Again"; "Access Revoked" or "Pairing Lost", "Pair Again"; "Connecting to ‹Mac›…" for the first 15 s | whole page |
 | "Online", "Offline since ‹time›", "Access revoked", "Relay access revoked", "Pairing lost", with the usage | More › This Mac |
 | Connection ›, "Connect through" (Auto and each path; only when the Mac has more than one), "Verify this computer" (only when this device cannot prove the computer or its own access), "Report a Problem", "Pair a Computer", "Forget this ‹Mac or server›" | Mac details |
 

@@ -585,7 +585,7 @@ struct ScreenPage: View {
             }
             .font(.footnote)
             .modifier(ScreenNote(id: "screen.stopped"))
-        case .copy(let since) where !isRoot && status.state != .online && marked.line == nil:
+        case .copy(let since) where !isRoot && connection.isCut && marked.line == nil:
             // The queue already identifies the offline computer. Leave room for Undo and the active line.
             if !(navigation.typing && behaves.layout == .chat && !waiting.isEmpty) {
                 Label("\(status.shortPresence.capitalizedFirst) · \(CopyLine.asOf(since))", systemImage: "wifi.slash")
@@ -621,7 +621,7 @@ struct ScreenPage: View {
                 if stop.canRestart { restart(stop).buttonStyle(.glassProminent) }
             }
             .accessibilityIdentifier("screen.stopped")
-        case .missing where status.state == .connecting:
+        case .missing where status.state == .connecting || !connection.isCut:
             ProgressView("Connecting to \(status.computer)")
         case .missing:
             ScreenMissing(title: title, screens: screens, connection: connection)

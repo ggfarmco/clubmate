@@ -67,7 +67,7 @@ struct WorkspaceCapsule: View {
     }
 
     private var presence: String {
-        context.connection.isOffline ? "offline" : context.connection.shortPresence
+        context.connection.isOffline && context.connection.isCut ? "offline" : context.connection.shortPresence
     }
 
     private var otherMacs: [ComputerConnection] {

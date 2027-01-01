@@ -108,7 +108,7 @@ struct InboxListView: View {
                                 Circle()
                                     .fill(mac.computer.tag.color)
                                     .frame(width: 9, height: 9)
-                                Text("\(mac.computer.name) is offline")
+                                Text(context.model.connection(mac.id)?.isCut == false ? "Connecting to \(mac.computer.name)" : "\(mac.computer.name) is offline")
                             }
                         }
                     } footer: {
