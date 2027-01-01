@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 
+import ClubmateClient
 import ClubmateProtocol
 
 @MainActor
@@ -17,7 +18,7 @@ final class ImageShelf {
     func wants(_ key: String) -> Bool {
         switch images[key] {
         case .loading, .loaded: false
-        case .missing, nil: true
+        case .missing, .unread, nil: true
         }
     }
 
@@ -38,9 +39,19 @@ final class ImageShelf {
             }
         } catch {
             guard images[key] == .loading else { return }
-            images[key] = .missing
+            images[key] = Self.absence(after: error)
         }
     }
+
+    /// Only the plugin that reads the file can say that it is not there. Any other error leaves the question open.
+    static func absence(after error: any Error) -> TranscriptImage {
+        switch error as? RemoteError {
+        case .server(code: "gone", _)?, .server(code: pluginError, _)?: .missing
+        default: .unread
+        }
+    }
+
+    private static let pluginError = "-32013"
 
     func release(_ session: String) {
         shown = shown.filter { !$0.hasPrefix(session + "|") }

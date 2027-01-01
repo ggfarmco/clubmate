@@ -469,6 +469,11 @@ public final class CompanionModel {
         return value
     }
 
+    /// The computer is online again, or a plugin of it started.
+    public func reloadImages(of computer: String) {
+        for (key, images) in media where key.hasPrefix(computer + "|") { images.reloadUnread() }
+    }
+
     public func needsYou() -> [NeedsYouItem] {
         let known = computers.compactMap { connections[$0.id] }.filter { $0.state != .unauthorized }
         let offline = Set(known.filter { $0.state != .online }.map(\.computer.id))
@@ -604,6 +609,7 @@ public final class CompanionModel {
             case .online:
                 identified(connection.computer)
                 if let tunnel = connection.hello?.tunnel { tunnelChanged(tunnel, connection: connection) }
+                reloadImages(of: computer)
             case .event(let event) where event.topic == ComputerConnection.identityTopic:
                 identified(connection.computer)
             case .event:

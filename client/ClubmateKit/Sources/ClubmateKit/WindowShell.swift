@@ -255,7 +255,12 @@ public final class WindowShell {
         }
         online = true
         failure = nil
-        if restored { settled() } else { restore() }
+        if restored {
+            leaveHiddenSection()
+            settled()
+        } else {
+            restore()
+        }
     }
 
     private func settled() {
@@ -299,14 +304,30 @@ public final class WindowShell {
         guard generation == self.generation, let sections = try? await client.uiSections(workspace: wireID), generation == self.generation else { return }
         let before = Set(allSections.map(\.id))
         adopt(sections)
+        guard isLocal else { return leaveHiddenSection() }
         let first = home
         guard connected, !first.isEmpty else { return }
         let gone = before.subtracting(allSections.map(\.id))
         if gone.contains(screens.front) {
-            change(ScreenRules.pick(screens, plugin: first, hasTree: hasSidebar(first), treeHidden: narrow || isSidebarHidden(first)), focus: false, records: false)
+            bring(first)
         } else if gone.contains(screens.tree) {
             screens.tree = first
         }
+    }
+
+    private func bring(_ section: String) {
+        change(ScreenRules.pick(screens, plugin: section, hasTree: hasSidebar(section), treeHidden: narrow || isSidebarHidden(section)), focus: false, records: false)
+    }
+
+    /// The access of a person on another computer can change while its section is in front, and a question opens in a section that they do not see.
+    public func leaveHiddenSection() {
+        let first = home, sections = Set(allSections.map(\.id))
+        guard !isLocal, connected, !first.isEmpty else { return }
+        if let section = ScreenRules.leaves(screens, sections: sections, home: first) {
+            bring(section)
+            screens.back = nil
+        }
+        if !sections.contains(screens.tree) { screens.tree = first }
     }
 
     public func reloadSections() async {
@@ -520,6 +541,7 @@ public final class WindowShell {
         guard next != screens else { return }
         let held = place
         screens = next
+        leaveHiddenSection()
         if place != held { focusPlace() }
     }
 

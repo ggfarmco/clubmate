@@ -83,6 +83,7 @@
   const tip = (label, key) => (native() || !key ? null : `${label} ${key}`);
   // A key stands in the tooltip and in a menu, never on a button. A device without a pointer gets no hint of a key.
   const keyHint = (...text) => (native() ? null : h('span', 'hint', ...text));
+  const optionKey = (text) => (native() ? null : h('span', 'num', text));
   const spacer = () => h('span', 'ask-spacer');
   const keep = (event) => event.preventDefault();
 
@@ -405,7 +406,7 @@
     o.recommended ? h('span', 'tag', L('recommended', 'recommended')) : null,
     o.description ? h('span', 'desc', o.description) : null,
     asideMark(o.aside),
-    h('span', 'num', o.value));
+    optionKey(o.value));
   };
 
   const otherRow = (q) => {
@@ -422,7 +423,7 @@
     },
     h('span', { class: `box${q.kind === 'multi' ? '' : ' radio'}` }, picked ? icon('check') : null),
     h('span', 'lbl', picked ? `${L('otherPrefix', 'Other:')} ${q.other.text}` : L('other', 'Other')),
-    h('span', 'num', 'o'));
+    optionKey('o'));
   };
 
   const noneRow = (q) =>
@@ -437,7 +438,7 @@
     h('span', 'box', q.none.picked ? icon('check') : null),
     h('span', 'lbl', L('none', 'None of these')),
     h('span', 'hintw', L('noneHint')),
-    h('span', 'num', '0'));
+    optionKey('0'));
 
   const noteArea = (q) => {
     const key = `n:${q.id}`;

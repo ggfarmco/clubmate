@@ -1638,3 +1638,14 @@ public struct SDUIPhoneItem: Sendable, Equatable, Identifiable {
         }
     }
 }
+
+extension SDUINode {
+    /// A label at the left of a field of several lines: the label stands on the first line of the field, not at its middle.
+    public var labelsLines: Bool {
+        guard type == "stack", string("direction") == "horizontal", string("align") == nil,
+              let label = children.first, label.type == "text", label.string("style") == "muted" else { return false }
+        return children.dropFirst().contains { $0.severalLines || $0.type == "form" && $0.children.first?.severalLines == true }
+    }
+
+    private var severalLines: Bool { type == "textField" && (props["lines"]?.numberValue ?? 0) >= 2 }
+}

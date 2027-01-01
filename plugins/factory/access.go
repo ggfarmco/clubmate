@@ -610,7 +610,9 @@ func (a *app) pruneFor(actions map[string]entryRights, kind string, n sdui.Node)
 	case "keys":
 		a.keysFor(kind, n.Props)
 	case "stack", "scroll", "card", "form":
-		return n, had == 0 || len(kept) > 0
+		// A line over a form that left is no content.
+		onlyLines := len(kept) < had && !slices.ContainsFunc(kept, func(c sdui.Node) bool { return c.Type != "divider" })
+		return n, !onlyLines
 	}
 	return n, true
 }

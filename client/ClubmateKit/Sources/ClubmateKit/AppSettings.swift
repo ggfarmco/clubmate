@@ -77,6 +77,10 @@ public enum FactorySection {
         return room < ChatColumn.defaultWidth ? nil : ChatColumn.width(saved: saved, limit: room)
     }
 
+    public static let sidebarSlot = "factory.sidebar"
+    /// The list of pages names the board for a new card on a page that has none.
+    public static let newCardNode = "new/pointer"
+
     /// The form of a new card, for the board on screen.
     public static func newCard(on activity: String?) -> String {
         "factory:page/idea" + (activity.flatMap(PageAddress.route(of:))?.params["board"].map { ":" + $0 } ?? "")

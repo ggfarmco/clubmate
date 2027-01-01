@@ -49,7 +49,7 @@ struct StackNode: View {
     }
 
     private var row: some View {
-        HStack(alignment: iconLine ? .firstTextBaseline : .center, spacing: gap ?? 8) {
+        HStack(alignment: iconLine || node.labelsLines ? .firstTextBaseline : .center, spacing: gap ?? 8) {
             ForEach(node.identifiedChildren) { child in
                 if child.node.type == "spacer" {
                     Spacer(minLength: 0)

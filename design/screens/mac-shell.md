@@ -75,6 +75,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Bell with the count (⇧⌘I) | sidebar, top |
 | + with the words "New session" (Agents), "New card", "New task", "New page", "New terminal"; other sections have no +. ⌘N does the same as +, but on Factory it starts a session, as on Agents. In a workspace of another computer + is not there when the person has no right to add, and ⌘N says "Your access here does not include this. Ask an owner of the workspace." | sidebar, top |
 | No sidebar when the person may not see the list of the section, for example beside a question to an Observer who does not see sessions | column |
+| A section that the other computer no longer lists for this person (their access changed, or they answered a question in it) | the window goes to the section before it, or to the first one; an open question stays |
 | Right click on + in Agents: "New session in worktree" (⌃⌘N) | menu |
 | Hide button "Hide the sidebar" / "Show the sidebar" (⌃⌘S); each section remembers its own choice | sidebar, top |
 | The list of the plugin; its order does not change while the pointer is over it | sidebar |

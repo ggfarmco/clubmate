@@ -96,8 +96,8 @@ private struct ShotTile: View {
             Image(uiImage: decoded)
                 .resizable()
                 .scaledToFill()
-        } else if image.missing {
-            ImageMissing()
+        } else if let absence = image.absence {
+            ImageAbsence(words: absence)
         } else {
             ProgressView()
                 .frame(height: Self.height)
@@ -188,13 +188,14 @@ private struct ShotPage: View {
         Group {
             if let decoded = image.decoded, let cg = decoded.cgImage {
                 ZoomableImage(image: cg, scale: decoded.scale)
-            } else if image.missing {
-                ImageMissing()
+            } else if let absence = image.absence {
+                ImageAbsence(words: absence)
             } else {
                 ProgressView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: image.key) { await image.load() }
+        .onAppear { image.show(true) }
+        .onDisappear { image.show(false) }
     }
 }

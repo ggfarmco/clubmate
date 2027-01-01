@@ -86,7 +86,7 @@ struct DecisionFoot: View {
             }
             if decision.left != nil {
                 Button { navigation?.pop() } label: {
-                    SDUIButtonLabel(label: "Back to \(navigation?.belowTitle ?? decision.back)", icon: nil, variant: "secondary", iconOnly: false, loading: nil, fill: true)
+                    SDUIButtonLabel(label: "Back to \(BackControl.short(navigation?.belowTitle ?? decision.back))", icon: nil, variant: "secondary", iconOnly: false, loading: nil, fill: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("decision.leave")

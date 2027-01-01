@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/backlogapi"
 )
 
@@ -323,6 +324,8 @@ type DecisionAsk struct {
 	Line string        `json:"line"`
 	Hint string        `json:"hint,omitempty"`
 	Pick []DecisionRun `json:"pick,omitempty"`
+	// Mentions is the list that @ opens in the field.
+	Mentions []sdui.Mention `json:"mentions,omitempty"`
 }
 
 type DecisionTalk struct {

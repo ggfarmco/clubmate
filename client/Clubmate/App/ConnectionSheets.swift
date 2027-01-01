@@ -80,7 +80,7 @@ struct InvitationCard: View {
             .padding(.horizontal, SettingsMetrics.inset)
             .padding(.vertical, theme.spacing.m)
         }
-        .settingsRowAnchor("connections/invitation", title: "Open invitation")
+        .settingsRowAnchor("connections/invitation", title: "Open invitation", fills: false)
         .onExitCommand { connecting.close() }
     }
 

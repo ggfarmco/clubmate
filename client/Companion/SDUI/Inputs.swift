@@ -425,6 +425,10 @@ struct TextFieldNode: View {
                     .lineLimit(2...lines)
                     .accessibilityLabel(Text(placeholder), isEnabled: wrapHint)
             }
+            // An empty field of several lines has no baseline of its own, and the label beside it would jump at the first letter.
+            .alignmentGuide(.firstTextBaseline) { _ in
+                UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(fieldSize))).ascender
+            }
         } else {
             // An empty field is as high as its hint, so a long hint is read whole; a tap under its first line focuses the editor.
             let shown = text.isEmpty && !placeholder.isEmpty

@@ -419,6 +419,7 @@ extension WorkspaceScreens: RoutedSections {
             } else {
                 store.change(ScreenRules.gone(store.screens, shown), focus: false)
             }
+            store.leaveHiddenSection()
         }
     }
 

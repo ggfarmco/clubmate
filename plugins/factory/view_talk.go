@@ -40,6 +40,9 @@ const (
 	wordsNextGets = "The next step gets it. Use @ to ask an agent now."
 	wordsOnlyAt   = "Use @ to ask an agent."
 
+	wordsOrAgent = ", or to the agent you @"
+	hintOrAgent  = ", or @ another agent"
+
 	wordsNextNoKey = "The next step gets it. "
 	wordsAtPerson  = "Use @ to ask a person. "
 )
@@ -56,7 +59,16 @@ func (a *app) returnList(ws, id string, b Board, c Card, step string) agentsapi.
 	return agentsapi.ReturnList{ID: id + stepsNode, Places: places.Main, Earlier: places.Earlier, Level: min(max(f.Level, 0), agentsapi.ReturnAll), Picked: f.Step}
 }
 
+// askOf is the form Ask in thread. With no other agent to call it says nothing of @.
 func (a *app) askOf(ws string, b Board, c Card, r Request) agentsapi.DecisionAsk {
+	ask := a.askAny(ws, b, c, r)
+	if len(ask.Mentions) == 0 {
+		ask.Line, ask.Hint = strings.Replace(ask.Line, wordsOrAgent, "", 1), strings.TrimSuffix(ask.Hint, hintOrAgent)
+	}
+	return ask
+}
+
+func (a *app) askAny(ws string, b Board, c Card, r Request) agentsapi.DecisionAsk {
 	at, _ := stepOf(b, c.Step)
 	if !a.wakes() {
 		return agentsapi.DecisionAsk{Line: contract.TeamKeyRefusal(asksAgent) + " #" + cardNo(c) + " stays at " + titleOf(at) + "."}
@@ -64,7 +76,7 @@ func (a *app) askOf(ws string, b Board, c Card, r Request) agentsapi.DecisionAsk
 	stays := " #" + cardNo(c) + " stays at " + titleOf(at) + "."
 	if to, ok := a.senderOf(ws, c, r); ok {
 		name := a.whoName(ws, to.agent)
-		return agentsapi.DecisionAsk{Line: "Goes to " + name + ", or to the agent you @." + stays, Hint: "Ask " + name + ", or @ another agent"}
+		return agentsapi.DecisionAsk{Line: "Goes to " + name + wordsOrAgent + "." + stays, Hint: "Ask " + name + hintOrAgent, Mentions: a.agentMentions(ws, b, c, nil)}
 	}
 	if runs := a.askRuns(ws, b, c); len(runs) > 0 {
 		return agentsapi.DecisionAsk{Line: "Choose who answers." + stays, Pick: runs}
@@ -96,7 +108,7 @@ func (a *app) gateForm(ws, id string, b Board, c Card, r Request, f pageForm, ma
 	switch f.Kind {
 	case formAsk:
 		ask := a.askOf(ws, b, c, r)
-		return noteForm(id, r.ID, actionAsk, append(ask.Rows(id+runsNode, ""), formNotes(id, ask.Hint), formButtons(id, formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk)))...)
+		return noteForm(id, r.ID, actionAsk, append(ask.Rows(id+runsNode, ""), sdui.WithMentions(formNotes(id, ask.Hint), ask.Mentions), formButtons(id, formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk)))...)
 	case formAskRun:
 		return a.askRunForm(ws, id, b, c, f.Step, "/"+r.ID, mac)
 	case formDiscuss:
@@ -299,7 +311,7 @@ func (a *app) postHolder(ws string, b Board, c Card) string {
 		return a.postNoKey(b, c)
 	}
 	if r, ok := a.userGate(ws, c); ok {
-		if ask := a.askOf(ws, b, c, r); len(ask.Pick) == 0 {
+		if ask := a.askAny(ws, b, c, r); len(ask.Pick) == 0 {
 			return ask.Line
 		}
 		return wordsOnlyAt
