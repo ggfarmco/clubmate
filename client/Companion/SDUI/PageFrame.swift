@@ -324,6 +324,7 @@ struct PageFrameBar: ViewModifier {
                 } else {
                     ToolbarItem(placement: .principal) {
                         title.frame(idealWidth: width, maxWidth: .infinity)
+                            .modifier(BarTitleRoom(beside: [width, bar.map(\.id), more.isEmpty]))
                             .onGeometryChange(for: Double.self) { $0.size.width } action: { barRoom = $0 }
                     }
                 }

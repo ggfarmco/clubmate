@@ -212,6 +212,7 @@ struct PageTitleBar: ViewModifier {
                         }
                     }
                     .lineLimit(1)
+                    .modifier(BarTitleRoom())
                     .opacity(shown ? 1 : 0)
                     .animation(.easeOut(duration: 0.2), value: shown)
                     .accessibilityHidden(!shown)

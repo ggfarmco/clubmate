@@ -141,6 +141,7 @@ struct ChatBody: View {
                 if let header, header.headerMaterials != nil {
                     ToolbarItem(placement: .principal) {
                         SessionBarTitle(header: header, title: seat.drawn?.title ?? header.string("title") ?? "")
+                            .modifier(BarTitleRoom(beside: [hasMenu, voiceHere, header.headerMaterials?.none]))
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
