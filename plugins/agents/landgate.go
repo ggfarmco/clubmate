@@ -900,6 +900,33 @@ func (a *app) changeGate(ctx context.Context, gateID string, change func([]gateC
 	return nil
 }
 
+func (a *app) landGate(ctx context.Context, cmd pluginsdk.CommandRun, args landGateArgs) (any, error) {
+	res, err := a.landGateCommand(ctx, cmd, args)
+	r, ok := res.(landGateResult)
+	if err != nil || !ok || r.State != gateApproved {
+		return res, err
+	}
+	r.Neighbours = a.landNeighbours(ctx, args)
+	return r, nil
+}
+
+// landTold stores what the gate found about the neighbours, now that the landing is done.
+func (a *app) landTold(ctx context.Context, args landGateArgs) {
+	landing, ok := a.overlaps.Take(landKey(args))
+	if !ok {
+		return
+	}
+	if owner := a.session(landing.Owner); owner != nil {
+		owner.mu.Lock()
+		owner.rec.LandOverlap = landing.Overlap
+		owner.mu.Unlock()
+		a.notes.persist(ctx, owner)
+	}
+	if lander := a.session(args.Session); lander != nil {
+		a.markTold(ctx, lander, landing.Keys)
+	}
+}
+
 func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args landGateArgs) (any, error) {
 	if cmd.Via != gitPlugin {
 		return nil, errGitOnly

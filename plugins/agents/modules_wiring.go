@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/callpolicy"
 	"clubmate/plugins/agents/internal/masking"
+	"clubmate/plugins/agents/internal/neighbours"
 	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/agents/internal/repairs"
@@ -99,6 +100,7 @@ func (b *boot) delays() {
 	a.roundAfter = envDelay(roundResetEnv, roundReset)
 	a.olderAfter = envDelay(olderAfterEnv, olderAfter)
 	a.permHold = envDelay(permHoldEnv, permHold)
+	a.overlaps = neighbours.New(envDelay(touchedAgeEnv, neighbours.TouchedAge))
 }
 
 // settings reads what is not about one session: hooks, slots, limits, roles and the panels of the other plugins.

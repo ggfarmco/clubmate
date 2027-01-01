@@ -28,6 +28,7 @@ import (
 	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/masking"
+	"clubmate/plugins/agents/internal/neighbours"
 	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/agents/internal/repairs"
 	"clubmate/plugins/agents/internal/repocache"
@@ -103,7 +104,7 @@ type app struct {
 	texts        textsearch.Index
 	thumbs       imaging.Thumbs
 	watchdog     watchdog
-	overlapCache overlapCache
+	overlaps     *neighbours.Cache
 	roster       roster
 	testSlots    testSlots
 	reviews      *reviewBoard
@@ -514,8 +515,8 @@ func (a *app) buildSession(rec record, loaded bool, ready *setup) (_ *session, s
 	s.toolsFree = func() { a.sendAfterTool(s) }
 	s.steerCut = func(c steerCut) { a.tellSteerCut(s, c) }
 	s.queuedLand = a.queues.live.Load
-	var tree treeKeyCache
-	s.moved = func() { a.overlapCache.move(tree.of(s.snapshot().Worktree)) }
+	var tree neighbours.TreeKey
+	s.moved = func() { a.overlaps.Moved(tree.Of(s.snapshot().Worktree)) }
 	s.toolGated = func() bool {
 		last := a.lastGates.Load()
 		return last == nil || len(toolGatedRepos(*last)) > 0

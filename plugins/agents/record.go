@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/hub"
+	"clubmate/plugins/agents/internal/neighbours"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -63,6 +64,7 @@ type record struct {
 	taskLinksSection
 	handoffSection
 	hubSection
+	neighboursSection
 	slotsSection
 	transcriptSection
 
@@ -171,14 +173,14 @@ type turnQueueSection struct {
 }
 
 type landingSection struct {
-	LandReviews   []landReview   `json:"landReviews,omitempty"`
-	QueueAsks     []queueAsk     `json:"queueAsks,omitempty"`
-	QueueTold     []string       `json:"queueTold,omitempty"`
-	LandOverlap   []overlapEntry `json:"landOverlap,omitempty"`
-	CardLand      bool           `json:"cardLand,omitempty"`
-	Finish        string         `json:"finish,omitempty"`
-	AutoClosed    bool           `json:"autoClosed,omitempty"`
-	CleanupOnSeen bool           `json:"cleanupOnSeen,omitempty"`
+	LandReviews   []landReview       `json:"landReviews,omitempty"`
+	QueueAsks     []queueAsk         `json:"queueAsks,omitempty"`
+	QueueTold     []string           `json:"queueTold,omitempty"`
+	LandOverlap   []neighbours.Entry `json:"landOverlap,omitempty"`
+	CardLand      bool               `json:"cardLand,omitempty"`
+	Finish        string             `json:"finish,omitempty"`
+	AutoClosed    bool               `json:"autoClosed,omitempty"`
+	CleanupOnSeen bool               `json:"cleanupOnSeen,omitempty"`
 }
 
 type gatingSection struct {
@@ -268,9 +270,12 @@ type hubSection struct {
 	HubSeen         map[string]int64 `json:"hubSeen,omitempty"`
 	HubPrior        []string         `json:"hubPrior,omitempty"`
 	HubMissed       []int64          `json:"hubMissed,omitempty"`
-	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
 	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
 	HubAsks         []hub.Ask        `json:"hubAsks,omitempty"`
+}
+
+type neighboursSection struct {
+	NeighboursTold []string `json:"neighboursTold,omitempty"`
 }
 
 type slotsSection struct {
@@ -381,7 +386,7 @@ type sessionInfo struct {
 	InboxKey        string                    `json:"inboxKey,omitempty"`
 	InboxTarget     string                    `json:"inboxTarget,omitempty"`
 	InboxWords      string                    `json:"inboxWords,omitempty"`
-	Overlaps        []overlapEntry            `json:"overlaps,omitempty"`
+	Overlaps        []neighbours.Entry        `json:"overlaps,omitempty"`
 	inbox           inboxEntry
 	askedBy         string
 	underCard       bool

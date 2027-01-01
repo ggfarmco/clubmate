@@ -24,7 +24,8 @@ Ports between modules that a new call may use: turns → quotas; handoff → quo
 | sidetalks | Asides and discussions | sideTalks | - | aside.go, aside_phone.go, aside_send.go, aside_view.go, discuss.go, discuss_card.go, quiet.go, rules_discussion.go, rules_quiet.go, rules_talkdock.go, rules_talkreads.go |
 | tasks | Tasks across repos, connected repos, worktree facts | taskLinks | - | repos.go, repos_sheet.go, repos_view.go, connect.go, connect_view.go, task.go, task_view.go, tasklinks.go, worktrees.go, base.go, trees.go |
 | handoff | A session continues in a new one | handoff | - | handoff.go, continue.go, handoff_auto.go, handoff_next.go, cardhandoff.go, rules_handoff.go, rules_handoff_brief.go, handoff_form.go, rules_handoff_form.go, handoff_ask.go, rules_handoff_queue.go |
-| hub | Messages between sessions: the hub log and its feed file, messages across workspaces; memory blocks | hub | hub | hub.go, hubacross.go, neighbours.go, memoryblock.go, memorypush.go |
+| hub | Messages between sessions: the hub log and its feed file, messages across workspaces; memory blocks | hub | hub | hub.go, hubacross.go, memoryblock.go, memorypush.go |
+| neighbours | Which open sessions change the same files, and who was told about it | neighbours | neighbours | neighbours.go |
 | quotas | Quotas, windows, accounts, the share of each session | - | limits | quotas.go, rules_quotas.go, usage.go |
 | roles | Which agent, model and effort does a role; short texts | - | roles | roles.go, rules_roles.go, rules_role_form.go, text.go |
 | callpolicy | The policy file of a session and the answer to its hook | - | callpolicy | callpolicy.go, rules_callpolicy.go, toolhook.go |

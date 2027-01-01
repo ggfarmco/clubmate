@@ -869,7 +869,7 @@ The memory plugin's `memory.engine` is `plugin` or `files` for each workspace ([
 
 ## Neighbours
 
-Children work in parallel, each in its own worktree. Two of them can change the same files. The agents plugin finds this overlap and tells the sessions that must know. It does not lock files and it does not refuse a start or a landing. Code: `plugins/agents/neighbours.go`.
+Children work in parallel, each in its own worktree. Two of them can change the same files. The agents plugin finds this overlap and tells the sessions that must know. It does not lock files and it does not refuse a start or a landing. Code: the package `plugins/agents/internal/neighbours` has the rules (`rules.go`), the texts (`rules_text.go`), and the cache with its locks and git calls (`cache.go`, `tree.go`); `plugins/agents/neighbours.go` gathers the open sessions and stores the told pairs, and `plugins/agents/landgate.go` stores `landOverlap`.
 
 **Neighbour.** Session N is a neighbour of session S when all of these are true:
 
