@@ -60,7 +60,7 @@ func (a *app) suspendIdle(after time.Duration) {
 func (s *session) suspendable(after time.Duration) (string, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.rec.ID, s.proc != nil && s.idleLocked(after)
+	return s.rec.ID, s.proc != nil && s.idleLocked(settleRule{after: after, idleOK: true})
 }
 
 func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Process, error)) {
@@ -69,7 +69,7 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 	}
 	defer s.attachMu.Unlock()
 	s.mu.Lock()
-	p, idle, prompted := s.proc, s.idleLocked(after), s.prompted
+	p, idle, prompted := s.proc, s.idleLocked(settleRule{after: after, idleOK: true}), s.prompted
 	s.mu.Unlock()
 	if p == nil || !idle || prompted && !p.caps.Resume {
 		return
@@ -78,7 +78,7 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 		return
 	}
 	s.mu.Lock()
-	if s.proc != p || !s.idleLocked(after) {
+	if s.proc != p || !s.idleLocked(settleRule{after: after, idleOK: true}) {
 		s.mu.Unlock()
 		return
 	}
@@ -122,14 +122,11 @@ func (u *uiState) resumes(id string) bool {
 	return !u.noResume[id]
 }
 
-func (s *session) idleLocked(after time.Duration) bool {
-	switch {
-	case s.rec.closed(), s.deleted, s.running, len(s.perms) > 0, len(s.queue) > 0, len(s.calls) > 0:
-		return false
-	case s.rec.Status != statusDone && s.rec.Status != statusIdle:
+func (s *session) idleLocked(rule settleRule) bool {
+	if s.rec.closed() || s.deleted || s.running || len(s.perms) > 0 || len(s.queue) > 0 || len(s.calls) > 0 {
 		return false
 	}
-	return time.Since(s.rec.UpdatedAt) >= after
+	return rule.ended(s.rec) && time.Since(s.rec.UpdatedAt) >= rule.after
 }
 
 func backgroundWork(leader int, procs []proc.Process, args func(int) []string) bool {

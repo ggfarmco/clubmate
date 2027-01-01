@@ -19,11 +19,40 @@ var errParentBranch = errors.New("the parent's branch can't be resolved")
 
 const (
 	closeAfterDefault = time.Hour
+	closeStale        = 3 * 24 * time.Hour
 	closeAfterEnv     = "CLUBMATE_AGENTS_CLOSE_AFTER"
 	closeGateEnv      = "CLUBMATE_AGENTS_CLOSE_GATE"
 	closeGatePoll     = 20 * time.Millisecond
 	jobOwnersLimit    = 3 * time.Second
 )
+
+// settleRule says what may count as finished: idleOK a session with no turn yet, evenAsking one whose last message asks, failedOK a child that stopped with an error and waits for nothing.
+type settleRule struct {
+	after      time.Duration
+	idleOK     bool
+	evenAsking bool
+	failedOK   bool
+}
+
+func (r settleRule) ended(rec record) bool {
+	switch rec.Status {
+	case statusDone:
+		return true
+	case statusIdle:
+		return r.idleOK
+	case statusError:
+		return r.failedOK && rec.ParentSession != "" && !rec.waitsToContinue()
+	}
+	return false
+}
+
+// staleTree reports whether nothing happened in the open sessions of a tree for so long that a failed child or work that never landed holds it no more.
+func staleTree(tree []*session, now time.Time) bool {
+	return !slices.ContainsFunc(tree, func(s *session) bool {
+		rec := s.snapshot()
+		return !rec.closed() && now.Sub(rec.UpdatedAt) < closeStale
+	})
+}
 
 type ownedJob struct {
 	Owner string `json:"owner"`
@@ -64,8 +93,12 @@ func (a *app) closeDone(after time.Duration) {
 	for _, root := range roots {
 		rec := root.snapshot()
 		tree := a.subtree(root)
+		stale := staleTree(tree, time.Now())
+		ruleOf := func(s *session) settleRule {
+			return settleRule{after: after, idleOK: s == root && rec.Run != nil, failedOK: stale}
+		}
 		if slices.ContainsFunc(tree, func(s *session) bool {
-			return !s.settled(after, s == root && rec.Run != nil, false, a.questions.Owed(s.snapshot().ID)) || a.gateBusy(ctx, s.snapshot())
+			return !s.settled(ruleOf(s), a.questions.Owed(s.snapshot().ID)) || a.gateBusy(ctx, s.snapshot())
 		}) || !a.asidesSettled(tree, after) {
 			continue
 		}
@@ -84,13 +117,15 @@ func (a *app) closeDone(after time.Duration) {
 		if ownsJob(owners[workspace], tree) {
 			continue
 		}
-		if slices.ContainsFunc(tree, func(s *session) bool { return a.queues.has(s.snapshot().ID) || a.unlanded(ctx, s.snapshot()) }) {
+		if slices.ContainsFunc(tree, func(s *session) bool { return a.queues.has(s.snapshot().ID) || !stale && a.unlanded(ctx, s.snapshot()) }) {
 			continue
 		}
 		a.holdClose()
 		for _, s := range tree {
 			if !s.snapshot().closed() {
-				a.closeUnlessBusy(ctx, s, s != root || rec.ParentSession != "", s == root && rec.Run != nil, after)
+				rule := ruleOf(s)
+				rule.evenAsking = s != root || rec.ParentSession != ""
+				a.closeUnlessBusy(ctx, s, rule)
 			}
 		}
 	}
@@ -153,13 +188,13 @@ func (a *app) orphanLocked(rec record) bool {
 }
 
 func (a *app) closeIfDone(ctx context.Context, root *session) bool {
-	const now = time.Nanosecond
+	now := settleRule{after: time.Nanosecond, evenAsking: true}
 	tree := a.subtree(root)
 	busy := func(s *session) bool {
 		rec := s.snapshot()
-		return !s.settled(now, false, true, a.questions.Owed(rec.ID)) || a.gateBusy(ctx, rec) || a.queues.has(rec.ID) || a.unlanded(ctx, rec)
+		return !s.settled(now, a.questions.Owed(rec.ID)) || a.gateBusy(ctx, rec) || a.queues.has(rec.ID) || a.unlanded(ctx, rec)
 	}
-	if slices.ContainsFunc(tree, busy) || !a.asidesSettled(tree, now) {
+	if slices.ContainsFunc(tree, busy) || !a.asidesSettled(tree, now.after) {
 		return false
 	}
 	jobsCtx, cancel := context.WithTimeout(ctx, jobOwnersLimit)
@@ -168,7 +203,7 @@ func (a *app) closeIfDone(ctx context.Context, root *session) bool {
 		return false
 	}
 	for _, s := range tree {
-		if !s.snapshot().closed() && !a.closeUnlessBusy(ctx, s, true, false, now) && s == root {
+		if !s.snapshot().closed() && !a.closeUnlessBusy(ctx, s, now) && s == root {
 			return false
 		}
 	}
@@ -176,15 +211,17 @@ func (a *app) closeIfDone(ctx context.Context, root *session) bool {
 }
 
 // settled takes the count of questions to people as a fact: they have a lock of their own.
-func (s *session) settled(after time.Duration, idleOK, evenAsking bool, asksPeople int) bool {
+func (s *session) settled(rule settleRule, asksPeople int) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.asksOwner() && !s.rec.askKeepsOpen(evenAsking) && !asking.KeepsOpen(asksPeople, s.rec.Card != nil, evenAsking) && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.talking() && s.idleLocked(after) && (evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
+	return s.rec.closed() || !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.asksOwner() && !s.rec.askKeepsOpen(rule.evenAsking) && !asking.KeepsOpen(asksPeople, s.rec.Card != nil, rule.evenAsking) && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.talking() && s.idleLocked(rule) && (rule.evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
 }
 
 func (a *app) asidesSettled(tree []*session, after time.Duration) bool {
 	for _, s := range tree {
-		if slices.ContainsFunc(a.asides(s.snapshot().ID), func(x *session) bool { return !x.settled(after, true, false, a.questions.Owed(x.snapshot().ID)) }) {
+		if slices.ContainsFunc(a.asides(s.snapshot().ID), func(x *session) bool {
+			return !x.settled(settleRule{after: after, idleOK: true}, a.questions.Owed(x.snapshot().ID))
+		}) {
 			return false
 		}
 	}

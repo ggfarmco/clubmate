@@ -331,19 +331,19 @@ func (a *app) othersIn(id, root string) bool {
 }
 
 func (a *app) closeIdle(ctx context.Context, s *session) bool {
-	return a.closeUnlessBusy(ctx, s, false, false, 0)
+	return a.closeUnlessBusy(ctx, s, settleRule{})
 }
 
-func (a *app) closeUnlessBusy(ctx context.Context, s *session, evenAsking, idleOK bool, asidesIdle time.Duration) bool {
-	if rec := s.snapshot(); a.activeBelow(rec.Workspace, rec.ID) || asking.KeepsOpen(a.questions.Owed(rec.ID), rec.Card != nil, evenAsking) {
+func (a *app) closeUnlessBusy(ctx context.Context, s *session, rule settleRule) bool {
+	if rec := s.snapshot(); a.activeBelow(rec.Workspace, rec.ID) || asking.KeepsOpen(a.questions.Owed(rec.ID), rec.Card != nil, rule.evenAsking) {
 		return false
 	}
 	a.noteBranch(ctx, s)
-	if asidesIdle > 0 {
+	if rule.after > 0 {
 		a.asideMu.Lock()
 	}
-	closed := (asidesIdle == 0 || a.asidesSettled([]*session{s}, asidesIdle)) && s.autoClose(evenAsking, idleOK)
-	if asidesIdle > 0 {
+	closed := (rule.after == 0 || a.asidesSettled([]*session{s}, rule.after)) && s.autoClose(rule)
+	if rule.after > 0 {
 		a.asideMu.Unlock()
 	}
 	if closed {
@@ -352,10 +352,10 @@ func (a *app) closeUnlessBusy(ctx context.Context, s *session, evenAsking, idleO
 	return closed
 }
 
-func (s *session) autoClose(evenAsking, idleOK bool) bool {
+func (s *session) autoClose(rule settleRule) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || len(s.queue) > 0 || s.rec.Status != statusDone && !(idleOK && s.rec.Status == statusIdle) || s.rec.OpenCount > 0 || s.rec.asksOwner() || !evenAsking && s.asksLocked() {
+	if s.running || len(s.queue) > 0 || !rule.ended(s.rec) || s.rec.OpenCount > 0 || s.rec.asksOwner() || !rule.evenAsking && s.asksLocked() {
 		return false
 	}
 	s.recordLocked(actorClubmate, kindClose, harness.SessionRef{SessionID: s.rec.AgentSessionID})
