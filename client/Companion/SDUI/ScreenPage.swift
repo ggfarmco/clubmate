@@ -731,11 +731,12 @@ struct ScreenPage: View {
             let destination = Destination.session(session), key = screens.key
             // The answer can come before this form is gone. The page is open then.
             seat.move = nil
-            dismiss()
+            if isSheet { dismiss() }
             host.start(session, by: action) { [navigation] in
                 if navigation.shownWorkspace == key, navigation.isTop(destination) { navigation.pop() }
             }
-            navigation.follow(destination, in: key)
+            // In a stack the session takes the place of the form in one change: a dismiss beside it empties the whole path.
+            if !isSheet, navigation.isTop(Destination(ref)) { navigation.replaceTop(destination, in: key) } else { navigation.follow(destination, in: key) }
         case .follow(let destination, let key, _):
             if isSheet { dismiss() }
             navigation.follow(destination, in: key)

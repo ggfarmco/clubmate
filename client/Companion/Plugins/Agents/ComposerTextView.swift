@@ -52,15 +52,15 @@ struct ComposerTextView: UIViewRepresentable {
     var go: ((PaneArrow) -> Void)?
 
     var singleLineHeight = false
-    /// The height that the text may take. The field keeps two lines also when there is less.
-    var room: CGFloat?
+    /// Takes only the height that the page offers, at least one line.
+    var fits = false
     var field: ComposerFocus.Field?
     @Environment(AppNavigation.self) private var navigation
 
     static let maxLines = 6
 
     static func limit(line: CGFloat, singleLine: Bool, room: CGFloat?) -> CGFloat {
-        let lines = room.map { min(max(Int(max($0, 0) / line), 2), maxLines) } ?? maxLines
+        let lines = room.map { min(max(Int((max($0, 0) + 0.5) / line), 1), maxLines) } ?? maxLines
         return ceil(line * CGFloat(singleLine ? 1 : lines))
     }
 
@@ -139,8 +139,12 @@ struct ComposerTextView: UIViewRepresentable {
         }
         let content = coordinator.heights[width] ?? view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         coordinator.heights[width] = content
-        let limit = Self.limit(line: line, singleLine: singleLineHeight, room: room)
-        if view.isScrollEnabled != (content > limit) { view.isScrollEnabled = content > limit }
+        // SwiftUI offers the field its own height again. The text measures a little less than its lines, so that offer must not cost a line.
+        let offered = fits ? proposal.height.flatMap { $0 + 1 < content ? $0 : nil } : nil
+        let limit = Self.limit(line: line, singleLine: singleLineHeight, room: offered)
+        // SwiftUI asks for several heights in one pass, so under a limit the answer is not the height that the field gets.
+        let scrolls = fits || content > limit
+        if view.isScrollEnabled != scrolls { view.isScrollEnabled = scrolls }
         return CGSize(width: width, height: min(content, limit))
     }
 
