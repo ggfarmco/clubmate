@@ -154,7 +154,7 @@ public final class FilePickerModel {
             results = []
             truncated = false
             capped = false
-            status = .failed(error.message)
+            status = .failed(error.commandText)
         }
         selection = 0
     }

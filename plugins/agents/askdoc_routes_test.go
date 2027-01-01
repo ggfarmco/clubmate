@@ -233,6 +233,61 @@ func TestChatBesideATerminalKeepsItsWorktree(t *testing.T) {
 	require.Equal(t, params, got.Nav.Replace.Params)
 }
 
+// A session that is over leaves the column beside a terminal or a page; a handoff takes the column to the successor.
+func TestColumnOfASessionThatIsOver(t *testing.T) {
+	f := start(t, asideScript())
+	ws := f.workspace(t, newRepo(t))
+	handOff := func(from string) string {
+		var next struct{ Session string }
+		require.NoError(t, f.run(t, ws, "agents.handoff", map[string]any{"session": from}, &next))
+		f.waitStatus(t, ws, next.Session, "done")
+		return next.Session
+	}
+	end := func(command, session string) {
+		require.NoError(t, f.run(t, ws, command, map[string]any{"session": session}, nil))
+	}
+	open := f.promptedParent(t, ws)
+	closed := f.promptedParent(t, ws).ID
+	end("agents.close", closed)
+	deleted := f.promptedParent(t, ws).ID
+	end("agents.delete", deleted)
+	handed := f.promptedParent(t, ws).ID
+	last := handOff(handOff(handed))
+	over := f.promptedParent(t, ws).ID
+	end("agents.close", handOff(over))
+	cut := f.promptedParent(t, ws).ID
+	end("agents.delete", handOff(cut))
+	check := func(t *testing.T) {
+		for _, owner := range []string{"terminals", "wiki"} {
+			for name, tc := range map[string]struct{ session, shows string }{
+				"open":              {open.ID, open.ID},
+				"closed":            {closed, ""},
+				"deleted":           {deleted, ""},
+				"handed off twice":  {handed, last},
+				"successor closed":  {over, ""},
+				"successor deleted": {cut, ""},
+			} {
+				p := sdui.Params{"owner": owner, "ref": "a", "session": tc.session}
+				if owner == "terminals" {
+					p["root"] = open.Worktree
+				}
+				page, err := f.h.ScreenClient(t).Open(t.Context(), ws, "agents.beside", p)
+				require.NoError(t, err, "%s, %s", owner, name)
+				tree := string(page.Tree())
+				if tc.shows == "" {
+					require.Contains(t, tree, `"chat/picker"`, "%s, %s", owner, name)
+				} else {
+					require.Contains(t, tree, tc.shows+"/composer", "%s, %s", owner, name)
+				}
+				require.NoError(t, page.Close(t.Context()))
+			}
+		}
+	}
+	check(t)
+	f.restartPlugin(t, ws)
+	check(t)
+}
+
 type lostDocReply struct {
 	rpc.Router
 	stop context.CancelFunc

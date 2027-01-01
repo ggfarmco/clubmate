@@ -234,7 +234,7 @@ final class WorkspaceSession {
             return store.recordDoc(path)
         }
         Task {
-            if let error = await store.openDoc(path) { banner.show(error.message) }
+            if let error = await store.openDoc(path) { banner.show(error.commandText) }
         }
     }
 
@@ -328,7 +328,7 @@ final class WorkspaceSession {
         let banner = banner
         Task {
             if case .failure(let failure) = await run(CommandInvocation(id: Self.revealCommand, args: .object(["session": .string(id)]))) {
-                banner.show(failure.message)
+                banner.show(failure.commandText)
             }
         }
     }
@@ -403,13 +403,13 @@ final class WorkspaceSession {
     }
 
     private func startTerminal(_ root: String, _ store: WindowShell) async {
-        if let failure = await store.newTerminal(.object(["root": .string(root)])) { banner.show(failure.message) }
+        if let failure = await store.newTerminal(.object(["root": .string(root)])) { banner.show(failure.commandText) }
     }
 
     func restartTerminal(_ id: String) async {
         guard let store else { return }
         if case .failure(let failure) = await store.run(CommandInvocation(id: TerminalsSection.restartCommand, args: .object(["id": .string(id)]))) {
-            banner.show(failure.message)
+            banner.show(failure.commandText)
         }
         await store.loadTerminals()
     }
@@ -498,7 +498,7 @@ final class WorkspaceSession {
             return
         }
         Task {
-            if let failure = await store.newTerminal(args) { banner.show(failure.message) }
+            if let failure = await store.newTerminal(args) { banner.show(failure.commandText) }
         }
     }
 
@@ -587,7 +587,7 @@ final class WorkspaceSession {
         guard let invocation, let store else { return }
         let token = Speed.hand()
         Task {
-            if let error = await store.runNew(invocation, from: token) { banner.show(error.message) }
+            if let error = await store.runNew(invocation, from: token) { banner.show(error.commandText) }
         }
     }
 
@@ -595,7 +595,7 @@ final class WorkspaceSession {
         guard let invocation, let store else { return }
         let token = Speed.hand()
         Task {
-            if let error = await store.runShowing(invocation, from: token) { banner.show(error.message) }
+            if let error = await store.runShowing(invocation, from: token) { banner.show(error.commandText) }
         }
     }
 
@@ -620,7 +620,7 @@ final class WorkspaceSession {
         if invocation.args == .null, screens?.openForm(invocation.id) == true { return }
         Task {
             if case .failure(let error) = await store.run(invocation) {
-                banner.show(error.message)
+                banner.show(error.commandText)
             }
         }
     }
@@ -721,7 +721,7 @@ final class WorkspaceSession {
     private func closeAsking(_ close: CommandInvocation, asking: CommandInvocation, question: @escaping (JSONValue) -> CloseQuestion?, then: (@MainActor () -> Void)? = nil) {
         Task {
             guard await allowed(asking, question: question), let store else { return }
-            if case .failure(let error) = await store.run(close) { return banner.show(error.message) }
+            if case .failure(let error) = await store.run(close) { return banner.show(error.commandText) }
             then?()
         }
     }
@@ -733,7 +733,7 @@ final class WorkspaceSession {
             guard let question = question(result) else { return true }
             return await Confirmation.ask(question.title, detail: question.text, files: question.files ?? [], action: question.button, destructive: question.loses)
         case .failure(let error):
-            banner.show(error.message)
+            banner.show(error.commandText)
             return false
         }
     }

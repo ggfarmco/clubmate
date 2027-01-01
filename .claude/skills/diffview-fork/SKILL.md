@@ -44,8 +44,10 @@ What the bundled diffview can do, where each part lives, and how a fork change r
 
 ## Landing a fork change
 
+Pinned now: `81fe46465a69456c46d50d198b32a07ba94b3bb5`
+
 1. Fork worktree on a branch (`git -C ../diffview.nvim worktree add ../diffview.nvim-<slug> -b <slug>`); spec in `lua/diffview/tests/functional/*_spec.lua`; `NREV=<file> make test` with `go build -o <file> ./cmd/nrev` of this repo (without `NREV` it takes `nrev` from `PATH`; the fork has no Go code; specs run one file at a time; unset `CLUBMATE_*` first). Busted traps: wrap a call that may return nothing in parentheses inside `assert.falsy((…))`; `.` in Lua patterns is one byte, write glyphs literally.
 2. Squash into the fork's `main`, `git push origin main` (the pin fetches the GitHub archive).
-3. In a Clubmate worktree: `scripts/tools.lock` line `diffview.nvim <rev> <sha256> <url>/archive/<rev>.tar.gz` with sha = `curl -sfL <url>/archive/<rev>.tar.gz | shasum -a 256`; same rev in `scripts/licenses/diffview.nvim/VERSION` and the `### diffview.nvim <rev>` heading of `THIRD_PARTY_LICENSES.md`.
+3. In a Clubmate worktree: `scripts/tools.lock` line `diffview.nvim <rev> <sha256> <url>/archive/<rev>.tar.gz` with sha = `curl -sfL <url>/archive/<rev>.tar.gz | shasum -a 256`; same rev in `scripts/licenses/diffview.nvim/VERSION` and the `### diffview.nvim <rev>` heading of `THIRD_PARTY_LICENSES.md`, and the `Pinned now` line above.
 4. `make app`, then open a review in your own nvim in a Clubmate terminal of the dev app: the copy in `Contents/Resources/nvim/diffview.nvim` is used when your config has no fork.
 5. One squashed Clubmate commit naming `old → new` pin; update `docs/shortcuts.md`, `docs/nvim-integration.md` and this skill in it.

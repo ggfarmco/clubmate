@@ -29,7 +29,7 @@ Source: `plugins/terminals/{main,screens,view,instances}.go`, `plugin.json`; `cl
 | Today | Place |
 |---|---|
 | The terminal over the main part; no header | main part |
-| Chat column: a session of the worktree where the terminal works now, or the picker of its sessions. Shown at first beside an nvim that Clubmate started, hidden beside every other terminal; the choice and the session are kept for each terminal, also after a restart of the app. It closes when the window is too narrow | right |
+| Chat column: a session of the worktree where the terminal works now, or the picker of its sessions, also when that session is closed. Shown at first beside an nvim that Clubmate started, hidden beside every other terminal; the choice and the session are kept for each terminal, also after a restart of the app. It closes when the window is too narrow | right |
 | Chips above its message field: the file open in the editor ("notify.go") and, during a review, "Review ‹branch›"; × takes one off | chat column |
 | A review in nvim: one pane when the main part is narrower than 900 pt, else two | main part |
 | Name of the terminal | status bar |

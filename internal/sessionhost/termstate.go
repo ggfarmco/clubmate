@@ -17,6 +17,8 @@ const (
 
 var (
 	altScreenReset = []byte("\x1b[?1049h\x1b[2J\x1b[H")
+	cleanScreen    = []byte("\x1b[r\x1b[m\x1b[2J\x1b[H")
+	altScreenModes = []int{47, 1047, 1049}
 	replayedModes  = []int{1, 1000, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 2004, 2027, 2031}
 )
 
@@ -99,8 +101,26 @@ func (s *termState) parse(seq []byte, detached bool) (int, bool) {
 	if seq[1] != '[' {
 		return 1, true
 	}
+	c, n, complete := readCSI(seq)
+	if !complete {
+		return 0, false
+	}
+	if c.final == 0 {
+		return n, true
+	}
+	if s.isQuery(c) {
+		if detached && s.alt && len(s.queries)+n <= maxQueryBytes {
+			s.queries = append(s.queries, seq[:n]...)
+		}
+	} else {
+		s.apply(c)
+	}
+	return n, true
+}
+
+// readCSI reads the control sequence at the start of seq and its length. A sequence that breaks off has no final byte.
+func readCSI(seq []byte) (c csi, n int, complete bool) {
 	j := 2
-	var c csi
 	if j < len(seq) && strings.IndexByte("<=>?", seq[j]) >= 0 {
 		c.prefix = seq[j]
 		j++
@@ -116,20 +136,23 @@ func (s *termState) parse(seq []byte, detached bool) (int, bool) {
 	}
 	c.inter = string(seq[start:j])
 	if j == len(seq) {
-		return 0, false
+		return csi{}, 0, false
 	}
 	if seq[j] < 0x40 || seq[j] > 0x7e {
-		return j, true
+		return csi{}, j, true
 	}
 	c.final = seq[j]
-	if s.isQuery(c) {
-		if detached && s.alt && len(s.queries)+j+1 <= maxQueryBytes {
-			s.queries = append(s.queries, seq[:j+1]...)
+	return c, j + 1, true
+}
+
+// names tells whether the parameters hold one of the modes.
+func (c csi) names(modes ...int) bool {
+	for p := range strings.SplitSeq(c.params, ";") {
+		if m, err := strconv.Atoi(p); err == nil && slices.Contains(modes, m) {
+			return true
 		}
-	} else {
-		s.apply(c)
 	}
-	return j + 1, true
+	return false
 }
 
 func (s *termState) isQuery(c csi) bool {
@@ -168,19 +191,17 @@ func (s *termState) setModes(params string, on bool) {
 		if err != nil {
 			continue
 		}
-		switch m {
-		case 47, 1047, 1049:
+		switch {
+		case slices.Contains(altScreenModes, m):
 			s.alt = on
 			if !on {
 				s.queries = nil
 			}
-		case resizeEventMode:
+		case m == resizeEventMode:
 			s.report = s.report || on && !s.modes[m]
 			s.setMode(m, on)
-		default:
-			if slices.Contains(replayedModes, m) {
-				s.setMode(m, on)
-			}
+		case slices.Contains(replayedModes, m):
+			s.setMode(m, on)
 		}
 	}
 }

@@ -45,6 +45,20 @@ func TestSessionHostStreamsAndReplays(t *testing.T) {
 	assert.Equal(t, m.ChildPID, m.PGID)
 }
 
+// An nvim at "Press ENTER" draws nothing on a resize, so a new terminal gets the stored screen, without the old clipboard write.
+func TestAQuietFullScreenProgramShowsItsScreenAgain(t *testing.T) {
+	cfg := testConfig(t, "sh", "-c", `printf 'shell\n\033[?1049h\033]52;c;QQ==\007\033[c\033[>1u\033[31mPress ENTER'; exec cat`)
+	startHost(t, cfg)
+	testutil.Eventually(t, func() bool {
+		m, err := sessionhost.ReadMeta(cfg.MetaPath)
+		return err == nil && m.OutputAt != nil
+	}, waitTimeout)
+	again := dial(t, cfg.Socket)
+	require.NoError(t, wire.WriteFrame(again.conn, wire.Frame{Type: wire.FrameResize, Payload: wire.ResizePayload(100, 30)}))
+	again.waitOutput(t, "\x1b[31mPress ENTER")
+	assert.Equal(t, "\x1b[?1049h\x1b[2J\x1b[H\x1b[>1u\x1b[c\x1b[r\x1b[m\x1b[2J\x1b[H\x1b[31mPress ENTER", again.output())
+}
+
 func testConfig(t *testing.T, command ...string) sessionhost.Config {
 	t.Helper()
 	d := testutil.ShortDirs(t)

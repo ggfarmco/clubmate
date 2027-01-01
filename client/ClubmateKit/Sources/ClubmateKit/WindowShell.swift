@@ -487,7 +487,7 @@ public final class WindowShell {
         markUser()
         Task { [weak self] in
             let reply = await self?.run(CommandInvocation(id: FrontReviews.sendCommand, args: .object(["review": .string(review.id)])))
-            if case .failure(let error) = reply { self?.onFailure?(error.message) }
+            if case .failure(let error) = reply { self?.onFailure?(error.commandText) }
         }
     }
 
@@ -845,7 +845,7 @@ public final class WindowShell {
             openingEditors.remove(root)
             switch reply {
             case .failure(let error):
-                onFailure?(error.message)
+                onFailure?(error.commandText)
             case .success(let value):
                 guard let id = value["terminal"]?.stringValue, !id.isEmpty else { return }
                 let terminal = terminals.first { $0.id == id || $0.session == id }?.id ?? id
@@ -1380,7 +1380,7 @@ public final class WindowShell {
         let invocation = CommandInvocation(id: AgentsSection.offerTakeCommand, args: .object(["session": .string(session), "offer": .string(offer)]))
         switch await run(invocation) {
         case .failure(let error):
-            return error.message
+            return error.commandText
         case .success(let value):
             guard let taken = try? value.decode(OfferTaken.self) else { return nil }
             guard let move = taken.move else { return taken.note }

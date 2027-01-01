@@ -201,6 +201,18 @@ func (c *chatRoutes) find(ctx context.Context, workspaceID string, params sdui.P
 	return s, nil
 }
 
+// watch gives what this opening keeps. A column that goes on with the successor of its session starts anew, on the same screen.
+func (f *chatFrame) watch(r pluginsdk.ScreenRequest, sid string) *chatWatch {
+	w := f.open[r.Gen]
+	switch {
+	case w == nil:
+		return &chatWatch{session: sid, route: r.Route, params: r.Params}
+	case w.session != sid:
+		return &chatWatch{session: sid, route: w.route, params: w.params, shown: w.shown}
+	}
+	return w
+}
+
 // frame reads the sessions of the workspace once for all its chats, until the next change of a session.
 func (c *chatRoutes) frame(ctx context.Context, r pluginsdk.ScreenRequest, sid string) (chatFrame, *chatWatch, error) {
 	c.ui.uiMu.Lock()
@@ -208,10 +220,7 @@ func (c *chatRoutes) frame(ctx context.Context, r pluginsdk.ScreenRequest, sid s
 	if f == nil {
 		f = &chatFrame{sides: map[string]chatSide{}, open: map[int64]*chatWatch{}}
 	}
-	w := f.open[r.Gen]
-	if w == nil {
-		w = &chatWatch{session: sid, route: r.Route, params: r.Params}
-	}
+	w := f.watch(r, sid)
 	out, rev := *f, f.rev
 	out.sides = maps.Clone(f.sides)
 	c.ui.uiMu.Unlock()
@@ -233,6 +242,7 @@ func (c *chatRoutes) frame(ctx context.Context, r pluginsdk.ScreenRequest, sid s
 	if c.frames[r.WorkspaceID] == nil {
 		c.frames[r.WorkspaceID] = f
 	}
+	w = f.watch(r, sid)
 	f.workspace, f.children, f.menus, f.read, f.open[r.Gen] = out.workspace, out.children, out.menus, rev, w
 	return out, w, nil
 }

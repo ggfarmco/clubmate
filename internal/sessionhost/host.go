@@ -70,6 +70,9 @@ type client struct {
 	repaint    bool
 	snapshot   *wire.Frame
 	progressAt time.Time
+	quiet      bool // the program has not drawn since this client attached to its full screen
+	attachedAt uint64
+	quietTimer *time.Timer
 }
 
 func Run(ctx context.Context, cfg Config) error {
@@ -237,7 +240,7 @@ func (h *host) add(conn net.Conn) {
 	h.mu.Lock()
 	if h.term.alt && h.exit == nil {
 		c.pending = h.term.prelude()
-		c.repaint = true
+		c.repaint, c.quiet, c.attachedAt = true, true, h.ring.Written()
 	} else {
 		c.pending = h.ring.Replay()
 		from := h.ring.Written() - uint64(len(c.pending))
@@ -330,14 +333,18 @@ func (h *host) broadcast(p []byte) {
 	default:
 	}
 	for c := range h.clients {
-		if len(c.pending) == 0 {
-			c.progressAt = h.outputAt
-		}
-		c.pending = append(c.pending, p...)
-		select {
-		case c.wake <- struct{}{}:
-		default:
-		}
+		c.queueLocked(p)
+	}
+}
+
+func (c *client) queueLocked(p []byte) {
+	if len(c.pending) == 0 {
+		c.progressAt = time.Now()
+	}
+	c.pending = append(c.pending, p...)
+	select {
+	case c.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -413,6 +420,7 @@ func (h *host) readLoop(c *client) {
 			}
 			h.resize(f.Payload, repaint)
 			repaint = false
+			h.awaitRepaint(c)
 		case wire.FrameSnapshot:
 			h.snapshot(c)
 		}
@@ -520,11 +528,39 @@ func (h *host) replayQueries(c *client) {
 		return
 	}
 	if q := h.term.takeQueries(); len(q) > 0 {
-		c.pending = append(c.pending, q...)
-		select {
-		case c.wake <- struct{}{}:
-		default:
-		}
+		c.queueLocked(q)
+	}
+}
+
+// awaitRepaint gives a full-screen program repaintTimeout after the last resize to draw itself for a new client.
+func (h *host) awaitRepaint(c *client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.clients[c]; !ok || !c.quiet {
+		return
+	}
+	if c.quietTimer == nil {
+		c.quietTimer = time.AfterFunc(repaintTimeout, func() { h.replayPicture(c) })
+		return
+	}
+	c.quietTimer.Reset(repaintTimeout)
+}
+
+// replayPicture shows a new client the stored screen of a program that drew nothing for it, such as an nvim at "Press ENTER". It
+// does so after each resize while the program stays silent: the picture is right only at the size that the program drew it for, and
+// a window can come back with another size first.
+func (h *host) replayPicture(c *client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.clients[c]; !ok || !c.quiet {
+		return
+	}
+	if h.ring.Written() != c.attachedAt {
+		c.quiet = false
+		return
+	}
+	if p := picture(h.ring.Replay()); len(p) > 0 {
+		c.queueLocked(append(slices.Clone(cleanScreen), p...))
 	}
 }
 
@@ -573,6 +609,9 @@ func (h *host) dropLocked(c *client) {
 	}
 	delete(h.clients, c)
 	close(c.wake)
+	if c.quietTimer != nil {
+		c.quietTimer.Stop()
+	}
 	c.conn.Close()
 	h.signalDrained()
 }

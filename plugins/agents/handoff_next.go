@@ -114,23 +114,26 @@ func (n handoffNext) caption() string {
 	return n.Text + " · " + n.State
 }
 
+// successor follows the handoffs of a closed session to the one where its conversation goes on, which can be closed too. A
+// session that was not handed off is its own successor. It reports false when a session on the way was deleted.
+func (r *registry) successor(rec record) (next record, hops int, ok bool) {
+	for next = rec; next.closed() && next.HandoffTo != "" && hops < continuedHops; hops++ {
+		s := r.session(next.HandoffTo)
+		if s == nil {
+			return record{}, hops, false
+		}
+		next = s.snapshot()
+	}
+	return next, hops, true
+}
+
 func (a *app) continuedOf(rec record) *handoffNext {
 	if !rec.closed() || rec.HandoffTo == "" {
 		return nil
 	}
-	var next record
-	hops := 0
-	for id := rec.HandoffTo; hops < continuedHops; {
-		s := a.session(id)
-		if s == nil {
-			return &handoffNext{Text: continuedDeleted}
-		}
-		next = s.snapshot()
-		hops++
-		if !next.closed() || next.HandoffTo == "" {
-			break
-		}
-		id = next.HandoffTo
+	next, hops, ok := a.successor(rec)
+	if !ok {
+		return &handoffNext{Text: continuedDeleted}
 	}
 	text := continuedText
 	switch {

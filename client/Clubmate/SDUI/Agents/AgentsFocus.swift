@@ -64,7 +64,7 @@ struct AgentsFocus {
         guard let invocation else { return }
         let token = Speed.hand()
         Task { [store, panes] in
-            if let error = await store.runShowing(invocation, from: token) { panes.flash(error.message) }
+            if let error = await store.runShowing(invocation, from: token) { panes.flash(error.commandText) }
         }
     }
 

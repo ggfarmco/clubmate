@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -532,6 +533,11 @@ func besideTerminal(p sdui.Params) bool {
 	return p["owner"] == terminalsSection
 }
 
+// hasPicker tells a column where the user picks the session, not one that its owner gives.
+func hasPicker(p sdui.Params) bool {
+	return p["owner"] == wikiSection || besideTerminal(p)
+}
+
 func (a *app) columnChips(workspaceID string, p sdui.Params, rec record) []contextChip {
 	if !besideTerminal(p) {
 		return nil
@@ -665,6 +671,11 @@ func (d documentRoutes) columnSession(ctx context.Context, r pluginsdk.ScreenReq
 				return nil, pluginsdk.ErrGone
 			}
 		case wikiSection, terminalsSection:
+			next, _, ok := d.a.successor(rec)
+			if !ok {
+				return nil, fmt.Errorf("%w: the successor of %s", errNoSession, rec.ID)
+			}
+			rec, p[paramSession] = next, next.ID
 			if p["ref"] == "" || p["root"] != "" && !sameTree(rec.Worktree, p["root"]) {
 				return nil, pluginsdk.ErrGone
 			}
@@ -693,13 +704,20 @@ func (d documentRoutes) column(ctx context.Context, r pluginsdk.ScreenRequest) (
 	if r.Route == routeBeside && r.Params[paramSession] == "" {
 		return d.picker(ctx, r)
 	}
+	picks := r.Route == routeBeside && hasPicker(r.Params)
 	p, err := d.columnSession(ctx, r)
+	if picks && errors.Is(err, errNoSession) {
+		return d.picker(ctx, r)
+	}
 	if err != nil {
 		return sdui.Screen{}, err
 	}
 	s, err := d.a.lookup(r.WorkspaceID, p[paramSession])
 	if err != nil {
 		return sdui.Screen{}, err
+	}
+	if picks && s.snapshot().closed() {
+		return d.picker(ctx, r)
 	}
 	sc, w, err := d.a.chatRoutes.screenAt(ctx, r, s, p[paramSession])
 	if err != nil {
@@ -770,7 +788,7 @@ func (d documentRoutes) picker(ctx context.Context, r pluginsdk.ScreenRequest) (
 	if p["owner"] == "factory" {
 		return sdui.Screen{Tree: sdui.Empty("")}, nil
 	}
-	if p["ref"] == "" || p["owner"] != wikiSection && !besideTerminal(p) {
+	if p["ref"] == "" || !hasPicker(p) {
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}
 	ws, err := d.a.host.GetWorkspace(ctx, r.WorkspaceID)
@@ -807,7 +825,7 @@ func (d documentRoutes) pickColumn(ctx context.Context, ev pluginsdk.UIEvent) (s
 		return sdui.Result{}, errUserAction
 	}
 	p := maps.Clone(ev.Params)
-	if p["owner"] != wikiSection && !besideTerminal(p) || p["ref"] == "" {
+	if p["ref"] == "" || !hasPicker(p) {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	switch ev.Action {

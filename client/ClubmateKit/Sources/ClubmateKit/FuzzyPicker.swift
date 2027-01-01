@@ -130,7 +130,7 @@ public final class FuzzyPickerModel {
             failure = nil
         case .failure(let error):
             items = []
-            failure = error.message
+            failure = error.commandText
         }
         selection = 0
         loaded = true

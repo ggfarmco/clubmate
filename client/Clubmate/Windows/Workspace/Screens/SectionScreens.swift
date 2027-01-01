@@ -199,7 +199,8 @@ extension WorkspaceScreens: RoutedSections {
     var columnSession: String? {
         guard let store = store(), let column else { return nil }
         let slot = store.front == AgentsSection.id ? AgentsSection.asideSlot : ChatColumn.slot(for: store.front)
-        return AgentsSection.shownSession(seat(slot).drawn?.tree) ?? (store.front == AgentsSection.id ? nil : column.params["session"])
+        guard let tree = seat(slot).drawn?.tree else { return store.front == AgentsSection.id ? nil : column.params["session"] }
+        return AgentsSection.shownSession(tree)
     }
 
     /// The chat follows the worktree where the terminal works now. Only the session is the choice of this window.
