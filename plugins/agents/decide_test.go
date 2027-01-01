@@ -232,6 +232,57 @@ func TestOneQuestionAnsweredFromChatAndDecide(t *testing.T) {
 	checkAnswered(t, f, ws, false, node+"-other")
 }
 
+func TestACardOfNeedsYouIsAnsweredOverTheList(t *testing.T) {
+	t.Parallel()
+	f := start(t, map[string]any{"resume": true, "prompt": []map[string]any{{"match": "choose", "elicitation": askForm()}}})
+	ws := f.workspace(t, newRepo(t))
+	sid := f.asks(t, ws, "choose", "waiting")
+	const asks, closes = "fc_00000000000000c1", "fc_00000000000000c2"
+	entry := func(id, kind string) map[string]any {
+		return map[string]any{"id": id, "title": "#12 Add a login", "text": "asks", "kind": kind, "card": map[string]any{"id": id, "title": "Add a login"}}
+	}
+	question := entry(asks, agentsapi.DecideQuestion)
+	question["session"], question["request"] = sid, f.session(t, ws, sid).Pending[0]
+	require.NoError(t, f.h.PluginCall(t, "factory", "command.run", map[string]any{"id": "agents.needs-set", "workspaceId": ws, "args": map[string]any{"home": "factory", "entries": []any{question, entry(closes, agentsapi.DecideYours)}}}))
+	client := f.h.ScreenClient(t)
+	list, err := client.Open(t.Context(), ws, "agents.list", nil)
+	require.NoError(t, err)
+	list.Wait(t, shows(asks))
+	var spaces map[string]struct {
+		Waiting []struct {
+			ID     string
+			Answer *contract.NotificationOpen
+		}
+	}
+	require.NoError(t, f.run(t, ws, "agents.activity", map[string]any{}, &spaces))
+	answers := map[string]string{}
+	for _, row := range spaces[ws].Waiting {
+		if row.Answer != nil {
+			answers[row.ID] = row.Answer.Page
+		}
+	}
+	require.Equal(t, map[string]string{asks: "decide?card=" + asks}, answers)
+
+	other := act(t, list, "sessions", "select", "mirror:card:"+closes)
+	require.True(t, other.OK, other.Message)
+	require.Equal(t, "factory.card", other.Nav.Push.Route)
+	opened := act(t, list, "sessions", "select", "mirror:card:"+asks)
+	require.True(t, opened.OK, opened.Message)
+	require.Equal(t, "agents.decide", opened.Nav.Push.Route)
+
+	page, err := client.Open(t.Context(), ws, "agents.decide", opened.Nav.Push.Params)
+	require.NoError(t, err)
+	var root sdui.Node
+	require.NoError(t, json.Unmarshal(page.Tree(), &root))
+	require.NotContains(t, string(page.Tree()), "Later")
+	got := act(t, page, root.ID, "flowAnswer", map[string]string{root.ID + "/f/0": "Redis"})
+	require.True(t, got.OK, got.Message)
+	require.NotNil(t, got.Nav)
+	require.True(t, got.Nav.Pop)
+	f.waitStatus(t, ws, sid, "done")
+	require.Len(t, f.calls(t, "elicitation_response"), 1)
+}
+
 func TestLaterChangesOnlyTheCallingDecisionRoute(t *testing.T) {
 	f := start(t, waitingScript())
 	ws := f.workspace(t, newRepo(t))

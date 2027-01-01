@@ -32,7 +32,7 @@ plugins/agents (agentPages).gateDraft 31 debt # on the branch before this check
 plugins/agents (agentPages).gatePress 39 debt # on the branch before this check
 plugins/agents (questionRoutes).act 42 debt # on the branch before this check
 plugins/agents (questionRoutes).move 39 debt # on the branch before this check
-plugins/agents (questionRoutes).steps 36 debt # on the branch before this check
+plugins/agents (questionRoutes).steps 32 debt # on the branch before this check
 plugins/agents (startRoutes).startOnce 47 debt # on the branch before this check
 plugins/agents contextView 26 debt # on the branch before this check
 plugins/agents gateForm 27 debt # on the branch before this check

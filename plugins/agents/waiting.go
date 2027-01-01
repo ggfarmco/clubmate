@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ type waitingRow struct {
 	NeedsYou       bool                       `json:"needsYou"`
 	NeedsYouSince  *time.Time                 `json:"needsYouSince,omitempty"`
 	Target         *contract.NotificationOpen `json:"target,omitempty"`
+	// Answer is the page over the list where the user answers a card. Without it the card opens at Target.
+	Answer         *contract.NotificationOpen `json:"answer,omitempty"`
 	NeedsKey       string                     `json:"needsKey"`
 	NeedWords      string                     `json:"needWords,omitempty"`
 	NeedTitleFirst bool                       `json:"needTitleFirst,omitempty"`
@@ -126,17 +129,25 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 func waitingRows(infos []sessionInfo, live func(record) liveWaits, branch func(record) string) []waitingRow {
 	var out []waitingRow
 	recs := map[string]record{}
-	for _, info := range infos {
-		if !info.waits() || info.underCard {
-			continue
-		}
-		if info.Kind == "" {
+	infos = slices.DeleteFunc(slices.Clone(infos), func(info sessionInfo) bool { return !info.waits() })
+	for i := range infos {
+		if info := &infos[i]; info.Kind == "" {
 			own := *info.record
 			info.record = &own
-			fillWaiting(&info, live(own))
+			fillWaiting(info, live(own))
 			recs[info.ID] = own
 		}
-		out = append(out, waitingRowOf(info))
+	}
+	steps := flowSteps(infos, "")
+	for _, info := range infos {
+		if info.underCard {
+			continue
+		}
+		row := waitingRowOf(info)
+		if _, ok := cardStepOf(steps, info.ID); ok && info.talkSession() == "" {
+			row.Answer = &contract.NotificationOpen{Section: sectionID, Page: decideCard + info.ID}
+		}
+		out = append(out, row)
 	}
 	sortWaiting(out)
 	names := make([]string, len(out))

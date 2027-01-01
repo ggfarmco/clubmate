@@ -11,6 +11,9 @@ type Pass struct {
 
 	Later []string `json:"later,omitempty"`
 
+	// Card is set when the page was opened for one card: it shows only that card, and the answer closes it.
+	Card string `json:"card,omitempty"`
+
 	Answered int    `json:"answered,omitempty"`
 	Last     string `json:"last,omitempty"`
 	Items    bool   `json:"items,omitempty"`

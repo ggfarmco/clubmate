@@ -166,6 +166,9 @@ func (a *app) selectAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if card, ok := strings.CutPrefix(id, cardItemPrefix); ok {
 		talk := talkSessionOf(a.cardNeeds.asking(ev.WorkspaceID, card))
 		if talk == "" {
+			if goesToAnswer(ctx, a.infos(ev.WorkspaceID, pluginsdk.AskedBy(ctx) == ""), card) {
+				return nil
+			}
 			return a.revealCard(ctx, ev.WorkspaceID, card)
 		}
 		id = talk

@@ -40,6 +40,8 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
 
     public let session: AgentSession
     public let target: NotifyOpen?
+    /// The page in Agents where the user answers a card.
+    public let answer: NotifyOpen?
     public let key: String
     public let words: String
     public let titleFirst: Bool
@@ -53,6 +55,7 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
         let raw = try JSONValue(from: decoder)
         session = try raw.decode(AgentSession.self)
         target = NotifyOpen(raw["target"])
+        answer = NotifyOpen(raw["answer"])
         key = raw["needsKey"]?.stringValue ?? session.id
         words = raw["needWords"]?.stringValue ?? ""
         titleFirst = raw["needTitleFirst"]?.boolValue ?? false

@@ -693,6 +693,7 @@ struct TreeNodeView: View {
     private var current: String? {
         // Open items keeps the queue on screen while the sidebar follows its cursor.
         if node.id == "sessions", let screen, let page = rowPicked?.page.flatMap(PageAddress.route(of:)), screen.client.routes.behaviour(of: page.route).answers != nil { return node.string("selected") }
+        if node.id == "sessions", let card = rowPicked?.page.flatMap(PageAddress.route(of:)).flatMap(DecisionEntry.card(of:)) { return DecisionEntry.row(of: card) }
         return node.pickLocal ? rowPicked?.shown(in: items.flatMap(\.visibleItems)) : node.string("selected")
     }
 

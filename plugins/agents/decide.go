@@ -104,6 +104,17 @@ func onlyOnCard(st flowStep, e *needEntry) bool {
 	return e != nil && e.Doc == agentsapi.AskWaitNone && (st.Kind == flowOther || st.Kind == flowText)
 }
 
+// cardStepOf gives the request of a card that the user can answer on the page of the decisions. A card with no such request opens in its own plugin.
+func cardStepOf(steps []flowStep, card string) (flowStep, bool) {
+	i := slices.IndexFunc(steps, func(st flowStep) bool {
+		return st.Entry != nil && st.Entry.ID == card && !slices.Contains([]string{flowCard, flowEntry, flowOther}, st.Kind)
+	})
+	if i < 0 {
+		return flowStep{}, false
+	}
+	return steps[i], true
+}
+
 func cardStepKey(steps []flowStep, request string) string {
 	if request == "" {
 		return ""

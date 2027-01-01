@@ -23,6 +23,7 @@ import (
 const (
 	decidePage = "decide"
 	decideLead = "decide/"
+	decideCard = decidePage + "?" + paramCard + "="
 
 	flowMac   = "mac"
 	flowPhone = "phone"
@@ -139,7 +140,7 @@ func (q questionRoutes) add(h *pluginsdk.Host) {
 }
 
 func (q questionRoutes) steps(ctx context.Context, ws string, params sdui.Params) (flowLists, flowStep, error) {
-	sid, item := params[paramSession], params[paramItem]
+	sid, item, card := params[paramSession], params[paramItem], params[paramCard]
 	infos := q.a.infos(ws, pluginsdk.AskedBy(ctx) == "")
 	l := flowLists{infos: infos, steps: flowSteps(infos, item), items: openSteps(infos)}
 	if pluginsdk.AskedBy(ctx) != "" {
@@ -158,13 +159,9 @@ func (q questionRoutes) steps(ctx context.Context, ws string, params sdui.Params
 			l.later = append(l.later, step.Key)
 		}
 	}
-	if item == "" && sid == "" {
-		for _, step := range l.steps {
-			if !slices.Contains(l.later, step.Key) {
-				return l, step, nil
-			}
-		}
-		return l, flowStep{}, nil
+	if item == "" && (sid == "" || card != "") {
+		st, err := l.first(card)
+		return l, st, err
 	}
 	if key := cardStepKey(l.steps, item); key != "" {
 		item = key
@@ -194,6 +191,22 @@ func (q questionRoutes) steps(ctx context.Context, ws string, params sdui.Params
 	return l, flowStep{}, pluginsdk.ErrGone
 }
 
+// first gives the request that a page with no request of its own shows: the one of the card, else the first that the user did not put off.
+func (l flowLists) first(card string) (flowStep, error) {
+	if card != "" {
+		if st, ok := cardStepOf(l.steps, card); ok {
+			return st, nil
+		}
+		return flowStep{}, pluginsdk.ErrGone
+	}
+	for _, step := range l.steps {
+		if !slices.Contains(l.later, step.Key) {
+			return step, nil
+		}
+	}
+	return flowStep{}, nil
+}
+
 func (st flowStep) deferredID() string {
 	key := st.Key
 	if st.Entry != nil && !st.Entry.Answered.IsZero() {
@@ -207,7 +220,7 @@ func decisionPass(params sdui.Params, st flowStep, l flowLists) (asking.FlowID, 
 	if params["client"] == flowPhone {
 		client = flowPhone
 	}
-	p := asking.Pass{Current: st.Key, Items: st.Kind == flowOpenItems, Form: params["form"], Whole: params["whole"] == "1", Back: params["back"], Pick: params["pick"]}
+	p := asking.Pass{Current: st.Key, Items: st.Kind == flowOpenItems, Form: params["form"], Whole: params["whole"] == "1", Back: params["back"], Pick: params["pick"], Card: params[paramCard]}
 	p.Later = l.later
 	if st.Answered {
 		p.Gone = true
@@ -326,7 +339,15 @@ func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Res
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	reply, err := q.a.flowAct(ctx, id, ev, p, st)
+	to.answered(p, reply)
 	return sdui.Result{Nav: to.nav, Value: reply}, err
+}
+
+// answered closes the page of one card after its answer.
+func (to *navTo) answered(p asking.Pass, reply any) {
+	if out, ok := reply.(flowOutcome); ok && p.Card != "" && !out.Stay && to.nav == nil {
+		to.nav = &sdui.Nav{Pop: true}
+	}
 }
 
 func (q questionRoutes) move(ev pluginsdk.UIEvent, l flowLists, st flowStep, p asking.Pass) (*sdui.Nav, error) {

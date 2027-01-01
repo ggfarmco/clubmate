@@ -473,6 +473,12 @@ func (a *app) openSettings(ev pluginsdk.UIEvent) any {
 	return map[string]any{"open": map[string]string{"settings": page}}
 }
 
+// goesToAnswer opens the request of the card over the list, where the user can answer it. It is false for a card with no answer there.
+func goesToAnswer(ctx context.Context, infos []sessionInfo, card string) bool {
+	_, answers := cardStepOf(flowSteps(infos, ""), card)
+	return answers && goesTo(ctx, routeDecide, sdui.Params{paramCard: card})
+}
+
 // revealCard opens the card in the window of the press. A press with no page of its own asks the Factory to show it on this Mac.
 func (a *app) revealCard(ctx context.Context, workspace, card string) error {
 	route, params := cmdid.FactoryCard, sdui.Params{"card": card}

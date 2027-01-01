@@ -278,6 +278,9 @@ func (v *flowView) page(steps, items []flowStep) {
 }
 
 func (v *flowView) count(steps, items []flowStep) {
+	if v.pass.Card != "" {
+		return
+	}
 	if v.pass.Items {
 		v.head.Title, v.head.Count = flowItemsTitle, counted(len(items), "session")+" left"
 		return
@@ -321,7 +324,9 @@ func (v *flowView) fill() {
 	if v.Session != nil && st.Entry == nil {
 		v.sessionPlace()
 	}
-	v.head.Later = &sdui.DecisionLink{ID: v.lead + flowPageNode, Label: "Later", Action: actFlowLater, Key: flowLaterKey}
+	if v.pass.Card == "" {
+		v.head.Later = &sdui.DecisionLink{ID: v.lead + flowPageNode, Label: "Later", Action: actFlowLater, Key: flowLaterKey}
+	}
 	if v.id.Client != flowPhone || st.Entry == nil || st.Entry.Settings == "" {
 		v.head.Open = &sdui.DecisionLink{ID: v.lead + flowPageNode, Label: v.openWord(), Action: actFlowOpen, Key: flowOpenKey}
 	}
@@ -427,7 +432,7 @@ func (v *flowView) foot() sdui.Node {
 		row = append(row, sdui.Icon(flowIconDone), sdui.WithLines(sdui.MutedText(v.pass.Last), 1))
 	}
 	row = append(row, sdui.Spacer())
-	if v.pass.Current != "" || len(v.pass.Later) > 0 {
+	if v.pass.Card == "" && (v.pass.Current != "" || len(v.pass.Later) > 0) {
 		for _, o := range v.Workspaces[:min(len(v.Workspaces), flowOthersMax)] {
 			row = append(row, otherLink(o, fmt.Sprintf("%d waiting in %s", o.Waits, o.Name)))
 		}

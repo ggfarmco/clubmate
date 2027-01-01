@@ -12,6 +12,16 @@ public struct PageRoute: Hashable, Sendable {
     }
 }
 
+/// The request of one card on the page of the decisions in Agents.
+public enum DecisionEntry {
+    public static func card(of page: PageRoute) -> String? {
+        page.route == "agents.decide" ? page.params["card"] : nil
+    }
+
+    /// What the row of the card in Needs you stands for.
+    public static func row(of card: String) -> String { "card:" + card }
+}
+
 /// The address of a page in a section, `<plugin>:<local>`: a window keeps the page of each section, the recents and the notifications by it.
 /// `page/<name>[:<key>][?<param>=<value>&…]` names a route of the section, the other forms name an object of its own.
 public enum PageAddress {

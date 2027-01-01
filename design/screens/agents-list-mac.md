@@ -26,7 +26,7 @@ The window keeps the current page and the path back. The dock, palette, tree and
 | Open a group, card, service or older run | List row target in the same window. Its rows load when it opens. With 12 open at once, one more folds the one opened first. Back returns to the list |
 | Install or sign in, start with an empty list | Setup from the list or the start field in the main pane |
 | Work with folders, archive, clean up or add repositories | `agents.folders`, `agents.archive`, `agents.cleanup` and `agents.repos` in the sheet host |
-| Answer, allow, postpone, review a decision or open an item | `agents.session`, `agents.decide` and `agents.open` with the question and decision controls |
+| Answer, allow, postpone, review a decision or open an item | `agents.session`, `agents.decide` and `agents.open` with the question and decision controls. A card in Needs you opens its request in `agents.decide`, not its page in Factory |
 | Read a document, comment or jump to its message | Materials in the session header, `agents.askdoc` and the transcript |
 | Ask on the side, discuss or show a chat beside a page | `agents.aside`, `agents.discuss` and `agents.beside` in the side column |
 | Inspect a graph, trust it, run it or inspect a step | `agents.graphs.list` and `agents.graphs.page` with the graph and path controls |

@@ -6,6 +6,7 @@ The Mac page and phone panel share the decision view.
 | State | Controls and result before migration |
 | --- | --- |
 | Waiting | Oldest first, count remaining, workspace or session, icon, heading and detail. Back returns to the source. Later sets a request aside. Open goes to the source. |
+| One card, opened on the Mac from its row in Needs you of Agents or with ⌃⌘J | Only the request of this card, over the page that was open. No count, no Later, no other workspaces. An answer closes it and the page before comes back. Open card goes to Factory. |
 | Session | Permission options, question fields and links, ask document, text reply, browser, connect, landing review and graph run or trust decision. Some actions need the Mac. |
 | Factory | Show the card, waits, documents, changes and discussion. Approve, ask, send back to a step with a note, discuss or open review. A failed read can be retried. |
 | Review row of a gate or a landing | Mac: "Review changes" or "Open ‹editor›" with the size, key R. No row when no review tool is chosen. iPhone, iPad: no row; a gate says "Changes · ‹size›" in muted text under the documents, nothing while the size is read or unknown, and the hint of a landing does not speak of Review. |

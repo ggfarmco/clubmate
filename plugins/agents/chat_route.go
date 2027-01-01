@@ -28,6 +28,7 @@ const (
 	paramSession = "session"
 	paramStep    = "step"
 	paramItem    = "item"
+	paramCard    = "card"
 
 	actTook = sdui.OnTook
 

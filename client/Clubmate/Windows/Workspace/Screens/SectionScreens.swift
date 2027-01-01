@@ -331,7 +331,7 @@ extension WorkspaceScreens: RoutedSections {
         rebuild(section, over(screen(page.route, params), in: section) + sheets)
     }
 
-    /// A page with the page that it lies over. A question to a person lies over what they read before it, so Back returns there.
+    /// A page with the page that it lies over. A question to a person and the request of a card lie over what they read before it, so Back returns there.
     private func over(_ ref: ScreenRef, in section: SectionRoute) -> [ScreenRef] {
         let read = pages(section)
         if let param = SectionRoute.detail(ref), !read.isEmpty {
@@ -339,7 +339,7 @@ extension WorkspaceScreens: RoutedSections {
             // The Timeline, the Description and the steps of a card are pages over the card.
             return read.prefix { $0.route != ref.route || $0.params[param] != ref.params[param] || $0.params["view"] != ref.params["view"] } + [ref]
         }
-        let before = ref.route == QuestionEntry.route ? read.last { $0.address != nil && $0.route != ref.route } : nil
+        let before = ref.route == QuestionEntry.route || DecisionEntry.card(of: PageRoute(ref.route, ref.params)) != nil ? read.last { $0.address != nil && $0.route != ref.route } : nil
         return [before ?? routes.page(under: ref), ref].compactMap(\.self)
     }
 
