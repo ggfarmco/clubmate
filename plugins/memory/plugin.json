@@ -304,7 +304,7 @@
         "hidden": true,
         "scope": "app",
         "description": "For the agents plugin only: the [Clubmate memory] block for a session's prompt.",
-        "details": "Reply {text, ids, tokens}; text is empty while memory.engine is files in the workspace in, or no fact is in scope. The block lists every feedback, user and pinned fact of scope user and of the worktree's repo (never cut), then the most-read other facts (reads weigh less with each 14 days since the last one) while the block stays under ~1500 tokens (4 characters a token), then one line on memory_search, memory_get and memory_write. Journals one push (channel block) with the ids and tokens. Refuses any caller but the agents plugin.",
+        "details": "Reply {text, ids, tokens}; text is empty while memory.engine is files in the workspace in, or no fact is in scope. The block lists every feedback, user and pinned fact of scope user and of the worktree's repo (never cut), then the most-read other facts (reads weigh less with each 14 days since the last one) while the block stays under ~1500 tokens (4 characters a token), and at least ~400 tokens of them when the rules leave less, then one line on memory_search, memory_get and memory_write. Journals one push (channel block) with the ids and tokens. Refuses any caller but the agents plugin.",
         "args": {
           "properties": {
             "in": {

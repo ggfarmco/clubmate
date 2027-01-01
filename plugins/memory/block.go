@@ -15,6 +15,7 @@ import (
 const (
 	maxOftenLine = 300
 	blockBudget  = 1500
+	oftenBudget  = 400
 	charsPerTok  = 4
 	readHalfDays = 14
 	blockHead    = "[Clubmate memory] What you know from earlier sessions."
@@ -103,7 +104,7 @@ func renderBlock(facts []Fact, now time.Time) blockOut {
 			out.IDs = append(out.IDs, f.ID)
 		}
 	}
-	left := blockBudget*charsPerTok - b.Len() - len(blockFoot)
+	left := max(blockBudget*charsPerTok-b.Len()-len(blockFoot), oftenBudget*charsPerTok)
 	var often strings.Builder
 	for _, f := range rest {
 		line := "- " + f.Key + ": " + texts.OneLine(cmp.Or(f.Description, f.Title), maxOftenLine) + "\n"
