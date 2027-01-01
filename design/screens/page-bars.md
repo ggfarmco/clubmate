@@ -19,6 +19,8 @@ No page hides its bar on scroll, and a tap on the text changes no bar.
 
 | Today | When |
 |---|---|
+| Buttons at the bottom (Send answers, the answers of a Factory page and of a decision, the buttons of a form) stand on no ground and under no line: each is glass, the page goes on under them to the end of the screen and the system blurs it. A button that is off keeps its glass, only its label is grey | all pages with such buttons |
+| The same foot with words in it (a note, an error, a field) is one glass card with plain buttons in it | form, decision |
 | Reading View, ⌃⌘F and the menu bar: no bars, no list column | iPad, by the user only |
 | Bar hidden while typing on a landscape iPhone with waiting messages, or offline with accessibility text | session |
 | A page that is shorter than the screen moves a little under the finger and comes back; a pull past the end does not bring its title into the bar | all |

@@ -226,7 +226,7 @@ struct DecisionPage: View {
                     .frame(maxWidth: .infinity, minHeight: viewHeight)
             }
             .onGeometryChange(for: Double.self) { $0.size.height - $0.safeAreaInsets.top - $0.safeAreaInsets.bottom } action: { viewHeight = $0 }
-            .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+            .glassFoot { actions }
         } else {
             ScrollView {
                 column { content }
@@ -238,7 +238,7 @@ struct DecisionPage: View {
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in offset = now }
             .onScrollGeometryChange(for: Double.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, now in viewHeight = now }
-            .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+            .glassFoot { actions }
         }
     }
 
@@ -382,17 +382,14 @@ struct DecisionPage: View {
     private var footed: Bool { failed != nil || decision.left != nil || decision.form != nil || !buttons.isEmpty || !decision.foot.children.isEmpty }
 
     private var foot: some View {
-        VStack(spacing: 0) {
-            Divider()
-            DecisionFoot(decision: decision, buttons: buttons, failed: failed, context: context, pad: pad, room: room)
-                .allowsHitTesting(takes)
-                .opacity(takes ? 1 : Self.palePart)
-                .frame(maxWidth: wide ? .infinity : Self.columnWidth)
-                .padding(.horizontal, wide ? PadLayout.margin : 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-        }
-        .background(Color.ground)
+        DecisionFoot(decision: decision, buttons: buttons, failed: failed, context: context, pad: pad, room: room)
+            .allowsHitTesting(takes)
+            .opacity(takes ? 1 : Self.palePart)
+            .frame(maxWidth: wide ? .infinity : Self.columnWidth)
+            .padding(.horizontal, wide ? PadLayout.margin : 16)
+            .padding(.vertical, 12)
+            .modifier(FootCard(on: failed != nil || decision.form != nil || !decision.foot.children.isEmpty))
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
@@ -400,27 +397,24 @@ struct DecisionPage: View {
         if decision.page {
             if footed { foot }
         } else if !formShown, !decision.actions.children.isEmpty, decision.form != nil || !buttons.isEmpty || decision.error != nil {
-            VStack(spacing: 0) {
-                if bodyHeight > viewHeight + 1, !decision.rests { Divider() }
-                column {
-                    if let error = decision.error { errorLine(error) }
-                    Group {
-                        if let step = decision.form {
-                            DecisionFormView(form: step, context: context, stacked: !pad)
-                        } else {
-                            DecisionButtons(buttons: shownButtons, picked: form?.pickedLabel, context: context, stacked: !pad)
-                        }
+            column {
+                if let error = decision.error { errorLine(error) }
+                Group {
+                    if let step = decision.form {
+                        DecisionFormView(form: step, context: context, stacked: !pad)
+                    } else {
+                        DecisionButtons(buttons: shownButtons, picked: form?.pickedLabel, context: context, stacked: !pad)
                     }
-                    .allowsHitTesting(takes)
-                    .opacity(takes ? 1 : Self.palePart)
                 }
-                .padding(.vertical, 12)
+                .allowsHitTesting(takes)
+                .opacity(takes ? 1 : Self.palePart)
             }
-            .background(Color.ground)
+            .padding(.vertical, 12)
+            .modifier(FootCard(on: decision.error != nil || decision.form != nil))
         } else if !formShown, let error = decision.error {
             column { errorLine(error) }
                 .padding(.vertical, 12)
-                .background(Color.ground)
+                .modifier(FootCard(on: true))
         }
     }
 

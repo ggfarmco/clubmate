@@ -93,21 +93,44 @@ struct ActionRow: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var glassButtons = false
+}
+
+extension View {
+    /// What stands at the bottom of a page and has no ground of its own: the page goes on under it to the end of the screen,
+    /// the system blurs it there, and the buttons are glass.
+    func glassFoot(@ViewBuilder _ foot: () -> some View) -> some View {
+        safeAreaBar(edge: .bottom, spacing: 0) { foot().environment(\.glassButtons, true) }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+    }
+}
+
+/// A foot with words in it is one glass card: words with no ground would stand on the text of the page.
+/// The glass turns on and off in place, so a field in the foot keeps the keyboard.
+struct FootCard: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.glassButtons, !on)
+            .glassEffect(on ? .regular.tint(Color.surface1.opacity(0.85)) : .identity, in: .rect(cornerRadius: 28))
+            .padding(.horizontal, on ? 8 : 0)
+            .padding(.bottom, on ? 8 : 0)
+    }
+}
+
 struct PageActionBar<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            content
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-        }
-        .background(Color.ground)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("page.actions")
+        content
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("page.actions")
     }
 }
 

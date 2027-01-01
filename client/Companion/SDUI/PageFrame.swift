@@ -101,7 +101,10 @@ struct PageFrame: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if ask == nil, let post = parts.post { FloatingPost(form: post, context: context) }
+        }
+        .glassFoot { foot }
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .modifier(PageFrameBar(parts: parts, scroll: scroll, context: context, width: width))
         .environment(\.pageScroll, scroll)
@@ -210,8 +213,6 @@ struct PageFrame: View {
             } else {
                 PageActionBar { actions }
             }
-        } else if let post = parts.post {
-            FloatingPost(form: post, context: context)
         }
     }
 }

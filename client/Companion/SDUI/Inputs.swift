@@ -32,6 +32,7 @@ struct ButtonNode: View {
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
     @Environment(SDUISends.self) private var sends: SDUISends?
     @Environment(\.sduiQuiet) private var quiet
+    @Environment(\.glassButtons) private var glass
 
     private var hidden: Bool {
         node.string("showsWith").map { form?.values[$0] == nil } == true
@@ -73,7 +74,9 @@ struct ButtonNode: View {
     private var row: Bool { desk != nil && node.bool("fill") == true }
     private var plain: Bool { partial != nil || desk != nil && node.string("variant") == "ghost" || (desk != nil || quiet) && disabled && !busy }
     private var busy: Bool { sending || submitting }
-    private var off: Bool { quiet && disabled && !busy && node.string("variant") == "primary" }
+    private var off: Bool {
+        disabled && !busy && (glass || quiet && node.string("variant") == "primary")
+    }
 
     private var button: some View {
         let label = partial ?? node.string("label") ?? ""
@@ -89,7 +92,7 @@ struct ButtonNode: View {
         .onChange(of: desk?.pressed) { _, press in
             if let press, press.id == node.id, !disabled { tap() }
         }
-        .buttonStyle(.plain)
+        .modifier(PressStyle(glass: glass))
         .padding(.horizontal, panelRows == nil ? 0 : inset)
         .disabled(disabled && !busy)
         .allowsHitTesting(!busy)
@@ -121,6 +124,7 @@ extension EnvironmentValues {
 
 struct SDUIButtonLabel: View {
     @Environment(\.compactActions) private var compact
+    @Environment(\.glassButtons) private var glass
     let label: String
     let icon: String?
     let variant: String?
@@ -145,7 +149,7 @@ struct SDUIButtonLabel: View {
         case "primary": .accentColor
         case "secondary", "danger": .surface2
         case "off": .chipFill
-        default: .clear
+        default: glass ? .surface2 : .clear
         }
     }
 
@@ -155,7 +159,7 @@ struct SDUIButtonLabel: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(foreground)
                 .frame(width: 44, height: 44)
-                .background(variant == nil || variant == "ghost" ? Color.surface2 : background, in: .circle)
+                .modifier(ButtonGround(fill: variant == nil || variant == "ghost" ? .surface2 : background, tinted: variant == "primary", shape: AnyShape(.circle)))
                 .contentShape(.circle)
         } else {
             HStack(spacing: 6) {
@@ -190,13 +194,41 @@ struct SDUIButtonLabel: View {
             .padding(.horizontal, background == .clear ? 4 : compact ? 12 : 18)
             .padding(.vertical, detail == nil ? 0 : 6)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
-            .background(background, in: shape)
+            .modifier(ButtonGround(fill: background, tinted: variant == "primary", shape: shape))
             .contentShape(shape)
         }
     }
 
     private var shape: AnyShape {
         typeSize.isAccessibilitySize ? AnyShape(.rect(cornerRadius: 22)) : AnyShape(.capsule)
+    }
+}
+
+/// The plain style makes a button that is off see-through, and on glass the text of the page would show in its label.
+private struct PressStyle: ViewModifier {
+    let glass: Bool
+
+    private struct Steady: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label }
+    }
+
+    func body(content: Content) -> some View {
+        if glass { content.buttonStyle(Steady()) } else { content.buttonStyle(.plain) }
+    }
+}
+
+private struct ButtonGround: ViewModifier {
+    let fill: Color
+    var tinted = false
+    let shape: AnyShape
+    @Environment(\.glassButtons) private var glass
+
+    func body(content: Content) -> some View {
+        if glass {
+            content.glassEffect(.regular.tint(tinted ? fill : .surface1.opacity(0.7)).interactive(), in: shape)
+        } else {
+            content.background(fill, in: shape)
+        }
     }
 }
 

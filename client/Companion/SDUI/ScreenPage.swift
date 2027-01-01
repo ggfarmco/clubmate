@@ -485,7 +485,7 @@ struct ScreenPage: View {
                 .environment(\.livePage, true)
                 .environment(\.textTitle, textTitle)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                .glassFoot {
                     PageActionBar { ActionRow(buttons: [send], context: context, spread: false) }
                         .environment(\.sduiQuiet, true)
                 }

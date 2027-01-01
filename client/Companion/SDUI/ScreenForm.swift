@@ -74,7 +74,6 @@ struct FormParts {
 struct ScreenForm: View {
     /// A second press in this time does nothing: the answer to the first one is on its way.
     private static let pause = Duration.seconds(3)
-    private static let homeBar: CGFloat = 60
 
     let parts: FormParts
     let context: SDUIContext
@@ -112,11 +111,11 @@ struct ScreenForm: View {
         .scrollDismissesKeyboard(.interactively)
         .background(parts.frame == nil ? Color.ground : .listGround)
         .onGeometryChange(for: Bool.self) { $0.size.width < 375 } action: { narrow = $0 }
-        .safeAreaInset(edge: .bottom) {
+        .glassFoot {
             if let frame = parts.frame {
                 foot(frame)
             } else if below {
-                send.controlSize(.large).frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 8).background(Color.ground)
+                send.controlSize(.large).frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 8)
             }
         }
         .toolbar {
@@ -168,9 +167,7 @@ struct ScreenForm: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        // The page has an inset of its own at this edge, so the color cannot ignore the safe area and reaches below it.
-        .background { Color.surface1.padding(.bottom, -Self.homeBar) }
-        .overlay(alignment: .top) { Divider() }
+        .modifier(FootCard(on: frame.problem != nil || !frame.notes.isEmpty))
         .environment(\.sduiForm, state)
         .environment(\.sduiInset, 0)
     }
