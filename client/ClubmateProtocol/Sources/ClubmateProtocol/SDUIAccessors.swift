@@ -598,8 +598,14 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let phoneTone: Bool
     public let touchIcon: String?
     public let touchDetail: String?
+    /// The tone of the gradient at the right edge.
+    public let edge: String?
+    public let unread: Bool
 
     public var id: String { item.id }
+
+    /// The label as VoiceOver reads it.
+    public var spoken: String { unread ? item.label + ", unread" : item.label }
 
     public var target: String { mirrorOf ?? item.id }
 
@@ -670,6 +676,8 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         phoneTone = fields["phoneTone"]?.boolValue ?? false
         touchIcon = fields["touchIcon"]?.stringValue
         touchDetail = fields["touchDetail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        edge = fields["edge"]?.stringValue
+        unread = fields["unread"]?.boolValue ?? false
     }
 }
 

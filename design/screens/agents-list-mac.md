@@ -8,6 +8,7 @@ Source: `plugins/agents/maclist.go`, `sidebar.go`, `folderlist.go`, `rules_macli
 | Search sessions, matching text and no matches, New Session | Above the list |
 | While you were away, Needs you with the oldest requests, open items and more. Another person sees only the sessions there: no absence report, no cards, runs and new gates that wait for the owner | Above My sessions |
 | My sessions, Closed, child and aside rows, status, elapsed time, worktree, actions, number shortcuts | Main tree |
+| Colour at the right edge of a session row: it runs (accent), it waits for you outside Needs you (amber), it failed (red) or is done (teal) and you did not open it since. It goes when you open the session on any device. A quiet row has none (`design/features/session-edge/rules.md`) | Main tree and the lists opened from it |
 | Older, the last row of Closed. Background, one folded group under Closed with no count: "1 failed" in danger ink or "2 need you" in warning ink when something in it broke or waits | Main tree |
 | Older, Board cards by board and card, Other runs by source with Earlier runs, Service (these three in Background), Landing under Background while it holds something, empty lists. Each shows 100 rows, then Show 100 more with the number left. After 1,000 the last row names search. Loading and Not loaded stand in the place of that row | Lists opened from the tree |
 | Ordinary session children start folded. Return opens the session. L or Right reveals children. Open repository tasks start expanded. | Main tree, each window keeps its own folds |

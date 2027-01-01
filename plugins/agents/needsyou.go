@@ -150,7 +150,8 @@ func (r *record) clearNeed(turn int) {
 		v.Was = &asking.Said{Ask: was.Ask, By: was.By}
 	}
 	v.Docs = slices.DeleteFunc(slices.Clone(r.AskDocs), func(doc string) bool { return slices.Contains(r.ParkedDocs, doc) })
-	r.AskVerdict, r.EndWords.Text = v, ""
+	r.AskVerdict = v
+	r.EndWords.Read()
 	r.parkDocs()
 }
 
@@ -193,11 +194,7 @@ func (r *record) setNoReply(turn int, back bool) error {
 	return nil
 }
 
-func (r *record) readEndWords() bool {
-	unread := r.EndWords.Text != ""
-	r.EndWords.Text = ""
-	return unread
-}
+func (r *record) readEndWords() bool { return r.EndWords.Read() }
 
 func (s *session) wordsRead() {
 	if s.edit((*record).readEndWords) {
@@ -224,8 +221,9 @@ func turnEndOf(rec record, turn int, entries, opens []*entry) asking.TurnEnd {
 	return e
 }
 
-func (r record) judgeable() bool {
-	return r.Status == statusDone && r.ParentSession == "" && r.Card == nil && r.Run == nil && r.GateFor == nil && !r.isAside() && !r.quiet() && !r.restricted()
+// readByOwner says that the user opens the results of this session, and no agent, card or run takes them.
+func (r record) readByOwner() bool {
+	return r.ParentSession == "" && r.Card == nil && r.Run == nil && r.GateFor == nil && !r.isAside() && !r.quiet() && !r.restricted()
 }
 
 func (s *session) askAtEndLocked() {
@@ -244,21 +242,25 @@ func (s *session) askAtEndLocked() {
 	s.rec.MayAsk = mayAsk(s.rec, s.turn, s.entries, s.opens)
 }
 
-func (s *session) toJudge(t agentsapi.Turn, seen bool) (string, bool) {
+// toJudge gives the last message of a turn when a model has to say if it asks. It also keeps, once for each turn, whether the
+// turn ended with its chat on a screen: unread says that it did not.
+func (s *session) toJudge(t agentsapi.Turn, seen bool) (text string, judge, unread bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if t.Status != statusDone || t.Stopped || s.deleted || s.running || s.turn != t.Turn || !s.rec.judgeable() {
-		return "", false
+	done := t.Status == statusDone
+	if t.Status != s.rec.Status || !done && t.Status != statusError || t.Stopped || s.deleted || s.running || s.turn != t.Turn || !s.rec.readByOwner() {
+		return "", false, false
 	}
 	e := turnEndOf(s.rec, s.turn, s.entries, s.opens)
-	text, _ := s.masks.Text(asking.WithoutInsight(e.Text))
+	text, _ = s.masks.Text(asking.WithoutInsight(e.Text))
 	if s.rec.EndWords.Turn != t.Turn {
-		s.rec.EndWords = asking.EndWords{Turn: t.Turn}
-		if !seen {
+		unread = !seen
+		s.rec.EndWords = asking.EndWords{Turn: t.Turn, Unread: unread}
+		if unread && done {
 			s.rec.EndWords.Text = asking.LastWords(text)
 		}
 	}
-	return text, !e.Posted && !e.Judged() && strings.TrimSpace(e.Text) != ""
+	return text, done && !e.Posted && !e.Judged() && strings.TrimSpace(e.Text) != "", unread
 }
 
 func (s *session) takeVerdict(turn int, ask string, err error) (asks, still bool) {
@@ -277,7 +279,10 @@ func (s *session) takeVerdict(turn int, ask string, err error) (asks, still bool
 // notifyEnd posts the end of a turn after the model said if it waits for the user. Until then the mark of the end stays, so a
 // stop of the plugin does not lose the notification.
 func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
-	text, ok := s.toJudge(t, a.chatRoutes.onScreen(t.Workspace, t.Session))
+	text, ok, unread := s.toJudge(t, a.chatRoutes.onScreen(t.Workspace, t.Session))
+	if unread {
+		s.changed(changeUpdate, true)
+	}
 	by := s.snapshot().Agent
 	if !ok || !rolesPart(a).summarizes(by) {
 		a.postEnd(s, t)

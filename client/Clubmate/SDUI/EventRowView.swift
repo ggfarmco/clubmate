@@ -159,6 +159,7 @@ struct RowChrome: ViewModifier {
     let cursor: Bool
     var soft = false
     var inside = false
+    var edge: String?
     @Binding var hovering: Bool
     let action: () -> Void
 
@@ -167,7 +168,7 @@ struct RowChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .rowHighlight(background, bar: selected && !soft && (active || sidebarSlot != nil) ? theme.accent : nil, ring: cursor && !selected ? theme.accent : nil)
+            .rowHighlight(background, bar: selected && !soft && (active || sidebarSlot != nil) ? theme.accent : nil, ring: cursor && !selected ? theme.accent : nil, edge: theme.toneFill(edge))
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
             .onHover { hovering = $0 }

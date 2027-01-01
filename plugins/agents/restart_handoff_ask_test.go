@@ -46,6 +46,13 @@ func TestOnlyTheOwnerSeesThatAnAgentAsksForAnotherAgent(t *testing.T) {
 			return line.Call(t.Context(), "command.run", map[string]any{"id": "agents.sessions", "workspaceId": p.ws, "args": args}, out)
 		}
 	}
+	// The pages that the lines open below read the result: that is done before the replies are compared.
+	_, err = testutil.NewScreenClient(p.h.Client(t)).Open(t.Context(), p.ws, "agents.session", sdui.Params{"session": id})
+	require.NoError(t, err)
+	testutil.Eventually(t, func() bool {
+		all, _ := ask(readers["owner"], map[string]any{})
+		return !strings.Contains(all, `"unread":true`)
+	}, restartWait)
 	p.waitSaved(t, p.ws)
 	p.restartPlugin(t, p.ws)
 	since, before := map[string]string{}, map[string]string{}

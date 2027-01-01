@@ -33,6 +33,7 @@ The values (Mate base, Mac mix amounts and contrast targets, phone pairs, identi
 | hover / pressed | fg 6% / fg 11% overlay | pointer over a row; mouse down, open menu trigger |
 | selected | accent 20% overlay + 2pt accent leading bar, in the row highlight shape (below) | selected row in the focused pane |
 | selected-idle | fg 9% overlay; the open row of a sidebar keeps the 2pt accent bar, any other selection has no bar | selection in a pane without focus |
+| row edge | tone fill, clear → 11% → 38% over the last 40pt of the row | the state of a session row that is live or new to you; a quiet row has none (`design/features/session-edge`) |
 | focus ring | accent 1pt inset on the row highlight shape (rows); 2pt gap + 1.5pt (controls) | keyboard cursor when it differs from the selection; focused control |
 | tone-bg / tone-border | tone 15% / tone 48% | badges, permission fill, diff lines / permission outline, danger buttons |
 | tone-ink | tone moved toward fg until ≥ 4.5:1 on bg | tone text and icons |

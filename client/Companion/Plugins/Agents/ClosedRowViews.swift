@@ -396,7 +396,7 @@ struct PhoneAgentList: View {
                     if let request {
                         RequestLabel(facts: RequestFacts(request, title: item.item.label, place: item.item.detail, arrow: !child))
                     } else {
-                        PhoneListRow(title: item.item.label, cut: item.item.truncate.mode, muted: item.muted, faint: item.faint,
+                        PhoneListRow(title: item.item.label, spoken: item.spoken, cut: item.item.truncate.mode, muted: item.muted, faint: item.faint,
                                      line: line(item, detail: detail, failed: failed, waiting: waiting), depth: depth) {
                             icon(item, waiting: waiting)
                         } trailing: {
@@ -419,7 +419,7 @@ struct PhoneAgentList: View {
                 }
             }
             .itemMenu(menu, namedSwipes: true) { context.choose($0, item: key, in: node, confirm: &choice) }
-            .phoneListRow(unfolded: child && unfolded, selected: navigation.layout != .compact && navigation.path(.agents).first?.destination == PhoneSessions.destination(key) && PhoneSessions.destination(key) != nil)
+            .phoneListRow(unfolded: child && unfolded, selected: navigation.layout != .compact && navigation.path(.agents).first?.destination == PhoneSessions.destination(key) && PhoneSessions.destination(key) != nil, edge: item.edge)
             .accessibilityIdentifier("agents.row." + item.id)
             if let source = node.props["continues"]?[key], let id = source["id"]?.stringValue {
                 Button("Report · " + (source["title"]?.stringValue ?? id)) { open(id) }.plainRow(depth)
@@ -479,6 +479,7 @@ struct PhoneAgentList: View {
 /// One row of the Agents list: the icon, the title and its state line start at the same edge in every row, and what folds or opens stands at the end.
 private struct PhoneListRow<Icon: View, Trailing: View>: View {
     let title: String
+    var spoken: String?
     var cut = Text.TruncationMode.tail
     var muted = false
     var faint = false
@@ -496,6 +497,7 @@ private struct PhoneListRow<Icon: View, Trailing: View>: View {
                 Text(title)
                     .lineLimit(2)
                     .truncationMode(cut)
+                    .accessibilityLabel(spoken ?? title)
                     .foregroundStyle(faint ? AnyShapeStyle(faintInk) : AnyShapeStyle(muted ? Color.captionInk : Color.text))
                 if let line { line.font(.subheadline).lineLimit(2) }
             }
@@ -514,9 +516,9 @@ private enum PhoneListInset {
 }
 
 private extension View {
-    func phoneListRow(_ vertical: CGFloat = 11, unfolded: Bool = false, selected: Bool = false) -> some View {
+    func phoneListRow(_ vertical: CGFloat = 11, unfolded: Bool = false, selected: Bool = false, edge: String? = nil) -> some View {
         listRowDensity(vertical)
-            .columnRow(selected: selected)
+            .columnRow(selected: selected, edge: edge)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
             .listRowSeparator(unfolded ? .hidden : .automatic, edges: .bottom)

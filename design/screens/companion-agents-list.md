@@ -17,6 +17,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Close Session, the only swipe action; it asks first when work would stop. A closed session has no swipe | swipe left on the row |
 | No Reply Needed on a session that waits only by its text or an ask doc; Put Back in Needs You after it | long press on the row |
 | Last sentence of a finished session that you have not opened, muted | row, second line |
+| Colour at the right edge of a session row: it runs (accent), it waits for you outside Needs you (amber), it failed (red) or is done (teal) and you did not open it since. It goes when you open the session on any device. A quiet row has none (`design/features/session-edge/rules.md`) | row, the right end of the card |
 | Open items with the live count, Answer all | After Needs you and before My sessions. First if Needs you is empty. Hidden at zero. |
 | Waiting messages and session starts, including starts from reports | Above the groups, even with My sessions collapsed. Undo here or in More restores the same draft. |
 | My sessions with children, paused time, waits and links back to source reports | Second group |

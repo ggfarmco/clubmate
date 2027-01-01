@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 enum ListColumn {
@@ -26,6 +27,7 @@ struct ColumnRow: ViewModifier {
     let selected: Bool
     let always: Bool
     let ring: Bool
+    let edge: String?
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     func body(content: Content) -> some View {
@@ -40,12 +42,14 @@ struct ColumnRow: ViewModifier {
         } else if always {
             content.listRowBackground(selected ? Color.selectedRow : nil)
         } else {
-            content
+            // With no colour at the edge the row keeps the ground of the system.
+            content.listRowBackground(edge == nil ? nil : background(Color.surface1))
         }
     }
 
     private func background(_ fill: Color) -> some View {
         fill.overlay {
+            if let edge = Color.toneFill(edge) { RowEdge(edge) }
             if ring {
                 RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 1.5)
             }
@@ -62,8 +66,8 @@ extension View {
         listStyle(.insetGrouped)
     }
 
-    func columnRow(selected: Bool = false, always: Bool = false, ring: Bool = false) -> some View {
-        modifier(ColumnRow(selected: selected, always: always, ring: ring))
+    func columnRow(selected: Bool = false, always: Bool = false, ring: Bool = false, edge: String? = nil) -> some View {
+        modifier(ColumnRow(selected: selected, always: always, ring: ring, edge: edge))
     }
 
     func bareRow() -> some View {

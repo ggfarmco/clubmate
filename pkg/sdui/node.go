@@ -234,6 +234,9 @@ type TreeItem struct {
 	Seen        string        `json:"seen,omitempty"`
 	TouchIcon   string        `json:"touchIcon,omitempty"`
 	TouchDetail string        `json:"touchDetail,omitempty"`
+	// Edge is the tone of the gradient at the right edge of the row.
+	Edge   string `json:"edge,omitempty"`
+	Unread bool   `json:"unread,omitempty"`
 }
 
 type TreeRoot struct {

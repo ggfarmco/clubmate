@@ -1,9 +1,12 @@
 import SwiftUI
 
+import ClubmateShared
+
 struct RowHighlight: View {
     let fill: Color
     var bar: Color?
     var ring: Color?
+    var edge: Color?
 
     @Environment(\.theme) private var theme
 
@@ -13,6 +16,7 @@ struct RowHighlight: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.m)
         shape.fill(fill)
+            .overlay { if let edge { RowEdge(edge).clipShape(shape) } }
             .overlay { if let ring { shape.strokeBorder(ring, lineWidth: Self.ringWidth) } }
             .overlay(alignment: .leading) {
                 if let bar { Capsule().fill(bar).frame(width: Self.barWidth).padding(.vertical, theme.spacing.s) }
@@ -34,8 +38,8 @@ private struct RowHighlighted: ViewModifier {
 }
 
 extension View {
-    func rowHighlight(_ fill: Color, bar: Color? = nil, ring: Color? = nil, text: CGFloat? = nil) -> some View {
-        modifier(RowHighlighted(highlight: RowHighlight(fill: fill, bar: bar, ring: ring), text: text))
+    func rowHighlight(_ fill: Color, bar: Color? = nil, ring: Color? = nil, edge: Color? = nil, text: CGFloat? = nil) -> some View {
+        modifier(RowHighlighted(highlight: RowHighlight(fill: fill, bar: bar, ring: ring, edge: edge), text: text))
     }
 }
 

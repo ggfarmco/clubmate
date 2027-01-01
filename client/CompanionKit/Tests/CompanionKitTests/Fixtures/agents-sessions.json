@@ -84,6 +84,7 @@
     "questionAt": "2026-10-30T09:41:00Z",
     "endWords": {
       "turn": 1,
+      "unread": true,
       "text": "Should I add retries to the charge step?"
     },
     "handoff": "context",

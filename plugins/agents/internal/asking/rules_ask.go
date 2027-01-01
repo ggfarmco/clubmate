@@ -57,9 +57,21 @@ type Said struct {
 	By  string `json:"by"`
 }
 
+// EndWords is how a turn ended while nobody had its chat on a screen.
 type EndWords struct {
-	Turn int    `json:"turn"`
-	Text string `json:"text,omitempty"`
+	Turn int `json:"turn"`
+	// Unread goes when a client shows the chat.
+	Unread bool   `json:"unread,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
+// New says that nobody opened the result. Words stored before there was a mark count as one.
+func (e EndWords) New() bool { return e.Unread || e.Text != "" }
+
+func (e *EndWords) Read() bool {
+	was := e.New()
+	e.Unread, e.Text = false, ""
+	return was
 }
 
 type TurnEnd struct {

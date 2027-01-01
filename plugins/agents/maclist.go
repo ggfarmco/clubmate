@@ -221,6 +221,8 @@ func (d macDraw) needs(inbox []inboxEntry) ([]sdui.TreeItem, map[string]needCard
 	var names, places []string
 	add := func(item sdui.TreeItem, place string) {
 		item.DetailTone = toneWarning
+		// The question is amber already.
+		item.Edge, item.Unread = "", false
 		items, names, places = append(items, item), append(names, item.Label), append(places, place)
 	}
 	for _, entry := range inbox {

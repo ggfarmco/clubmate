@@ -618,6 +618,7 @@
   },
   "endWords": {
     "turn": 18,
+    "unread": true,
     "text": "Text"
   },
   "reminding": true,
@@ -941,9 +942,6 @@
   "hubMissed": [
     27
   ],
-  "neighboursTold": [
-    "NeighboursTold"
-  ],
   "memoryBlockTurn": 35,
   "hubAsks": [
     {
@@ -961,6 +959,9 @@
         }
       ]
     }
+  ],
+  "neighboursTold": [
+    "NeighboursTold"
   ],
   "slotSeconds": 1.5,
   "hasResult": true

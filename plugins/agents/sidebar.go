@@ -582,6 +582,7 @@ func sessionItem(row sessionRow, now time.Time) sdui.TreeItem {
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
 	}
+	edge, unread := rowEdge(row)
 	return sdui.TreeItem{
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
@@ -593,6 +594,8 @@ func sessionItem(row sessionRow, now time.Time) sdui.TreeItem {
 		Offer:      offerMark(rec),
 		Open:       openSessionPage,
 		KeepFolded: true,
+		Edge:       edge,
+		Unread:     unread,
 		Help:       strings.Join(nonEmpty(rowHelp(row), strings.Join(nonEmpty(afkDetail(rec), notifyLabels[row.Notify], tipActivity(row, now), mayAsk), " · "), strings.Join(nonEmpty(row.AgentWords, timeHelp(rec.UpdatedAt, now)), " · ")), "\n"),
 	}
 }
