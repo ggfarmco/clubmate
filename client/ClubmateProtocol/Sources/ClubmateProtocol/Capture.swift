@@ -316,6 +316,8 @@ public struct CaptureDraft: Codable, Sendable, Equatable {
     public var queue: [CaptureThought] = []
     public var held: [CaptureHeld] = []
     public var rows: [CaptureRow]?
+    /// The requests whose text is back here while the queue still has their rows. A stop between the two steps does not return a text twice.
+    public var returned: [String]?
 
     public init() {}
 }

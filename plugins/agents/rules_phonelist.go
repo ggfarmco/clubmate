@@ -131,6 +131,29 @@ func (x *listIndex) phoneGroups(lifted map[string]bool) []phoneGroup {
 	return groups
 }
 
+// phoneAt is the group of one row with only the top of the path to it. Needs you is whole in the base, and Cards has its rows in the tree.
+func (x *listIndex) phoneAt(id string, lifted map[string]bool) *phoneGroup {
+	path := x.tree.climb(id, lifted)
+	u := x.mac.byRoot[path[len(path)-1]]
+	if u == nil || lifted[u.Root.ID] {
+		return nil
+	}
+	for _, g := range x.phoneGroups(lifted) {
+		if slices.Contains(g.units, u) {
+			g.units, g.Sources = []*macUnit{u}, nil
+			return &g
+		}
+		for _, s := range g.Sources {
+			if i := slices.IndexFunc(s.past, func(e macEntry) bool { return e.ID == u.entryID() }); i >= 0 {
+				s.past = s.past[i : i+1 : i+1]
+				g.Sources = []phoneSource{s}
+				return &g
+			}
+		}
+	}
+	return nil
+}
+
 func (e macEntry) active() bool {
 	return e.busy() || e.Run == nil && slices.ContainsFunc(e.Units, func(u *macUnit) bool { return !u.Root.closed() })
 }
@@ -181,7 +204,7 @@ func (d macDraw) phoneFilled(g phoneGroup) phoneGroup {
 		if !s.broke.IsZero() {
 			s.Words, s.Tone = "Failed "+d.day(s.broke), toneDanger
 		}
-		if s.Part != d.pick.part.key() {
+		if s.Part != d.pick.part.key() && d.pick.part.Kind != partAt {
 			continue
 		}
 		for _, e := range s.past {

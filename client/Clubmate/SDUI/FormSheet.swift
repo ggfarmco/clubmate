@@ -47,6 +47,7 @@ struct FormSheetHost: View {
                     .padding(.vertical, theme.spacing.m)
                     .frame(width: Self.width)
                     .background(theme.surface3)
+                    .eventBanner(dispatch.banner)
                     .onExitCommand { shown = false }
                     .environment(\.sduiDispatch, dispatch)
                     .environment(\.composerDrafts, drafts)

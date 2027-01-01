@@ -182,7 +182,7 @@ func laneActor(m OwnerMove, owners map[string]owner) sdui.LaneActor {
 }
 
 func ownerLanes(t *Task, owners map[string]owner) sdui.Node {
-	history := ownerHistory(*t)
+	history := handOvers(*t)
 	actorOf := func(m OwnerMove) sdui.LaneActor { return laneActor(m, owners) }
 	failed := map[string]bool{}
 	for i := 1; i < len(history); i++ {

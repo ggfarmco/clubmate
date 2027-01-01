@@ -289,6 +289,13 @@ func pressText(title string, lines []string) string {
 	return text
 }
 
+// titledEvent is an event with its name in the queue and with what a refused press could not do, as it reads after "Can't".
+func titledEvent(action, title, cant string) sdui.Action {
+	event := sdui.WithCant(sdui.Event(action), cant)
+	event.Title = title
+	return event
+}
+
 func onTap(button sdui.Node, act sdui.Action) sdui.Node {
 	button.Props = maps.Clone(button.Props)
 	delete(button.Props, "action")

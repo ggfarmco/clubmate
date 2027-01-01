@@ -22,9 +22,9 @@ public struct PairingLink: Sendable, Equatable {
             case .badPort: "The pairing link has an invalid port."
             case .personExpired: "This invitation has expired. Ask for a new one."
             case .expired: "This pairing code has expired. Ask Clubmate for a new one."
-            case .noTailnetHost: "This link has no Tailscale address. Make sure Tailscale is running on the Mac, then show a new code."
+            case .noTailnetHost: "This link has no Tailscale address. Make sure Tailscale is running on the computer, then show a new code."
             case .badRelay: "The pairing link has a relay address this app can't use."
-            case .badKey: "The pairing link has an invalid computer key. Show a new code on the Mac."
+            case .badKey: "The pairing link has an invalid computer key. Show a new code on the computer."
             case .sharedBoard: "\(InvitationWords.sharedBoardsGone). \(InvitationWords.askForWorkspace)"
             }
         }
@@ -107,7 +107,7 @@ public struct PairingLink: Sendable, Equatable {
             relay = RelayRoute(url: url, key: Tunnel.encodeKey(key), kid: kid)
         }
         guard !hosts.isEmpty || relay != nil else { throw .missing("host") }
-        var link = PairingLink(code: code, hosts: hosts, port: port, computerID: id, computerName: fields["n"] ?? "Mac",
+        var link = PairingLink(code: code, hosts: hosts, port: port, computerID: id, computerName: fields["n"] ?? "Computer",
                                expiresAt: expiry, relay: relay, pairingTicket: fields["pt"])
         link.publicKey = key
         link.kind = kind
@@ -179,10 +179,6 @@ public struct PairingReview: Sendable, Equatable, Identifiable {
         return existing.port
     }
 
-    public var changesAddress: Bool {
-        !addedHosts.isEmpty || !removedHosts.isEmpty || previousPort != nil
-    }
-
     public var changesRelay: Bool {
         guard let existing else { return false }
         return existing.relay?.url != link.relay?.url
@@ -191,9 +187,5 @@ public struct PairingReview: Sendable, Equatable, Identifiable {
     public var changesKey: Bool {
         guard let existing else { return false }
         return existing.hostKey != link.publicKey
-    }
-
-    public func needsConfirmation(scanned: Bool) -> Bool {
-        !scanned || replacesExisting || changesAddress || changesRelay || changesKey
     }
 }

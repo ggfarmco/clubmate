@@ -762,6 +762,7 @@ struct SettingsTextField: View {
     let title: String
     @Binding var text: String
     var prompt = ""
+    var icon: String?
     var secure = false
     var width: CGFloat = 240
     var takesFocus = false
@@ -774,11 +775,14 @@ struct SettingsTextField: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        field
-            .textFieldStyle(.plain)
+        HStack(spacing: theme.spacing.m) {
+            if let icon { Image(systemName: icon).foregroundStyle(theme.muted).accessibilityHidden(true) }
+            field
+                .textFieldStyle(.plain)
+                .foregroundStyle(theme.foreground)
+                .focused($focused)
+        }
             .font(theme.ui)
-            .foregroundStyle(theme.foreground)
-            .focused($focused)
             .padding(.horizontal, theme.spacing.l)
             .frame(minWidth: 120, idealWidth: width, maxWidth: width)
             .frame(height: theme.control)

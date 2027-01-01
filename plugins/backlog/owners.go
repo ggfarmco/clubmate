@@ -48,7 +48,7 @@ func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *
 		for _, m := range ownerHistory(*current) {
 			ids[m.Owner] = true
 		}
-		ids[current.ClaimedBy], ids[current.LastClaimedBy], ids[current.CreatedBy] = true, true, true
+		ids[current.ClaimedBy], ids[current.LastClaimedBy], ids[current.CreatedBy], ids[current.EditedBy] = true, true, true, true
 		if current.Discussion != nil {
 			ids[current.Discussion.Session] = true
 		}

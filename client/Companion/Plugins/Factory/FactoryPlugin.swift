@@ -40,6 +40,10 @@ struct FactoryHome: View {
     @State private var query = ""
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.ownerTab) private var ownerTab
+    @Environment(CompanionModel.self) private var model
+    @Environment(\.embeds) private var embeds
+
+    private var connection: ComputerConnection? { embeds.flatMap { model.connection($0.screens.ref.computer) } }
 
     private var selected: String? {
         guard navigation.layout != .compact else { return nil }
@@ -53,45 +57,49 @@ struct FactoryHome: View {
 
     var body: some View {
         List {
-            ForEach(node.identifiedChildren) { child in
-                let list = child.node
-                if list.type == "list" {
-                    let items = list.items()
-                    let rows = items.filter { !$0.section && (query.isEmpty || SDUIListFilter.matches($0, query)) }
-                    if !rows.isEmpty {
-                        Section {
-                            ForEach(rows, id: \.id) { item in
-                                Button { context.run { await $0.select(list, item.id) } } label: {
-                                    HStack(spacing: 12) {
-                                        RowIcon(systemImage: item.icon ?? "circle")
-                                        VStack(alignment: .leading) {
-                                            Text(item.label)
-                                            if let caption = item.caption {
-                                                Text(caption).font(.footnote).foregroundStyle(Color.captionInk)
+            if let connection { OfflineRow(connection: connection) }
+            Group {
+                ForEach(node.identifiedChildren) { child in
+                    let list = child.node
+                    if list.type == "list" {
+                        let items = list.items()
+                        let rows = items.filter { !$0.section && (query.isEmpty || SDUIListFilter.matches($0, query)) }
+                        if !rows.isEmpty {
+                            Section {
+                                ForEach(rows, id: \.id) { item in
+                                    Button { context.run { await $0.select(list, item.id) } } label: {
+                                        HStack(spacing: 12) {
+                                            RowIcon(systemImage: item.icon ?? "circle")
+                                            VStack(alignment: .leading) {
+                                                Text(item.label)
+                                                if let caption = item.caption {
+                                                    Text(caption).font(.footnote).foregroundStyle(Color.captionInk)
+                                                }
                                             }
+                                            Spacer(minLength: 0)
+                                            if let detail = item.detail {
+                                                Text(detail).font(.subheadline).foregroundStyle(Color.tone(item.tone) ?? Color.captionInk)
+                                            }
+                                            RowChevron()
                                         }
-                                        Spacer(minLength: 0)
-                                        if let detail = item.detail {
-                                            Text(detail).font(.subheadline).foregroundStyle(Color.tone(item.tone) ?? Color.captionInk)
-                                        }
-                                        RowChevron()
+                                        .frame(minHeight: 44)
+                                        .contentShape(.rect)
                                     }
-                                    .frame(minHeight: 44)
-                                    .contentShape(.rect)
+                                    .buttonStyle(.plain)
+                                    .disabled(item.disabled)
+                                    .columnRow(selected: selected == item.id)
+                                    .accessibilityIdentifier("factory.row." + item.id)
                                 }
-                                .buttonStyle(.plain)
-                                .disabled(item.disabled)
-                                .columnRow(selected: selected == item.id)
-                                .accessibilityIdentifier("factory.row." + item.id)
+                            } header: {
+                                if let header = items.first(where: \.section) { Text(header.label) }
                             }
-                        } header: {
-                            if let header = items.first(where: \.section) { Text(header.label) }
                         }
+                    } else if list.id != "new" {
+                        SDUINodeView(node: list, context: context)
                     }
-                } else if list.id != "new" {
-                    SDUINodeView(node: list, context: context)
                 }
             }
+            .dimmed(connection)
         }
         .columnList()
         .tabSearch(.factory, text: $query, prompt: node.children.compactMap { $0.listFilter()?.placeholder }.first ?? "Filter cards")

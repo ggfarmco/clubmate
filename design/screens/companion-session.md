@@ -85,7 +85,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Stopped by a usage limit: "Stopped by the Claude 7d limit · resumes ‹time›", Continue now, Don't continue. Hand off | the same place |
 | An agent asks for another agent: the card of the Mac, only for the owner | above the composer |
 | Offline answers and permissions | The control is disabled with the reason. Messages can wait in the outbox. Uploading new files requires a connection. |
-| Attachment uploading | The field keeps its text, the keyboard and the caret, and takes more text and more attachments. Only Send and the row of attachments wait. When the upload fails, the reason stands under the field and the attachment stays. |
+| Attachment uploading | The field keeps its text, the keyboard and the caret, and takes more text and more attachments. Only Send and the row of attachments wait. When the upload fails, the reason stands under the field and the attachment stays. A file over the limit of a message, or one that cannot be read, is not attached, and its name and the reason stand there too. |
 
 When a permission has a generic heading and no command, the chat shows its distinct description before and after the decision. An explicit command keeps the code block.
 

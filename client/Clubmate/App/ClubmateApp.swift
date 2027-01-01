@@ -337,6 +337,7 @@ private struct WorkspaceCommands: Commands {
     private func shortcut(_ overlay: WorkspaceOverlay) {
         guard let session else { return }
         if session.overlay == overlay, let window = NSApp.keyWindow, OverlayFocus.focusIfUnfocused(in: window) { return }
+        if overlay == .capture, session.overlay != .capture, !session.startsHere(.session, commands: app.commands(in: active)) { return }
         session.toggle(overlay)
     }
 

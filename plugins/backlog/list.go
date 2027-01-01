@@ -16,13 +16,21 @@ type rowInfo struct {
 	at     places
 }
 
+// firstTask stands in place of an empty list. A reader is not asked to add a task.
+func firstTask(at places) sdui.Node {
+	empty := sdui.EmptyProps{Title: "No Tasks", Icon: "checklist", Center: true}
+	if at.reads {
+		return sdui.EmptyState("Nobody added a task yet.", empty)
+	}
+	first := sdui.EmptyState("Add a task here or in Clubmate; agents pick up Todo tasks.", empty)
+	first.Children = []sdui.Node{onTap(sdui.WithVariant(sdui.Button("first", "New Task", "plus"), sdui.VariantPrimary), sdui.Push(routeNew, nil, "New Task"))}
+	return first
+}
+
 func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
 	query := strings.TrimSpace(typed)
 	if len(tasks) == 0 {
-		add := onTap(sdui.WithVariant(sdui.Button("first", "New Task", "plus"), sdui.VariantPrimary), sdui.Push(routeNew, nil, "New Task"))
-		first := sdui.EmptyState("Add a task here or in Clubmate; agents pick up Todo tasks.", sdui.EmptyProps{Title: "No Tasks", Icon: "checklist", Center: true})
-		first.Children = []sdui.Node{add}
-		return sdui.VStack(whenPointer(sdui.Empty("No tasks yet")), whenTouch(first))
+		return sdui.VStack(whenPointer(sdui.Empty("No tasks yet")), whenTouch(firstTask(rows.at)))
 	}
 	find := sdui.Action{Do: sdui.DoReplace, Route: routeList, Params: map[string]any{paramSearch: sdui.X("field('" + searchNode + "')"), paramTag: sdui.X(pickedTag)}}
 	top := append([]sdui.Node{sdui.WithOn(sdui.WithLive(sdui.TextField(searchNode, typed, "Search, or a #number")), sdui.OnChange, find)}, tagRow(tasks)...)
@@ -55,13 +63,13 @@ func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
 			groups = append(groups, sdui.TreeItem{ID: groupPrefix + status, Label: statusLabels[status], Detail: strconv.Itoa(len(group)), HasChildren: true, Expanded: query != "" || !closed(status), Children: group})
 		}
 	}
-	if len(groups) == 0 {
-		if isNumber {
-			return sdui.VStack(top...)
-		}
-		return sdui.VStack(append(top, sdui.Empty("No tasks match"))...)
+	if len(groups) == 0 && !isNumber {
+		top = append(top, sdui.Empty("No tasks match"))
 	}
-	tree := sdui.WithRowMenu(sdui.Tree("tasks", groups, ""), entries...)
+	if len(groups) == 0 {
+		return sdui.VStack(top...)
+	}
+	tree := sdui.WithRowMenu(sdui.Tree("tasks", groups, ""), rowEntries(rows.at)...)
 	tree.Bind = map[string]sdui.Expr{"tag": pickedTag}
 	body := []sdui.Node{sdui.WithOn(tree, sdui.OnSelect, sdui.Push(routeTask, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label")))}
 	if found > maxRows {

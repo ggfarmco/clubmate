@@ -168,3 +168,6 @@ The server keeps no view state of Backlog. The list, the page and each form name
 | Only on Companion: "Reopen" and "Move to Todo" as buttons; the Mac uses the Status menu | page |
 | Different start: a Mac Start always opens the form; on Companion the swipe and the row menu start at once with the defaults | row |
 | Different fold: Not now starts open on the Mac and folded on Companion | list |
+
+- In a workspace of another computer the hint of Attachments is "Paste a link or type a path on ‹computer›", and @ is a letter.
+- A person who may only read sees the task as text: no fields, no Start, Send to board, Done, Link and no row menu. The page ends with "Edited by ‹name› · ‹time›" when somebody edited the task.

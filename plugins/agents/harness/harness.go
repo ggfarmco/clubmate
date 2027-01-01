@@ -69,6 +69,11 @@ type AccountAsker interface {
 	HasAccount(ctx context.Context) (bool, error)
 }
 
+type PromptFinder interface {
+	// HasPrompt reads from the disk if a thread has the prompt with Clubmate's id, and does not open the thread.
+	HasPrompt(ctx context.Context, thread, prompt string) (bool, error)
+}
+
 type ModelLister interface {
 	// Models returns the choices of model and effort in the form of a session's options.
 	Models(ctx context.Context) ([]ConfigOption, error)

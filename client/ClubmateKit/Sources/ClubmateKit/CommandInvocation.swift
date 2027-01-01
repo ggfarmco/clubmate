@@ -107,6 +107,7 @@ public enum AgentsSection {
     public static let lastCommand = "agents.last"
     public static let offerTakeCommand = "agents.offer-take"
     public static let needsCommand = "agents.needs"
+    public static let searchCommand = "agents.search"
     public static let decideCommand = "agents.decide"
     static let refusedAction = "refusedStart"
     public static let newAction = "new"
@@ -156,7 +157,7 @@ public enum AgentsSection {
         return CommandInvocation(id: closeCommand, args: .object(["session": .string(selected)]))
     }
 
-    static func tree(_ sidebar: SDUINode?) -> SDUINode? {
+    public static func tree(_ sidebar: SDUINode?) -> SDUINode? {
         trees.lazy.compactMap { sidebar?.node(type: "tree", id: $0) }.first
     }
 

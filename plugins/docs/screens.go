@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"path/filepath"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
@@ -81,13 +80,13 @@ func (d *docs) docScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	if err := d.shows(ctx, r, abs, src); err != nil {
 		return sdui.Screen{}, err
 	}
-	v := docView{path: abs, anchor: r.Params["anchor"], gone: err != nil}
+	v := docView{path: abs, name: d.fileName(r.WorkspaceID, abs), guest: pluginsdk.AskedBy(ctx) != "", anchor: r.Params["anchor"], gone: err != nil}
 	v.asks = d.people.HasOthers(r.WorkspaceID, r.Person)
-	meta := sdui.ScreenMeta{Title: filepath.Base(abs)}
+	meta := sdui.ScreenMeta{Title: v.name}
 	if !v.gone {
 		o.refs = d.cards.Draw(ctx, o.ws.ID, func(ctx context.Context) { d.redraw(ctx, o.ws.ID, routeDoc) })
 		doc, kind := render(src, abs, o.allow, o.refs, blobRef)
-		v.html, v.kind, meta.Title = doc.HTML, kind, doc.Title
+		v.html, v.kind, meta.Title = doc.HTML, kind, titleOf(doc, abs, v.name)
 	}
 	return sdui.Screen{Tree: v.tree(), Meta: meta}, nil
 }
@@ -185,7 +184,12 @@ func eventPath(ev pluginsdk.UIEvent) (string, error) {
 	return path, nil
 }
 
+// folderOf is the folder of a document as the lists show it. Only an upload stands outside the folders of the workspace, and its
+// absolute path is of the owner's computer.
 func folderOf(rel string) string {
+	if path.IsAbs(rel) {
+		return "Uploads"
+	}
 	if dir := path.Dir(rel); dir != "." {
 		return dir
 	}

@@ -62,16 +62,19 @@ var formLabels = elicitLabels{
 	AnswersGoOne:           "{n} answer goes with it",
 	AnswersGoFew:           "{n} answers go with it",
 	AnswersGoMany:          "{n} answers go with it",
-	Writing:                "Claude is writing the doc",
-	NoDoc:                  "No doc came · Claude ended its turn without one",
+	Writing:                "{agent} is writing the doc",
+	NoDoc:                  "No doc came · {agent} ended its turn without one",
 	AskAgain:               agentsapi.AskDocAgain,
 	AnswerHere:             agentsapi.AskDocHere,
 	AnsweringHere:          "Answering here",
 	Saved:                  "Your answer is saved.",
 }
 
-func sentLabels() *elicitLabels {
+func sentLabels(agent string) *elicitLabels {
 	l := formLabels
+	for _, text := range []*string{&l.AskDocHelp, &l.AskDocHelpOne, &l.Writing, &l.NoDoc} {
+		*text = agentsapi.InAgentName(*text, agent)
+	}
 	return &l
 }
 

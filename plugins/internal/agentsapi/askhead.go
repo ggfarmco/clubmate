@@ -42,8 +42,8 @@ type askHead struct {
 func AskDocument(n sdui.Node) sdui.Node {
 	n.On = map[string]sdui.Action{
 		sdui.OnChange: sdui.Event("ask"),
-		sdui.OnSubmit: {Do: sdui.DoEvent, Action: "comment", Offline: sdui.OfflineQueue},
-		sdui.OnTap:    {Do: sdui.DoEvent, Action: "note", Offline: sdui.OfflineQueue},
+		sdui.OnSubmit: {Do: sdui.DoEvent, Action: "comment", Offline: sdui.OfflineQueue, Title: "Comment", Cant: "add this comment"},
+		sdui.OnTap:    {Do: sdui.DoEvent, Action: "note", Offline: sdui.OfflineQueue, Title: "Note", Cant: "add this note"},
 	}
 	return n
 }

@@ -632,7 +632,7 @@ func withOwnEvents(n sdui.Node) sdui.Node {
 		if _, ok := n.On[event]; !ok {
 			a := sdui.Event(action)
 			if action == actSend {
-				a.Offline = sdui.OfflineQueue
+				a.Offline, a.Title, a.Cant = sdui.OfflineQueue, "Message", "send this message"
 			}
 			n = onEvent(n, event, a)
 		}

@@ -60,6 +60,8 @@ type queuedPrompt struct {
 	Keyless     bool         `json:"keyless,omitempty"`
 	// Auto marks a prompt that Clubmate wrote to continue a turn. A Stop of its turn drops it, and it never joins another prompt.
 	Auto bool `json:"auto,omitempty"`
+	// Route is how the prompt went to Codex. The route of the session can be another one after a restart.
+	Route string `json:"route,omitempty"`
 }
 
 func (q *turnQueueSection) holdUnsaved() {
@@ -73,8 +75,10 @@ func (q *turnQueueSection) release() bool {
 }
 
 func (q *turnQueueSection) sends(queue []queuedPrompt) bool {
-	return len(queue) > 0 && !q.unsaved && queue[0].AskHold == ""
+	return len(queue) > 0 && !q.holds() && queue[0].AskHold == ""
 }
+
+func (q *turnQueueSection) holds() bool { return q.unsaved || q.checks }
 
 func (s *session) enqueueLocked(args promptArgs) {
 	if args.Auto {
@@ -253,9 +257,10 @@ func liveQueue(queue []queuedPrompt, live map[string]bool) []queuedPrompt {
 
 // loadedQueue is what the start of the plugin learns of the queue of one session.
 type loadedQueue struct {
-	unsent  bool // the prompt whose sending the stop cut short did not go
-	waits   bool // a prompt waits
-	settled bool // the record changed
+	unsent  bool          // the prompt whose sending the stop cut short did not go
+	cut     *queuedPrompt // the prompt that went out with no answer before the stop
+	waits   bool          // a prompt waits
+	settled bool          // the record changed
 }
 
 // loadQueue takes the stored queue back at the start of the plugin. A closed session has none, except while its handoff is not
@@ -272,10 +277,10 @@ func (s *session) loadQueue(stateDir string, queue []queuedPrompt, spilled bool)
 		}
 	}
 	stored := slices.Clone(queue)
-	queue, unsent := restoredQueue(stateDir, rec.ID, queue)
+	queue, unsent, cut := restoredQueue(stateDir, rec, queue)
 	s.restoreQueue(queue)
 	queue = s.queued()
-	return loadedQueue{unsent: unsent, waits: len(queue) > 0, settled: s.settleDelivered(stored, queue)}
+	return loadedQueue{unsent: unsent, cut: cut, waits: len(queue) > 0, settled: s.settleDelivered(stored, queue)}
 }
 
 func (s *session) restoreQueue(queue []queuedPrompt) {
@@ -351,7 +356,7 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != "" || q.Answers || q.Auto || q.By != s.queue[0].By || q.Keyless != s.queue[0].Keyless
 	})
 	switch {
-	case s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers, s.queue[0].Auto:
+	case s.queue[0].Route != "", s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers, s.queue[0].Auto:
 		n = 1
 	case n < 0:
 		n = len(s.queue)
@@ -400,14 +405,17 @@ func (s *session) requeueSendingLocked() {
 	if q == nil || strings.TrimSpace(q.Text) == "" && len(q.Attachments) == 0 {
 		return
 	}
-	q.Sending = false
+	q.Sending, q.Route = false, ""
 	s.queue = slices.Insert(s.queue, 0, *q)
 }
 
 func (s *session) recordSentLocked(p promptPayload) {
 	if q := s.sending; q != nil {
 		p.Sent, p.Queued = q.ID, q.Parts
-		s.sending = nil
+		s.sending, s.rec.unanswered = nil, nil
+		if keepsUnanswered(s.rec.Agent) {
+			s.rec.unanswered = q
+		}
 		if q.Message != nil {
 			s.rec.Calls = toldCalls(s.rec.Calls, q.Message.Call, true)
 			delete(s.telling, q.Message.Call)
@@ -440,24 +448,26 @@ func (s *session) sendingEntry() *entry {
 }
 
 func (s *session) storedQueueLocked() []queuedPrompt {
-	if s.sending == nil {
+	first := cmp.Or(s.sending, s.rec.unanswered)
+	if first == nil {
 		return storedQueue(s.queue)
 	}
-	return storedQueue(append([]queuedPrompt{*s.sending}, s.queue...))
+	return storedQueue(append([]queuedPrompt{*first}, s.queue...))
 }
 
-func restoredQueue(stateDir, session string, queue []queuedPrompt) ([]queuedPrompt, bool) {
+func restoredQueue(stateDir string, rec record, queue []queuedPrompt) (_ []queuedPrompt, unsent bool, cut *queuedPrompt) {
 	if len(queue) == 0 {
-		return queue, false
+		return queue, false, nil
 	}
-	sent := sentInLog(logPath(stateDir, session), queue)
+	sent := sentInLog(logPath(stateDir, rec.ID), queue)
 	first := queue[0]
+	cut = cutPrompt(rec.Agent, queue, sent)
 	queue = slices.DeleteFunc(queue, func(q queuedPrompt) bool { return afterCut(q.Steering, sent[q.ID]) == harness.SteerSent })
-	unsent := first.Sending && !sent[first.ID]
+	unsent = first.Sending && !sent[first.ID]
 	if unsent {
 		queue[0].Sending = false
 	}
-	return queue, unsent
+	return queue, unsent, cut
 }
 
 func sentInLog(path string, queue []queuedPrompt) map[string]bool {

@@ -214,6 +214,11 @@ final class AppModel {
             }
             return store
         }
+        host.stray = { [weak self] text in
+            guard let self, let session = windows.activeWorkspace.flatMap(sessions.existing) else { return }
+            session.capture.prompt.hold(text)
+            session.banner.show("What you typed is in Quick Session")
+        }
         host.inbox = { [weak self, remote = host.remote] in self?.notifications.subscribe($0, queue: $1, of: remote) }
         host.showInbox = { [weak self] workspace in
             guard let windows = self?.windows, let id = windows.keyWindowID,

@@ -71,12 +71,13 @@ struct MacDetailsView: View {
         if let connection = model.connection(computerID) {
             details(connection)
         } else {
-            ContentUnavailableView("Mac Removed", systemImage: "desktopcomputer")
+            ContentUnavailableView("Computer Removed", systemImage: "desktopcomputer")
         }
     }
 
     private func details(_ connection: ComputerConnection) -> some View {
         let tag = connection.computer.tag
+        let word = connection.computer.word
         let current = choosing ?? tag.macColour
         let others = model.computers.filter { $0.id != computerID }.map { model.connection($0.id)?.computer.tag ?? $0.tag }
         let reason = changeBlocked(connection)
@@ -118,7 +119,7 @@ struct MacDetailsView: View {
             } header: {
                 Text("Colour")
             } footer: {
-                Text(failure ?? reason ?? "Shown next to this Mac's name on your iPhone and iPad, and in the Mac's title bar. Changing it here changes it on the Mac.")
+                Text(failure ?? reason ?? "Shown next to this \(word)'s name on your iPhone and iPad, and in Clubmate's title bar. Changing it here changes it on the \(word).")
             }
             .disabled(reason != nil || choosing != nil)
             if pathChoices.isEmpty {
@@ -126,7 +127,7 @@ struct MacDetailsView: View {
                     nameRow(connection, name: tag.name)
                     connectionRows(connection)
                 } header: {
-                    Text("This Mac")
+                    Text("This \(word)")
                 } footer: {
                     pathFooter(connection)
                 }
@@ -135,7 +136,7 @@ struct MacDetailsView: View {
                     nameRow(connection, name: tag.name)
                     PathPicker(connection: connection, choices: pathChoices) { choose(path: $0) }
                 } header: {
-                    Text("This Mac")
+                    Text("This \(word)")
                 } footer: {
                     pathFooter(connection)
                 }
@@ -144,7 +145,7 @@ struct MacDetailsView: View {
                 }
             }
             Section {
-                Button("Forget this Mac", role: .destructive) {
+                Button("Forget this \(word)", role: .destructive) {
                     Task {
                         unsent = await host.unsent(of: computerID)
                         forgetting = true
@@ -166,16 +167,16 @@ struct MacDetailsView: View {
                 }
             }
         } message: {
-            Text(["This \(ClientHost.device.name) forgets the Mac and its access token.", OutboxWords.forgetting(unsent), "Revoke the device in Clubmate on the Mac to cut access there too."].compactMap(\.self).joined(separator: " "))
+            Text(["This \(ClientHost.device.name) forgets the \(word) and its access token.", OutboxWords.forgetting(unsent), "Revoke the device in Clubmate on the \(word) to cut access there too."].compactMap(\.self).joined(separator: " "))
         }
         .sheet(item: $verifying) { VerifyComputerView(computer: connection.computer, proof: $0) }
-        .alert("Rename Mac", isPresented: $renaming) {
+        .alert("Rename \(connection.computer.titleWord)", isPresented: $renaming) {
             TextField("Name", text: $draft)
                 .accessibilityIdentifier("mac.name.field")
             Button("Cancel", role: .cancel) {}
             Button("Save") { rename(draft) }
         } message: {
-            Text("Shown on this iPhone and iPad and in their notifications. Leave it empty to use the Mac's own name.")
+            Text("Shown on this iPhone and iPad and in their notifications. Leave it empty to use the \(word)'s own name.")
         }
     }
 
@@ -201,7 +202,7 @@ struct MacDetailsView: View {
                 .contentShape(.rect)
             }
             .accessibilityIdentifier("mac.name")
-            .accessibilityHint("Rename this Mac")
+            .accessibilityHint("Rename this \(connection.computer.word)")
         } else {
             LabeledContent("Name", value: name)
         }
@@ -215,7 +216,7 @@ struct MacDetailsView: View {
             do {
                 try await model.setName(trimmed, computer: computerID)
             } catch {
-                thisMacFailure = "Couldn't rename the Mac: " + ((error as? RemoteError)?.message ?? error.localizedDescription)
+                thisMacFailure = "Couldn't rename it: " + ((error as? RemoteError)?.message ?? error.localizedDescription)
             }
         }
     }
@@ -261,7 +262,7 @@ struct MacDetailsView: View {
         Button {
             navigation.showingAddComputer = true
         } label: {
-            Text("Pair a Mac")
+            Text("Pair a Computer")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }
@@ -302,7 +303,7 @@ struct MacDetailsView: View {
 
     private func changeBlocked(_ connection: ComputerConnection) -> String? {
         guard connection.link.state == .online else { return "Connect to change." }
-        guard connection.computer.colour != nil else { return "Update Clubmate on this Mac to change its colour." }
+        guard connection.computer.colour != nil else { return "Update Clubmate on this \(connection.computer.word) to change its colour." }
         return nil
     }
 
@@ -382,7 +383,7 @@ private struct AwakeSection: View {
         } header: {
             Text(awake.labels?.section ?? "Keep Awake")
         } footer: {
-            if let note = failure ?? (offline ? "The phone can't wake a sleeping Mac. Keep Awake can be changed again when it's back online." : awake.footnote) {
+            if let note = failure ?? (offline ? "The phone can't wake a sleeping \(connection.computer.word). Keep Awake can be changed again when it's back online." : awake.footnote) {
                 Text(note)
                     .accessibilityIdentifier("mac.awake.footer")
             }
@@ -424,7 +425,7 @@ private struct AwakeSection: View {
         if awake.on {
             parts.append(awake.ends.isEmpty ? "it was awake" : "it was awake " + awake.ends)
         }
-        return parts.isEmpty ? "No news from the Mac yet" : parts.joined(separator: " · ")
+        return parts.isEmpty ? "No news from the \(connection.computer.word) yet" : parts.joined(separator: " · ")
     }
 
     @ViewBuilder

@@ -113,34 +113,37 @@ struct SidebarList: View {
                 if let usage = page.usage { ListHeader(context: usage) }
                 OfflineRow(connection: connection)
                 if page.isWhole { above(parts) }
-                if let tree = parts.tree {
-                    ForEach(sections) { section in
-                        Section {
-                            ForEach(section.rows) { row in
-                                rowView(row, tree: tree, ring: page.isWhole && section.head?.fixed == true)
-                            }
-                        } header: {
-                            if let head = section.head {
-                                header(head, tree: tree)
-                            }
-                        } footer: {
-                            if page.isWhole, let head = section.head, head.fixed, let first = section.rows.first {
-                                Text("Return opens #\(first.item.id)")
-                                    .foregroundStyle(Color.captionInk)
+                Group {
+                    if let tree = parts.tree {
+                        ForEach(sections) { section in
+                            Section {
+                                ForEach(section.rows) { row in
+                                    rowView(row, tree: tree, ring: page.isWhole && section.head?.fixed == true)
+                                }
+                            } header: {
+                                if let head = section.head {
+                                    header(head, tree: tree)
+                                }
+                            } footer: {
+                                if page.isWhole, let head = section.head, head.fixed, let first = section.rows.first {
+                                    Text("Return opens #\(first.item.id)")
+                                        .foregroundStyle(Color.captionInk)
+                                }
                             }
                         }
                     }
-                }
-                if page.isWhole {
-                    ForEach(parts.tail, id: \.self) { quiet($0) }
-                }
-                ForEach(Array(parts.rest.enumerated()), id: \.offset) { _, rest in
-                    Section {
-                        SDUINodeView(node: rest, context: context)
-                            .listRowInsets(EdgeInsets())
-                            .bareRow()
+                    if page.isWhole {
+                        ForEach(parts.tail, id: \.self) { quiet($0) }
+                    }
+                    ForEach(Array(parts.rest.enumerated()), id: \.offset) { _, rest in
+                        Section {
+                            SDUINodeView(node: rest, context: context)
+                                .listRowInsets(EdgeInsets())
+                                .bareRow()
+                        }
                     }
                 }
+                .dimmed(connection)
             }
         }
         .columnList()

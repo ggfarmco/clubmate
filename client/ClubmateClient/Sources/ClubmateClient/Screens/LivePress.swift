@@ -180,7 +180,7 @@ extension LiveScreen {
         let eval = { (ast: JSONValue) in Expression(ast)?.value(in: scope) ?? .null }
         func text(_ key: String) -> String? { action[key].flatMap { Expression.text(ActionPlan.place($0, eval)) } }
         if action["do"]?.stringValue != "event", action["offline"]?.stringValue == "refuse", workspace.line == nil {
-            return effect(.refused(press, .offline(action: node.props["label"]?.stringValue ?? press.action)))
+            return effect(.refused(press, .offline(action: node.props["label"]?.stringValue ?? Self.verb(press.action), cant: text("cant").flatMap { $0.isEmpty ? nil : $0 })))
         }
         switch action["do"]?.stringValue {
         case "event": return ask(action, press, on: node, item: item, eval, then: next)
@@ -215,6 +215,20 @@ extension LiveScreen {
         run(then, press, on: node, item: node.rowProp == nil ? nil : press.item ?? call.press.value?.stringValue)
     }
 
+    /// What the queue calls an action that has no title. A person never sees the name of an action.
+    private static func thing(_ action: String) -> String {
+        switch action {
+        case "send": "Message"
+        case "comment": "Comment"
+        case "note": "Note"
+        case "post": "Post"
+        default: "Action"
+        }
+    }
+
+    /// The same for "Can't …", where the button has no label.
+    private static func verb(_ action: String) -> String { action == "elicitationPick" ? "Send answers" : "Do this" }
+
     private func effect(_ effect: ScreenEffect) {
         // The views know only the list, not its parts.
         workspace.onEffect((base ?? self).model, effect)
@@ -223,7 +237,9 @@ extension LiveScreen {
     private func ask(_ event: JSONValue, _ press: ScreenPress, on node: ScreenNode, item: String?, _ eval: @escaping (JSONValue) -> JSONValue, then next: @escaping @MainActor @Sendable () -> Void) {
         let words = { (key: String) in event[key].map { ActionPlan.place($0, eval) }?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
         let name = event["action"]?.stringValue ?? press.action
-        let title = words("title") ?? name
+        let title = words("title") ?? Self.thing(name)
+        let verb = words("title") ?? Self.verb(name)
+        let cant = words("cant")
         var value = ActionPlan.value(event, given: press.value, eval)
         let source = "\(node.id)/\(name)"
         let row = item ?? copy?.tree.row(of: node)?.row.id ?? press.item
@@ -241,7 +257,7 @@ extension LiveScreen {
         let admitted = isQueued ? nil : try? workspace.line?.admission(for: ref.workspace)
         let go: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
-            if !isQueued, admitted == nil { return effect(.refused(press, .offline(action: title))) }
+            if !isQueued, admitted == nil { return effect(.refused(press, .offline(action: verb, cant: cant))) }
             let isQuiet = read || isQueued && press.action == ScreenPress.appear
             if !isQuiet {
                 add(act, of: object, overlay, queued: isQueued, pressed: workspace.now())
@@ -253,17 +269,17 @@ extension LiveScreen {
                     try? await workspace.queue.enqueue(entry)
                 }
             } else if isQueued {
-                Task { await self.enqueue(act, press, object, title) }
+                Task { await self.enqueue(act, press, object, title, cant) }
             } else if let admitted {
                 saving = Task { [saving] in
                     if act.seen != nil || node.type == "document" { await saving?.value }
-                    await self.act(act, press, title, admitted)
+                    await self.act(act, press, verb, cant, admitted)
                 }
             }
             next()
         }
         if let text = words("confirm"), !Materialiser.asks(node.type) {
-            effect(.confirm(ScreenQuestion(text: text, action: title, press: press, yes: go)))
+            effect(.confirm(ScreenQuestion(text: text, action: words("title") ?? node.props["label"]?.stringValue ?? "Continue", press: press, yes: go)))
         } else {
             go()
         }
@@ -389,7 +405,7 @@ extension LiveScreen {
         return nil
     }
 
-    private func act(_ act: ScreenAct, _ press: ScreenPress, _ title: String, _ admitted: WorkspaceAdmission) async {
+    private func act(_ act: ScreenAct, _ press: ScreenPress, _ title: String, _ cant: String?, _ admitted: WorkspaceAdmission) async {
         var act = act
         let fields = pending.first { $0.id == act.requestId }?.fields ?? [:]
         if act.seen != nil, let seen = local.seen(by: act.source, of: fields) ?? pending.first(where: { $0.id == act.requestId })?.mark { (act.seen, act.value) = (seen, act.value?.seeing(seen)) }
@@ -414,7 +430,7 @@ extension LiveScreen {
             landed(act.requestId, answer)
             effect(.acted(press, answer))
         } catch {
-            refuse(act.requestId, press, ScreenRefusal(error, action: title))
+            refuse(act.requestId, press, ScreenRefusal(error, action: title, cant: cant))
         }
     }
 
@@ -446,7 +462,7 @@ extension LiveScreen {
         effect(.refused(press, refusal))
     }
 
-    private func enqueue(_ act: ScreenAct, _ press: ScreenPress, _ object: String, _ title: String) async {
+    private func enqueue(_ act: ScreenAct, _ press: ScreenPress, _ object: String, _ title: String, _ cant: String?) async {
         let node = copy?.tree.nodes[act.node]
         guard !workspace.isEnded else { return refuse(act.requestId, press, .notStored) }
         let mine = pending.first { $0.id == act.requestId }
@@ -470,7 +486,7 @@ extension LiveScreen {
             case .refused(let answer):
                 if answer.code == "stale" { changedSince(act, fields, answer) }
                 return refuse(act.requestId, press, .said(code: answer.code, message: AccessWords.refused("this action", answer.message ?? "")))
-            case .notKept(mayHaveRun: true): return refuse(act.requestId, press, .mayHaveRun(action: title))
+            case .notKept(mayHaveRun: true): return refuse(act.requestId, press, .mayHaveRun(action: title, cant: cant))
             default: return refuse(act.requestId, press, .notStored)
             }
         }

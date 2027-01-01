@@ -45,6 +45,8 @@ public final class WindowShell {
             cacheLayout()
         }
     }
+    /// The page that a search, a notification, ⌘K, a link or a command brought to the front. The list unfolds the rows above its row once.
+    @ObservationIgnored private var jumped: String?
     public private(set) var pendingSessions: Set<String> = []
     private var openedSessions: Set<String> = []
     @ObservationIgnored public var waitingRows: (() -> [HubRow])?
@@ -966,13 +968,16 @@ public final class WindowShell {
     }
 
     /// A form lies over a page, so its address never becomes the page of a section: the page that is there stays.
-    public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false, records: Bool = true) {
+    public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false, records: Bool = true, jump: Bool = false) {
         if let form = next.activity, routed?.isForm(form) == true {
             if !drawer { drawerOpen = false }
             routed?.present(form)
             return
         }
-        if next != screens {
+        jumped = jump ? next.activity : nil
+        if next == screens {
+            if jump { routed?.screensChanged() }
+        } else {
             let left = records ? activity : nil
             let before = screens, session = lastSession
             screens = next
@@ -983,6 +988,13 @@ public final class WindowShell {
         }
         if !drawer { drawerOpen = false }
         if moves { focusPlace() }
+    }
+
+    /// True once for the page of a jump.
+    public func takeJump(to activity: String) -> Bool {
+        guard jumped == activity else { return false }
+        jumped = nil
+        return true
     }
 
     private enum SpeedFrom {
@@ -1104,8 +1116,8 @@ public final class WindowShell {
         change(ScreenRules.show(screens, activity: target, at: moves ? .main : place), focus: moves, drawer: !moves, records: !step)
     }
 
-    public func showSession(_ session: String) {
-        change(ScreenRules.show(screens, activity: ActivityID.session(session)))
+    public func showSession(_ session: String, jump: Bool = false) {
+        change(ScreenRules.show(screens, activity: ActivityID.session(session)), jump: jump)
     }
 
     /// False for a workspace of another computer: its paths mean nothing on this Mac.
@@ -1131,9 +1143,9 @@ public final class WindowShell {
         }
     }
 
-    public func showNeed(_ session: String) {
+    public func showNeed(_ session: String, jump: Bool = false) {
         guard !showNeedBeside(session) else { return }
-        showSession(session)
+        showSession(session, jump: jump)
     }
 
     public func showNeedBeside(_ session: String) -> Bool {
@@ -1166,7 +1178,7 @@ public final class WindowShell {
     public func showPage(_ open: NotifyOpen) {
         markUser()
         if moved(open.activity) { return }
-        change(ScreenRules.show(screens, activity: open.activity))
+        change(ScreenRules.show(screens, activity: open.activity), jump: true)
     }
 
     public func decide() {
@@ -1201,14 +1213,14 @@ public final class WindowShell {
     func show(_ reply: JSONValue, of command: String, from token: SpeedInput.Token?) {
         if let session = reply["session"]?.stringValue, !session.isEmpty {
             measured(from: token, jump: true) {
-                if command == AgentsSection.needsCommand { showNeed(session) } else { showSession(session) }
+                if command == AgentsSection.needsCommand { showNeed(session, jump: true) } else { showSession(session, jump: true) }
             }
         } else if let card = reply["card"]?.stringValue, !card.isEmpty {
             measured(from: nil) { showCard(card) }
         } else if let plugin = reply["settings"]?.stringValue, !plugin.isEmpty {
             openPluginSettings?(plugin)
         } else if let page = reply["page"]?.stringValue, !page.isEmpty {
-            measured(from: nil) { showPage(page) }
+            measured(from: nil) { showPage(page, jump: true) }
         }
     }
 
@@ -1281,17 +1293,17 @@ public final class WindowShell {
         }
     }
 
-    private func showPage(_ page: String) {
+    private func showPage(_ page: String, jump: Bool = false) {
         let activity = AgentsSection.id + ":page/" + page
         if moved(activity) { return }
-        change(ScreenRules.show(screens, activity: activity))
+        change(ScreenRules.show(screens, activity: activity), jump: jump)
     }
 
-    public func show(_ activity: String) {
+    public func show(_ activity: String, jump: Bool = false) {
         if moved(activity) { return }
         if ActivityID.kind(of: activity) == .terminal, !worksHere("Terminals") { return }
         let state = activities[activity]?.state
-        change(ScreenRules.show(screens, activity: activity))
+        change(ScreenRules.show(screens, activity: activity), jump: jump)
         if state == .notStarted || state == .exited { start(activity) }
     }
 

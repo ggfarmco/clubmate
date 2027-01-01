@@ -119,6 +119,15 @@ func (p *personNeeds) addTo(activity map[string]workspaceActivity, person string
 	}
 }
 
+// takenBack reports whether the question of a notification to this person was taken back, so the notification has nothing to open.
+func (p *personNeeds) takenBack(question, person string) bool {
+	if question == "" || p.questions == nil {
+		return false
+	}
+	q, err := p.questions().Get(question, person)
+	return err == nil && q.To == person && q.State == agentsapi.QuestionWithdrawn
+}
+
 func (p *personNeeds) listed(workspace, key string) bool {
 	return slices.ContainsFunc(p.List(workspace), func(h homeNeed) bool { return keyOfNeed(h.Entry) == key })
 }

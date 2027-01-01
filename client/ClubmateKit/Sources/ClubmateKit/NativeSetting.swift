@@ -19,6 +19,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     case pairDevice
     case pairedDevices
     case usedComputers
+    case push
     case relay
     case relayKey
 
@@ -31,7 +32,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .name, .colour, .titleBar, .notifications: .thisMac
         case .terminalConfig, .ghosttyImport: .code
         case .sidebarSide, .interfaceFont, .fallbackFont, .terminalsFont, .anotherPlugin, .resetFonts, .spelling: .text
-        case .allowDevices, .openInvitation, .pairDevice, .pairedDevices, .usedComputers, .relay, .relayKey: .phone
+        case .allowDevices, .openInvitation, .pairDevice, .pairedDevices, .usedComputers, .push, .relay, .relayKey: .phone
         }
     }
 
@@ -40,6 +41,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .anotherPlugin, .resetFonts: Self.pluginFonts
         case .spelling: "Typing"
         case .relay, .relayKey: "Relay"
+        case .push: title
         case .allowDevices: SettingsPage.thisMac.title
         default: nil
         }
@@ -65,6 +67,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .pairDevice: "Invite my device"
         case .pairedDevices: "Who can use this Mac"
         case .usedComputers: "Computers I use from this Mac"
+        case .push: "Push to phone"
         case .relay: "Connect through Clubmate relay"
         case .relayKey: "Relay key"
         }
@@ -81,6 +84,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .allowDevices: "Your other devices."
         case .openInvitation: "Connects this Mac to another computer."
         case .pairDevice: "Makes a private invitation for your own phone, iPad or computer."
+        case .push: "Questions, finished turns and stopped runs"
         case .relay: "Phones reach this Mac through Clubmate’s relay when Tailscale can’t. End‑to‑end encrypted."
         default: ""
         }
@@ -104,6 +108,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .pairDevice: ["Remote", "Pair a device", "iPhone", "iPad", "QR code", "scan"]
         case .pairedDevices: ["paired devices", "revoke", "remove a device"]
         case .usedComputers: ["disconnect", "server", "remote computer"]
+        case .push: ["notifications", "alerts", "iPhone", "iPad"]
         case .relay: ["tailscale", "tunnel"]
         default: []
         }
@@ -111,7 +116,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
 
     public var safe: Bool {
         switch self {
-        case .ghosttyImport, .allowDevices, .relay, .relayKey, .resetFonts: false
+        case .ghosttyImport, .allowDevices, .push, .relay, .relayKey, .resetFonts: false
         default: true
         }
     }

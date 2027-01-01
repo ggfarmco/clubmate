@@ -334,7 +334,7 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 		r := row(l)
 		switch words[l.Card.ID].Kind {
 		case wordAsk:
-			r.Detail = l.Card.Ask
+			r.Detail = a.cardAsk(ws, l.Card)
 			r.Acts = []sdui.PartAct{{ID: partActOpen, Label: "Answer", Key: key(r.ID, "↩")}}
 		case wordBad:
 			r.Detail, r.Way = blockedWhy(l.Card), wayOut(c, l.Card, parts)

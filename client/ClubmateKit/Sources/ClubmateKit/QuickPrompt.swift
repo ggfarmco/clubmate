@@ -33,6 +33,38 @@ public struct QuickPromptScreen {
     }
 }
 
+/// A start from this field that the computer refused. Its row in the queue holds the only copy of the text.
+public struct QuickRefusal: Sendable {
+    public let id: String
+    let thought: CaptureThought
+    let reason: String
+
+    /// Nil for a request of another page: a quick entry names its session after its request.
+    public init?(id: String, session: String, text: String, reason: String) {
+        guard id.hasPrefix(Self.prefix) else { return nil }
+        let thought = CaptureThought(id: String(id.dropFirst(Self.prefix.count)), text: text, kind: .session)
+        guard thought.session == session else { return nil }
+        self.id = id
+        self.thought = thought
+        self.reason = reason
+    }
+
+    private static let prefix = "rq_"
+
+    public static func request(_ thought: CaptureThought) -> String { prefix + thought.id.lowercased() }
+}
+
+@MainActor
+public struct QuickQueue {
+    let refused: @MainActor () -> [QuickRefusal]
+    let drop: @MainActor (String) async throws -> Void
+
+    public init(refused: @escaping @MainActor () -> [QuickRefusal], drop: @escaping @MainActor (String) async throws -> Void) {
+        self.refused = refused
+        self.drop = drop
+    }
+}
+
 @MainActor
 @Observable
 public final class QuickPrompt {
@@ -48,11 +80,17 @@ public final class QuickPrompt {
     @ObservationIgnored private let screen: QuickPromptScreen
     @ObservationIgnored private var calls: Set<String> = []
     @ObservationIgnored private var again: CaptureThought?
+    @ObservationIgnored private let queue: QuickQueue?
+    /// The sessions whose page waits for the answer, and those whose page the user looked at when the refusal came.
+    @ObservationIgnored private var waits: Set<String> = []
+    @ObservationIgnored private var here: Set<String> = []
+    @ObservationIgnored private var reconciling = false
 
-    public init(store: CaptureDraftStore, caller: CaptureCaller, screen: QuickPromptScreen) {
+    public init(store: CaptureDraftStore, caller: CaptureCaller, screen: QuickPromptScreen, queue: QuickQueue? = nil) {
         self.store = store
         self.caller = caller
         self.screen = screen
+        self.queue = queue
         var restored = store.load()
         let asked = Self.asked(restored)
         restored.held += restored.queue.filter { !asked.contains($0.session) }.map { CaptureHeld($0, $0.attempted ? .unknown($0) : .unsent) }
@@ -104,6 +142,7 @@ public final class QuickPrompt {
     }
 
     public func refresh() async {
+        await reconcile()
         let screen = caller.worktree()
         if let place = await caller.place(screen) {
             known = (screen, place)
@@ -124,24 +163,57 @@ public final class QuickPrompt {
         sending = thought.session
         block = nil
         Task {
-            defer { sending = nil }
             do {
                 let made = try await put(thought)
-                guard draft.text == thought.text else { return }
-                text = ""
-                guard screen.fieldShown(), let opening = screen.open(thought.session) else { return }
-                Task { opening.done(await made()) }
+                if draft.text == thought.text {
+                    text = ""
+                    if screen.fieldShown(), let opening = screen.open(thought.session) { wait(for: made, thought.session, opening) }
+                }
             } catch {
                 block = error.localizedDescription
             }
+            sending = nil
+            await reconcile()
         }
     }
 
-    public func submit(commands: [String]) {
-        guard ready else { return }
-        block = blocked(commands)
-        guard block == nil else { return }
-        send(CaptureThought(text: draft.text, kind: .session, worktree: worktree))
+    private func wait(for made: @escaping @MainActor () async -> Bool, _ session: String, _ opening: OpeningSession) {
+        waits.insert(session)
+        Task {
+            let created = await made()
+            if !created, screen.shows(session) { here.insert(session) }
+            opening.done(created)
+            waits.remove(session)
+            await reconcile()
+            here.remove(session)
+        }
+    }
+
+    /// Gives each refused text of the queue back to the draft, and only then takes its row out of the queue.
+    public func reconcile() async {
+        guard let queue, !reconciling else { return }
+        reconciling = true
+        defer { reconciling = false }
+        var failed: Set<String> = []
+        while let refused = queue.refused().first(where: { !failed.contains($0.id) && $0.thought.session != sending && !waits.contains($0.thought.session) }) {
+            if draft.returned?.contains(refused.id) != true {
+                var next = Self.adding(refused.thought, Self.refusal(refused.reason), to: draft)
+                next.returned = (next.returned ?? []) + [refused.id]
+                draft = Self.pruned(next, sending)
+                screen.returned(here.remove(refused.thought.session) != nil, refused.reason)
+            }
+            store.settle()
+            do {
+                try await queue.drop(refused.id)
+            } catch {
+                failed.insert(refused.id)
+                continue
+            }
+            var next = draft
+            next.returned?.removeAll { $0 == refused.id }
+            if next.returned?.isEmpty == true { next.returned = nil }
+            draft = next
+        }
     }
 
     public func sendAgain(commands: [String]) {
@@ -176,6 +248,11 @@ public final class QuickPrompt {
             if !next.queue.contains(where: { $0.session == session }) { next.queue.append(Self.thought(session, held.text)) }
         }
         draft = Self.pruned(next)
+    }
+
+    /// Keeps a text of another field under “Not sent”.
+    public func hold(_ text: String) {
+        draft.held.append(CaptureHeld(text: text, kind: .session, trouble: .unsent))
     }
 
     public func discard(_ id: String) {
@@ -287,6 +364,12 @@ public final class QuickPrompt {
     }
 
     private func giveBack(_ thought: CaptureThought, _ trouble: CaptureTrouble) {
+        sending = nil
+        draft = Self.pruned(Self.adding(thought, trouble, to: draft))
+    }
+
+    /// What the user typed since then stays in the field.
+    private static func adding(_ thought: CaptureThought, _ trouble: CaptureTrouble, to draft: CaptureDraft) -> CaptureDraft {
         var next = draft
         if CaptureText.trimmed(next.text).isEmpty {
             next.text = thought.text
@@ -294,8 +377,7 @@ public final class QuickPrompt {
         } else {
             next.held.append(CaptureHeld(thought, trouble))
         }
-        sending = nil
-        draft = Self.pruned(next)
+        return next
     }
 
     private static func thought(_ session: String, _ text: String, worktree: String? = nil) -> CaptureThought {

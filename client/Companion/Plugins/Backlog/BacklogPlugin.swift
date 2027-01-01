@@ -55,9 +55,11 @@ private struct BacklogRoot: View {
     var body: some View {
         ScreenRoot(context: context, route: CompanionKit.ScreenRoute.backlogList)
             .tabRootChrome(context, title: "Backlog") {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("New Task", systemImage: "plus") { BacklogPlugin.startNew(context) }
-                        .disabled(context.shownWorkspace == nil || !context.connection.canWrite)
+                if context.offers(BacklogCommand.add) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("New Task", systemImage: "plus") { BacklogPlugin.startNew(context) }
+                            .disabled(context.shownWorkspace == nil || !context.connection.canWrite)
+                    }
                 }
             }
     }
@@ -86,9 +88,11 @@ private struct BacklogEmptyDetail: View {
                 Text("Pick a task to read it, start it or mark it done.")
             }
         } actions: {
-            Button("New task") { BacklogPlugin.startNew(context) }
-                .buttonStyle(.glassProminent)
-                .disabled(workspace == nil || !context.connection.canWrite)
+            if context.offers(BacklogCommand.add) {
+                Button("New task") { BacklogPlugin.startNew(context) }
+                    .buttonStyle(.glassProminent)
+                    .disabled(workspace == nil || !context.connection.canWrite)
+            }
         }
         .onChange(of: context.navigation.workspaceKey, initial: true) { show() }
         .onChange(of: host.outbox != nil) { show() }

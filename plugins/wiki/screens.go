@@ -127,7 +127,7 @@ func (w *wiki) listScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 	if len(l.ws.Folders) == 0 {
 		return sdui.Screen{Tree: sdui.Empty(noFoldersText), Meta: meta}, nil
 	}
-	d := sidebarData{Projects: l.listed, Query: strings.TrimSpace(r.Params["search"]), Now: w.now()}
+	d := sidebarData{Projects: l.listed, Query: strings.TrimSpace(r.Params["search"]), Now: w.now(), Reader: readerOf(ctx)}
 	if pluginsdk.AskedBy(ctx) == "" {
 		// The marks of opened pages are the owner's.
 		d.New = newToYou(l.rows, w.readState(ctx, r.WorkspaceID))
@@ -154,7 +154,7 @@ func (w *wiki) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 		return sdui.Screen{}, err
 	}
 	if len(l.rows) == 0 && r.Params["page"] == "" {
-		return sdui.Screen{Tree: noPagesView(l.empty(), len(l.ws.Folders) > 0)}, nil
+		return sdui.Screen{Tree: noPagesView(l.empty(), len(l.ws.Folders) > 0 && !readerOf(ctx).reads)}, nil
 	}
 	d, s, err := w.pageData(ctx, l, r.Params["page"])
 	if err != nil {

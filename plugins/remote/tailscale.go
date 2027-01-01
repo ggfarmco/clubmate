@@ -14,6 +14,7 @@ import (
 const (
 	modelLaptop  = "laptop"
 	modelDesktop = "desktop"
+	modelServer  = "server"
 )
 
 const (
@@ -122,6 +123,9 @@ func computerName(ctx context.Context) string {
 }
 
 func computerModel(ctx context.Context) string {
+	if runtime.GOOS == "linux" {
+		return modelServer
+	}
 	ctx, cancel := context.WithTimeout(ctx, tailscaleTimeout)
 	defer cancel()
 	out, _ := exec.CommandContext(ctx, "pmset", "-g", "batt").Output()

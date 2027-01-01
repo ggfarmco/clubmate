@@ -31,7 +31,7 @@ var notInherited = map[string]string{
 	"Status": ofMoment, "Stopping": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
 	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "QuestionAt": ofMoment, "MayAsk": ofMoment, "AskVerdict": ofMoment, "EndWords": ofMoment, "ParkedDocs": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "BrowserSince": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,
-	"secretCards": ofMoment, "unsaved": ofMoment, "stop": ofMoment, "after": ofMoment, "stuck": ofItself, "ownerAsked": ofItself,
+	"secretCards": ofMoment, "unsaved": ofMoment, "stop": ofMoment, "unanswered": ofItself, "checks": ofMoment, "after": ofMoment, "stuck": ofItself, "ownerAsked": ofItself,
 	"AgentSessionID": ofProcess, "Mode": ofProcess, "ModeLabel": ofProcess, "ModelID": ofProcess, "ModelName": ofProcess, "EffortName": ofProcess,
 	"Hooked": ofProcess, "Route": ofProcess, "Suspended": ofProcess, "AuthWait": ofProcess, "SignIn": ofProcess, "StartNotice": ofProcess,
 	"FirstMode": ofBegin, "StepModel": ofBegin,

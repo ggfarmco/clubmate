@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/secrets/sign"
@@ -51,6 +52,8 @@ var (
 	errName        = errors.New("name: use upper case letters, digits and _, 2 to 64 characters, for example GH_TOKEN")
 	errScope       = errors.New("say where the secret works: allWorkspaces true, or scope with at least one workspace id")
 	errNeedValue   = errors.New("value is required")
+	errTwoValues   = errors.New("give value or valueBytes, not both")
+	errNotText     = errors.New("the value is not text: only a secret of the kind file keeps binary data; nothing was changed")
 	errKindChange  = errors.New("the kind of a secret does not change: add a new secret")
 	errTarget      = errors.New("target is required: the name that macOS has")
 	errNoTargetArg = errors.New("target is only for the kind reference")
@@ -104,6 +107,7 @@ type setInput struct {
 	Name          string    `json:"name"`
 	Kind          string    `json:"kind"`
 	Value         *string   `json:"value"`
+	ValueBytes    []byte    `json:"valueBytes"`
 	Note          *string   `json:"note"`
 	Policy        string    `json:"policy"`
 	Scope         *[]string `json:"scope"`
@@ -230,6 +234,9 @@ func (p *plugin) set(ctx context.Context, in setInput) (setReply, error) {
 			return setReply{}, err
 		}
 	}
+	if err := in.readBytes(cmp.Or(old.Kind, in.Kind)); err != nil {
+		return setReply{}, err
+	}
 	next, err := in.merge(old, exists)
 	if err != nil {
 		return setReply{}, err
@@ -306,6 +313,24 @@ func changes(old, next Secret, replaced bool) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+// readBytes makes the value from raw bytes: a file keeps each one, a text loses the line end that a shell adds.
+func (in *setInput) readBytes(kind string) error {
+	switch {
+	case in.ValueBytes == nil:
+		return nil
+	case in.Value != nil:
+		return errTwoValues
+	}
+	v := string(in.ValueBytes)
+	if kind != kindFile {
+		if v = strings.TrimSuffix(v, "\n"); !utf8.ValidString(v) {
+			return errNotText
+		}
+	}
+	in.Value = &v
+	return nil
 }
 
 func (in setInput) merge(old Secret, exists bool) (Secret, error) {
@@ -478,7 +503,9 @@ func (in setInput) mergeFile(s *Secret, exists bool) error {
 	if err := errors.Join(in.mergePolicy(s), in.mergeEnvName(s), in.needsValue(exists)); err != nil || in.Value == nil {
 		return err
 	}
-	s.File = ""
+	if in.ValueBytes == nil {
+		s.File = ""
+	}
 	if name := filepath.Base(in.file); in.file != "" && len(name) <= maxFileName {
 		s.File = name
 	}

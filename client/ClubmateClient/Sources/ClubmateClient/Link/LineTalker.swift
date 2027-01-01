@@ -64,22 +64,18 @@ struct LineTalker: CheckTalker {
         }
         let dial = try dial.get()
         guard dial.access.probe, let key = dial.key else { throw LinkFailure.unknownKey }
-        let timeout: Duration = if case .relay = route { LineDial.relayTimeout } else { ConnectionCheck.streamTimeout }
-        let seconds = Int(timeout.components.seconds)
-        // No step before this one reached an HTTPS address, so silence there does not mean a connection.
-        let nothing: LinkFailure = if case .host(let host) = route, dial.policy.https(host) != nil { .noAnswer(seconds) } else { .silent(seconds) }
-        return try await within(timeout, or: nothing) {
-            let response: WebSocketChannel.Answer
-            switch route {
-            case .host(let host):
-                let url = try await dial.policy.endpoint(host, port: dial.port, probe: dial.resolver)
-                response = try await WebSocketChannel.call(url, key: key, inner: dial.access.request)
-            case .relay(let tunnel):
-                response = try await tunnel.protectedCall(dial.access.request)
-            case .local: throw LinkFailure.noAddress
+        switch route {
+        case .host(let host):
+            // No step before this one reached an HTTPS address, so silence there does not mean a connection.
+            let https = dial.policy.https(host) != nil
+            return try await LineDial.reaching(host, port: dial.port, policy: dial.policy, probe: dial.resolver, silent: { https ? .noAnswer($0) : .silent($0) }) { url in
+                try dial.checked(await WebSocketChannel.call(url, key: key, inner: dial.access.request))
             }
-            try dial.access.accept(response.1)
-            return try Self.result(response.0)
+        case .relay(let tunnel):
+            return try await within(LineDial.relayTimeout, or: .silent(Int(LineDial.relayTimeout.components.seconds))) {
+                try dial.checked(await tunnel.protectedCall(dial.access.request))
+            }
+        case .local: throw LinkFailure.noAddress
         }
     }
 
@@ -95,8 +91,15 @@ struct LineTalker: CheckTalker {
             guard frame.step == "events", let plugins = frame.plugins else { return Talk(failure: .computerTooOld) }
             return Talk(plugins: plugins)
         case "appTooOld": throw LinkFailure.appTooOld
-        case "coreSilent": return Talk(failure: .other("Clubmate's core didn't answer."))
+        case "coreSilent": return Talk(failure: .farCoreSilent)
         default: throw LinkFailure.closed
         }
+    }
+}
+
+extension LineDial {
+    fileprivate func checked(_ answer: WebSocketChannel.Answer) throws -> LineTalker.Talk {
+        try access.accept(answer.1)
+        return try LineTalker.result(answer.0)
     }
 }

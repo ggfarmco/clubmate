@@ -169,6 +169,7 @@ func (a *app) postAndWake(ctx context.Context, ws string, c Card, post Entry, ta
 
 func (a *app) postOnce(ctx context.Context, ws string, c Card, post Entry, targets []wakeTarget, request string, pause bool) (*threadPostReply, []heldWake, error) {
 	defer a.postingOn(c.ID)()
+	post.Kind, post.By = entryPost, actorOf(ctx)
 	if old, ok := a.postedTwice(ws, c.ID, request, post); ok {
 		return newPostReply(old), nil, nil
 	}
@@ -177,7 +178,6 @@ func (a *app) postOnce(ctx context.Context, ws string, c Card, post Entry, targe
 			return nil, nil, err
 		}
 	}
-	post.Kind, post.By = entryPost, actorOf(ctx)
 	if len(targets) > 0 {
 		if err := mayWake(ctx, "Waking "+a.targetNames(ws, c, targets)); err != nil {
 			post.NoWake, targets, pause = "Posted. "+err.Error(), nil, false
@@ -307,7 +307,7 @@ func (a *app) postedTwice(ws, card, request string, post Entry) (Entry, bool) {
 		if d.Request != request || a.now().Sub(d.At) >= postTwice {
 			continue
 		}
-		if e, ok := a.postOf(ws, card, d.Post); ok && e.Text == post.Text {
+		if e, ok := a.postOf(ws, card, d.Post); ok && e.Text == post.Text && e.By == post.By {
 			return e, true
 		}
 	}

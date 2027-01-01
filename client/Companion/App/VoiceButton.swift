@@ -41,11 +41,13 @@ struct ComposerMic: View {
     var body: some View {
         if let target = into == nil ? navigation.assistantTarget(model) : navigation.voiceTarget(model) {
             VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.link.state == .online, into: into)
+                .environment(\.computerWord, model.connection(target.computer)?.computer.word ?? "computer")
         }
     }
 }
 
 struct VoiceButton: View {
+    @Environment(\.computerWord) private var computer
     static let inComposer: CGFloat = 44
     static let inBar: CGFloat = 44
     static let hintFor = Duration.seconds(2)
@@ -82,11 +84,11 @@ struct VoiceButton: View {
             press: { if enabled { voice.press(at: ProcessInfo.processInfo.systemUptime, into: into) } },
             release: { if enabled { voice.release(at: ProcessInfo.processInfo.systemUptime) } }
         ))
-        .accessibilityLabel(voice.active ? "Stop listening" : enabled ? label : "\(label), Mac offline")
+        .accessibilityLabel(voice.active ? "Stop listening" : enabled ? label : "\(label), \(computer) offline")
         .accessibilityAction { if enabled { voice.active ? voice.finish() : voice.begin(into: into) } }
         .overlay(alignment: bar ? .bottomTrailing : .bottomLeading) {
             if hint > 0 {
-                Text("Mac offline")
+                Text(computer.capitalized + " offline")
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
                     .padding(.horizontal, 12)

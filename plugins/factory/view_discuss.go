@@ -283,7 +283,7 @@ func (a *app) discussForm(ws, id string, c Card, r Request, mac bool) sdui.Node 
 		rows = []sdui.Node{sdui.StrongText("Discuss " + talk.Number + " with a new agent"), sdui.Text(line)}
 		rows = append(rows, agentpick.FormRows(cat, talk.Pick)...)
 		rows = append(rows, sdui.WithLines(sdui.TextField(talk.Field, "", agentpick.TalkHint), 3))
-		submit := sdui.Event(actionDiscuss)
+		submit := titledEvent(actionDiscuss, agentsapi.LabelDiscuss, "start a discussion")
 		submit.Value = agentpick.FormValue(cat)
 		submit.Offline = sdui.OfflineRefuse
 		send.On = map[string]sdui.Action{sdui.OnTap: submit}

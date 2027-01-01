@@ -5,10 +5,21 @@ import UserNotifications
 import CompanionKit
 
 @MainActor
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {
     private static let log = Logger(subsystem: "com.clubmate.companion", category: "push")
 
     private var token: PushToken?
+    /// ⌘F when no view is the first responder, as after a launch or a page change. The system's own Find ends its way here.
+    var finds: () -> VisibleFinds? = { nil }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(find(_:)) ? finds()?.front != nil : super.canPerformAction(action, withSender: sender)
+    }
+
+    override func find(_ sender: Any?) {
+        finds()?.front?.show()
+    }
+
     var registered: ((PushToken) -> Void)? {
         didSet { if let token { registered?(token) } }
     }

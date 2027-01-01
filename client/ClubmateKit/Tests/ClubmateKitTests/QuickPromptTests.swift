@@ -8,7 +8,6 @@ import ClubmateProtocol
 final class QuickPromptTests: XCTestCase {
     private var started: [JSONValue?] = []
     private var revealed: [String] = []
-    private var returned = false
     private var delay = Duration.milliseconds(600)
     private var found: [JSONValue] = []
 
@@ -22,13 +21,9 @@ final class QuickPromptTests: XCTestCase {
         XCTAssertTrue(editor.files.isEmpty)
     }
 
-    func testLateStartOpensTheSessionOnceAndEmptiesTheField() async throws {
-        let prompt = quickPrompt(try defaults())
-        prompt.text = "Fix the build"
-        prompt.submit(commands: ["agents.new"])
-        await wait { self.returned }
+    func testOldDraftSendsAgainOnce() async throws {
+        let prompt = quickPrompt(try oldDraft("Fix the build"))
         XCTAssertEqual(prompt.text, "Fix the build")
-
         prompt.sendAgain(commands: ["agents.new"])
         await wait { !self.revealed.isEmpty }
         XCTAssertEqual(started, revealed.map { .string($0) })
@@ -36,20 +31,32 @@ final class QuickPromptTests: XCTestCase {
         XCTAssertEqual(prompt.phase, .writing)
     }
 
-    func testTextEditedAfterARestartStaysWhenTheSessionTurnsUp() async throws {
-        delay = .seconds(5)
-        let defaults = try defaults()
-        let first = quickPrompt(defaults)
-        first.text = "Fix the build"
-        first.submit(commands: ["agents.new"])
-        await wait { self.returned }
-
+    func testOldDraftOpensItsSessionAndKeepsTheTextEditedSince() async throws {
+        let defaults = try oldDraft("Fix the build")
         quickPrompt(defaults).text = "Fix the build and the tests"
         let last = quickPrompt(defaults)
-        found = started.compactMap { $0 }.map { .object(["id": $0]) }
+        guard case .silent(let session) = last.phase else { return XCTFail("no old session") }
+        found = [.object(["id": .string(session)])]
         await last.refresh()
-        XCTAssertEqual(revealed.count, 1)
+        XCTAssertEqual(revealed, [session])
+        XCTAssertTrue(started.isEmpty)
         XCTAssertEqual(last.text, "Fix the build and the tests")
+    }
+
+    func testRefusedTextReturnsOnceAlsoAfterAStopBeforeItsRowGoes() async throws {
+        let defaults = try defaults()
+        let thought = CaptureThought(text: "First", kind: .session)
+        var rows = [try XCTUnwrap(QuickRefusal(id: QuickRefusal.request(thought), session: thought.session, text: "First", reason: "No room"))]
+        await quickPrompt(defaults, QuickQueue(refused: { rows }, drop: { _ in throw CancellationError() })).reconcile()
+        XCTAssertEqual(rows.count, 1)
+
+        let next = quickPrompt(defaults, QuickQueue(refused: { rows }, drop: { id in rows.removeAll { $0.id == id } }))
+        XCTAssertEqual(next.text, "First")
+        XCTAssertEqual(next.trouble, "No room")
+        await next.reconcile()
+        XCTAssertTrue(rows.isEmpty)
+        XCTAssertTrue(next.draft.held.isEmpty)
+        XCTAssertNil(next.draft.returned)
     }
 
     func testQueueFailureAndTypingWhileStartingKeepTheDraft() async throws {
@@ -117,7 +124,19 @@ final class QuickPromptTests: XCTestCase {
         return defaults
     }
 
-    private func quickPrompt(_ defaults: UserDefaults) -> QuickPrompt {
+    /// What a build before the common queue left: the text went out, and no answer came.
+    private func oldDraft(_ text: String) throws -> UserDefaults {
+        let defaults = try defaults()
+        var thought = CaptureThought(text: text, kind: .session), draft = CaptureDraft()
+        thought.attempted = true
+        draft.text = text
+        draft.trouble = .unknown(thought)
+        draft.queue = [thought]
+        CaptureDraftStore(defaults: defaults, workspace: "w").save(draft)
+        return defaults
+    }
+
+    private func quickPrompt(_ defaults: UserDefaults, _ queue: QuickQueue? = nil) -> QuickPrompt {
         let caller = CaptureCaller(run: { call in
             guard call.id == "agents.new" else { return .success(.array(self.found)) }
             self.started.append(call.args["session"])
@@ -128,9 +147,9 @@ final class QuickPromptTests: XCTestCase {
             open: { _ in nil },
             shows: { _ in true },
             fieldShown: { true },
-            returned: { _, _ in self.returned = true },
+            returned: { _, _ in },
             reveal: { self.revealed.append($0) }
-        ))
+        ), queue: queue)
     }
 
     private func wait(_ done: () -> Bool) async {

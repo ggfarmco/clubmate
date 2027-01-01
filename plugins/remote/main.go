@@ -173,6 +173,9 @@ type deviceView struct {
 	Push      bool      `json:"push"`
 	Macs      []macInfo `json:"macs"`
 	App       *phoneApp `json:"app,omitempty"`
+	// Person and Role are of the device of a guest: whose it is, and what they may do here.
+	Person string `json:"person,omitempty"`
+	Role   string `json:"role,omitempty"`
 }
 
 type enableArgs struct {
@@ -305,6 +308,7 @@ func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_
 
 // start opens the doors after everything behind them is in place.
 func (a *app) start() {
+	a.srv.resumeRevokes()
 	if err := a.tun.load(a.ctx); err != nil {
 		logf("load tunnel: %v", err)
 	}
@@ -436,7 +440,7 @@ func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error
 		a.cancelPair(ctx)
 		return nil, nil
 	case "remote.devices":
-		return a.devices(), nil
+		return a.named(ctx, cmd.By), nil
 	case "remote.revoke":
 		var args revokeArgs
 		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
@@ -552,10 +556,22 @@ func (a *app) cancelPair(ctx context.Context) {
 	_ = a.srv.syncTickets(ctx)
 }
 
-// rotate waits for a change of a device: both name the current machine key.
+// rotate makes a new machine key. An open change of a device names the old key, so it ends first.
+// TryLock lets other devices go on meanwhile: a waiting Lock would stop them all behind one silent call.
 func (a *app) rotate(ctx context.Context) error {
-	a.srv.pairMu.Lock()
-	defer a.srv.pairMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, rotateWait)
+	defer cancel()
+	wait, stop := context.WithTimeout(ctx, rotateWait/2)
+	defer stop()
+	for !a.srv.changes.TryLock() {
+		if !pluginsdk.Sleep(wait, rotatePoll) {
+			return errChanging
+		}
+	}
+	defer a.srv.changes.Unlock()
+	if a.srv.changing() {
+		return errChanging
+	}
 	return a.tun.rotate(ctx)
 }
 
@@ -732,6 +748,7 @@ func (a *app) rescanLoop(ctx context.Context) {
 		enabled := a.enabled
 		a.mu.Unlock()
 		a.bus.ensure(ctx, a.host)
+		a.srv.resumeRevokes()
 		if !enabled {
 			continue
 		}
@@ -881,6 +898,50 @@ func (a *app) devices() []deviceView {
 		out = append(out, a.viewOf(d))
 	}
 	return out
+}
+
+// named is devices with whose each one is. A core that does not answer leaves the names out: the list has to open, so that a device can be revoked.
+func (a *app) named(ctx context.Context, by contract.Subject) []deviceView {
+	out, list := a.devices(), a.srv.devices.list()
+	guests := map[string]string{}
+	for _, d := range list {
+		if d.guest() {
+			guests[d.ID] = d.Person
+		}
+	}
+	if len(guests) == 0 {
+		return out
+	}
+	names, access := a.guests(ctx, by)
+	for i := range out {
+		if id := guests[out[i].ID]; id != "" {
+			out[i].Person, out[i].Role = cmp.Or(names[id], "A guest"), guestRole(access[id])
+		}
+	}
+	return out
+}
+
+// guests reads the people of each workspace: their names, and their access.
+func (a *app) guests(ctx context.Context, by contract.Subject) (map[string]string, map[string][]contract.Grant) {
+	ctx, cancel := context.WithTimeout(ctx, guestsWait)
+	defer cancel()
+	names, access := map[string]string{}, map[string][]contract.Grant{}
+	spaces, err := a.srv.backend.Workspaces(ctx)
+	for _, ws := range spaces {
+		var list contract.InviteList
+		if list, err = askOnce[contract.InviteList](ctx, a.srv.ask, contract.MethodInviteList, contract.InviteListParams{By: &by, Workspace: ws.ID}); err != nil {
+			break
+		}
+		for _, p := range list.People {
+			names[p.ID] = p.Name
+			access[p.ID] = append(access[p.ID], p.Access)
+		}
+	}
+	if err != nil {
+		logEvent("devices", "step", "people", "err", err.Error())
+		clear(access)
+	}
+	return names, access
 }
 
 func (a *app) viewOf(d device) deviceView {

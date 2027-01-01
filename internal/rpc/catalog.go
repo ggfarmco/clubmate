@@ -13,6 +13,8 @@ import (
 type catalogParams struct {
 	IfTag     *string `json:"ifTag"`
 	Workspace string  `json:"workspace"`
+	// Failed asks for the commands of a plugin that crashed for good too: one who runs a command by name hears why it cannot run.
+	Failed bool `json:"failed"`
 }
 
 type catalogReply struct {
@@ -22,12 +24,12 @@ type catalogReply struct {
 
 // Validate the current list, including changes while the device was away.
 // A tag never grants access and the core keeps no per-device history.
-func catalogMethod[T any](s *Server, list func(ctx context.Context, workspaceID string) ([]T, error)) handlerFunc {
+func catalogMethod[T any](s *Server, list func(ctx context.Context, p catalogParams) ([]T, error)) handlerFunc {
 	return method(func(ctx context.Context, p catalogParams) (any, error) {
 		if l := lineFrom(ctx); p.Workspace != "" && l != nil && !s.seesWorkspace(l.who().Person, p.Workspace) {
 			return nil, errNoWorkspace
 		}
-		items, err := list(ctx, p.Workspace)
+		items, err := list(ctx, p)
 		if err != nil || p.IfTag == nil {
 			return items, err
 		}

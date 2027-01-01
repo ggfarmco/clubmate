@@ -64,6 +64,8 @@ type phoneApp struct {
 type deviceStore struct {
 	kv  kvStore
 	now func() time.Time
+	// revokes are the revokes that the core has not confirmed. Such a pairing never comes into the index.
+	revokes *revokeList
 
 	writeMu sync.Mutex
 	saveMu  sync.Mutex
@@ -73,7 +75,7 @@ type deviceStore struct {
 }
 
 func newDeviceStore(kv kvStore, now func() time.Time) *deviceStore {
-	return &deviceStore{kv: kv, now: now, saved: map[string]time.Time{}}
+	return &deviceStore{kv: kv, now: now, revokes: &revokeList{}, saved: map[string]time.Time{}}
 }
 
 // index takes the pairings that the core returned with a verified computer, also after a new machine key.
@@ -82,6 +84,9 @@ func (s *deviceStore) index(machine string, list []contract.DeviceBinding) {
 	defer s.mu.Unlock()
 	next := make([]device, 0, len(list))
 	for _, b := range list {
+		if s.revokes.names(b) {
+			continue
+		}
 		d := device{ID: b.Device, Generation: b.Generation}
 		if i := slices.IndexFunc(s.devices, d.same); i >= 0 {
 			d = s.devices[i]

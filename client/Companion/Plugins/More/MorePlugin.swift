@@ -86,42 +86,45 @@ private struct MoreSectionsList: View {
             QueueSection(now: now)
             OfflineRow(connection: context.connection)
             BeforeUpdateRow()
-            if has(ScreenRoute.people) {
-                let destination = Destination(route: ScreenRoute.people, params: [:])
-                let selected = context.navigation.layout != .compact && context.navigation.isTop(destination)
+            Group {
+                if has(ScreenRoute.people) {
+                    let destination = Destination(route: ScreenRoute.people, params: [:])
+                    let selected = context.navigation.layout != .compact && context.navigation.isTop(destination)
+                    Section {
+                        Button {
+                            context.navigation.setPath([StackEntry(destination)], tab: .more)
+                        } label: {
+                            HStack(spacing: 12) {
+                                RowIcon(systemImage: "person.2", tint: selected ? .accentColor : nil)
+                                Text("People")
+                                Spacer(minLength: 8)
+                                RowChevron()
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                        }
+                        .foregroundStyle(Color.primary)
+                        .columnRow(selected: selected)
+                        .accessibilityIdentifier("more.people")
+                    }
+                }
                 Section {
-                    Button {
-                        context.navigation.setPath([StackEntry(destination)], tab: .more)
-                    } label: {
+                    ForEach(sections) { section in
+                        let selected = context.navigation.layout != .compact && context.navigation.selected(.more) == section.id
                         HStack(spacing: 12) {
-                            RowIcon(systemImage: "person.2", tint: selected ? .accentColor : nil)
-                            Text("People")
+                            RowIcon(systemImage: section.icon, tint: selected ? .accentColor : nil)
+                            Text(section.title)
+                                .wholeText()
                             Spacer(minLength: 8)
                             RowChevron()
                         }
                         .frame(minHeight: 44)
-                        .contentShape(.rect)
+                        .tag(section.id)
+                        .columnRow(selected: selected)
                     }
-                    .foregroundStyle(Color.primary)
-                    .columnRow(selected: selected)
-                    .accessibilityIdentifier("more.people")
                 }
             }
-            Section {
-                ForEach(sections) { section in
-                    let selected = context.navigation.layout != .compact && context.navigation.selected(.more) == section.id
-                    HStack(spacing: 12) {
-                        RowIcon(systemImage: section.icon, tint: selected ? .accentColor : nil)
-                        Text(section.title)
-                            .wholeText()
-                        Spacer(minLength: 8)
-                        RowChevron()
-                    }
-                    .frame(minHeight: 44)
-                    .tag(section.id)
-                    .columnRow(selected: selected)
-                }
-            }
+            .dimmed(context.connection)
             ThisMacSection(context: context)
         }
         .columnList()
@@ -133,10 +136,13 @@ private struct MoreSectionsList: View {
         .overlay {
             if ui.sections.isEmpty, let failure = ui.failure {
                 ContentUnavailableView("Can't Load Sections", systemImage: "exclamationmark.triangle", description: Text(failure))
+            } else if ui.sections.isEmpty, context.connection.isCut {
+                // The Offline row over People and This Mac says it.
+                EmptyView()
             } else if ui.sections.isEmpty {
                 ProgressView()
             } else if sections.isEmpty, !has(ScreenRoute.people) {
-                ContentUnavailableView("Nothing Else Here", systemImage: "ellipsis.circle", description: Text("Plugins with their own screens on the Mac show here."))
+                ContentUnavailableView("Nothing Else Here", systemImage: "ellipsis.circle", description: Text("Plugins with their own screens on the \(context.connection.computer.word) show here."))
             }
         }
     }
@@ -171,7 +177,7 @@ private struct ThisMacSection: View {
                 HStack(spacing: 12) {
                     RowIcon(systemImage: "desktopcomputer", tint: selected ? .accent : nil)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("This Mac")
+                        Text("This \(context.connection.computer.word)")
                         subtitle
                             .font(.subheadline)
                             .foregroundStyle(Color.captionInk)

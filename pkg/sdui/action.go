@@ -35,13 +35,15 @@ const (
 )
 
 type Action struct {
-	Do         string         `json:"do"`
-	Action     string         `json:"action,omitempty"`
-	Value      any            `json:"value,omitempty"`
-	Target     any            `json:"target,omitempty"`
-	Offline    string         `json:"offline,omitempty"`
-	Title      any            `json:"title,omitempty"`
-	Confirm    any            `json:"confirm,omitempty"`
+	Do      string `json:"do"`
+	Action  string `json:"action,omitempty"`
+	Value   any    `json:"value,omitempty"`
+	Target  any    `json:"target,omitempty"`
+	Offline string `json:"offline,omitempty"`
+	Title   any    `json:"title,omitempty"`
+	Confirm any    `json:"confirm,omitempty"`
+	// Cant is what a refused press could not do, as it reads after "Can't": "mark this task as done". Without it the client takes the label.
+	Cant       any            `json:"cant,omitempty"`
 	Secret     bool           `json:"secret,omitempty"`
 	Optimistic []OptimisticOp `json:"optimistic,omitempty"`
 	State      string         `json:"state,omitempty"`
@@ -74,6 +76,11 @@ func Event(action string) Action {
 
 func Push(route string, params map[string]any, title any) Action {
 	return Action{Do: DoPush, Route: route, Params: params, Title: title}
+}
+
+func WithCant(a Action, phrase string) Action {
+	a.Cant = phrase
+	return a
 }
 
 func Seq(steps ...Action) Action {

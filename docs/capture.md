@@ -6,14 +6,14 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 
 ⌥⌘N (File › Quick Session, "Quick session" in ⌘K) opens the field over any screen, also over a terminal and nvim. Start shows the same field with the same draft, and Continue under it: the session, the task and the wiki page the user opened last (nothing opened: no rows). ⌥⌘N on Start puts the keys in that field and opens no second one. The keys are in `docs/shortcuts.md` § Quick session.
 
-- **↩ starts a session** with the whole text as its first message: `agents.new {prompt, worktree, session}`. The client makes the id (`agt_` and 16 hex digits). The line under the text names the worktree and the agent, from `agents.place` for the worktree on screen; with no answer yet the line is empty and the session starts in the worktree on screen at ↩. The page of the new session opens at once, as with ⌘N, and stays while the session is still being made or the message waits for the other computer.
+- **↩ starts a session** with the whole text as its first message: `agents.new {prompt, worktree, session}`. The client makes the id (`agt_` and 16 hex digits). The line under the text names the worktree and the agent, from `agents.place` for the worktree on screen; with no answer yet the line is empty and the session starts in the worktree on screen at ↩. In a workspace of another computer they come from the New Session form (`agents.new`), read only. Without the right to start a session there is no field, and ⌥⌘N says why. The page of the new session opens at once, as with ⌘N, and stays while the session is still being made or the message waits for the other computer.
 - **The message goes through the outbox** of the client: the field is empty as soon as the message is on the disk, and the same request id goes out again after a lost answer or a restart, so a session never starts twice.
 - **It needs the core and the Agents plugin**, not the Capture plugin. While one of them does not answer, the message waits in the outbox.
 - **The draft** is one per workspace (`captureDraft.<workspace>` in the app's defaults). It survives a restart and is removed with the workspace.
 
 | What happened | What the user sees |
 |---|---|
-| The start is refused | the page before comes back; the text is in Queued in the status bar |
+| The start is refused | the page before comes back, and the field opens with the text and the reason. Text typed since stays; the refused text goes to "Not sent" with Put back. It also comes back after a restart. When it is not known whether the start ran, the text stays in Queued |
 | The computer is offline | the page of the new session stays, with Queued in the status bar; the session starts when the computer is back |
 | The message cannot be written to the disk | the text stays in the field with the reason |
 | Thoughts that an older version did not send are there | "Not sent" with Put back and ×; nothing is sent by itself. A row whose session was started after all goes away when the field looks for it again |

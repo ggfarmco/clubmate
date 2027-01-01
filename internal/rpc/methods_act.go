@@ -63,14 +63,14 @@ func (s *Server) uiAct(ctx context.Context, wire wireActParams) (json.RawMessage
 		p.Agent, p.Caller = false, ""
 	}
 	by, through := s.actor(ctx, asked{By: p.By, Own: p.Own, Caller: p.Caller, Agent: p.Agent})
-	act, named := def.Actions[p.Action]
-	right := cmp.Or(act.Right, def.Right)
+	act, named := def.Action(p.Action)
+	right := act.Right
 	if !named && def.Right != "" {
 		right = contract.RightOwner // what plugin.json does not name is open to the owner alone
 	}
 	asks := demand{
 		what:  fmt.Sprintf("action %q of %s", p.Action, p.Route),
-		doing: act.Doing, right: right, needs: slices.Concat(def.Needs, act.Needs), on: cmp.Or(act.On, def.On),
+		doing: act.Doing, right: right, needs: slices.Concat(def.Needs, act.Needs), on: act.On,
 	}
 	at := site{workspace: p.WorkspaceID, app: def.Scope == sdui.ScopeApp, ids: inParams(p.Params)}
 	if by.Person != contract.PersonOwner {

@@ -25,6 +25,8 @@ const (
 func liveHarness(t *testing.T) (*testutil.PluginHarness, string) {
 	t.Helper()
 	h := testutil.NewPluginHarness(t, testutil.BuildPluginDir(t, "clubmate/internal/testutil/plugins/live", "internal/testutil/plugins/live/plugin.json"))
+	// The core resets the screens that were opened while the plugin started.
+	testutil.Eventually(t, func() bool { return h.Control.Running("live") }, waitLive)
 	return h, h.CreateWorkspace(t, "one").ID
 }
 

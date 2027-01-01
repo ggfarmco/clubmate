@@ -316,7 +316,7 @@ func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path st
 	if err != nil {
 		return nil, err
 	}
-	return readResult{Path: abs, Title: doc.Title, HTML: doc.HTML, Rev: rev, Kind: kind}, nil
+	return readResult{Path: abs, Title: titleOf(doc, abs, d.fileName(ws.ID, abs)), HTML: doc.HTML, Rev: rev, Kind: kind}, nil
 }
 
 func (d *docs) absolute(ws contract.Workspace, sessions sessionsFn, session, path string) string {

@@ -52,7 +52,7 @@ func usedFields(a Action) []string {
 		set  bool
 	}{
 		{"action", a.Action != ""}, {"value", a.Value != nil}, {"target", a.Target != nil}, {"offline", a.Offline != ""},
-		{"title", a.Title != nil}, {"confirm", a.Confirm != nil}, {"secret", a.Secret}, {"optimistic", len(a.Optimistic) > 0},
+		{"title", a.Title != nil}, {"confirm", a.Confirm != nil}, {"cant", a.Cant != nil}, {"secret", a.Secret}, {"optimistic", len(a.Optimistic) > 0},
 		{"state", a.State != ""}, {"route", a.Route != ""}, {"params", len(a.Params) > 0}, {"kind", a.Kind != ""},
 		{"then", a.Then != nil}, {"steps", len(a.Steps) > 0},
 	} {
@@ -96,7 +96,7 @@ func (c *compiler) event(a Action, item bool, out map[string]any) error {
 	for _, p := range []struct {
 		v   any
 		key string
-	}{{a.Target, "target"}, {a.Title, "title"}, {a.Confirm, "confirm"}} {
+	}{{a.Target, "target"}, {a.Title, "title"}, {a.Confirm, "confirm"}, {a.Cant, "cant"}} {
 		if err := c.optionalPlace(p.v, TypeString, item, out, p.key); err != nil {
 			return err
 		}
@@ -167,6 +167,9 @@ func (c *compiler) navigate(a Action, item bool, out map[string]any) error {
 			return err
 		}
 		out["params"] = params
+	}
+	if err := c.optionalPlace(a.Cant, TypeString, item, out, "cant"); err != nil {
+		return err
 	}
 	return c.optionalPlace(a.Title, TypeString, item, out, "title")
 }

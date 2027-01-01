@@ -728,7 +728,7 @@ func modeWord(agentID, mode string, modes []harness.Mode) string {
 }
 
 func failureButton(sid string, act failureAction) sdui.Node {
-	return sdui.WithAction(sdui.Button(sid+"/"+act.ID, act.Label, act.Icon), act.action)
+	return forPrompter(sdui.WithAction(sdui.Button(sid+"/"+act.ID, act.Label, act.Icon), act.action))
 }
 
 // queueView builds the row of each message once, for the waiting node and for the clients that do not know it.

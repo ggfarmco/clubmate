@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/docext"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/cardcall"
@@ -95,6 +96,7 @@ type sidebarData struct {
 	Now      time.Time
 	Query    string
 	Hits     []hitRow
+	Reader   reader
 }
 
 type pageScreenData struct {
@@ -110,6 +112,7 @@ type pageScreenData struct {
 	Now      time.Time
 	Index    bool
 	Edit     string
+	Reader   reader
 	EditTip  string
 }
 
@@ -138,7 +141,7 @@ func sidebarView(d sidebarData) sdui.Node {
 		if d.Query != "" {
 			params["find"] = d.Query
 		}
-		body = sdui.WithRowMenu(sdui.Tree(pagesNode, items, ""), pageMenu()...)
+		body = sdui.WithRowMenu(sdui.Tree(pagesNode, items, ""), pageMenu(d.Reader)...)
 		body.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routePage, params, sdui.X("item.label"))}
 	} else if d.Query != "" {
 		body = sdui.Empty("No match for \u201c" + d.Query + "\u201d")
@@ -366,14 +369,32 @@ func pageIcon(page string) string {
 }
 
 func newButton() sdui.Node {
-	return sdui.WithAction(sdui.Button(newNode, "New page", "plus"), actionNew)
+	return editing(onTap(sdui.Button(newNode, "New page", "plus"), press(actionNew, "New page", "add a page")))
+}
+
+// editing marks a control that only a person who may change the wiki gets.
+func editing(n sdui.Node) sdui.Node {
+	n.Right = contract.RightAgentPrompt
+	return n
+}
+
+// press is an event that a client without the computer refuses in the words of the plugin.
+func press(action, title, cant string) sdui.Action {
+	return sdui.Action{Do: sdui.DoEvent, Action: action, Title: title, Cant: cant, Offline: sdui.OfflineRefuse}
+}
+
+func pagePress(action, title, cant string, value map[string]any) sdui.Action {
+	a := press(action, title, cant)
+	a.Value = value
+	return a
 }
 
 func editButton(d pageScreenData, variant string) []sdui.Node {
 	if d.Edit == "" || d.Page.Report {
 		return nil
 	}
-	return []sdui.Node{sdui.WithShortcut(sdui.WithVariant(sdui.WithHelp(sdui.WithAction(sdui.Button(editNode, d.Edit, "pencil"), actionEdit), d.EditTip), variant), "e")}
+	edit := onTap(sdui.Button(editNode, d.Edit, "pencil"), press(actionEdit, d.Edit, "edit this page"))
+	return []sdui.Node{editing(sdui.WithShortcut(sdui.WithVariant(sdui.WithHelp(edit, d.EditTip), variant), "e"))}
 }
 
 func onTap(b sdui.Node, a sdui.Action) sdui.Node {
@@ -398,17 +419,18 @@ func onTouch(nodes ...sdui.Node) []sdui.Node {
 
 func pageHeader(d pageScreenData, title, meta string, buttons ...sdui.Node) sdui.Node {
 	p := d.Page
-	props := sdui.HeaderProps{Meta: meta, Menu: menuFor(p)}
+	props := sdui.HeaderProps{Meta: meta, Menu: menuFor(p, d.Reader)}
 	if p.Stale {
 		props.Badges = []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}
 	}
-	more := []sdui.Node{
-		sdui.WithOverflow(sdui.WithCopy(sdui.Button(copyNode, "Copy path", "doc.on.doc"), d.Path)),
-		sdui.WithOverflow(sdui.WithAction(sdui.Button(revealNode, "Reveal in Finder", "folder"), actionReveal)),
+	var more []sdui.Node
+	if !d.Reader.guest {
+		more = append(more, sdui.WithOverflow(sdui.WithCopy(sdui.Button(copyNode, "Copy path", "doc.on.doc"), d.Path)))
 	}
+	more = append(more, sdui.WithOverflow(onTap(sdui.Button(revealNode, "Reveal in Finder", "folder"), press(actionReveal, "Reveal in Finder", "show this page in Finder"))))
 	if !p.Report {
-		remove := onTap(sdui.Button(deleteNode, "Delete", "trash"), sdui.Action{Do: sdui.DoEvent, Action: actionDelete, Value: map[string]any{"page": d.ID}, Offline: sdui.OfflineRefuse})
-		more = append(more, sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(remove, sdui.VariantDanger), deleteAsk(p.Path))))
+		remove := onTap(sdui.Button(deleteNode, "Delete", "trash"), pagePress(actionDelete, "Delete "+p.Title, "delete this page", map[string]any{"page": d.ID}))
+		more = append(more, editing(sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(remove, sdui.VariantDanger), deleteAsk(p.Path)))))
 	}
 	return sdui.WithID(sdui.Header(title, props, append(buttons, onTouch(more...)...)...), headerNode)
 }
@@ -461,32 +483,36 @@ func pageDocuments(d pageScreenData) []sdui.Node {
 
 func cardsView(d pageScreenData) sdui.Node {
 	buttons := append([]sdui.Node{backButton(cardsNode, "c")}, editButton(d, sdui.VariantSecondary)...)
-	return sdui.VStack(pageHeader(d, d.Page.Title+" / Cards", plural.N(len(d.Cards), "card"), buttons...), cardList(d.Cards))
+	return sdui.VStack(pageHeader(d, d.Page.Title+" / Cards", plural.N(len(d.Cards), "card"), buttons...), cardList(d.Cards, d.Reader.reads))
 }
 
-func cardList(cards []factoryapi.CardRef) sdui.Node {
+func cardList(cards []factoryapi.CardRef, reads bool) sdui.Node {
 	if len(cards) == 0 {
 		return sdui.Empty("No cards yet")
 	}
 	items := make([]sdui.Item, 0, len(cards))
 	for _, c := range cards {
-		items = append(items, cardcall.Row(c))
+		row := cardcall.Row(c)
+		if reads {
+			row.Menu = nil
+		}
+		items = append(items, row)
 	}
 	list := sdui.List(cardRowsNode, items, "").WithFocus("none").WithFilter("Filter cards", cardsFilter)
-	list.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoEvent, Action: actionOpenCard, Value: map[string]any{"card": sdui.X("item.id")}}}
+	list.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoEvent, Action: actionOpenCard, Value: map[string]any{"card": sdui.X("item.id")}, Title: "Open card", Cant: "open this card"}}
 	return sdui.Scroll(sdui.WithInset(sdui.VStack(sdui.Keys(cardKeysNode, nil, list)), sdui.InsetPage))
 }
 
 func historyView(d pageScreenData, h historyScreenData) sdui.Node {
 	buttons := []sdui.Node{backButton(historyNode, "cmd+y")}
 	if !d.Page.Report {
-		act := sdui.Action{Do: sdui.DoEvent, Action: actionRestore, Value: map[string]any{"page": d.ID, "change": h.Change}, Offline: sdui.OfflineRefuse}
+		act := pagePress(actionRestore, "Restore "+d.Page.Title, "restore this version", map[string]any{"page": d.ID, "change": h.Change})
 		restore := sdui.WithVariant(onTap(sdui.Button(restoreNode, "Restore this version", "arrow.uturn.backward"), act), sdui.VariantSecondary)
 		restore = sdui.WithConfirm(restore, "Restore "+d.Page.Path+" to this version? The current text stays in the history.")
 		if !h.CanRestore {
 			restore = sdui.WithDisabled(restore)
 		}
-		buttons = append(append(buttons, restore), editButton(d, sdui.VariantSecondary)...)
+		buttons = append(append(buttons, editing(restore)), editButton(d, sdui.VariantSecondary)...)
 	}
 	return sdui.VStack(pageHeader(d, d.Page.Title+" / History", historyMeta(h.Changes, h.Total), buttons...), historyBody(d, h))
 }

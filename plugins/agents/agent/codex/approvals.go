@@ -268,13 +268,13 @@ func commandChoice(raw json.RawMessage, network bool) (choice, bool) {
 
 func filePermission(p approvalParams, it item) permission {
 	call := pendingCall(p.ItemID, "edit", "Edit files", nil)
-	if it.Type == "fileChange" {
-		call["content"] = callOf(it, nil)["content"]
-		places := make([]body, 0, len(it.Changes))
+	if it.Type == "fileChange" && len(it.Changes) > 0 {
+		places, paths := make([]body, 0, len(it.Changes)), make([]string, 0, len(it.Changes))
 		for _, c := range it.Changes {
-			places = append(places, body{"path": c.Path})
+			places, paths = append(places, body{"path": c.Path}), append(paths, c.Path)
 		}
-		call["locations"] = places
+		call["content"], call["locations"] = callOf(it, nil)["content"], places
+		call["title"] = "Edit " + strings.Join(paths, ", ")
 	}
 	return permission{call: call, none: decision{decisionCancel}, choices: []choice{
 		{decisionAccept, "Yes, proceed", allowOnce, decision{decisionAccept}},

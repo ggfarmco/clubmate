@@ -6,8 +6,10 @@ import (
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -94,12 +96,22 @@ func TestAHandoffOfAChildKeepsItsNarrowerMode(t *testing.T) {
 	require.NoError(t, f.run(t, ws, "agents.handoff", map[string]any{"session": kid.Session}, &next))
 	assert.Equal(t, "read-only", f.waitStatus(t, ws, next.Session, "done").Mode)
 
-	sent := len(f.calls(t, "session/prompt"))
+	// The notes to the parent about its children come at any time.
+	prompts := func() int {
+		n := 0
+		for _, c := range f.calls(t, "session/prompt") {
+			if !strings.Contains(fmt.Sprint(c), "[Clubmate] Child ") {
+				n++
+			}
+		}
+		return n
+	}
+	sent := prompts()
 	script["failSetMode"] = true
 	writeScript(t, path, script)
 	require.NoError(t, f.run(t, ws, "agents.handoff", map[string]any{"session": next.Session}, &stopped))
 	assert.Contains(t, f.waitStatus(t, ws, stopped.Session, "error").Error, "read-only")
-	assert.Len(t, f.calls(t, "session/prompt"), sent, "no turn starts with more freedom")
+	assert.Equal(t, sent, prompts(), "no turn starts with more freedom")
 
 	script["failSetMode"] = false
 	writeScript(t, path, script)
@@ -107,7 +119,7 @@ func TestAHandoffOfAChildKeepsItsNarrowerMode(t *testing.T) {
 		require.NoError(t, f.run(t, ws, "agents.resume", map[string]any{"session": stopped.Session}, nil))
 	}
 	assert.Equal(t, "read-only", f.waitStatus(t, ws, stopped.Session, "done").Mode)
-	assert.Len(t, f.calls(t, "session/prompt"), sent+1, "the first prompt was kept")
+	assert.Equal(t, sent+1, prompts(), "the first prompt was kept")
 }
 
 // Codex is installed and nobody is signed in. The session that waits for its limit stays, with its wait.

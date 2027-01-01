@@ -224,6 +224,14 @@
                   "updatedAt": {
                     "type": "string",
                     "description": "RFC 3339."
+                  },
+                  "editedBy": {
+                    "type": "string",
+                    "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+                  },
+                  "editedAt": {
+                    "type": "string",
+                    "description": "RFC 3339."
                   }
                 }
               }
@@ -441,6 +449,14 @@
               "description": "RFC 3339."
             },
             "updatedAt": {
+              "type": "string",
+              "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
               "type": "string",
               "description": "RFC 3339."
             }
@@ -693,6 +709,14 @@
               "description": "RFC 3339."
             },
             "updatedAt": {
+              "type": "string",
+              "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
               "type": "string",
               "description": "RFC 3339."
             }
@@ -962,6 +986,14 @@
               "description": "RFC 3339."
             },
             "updatedAt": {
+              "type": "string",
+              "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
               "type": "string",
               "description": "RFC 3339."
             }
@@ -1496,6 +1528,14 @@
             "updatedAt": {
               "type": "string",
               "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
+              "type": "string",
+              "description": "RFC 3339."
             }
           }
         }
@@ -1672,6 +1712,14 @@
               "description": "RFC 3339."
             },
             "updatedAt": {
+              "type": "string",
+              "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
               "type": "string",
               "description": "RFC 3339."
             }
@@ -1852,6 +1900,14 @@
             "updatedAt": {
               "type": "string",
               "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
+              "type": "string",
+              "description": "RFC 3339."
             }
           }
         }
@@ -2029,6 +2085,14 @@
               "description": "RFC 3339."
             },
             "updatedAt": {
+              "type": "string",
+              "description": "RFC 3339."
+            },
+            "editedBy": {
+              "type": "string",
+              "description": "Who changed the task last with an edit, in the words of createdBy. Absent when nobody did, and in a task from before this field."
+            },
+            "editedAt": {
               "type": "string",
               "description": "RFC 3339."
             }

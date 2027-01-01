@@ -59,7 +59,8 @@ struct ComposerView: View {
     @State private var importing = 0
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
-    @State private var tooLarge = false
+    @State private var tooLarge: [String] = []
+    @State private var unreadable: [String] = []
     @State private var wholeHeight: CGFloat = 0
     @State private var textHeight: CGFloat = 0
     @State private var caret = ComposerCaret()
@@ -296,7 +297,7 @@ struct ComposerView: View {
                     if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
                         SuggestedPrompt(text: suggestion) { draft = suggestion }
                     }
-                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption ?? note {
+                    if let caption = fileCaption ?? ask?.caption ?? session?.composerCaption ?? note {
                         captionRow {
                             Text(caption)
                                 .font(.caption)
@@ -385,22 +386,33 @@ struct ComposerView: View {
 
     private func submit() {
         focused = false
+        tooLarge = []
+        unreadable = []
         send()
     }
 
-    private var sizeCaption: String? {
-        guard tooLarge || attachedBytes > ComposerAttachment.maxBytes else { return nil }
-        return "Attachments are limited to \(ByteCountFormatter.string(fromByteCount: Int64(ComposerAttachment.maxBytes), countStyle: .file)) per message"
+    private var fileCaption: String? {
+        var lines = [blocked].compactMap(\.self) + unreadable.map { "\($0): The file can't be read." }
+        if !tooLarge.isEmpty || attachedBytes > ComposerAttachment.maxBytes {
+            let limit = "Attachments are limited to \(ByteCountFormatter.string(fromByteCount: Int64(ComposerAttachment.maxBytes), countStyle: .file)) per message"
+            lines += tooLarge.isEmpty ? [limit] : tooLarge.map { "\($0): \(limit)" }
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     private func addFiles(_ urls: [URL]) {
-        tooLarge = false
+        tooLarge = []
+        unreadable = []
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            guard attachedBytes + size <= ComposerAttachment.maxBytes, let data = try? Data(contentsOf: url) else {
-                tooLarge = true
+            guard attachedBytes + size <= ComposerAttachment.maxBytes else {
+                tooLarge.append(url.lastPathComponent)
+                continue
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                unreadable.append(url.lastPathComponent)
                 continue
             }
             attachments.append(.file(name: url.lastPathComponent, data: data))

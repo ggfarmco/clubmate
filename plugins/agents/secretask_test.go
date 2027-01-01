@@ -73,9 +73,9 @@ func TestSecretAskShowsAPermissionCardAndPublishesTheAnswer(t *testing.T) {
 	var options []sdui.PermissionOption
 	require.NoError(t, json.Unmarshal(raw, &options))
 	assert.Equal(t, []sdui.PermissionOption{
-		{ID: "allow_once", Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1"},
-		{ID: "allow_always", Label: "Allow for this session", Kind: "allow_always", Shortcut: "opt+2", ConfirmTitle: "Allow GH_TOKEN for this session?", ConfirmText: "“Release notes” and the sessions below it use it without asking, until “Release notes” closes."},
-		{ID: "reject_once", Label: "Deny", Kind: "reject_once", Shortcut: "opt+3"},
+		{ID: "allow_once", Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1", Right: "agent.prompt"},
+		{ID: "allow_always", Label: "Allow for this session", Kind: "allow_always", Shortcut: "opt+2", Right: "agent.prompt", ConfirmTitle: "Allow GH_TOKEN for this session?", ConfirmText: "“Release notes” and the sessions below it use it without asking, until “Release notes” closes."},
+		{ID: "reject_once", Label: "Deny", Kind: "reject_once", Shortcut: "opt+3", Right: "agent.prompt"},
 	}, options)
 
 	f.pickSecret(t, workspace, session, "allow_always")

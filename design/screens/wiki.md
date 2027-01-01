@@ -8,7 +8,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 |---|---|---|
 | **Tree: head** | | |
 | Screen title and the button **New page** (+) | list header | all; ⌘N on the Mac only |
-| In a workspace of another computer: no +; ⌘N says "New pages open only in a workspace of this Mac" | list header | Mac |
+| In a workspace of another computer: no +; ⌘N says "New pages work only in a workspace of this Mac" | list header | Mac |
 | No +: a new page opens in the editor of the computer | list header | iPhone, iPad |
 | "‹N› pages" (agent notes are not counted): sent to the phone, not drawn there | head of the tree | none |
 | Search field, placeholder "Search wiki", searches as you type | top of the tree | all; system search field on iPhone and iPad, ⇧⌘F puts the keys in it there |
@@ -30,7 +30,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | Time of the last change | row | Mac only |
 | Selected row | row | all |
 | **Tree: row menu** (right click or M on the Mac, long press on iPhone and iPad) | | |
-| "Copy path": copies on the device itself | row menu | all |
+| "Copy path": copies on the device itself; not for a guest | row menu | all |
 | "Reveal in Finder" | row menu | Mac |
 | "Delete", with the question "Delete this page? It stays in the wiki's git history."; off on a report page | row menu | all; the phone alert has "Delete" and "Cancel" |
 | Swipe left: Copy path | row | iPhone, iPad |
@@ -157,3 +157,5 @@ On the iPhone and the iPad each device has its own: the open page and its Back l
 - Scroll place is not kept.
 
 On Mac, open a page and press ⌘B. If the page has no chosen chat, the session picker takes focus. Dismiss the first-use hint and press J to move in the picker.
+
+A person who may not start agents has no New page, Edit, Delete and Restore. A guest has no Edit in editor, Copy path and Reveal in Finder.

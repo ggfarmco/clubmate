@@ -167,7 +167,7 @@ final class Connecting {
                 guard !Task.isCancelled else { return }
                 busy = false
                 clear()
-                notice = "Connected to \(link.computerName)"
+                notice = "Added \(link.computerName)"
             } catch {
                 guard !Task.isCancelled else { return }
                 busy = false

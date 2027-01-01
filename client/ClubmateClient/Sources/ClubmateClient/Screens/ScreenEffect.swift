@@ -37,16 +37,17 @@ public struct ScreenQuestion: Sendable {
 }
 
 public enum ScreenRefusal: Sendable, Equatable {
-    case offline(action: String)
+    /// `cant` is the phrase of the plugin that reads after "Can't". Without it the words come from the label of the button.
+    case offline(action: String, cant: String? = nil)
     case revoked
-    case mayHaveRun(action: String)
+    case mayHaveRun(action: String, cant: String? = nil)
     case said(code: String?, message: String)
     case notStored
 
-    public init(_ error: any Error, action: String) {
+    public init(_ error: any Error, action: String, cant: String? = nil) {
         self = switch error as? ChannelError {
-        case .notSent?: .offline(action: action)
-        case .lost?, nil: .mayHaveRun(action: action)
+        case .notSent?: .offline(action: action, cant: cant)
+        case .lost?, nil: .mayHaveRun(action: action, cant: cant)
         case .revoked?: .revoked
         case .refused(_, let reason, let message)?: .said(code: reason, message: AccessWords.refused("this action", message))
         }

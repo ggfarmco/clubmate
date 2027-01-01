@@ -183,7 +183,7 @@ func (s spaceFolders) uses(roots []sessionRow, order map[string]string) []folder
 	return uses
 }
 
-func foldersView(w pluginsdk.Workspace, folders spaceFolders, uses []folderUse, tools rowTools) sdui.Node {
+func foldersView(w pluginsdk.Workspace, folders spaceFolders, uses []folderUse, tools rowTools, owner bool) sdui.Node {
 	if w.Home || len(folders.list) == 0 {
 		return sdui.Empty("")
 	}
@@ -204,7 +204,7 @@ func foldersView(w pluginsdk.Workspace, folders spaceFolders, uses []folderUse, 
 			children, n := items(inside[i])
 			n += uses[i].sessions
 			total += n
-			item := folderItem(folders.list[i], uses[i].row, tools)
+			item := folderItem(folders.list[i], uses[i].row, tools, owner)
 			if n > 0 {
 				item.Detail = strconv.Itoa(n)
 			}
@@ -220,8 +220,12 @@ func foldersView(w pluginsdk.Workspace, folders spaceFolders, uses []folderUse, 
 	return sdui.VStack(title, sdui.Tree(foldersTree, list, ""))
 }
 
-func folderItem(f spaceFolder, row string, tools rowTools) sdui.TreeItem {
-	help := []string{f.Path}
+// folderItem shows the path only to the owner: a guest works with the folder and does not see where it is on the computer.
+func folderItem(f spaceFolder, row string, tools rowTools, owner bool) sdui.TreeItem {
+	var help []string
+	if owner {
+		help = append(help, f.Path)
+	}
 	if f.AddedBy != "" {
 		help = append(help, fmt.Sprintf(folderAddedBy, f.AddedBy))
 	}

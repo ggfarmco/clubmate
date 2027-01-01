@@ -29,6 +29,7 @@ const (
 	secretsDrain     = 2 * time.Second
 	secretsStop      = 3 * time.Second
 	secretsPayload   = 256 << 10
+	secretsValue     = 64 << 10
 
 	exitNoCaller = 2
 	exitTimeout  = 124
@@ -37,6 +38,12 @@ const (
 	exitSignal   = 128
 
 	noCallerText = "no Clubmate caller: run this inside a Clubmate agent session or terminal"
+)
+
+var (
+	errSecretsOwner = errors.New("only the owner sets a secret, outside an agent session")
+	errSecretEmpty  = errors.New("the value is empty; nothing was changed")
+	errSecretLong   = fmt.Errorf("the value is longer than %d KiB; nothing was changed", secretsValue>>10)
 )
 
 var errRestarted = errors.New("Clubmate's secrets plugin restarted or does not run: run the same command again, a question to the user stays open")
@@ -93,7 +100,7 @@ func (a *app) secretsCmd() *cobra.Command {
 	sub.Flags().DurationVar(&run.timeout, "timeout", 0, "stop the program after this time (default: no limit)")
 	sub.Flags().IntVar(&waitFD, "wait-fd", 0, "read one byte from this file descriptor before the start")
 	_ = sub.Flags().MarkHidden("wait-fd")
-	cmd.AddCommand(sub, a.secretsSignCmd())
+	cmd.AddCommand(sub, a.secretsSignCmd(), a.secretsSetCmd())
 	return cmd
 }
 
@@ -117,6 +124,106 @@ func (a *app) secretsSignCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("key")
 	_ = cmd.MarkFlagRequired("format")
 	return cmd
+}
+
+// secretSet is what secrets.set takes from a terminal: a field that is left out stays as it is.
+type secretSet struct {
+	Name          string   `json:"name"`
+	Kind          string   `json:"kind,omitempty"`
+	Value         []byte   `json:"valueBytes"`
+	AllWorkspaces bool     `json:"allWorkspaces,omitempty"`
+	Scope         []string `json:"scope,omitempty"`
+}
+
+func (a *app) secretsSetCmd() *cobra.Command {
+	var in secretSet
+	cmd := &cobra.Command{
+		Use:   "set NAME [< value]",
+		Short: "Add a secret or replace its value; the value comes from the input or a prompt that does not show it",
+		Long: "Add a secret or replace its value. The value comes from the input or from a prompt that does not show it.\n" +
+			"A secret of the kind file keeps each byte. The other kinds are text: one line end at the end is cut, and data that is not text is refused.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if os.Getenv(agentSessionEnv) != "" {
+				return errSecretsOwner
+			}
+			in.Name = args[0]
+			var err error
+			if in.Value, err = readSecret(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), in.Name); err != nil {
+				return err
+			}
+			var done struct {
+				Name    string `json:"name"`
+				Created bool   `json:"created"`
+				Short   bool   `json:"short"`
+			}
+			if err := a.secretsCall(cmd.Context(), cmdid.SecretsSet, in, &done); err != nil {
+				if errors.Is(err, rpc.ErrPluginError) && !in.AllWorkspaces && len(in.Scope) == 0 {
+					return fmt.Errorf("%w (a new secret needs --kind, and --all-workspaces or --workspace <id>)", err)
+				}
+				return err
+			}
+			return a.render(done, func(w io.Writer) {
+				fmt.Fprintln(w, map[bool]string{true: "added", false: "changed"}[done.Created], done.Name)
+				if done.Short {
+					fmt.Fprintln(w, "The value is too short to hide in the output of programs.")
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVar(&in.Kind, "kind", "", "for a new secret: env (a variable for a program) or file")
+	cmd.Flags().BoolVar(&in.AllWorkspaces, "all-workspaces", false, "the secret works in every workspace")
+	cmd.Flags().StringArrayVar(&in.Scope, "workspace", nil, "id of a workspace where the secret works (repeat for more)")
+	cmd.MarkFlagsMutuallyExclusive("all-workspaces", "workspace")
+	return cmd
+}
+
+// readSecret takes the whole input as it is, or one line that the terminal does not show. The plugin knows the kind,
+// so it cuts the last line end of a text and has the exact limit.
+func readSecret(ctx context.Context, in io.Reader, prompt io.Writer, name string) ([]byte, error) {
+	var raw []byte
+	var err error
+	if isTerminal(in) {
+		raw, err = askSecret(ctx, int(in.(*os.File).Fd()), prompt, name)
+	} else {
+		raw, err = io.ReadAll(io.LimitReader(in, secretsValue+2))
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case len(raw) == 0:
+		return nil, errSecretEmpty
+	case len(raw) > secretsValue+1:
+		return nil, errSecretLong
+	}
+	return raw, nil
+}
+
+// askSecret shows the letters again also when the user stops it.
+func askSecret(ctx context.Context, fd int, prompt io.Writer, name string) ([]byte, error) {
+	before, err := term.GetState(fd)
+	if err != nil {
+		return nil, err
+	}
+	ctx, stop := signal.NotifyContext(ctx, secretsSignals...)
+	defer stop()
+	fmt.Fprintf(prompt, "Value of %s (not shown): ", name)
+	type typed struct {
+		raw []byte
+		err error
+	}
+	done := make(chan typed, 1)
+	go func() {
+		raw, err := term.ReadPassword(fd)
+		done <- typed{raw, err}
+	}()
+	defer fmt.Fprintln(prompt)
+	select {
+	case got := <-done:
+		return got.raw, got.err
+	case <-ctx.Done():
+		return nil, errors.Join(errors.New("stopped; nothing was changed"), term.Restore(fd, before))
+	}
 }
 
 func released(fd int) bool {

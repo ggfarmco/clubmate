@@ -45,13 +45,13 @@ func (s *Server) screenMethods() map[string]handlerFunc {
 	}
 }
 
-func (s *Server) uiScreens(ctx context.Context, workspaceID string) ([]sdui.ScreenRoute, error) {
+func (s *Server) uiScreens(ctx context.Context, p catalogParams) ([]sdui.ScreenRoute, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
 	}
 	return lists.NonNil(slices.DeleteFunc(u.routes.List(), func(r sdui.ScreenRoute) bool {
-		return !s.pluginEnabled(r.Plugin) || !s.inCatalog(ctx, workspaceID, r.Scope, r.Right, r.On)
+		return !s.pluginEnabled(r.Plugin) || !s.inCatalog(ctx, p.Workspace, r.Scope, r.Right, r.On)
 	})), nil
 }
 

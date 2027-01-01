@@ -162,6 +162,7 @@ html.native-chrome .ask-lead.tone-accent { color: var(--accent); }
 .ask-menu, .ask-ctx, .ask-toast { box-shadow: 0 6px 24px rgb(0 0 0 / 0.28); }
 
 .ask-ctx { position: fixed; }
+html.held, html.held * { -webkit-user-select: none !important; user-select: none !important; }
 .ask-menu[hidden], .ask-ctx[hidden] { display: none; }
 
 .ask-menu button, .ask-ctx button {

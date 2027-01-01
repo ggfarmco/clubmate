@@ -786,19 +786,7 @@ func (s *session) cardChain() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	var now, before int
-	for _, en := range s.entries {
-		if en.Kind != entryElicitation || en.Elicitation == nil {
-			continue
-		}
-		switch en.Turn {
-		case s.turn:
-			now++
-		case s.turn - 1:
-			before++
-		}
-	}
-	if now == 0 || now < 2 && before == 0 || s.chainTurn == s.turn {
+	if s.chainTurn == s.turn || !chains(s.turn, s.entries, func(id string) bool { return s.perms[id] != nil }) {
 		return false
 	}
 	s.chainTurn = s.turn

@@ -244,7 +244,7 @@ func (s *session) takesAnswerLocked(question string) error {
 		return errQuestionHeld
 	}
 	s.requeueSendingLocked()
-	if s.steeringLocked() || s.rec.unsaved || len(s.queue) > 0 && !s.rec.sends(s.queue) {
+	if s.steeringLocked() || s.rec.holds() || len(s.queue) > 0 && !s.rec.sends(s.queue) {
 		return errQuestionBusy
 	}
 	return nil
@@ -341,6 +341,7 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 		s.mu.Unlock()
 		return false
 	}
+	tell := cutTurn{s: s}.dropLocked()
 	p, running, cycle, agentID, held := s.proc, s.running, s.cycle, s.rec.AgentSessionID, s.rec.Held
 	idle := !running && s.busyLocked()
 	epoch, watch := s.epoch, false
@@ -366,6 +367,7 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 	}
 	s.mu.Unlock()
 	a.watchdog.resetNetRetry(s.snapshot().ID)
+	tell()
 	if held != nil && !running {
 		s.changed(changeStatus, true)
 		a.logHeld(s, *held, gateStopped, landgate.ByUser)
@@ -648,6 +650,7 @@ func (a *app) prepareTurn(r *turnRun) bool {
 		return false
 	}
 	r.p, r.rec = p, s.snapshot()
+	r.routeSending(p.route)
 	if !a.checkpointTurn(r) || a.abandon(s, r.epoch) {
 		return false
 	}
@@ -750,6 +753,7 @@ func (a *app) runPrompt(r *turnRun) bool {
 	}
 	if retry, ok := a.retryTurn(s, r.rec, r.epoch, r.err); ok {
 		r.retried, r.prompt.ID, r.prompt.Blocks = true, "", retry.Prompt
+		r.agentSpoke()
 		r.res, r.err = r.p.conn.Prompt(a.host.Own("run a turn"), r.rec.AgentSessionID, r.prompt)
 	}
 	if r.err == nil {
@@ -844,6 +848,7 @@ func (a *app) cutTurn(r *turnRun) *turnRun {
 // takeBackLocked puts a prompt that did not go at the head of the queue again, with its id.
 func (r *turnRun) takeBackLocked() {
 	s := r.s
+	s.rec.unanswered = nil
 	s.recordTurnLocked(r.turn, actorClubmate, kindUnsent, unsentPayload{Prompt: r.sent.ID})
 	if s.epoch == r.epoch {
 		s.sending, s.answered, s.late = &r.sent, false, false
@@ -863,7 +868,7 @@ func (a *app) breakTurn(r *turnRun, v turnVerdict) {
 	}
 	reason := cmp.Or(s.rec.after.broke, r.err.Error())
 	s.requeueSendingLocked()
-	s.running = false
+	s.running, s.rec.unanswered = false, nil
 	s.endTextsLocked()
 	s.log.Flush()
 	s.refuseCallsLocked()
@@ -949,7 +954,7 @@ func (r *turnRun) endLocked() turnClose {
 	if len(r.commits) > 0 {
 		s.recordLocked(actorClubmate, kindCommits, commitsPayload{Turn: r.turn, Commits: r.commits})
 	}
-	s.running = false
+	s.running, s.rec.unanswered = false, nil
 	s.followedUpLocked()
 	c := turnClose{closed: s.rec.closed(), cancelled: s.stoppedLocked(r.res.StopReason), edited: s.edited, prior: s.rec.Held}
 	if c.cancelled && r.plan != nil {
@@ -1158,7 +1163,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 		s.mu.Unlock()
 		return true
 	case s.cancelRequested:
-		s.running, s.rec.stop.unconfirmed = false, false
+		s.running, s.rec.stop.unconfirmed, s.rec.unanswered = false, false, nil
 		if s.sending != nil && s.sending.Auto {
 			s.sending = nil
 		}

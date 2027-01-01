@@ -782,7 +782,7 @@ func settingsSeen(b Board, kind string) string {
 func applySettings(n sdui.Node, b Board, f pageForm) sdui.Node {
 	choice := settingsChoice{Kind: f.Kind, Merge: f.Merge, BaseEnd: f.Merge.Base.Ends, NextEnd: f.Merge.Now.Ends, Branch: f.Branch, Branches: f.Branches}
 	raw, _ := json.Marshal(choice)
-	apply := sdui.Event(actionApply)
+	apply := titledEvent(actionApply, "Apply", "save these settings")
 	apply.Offline = sdui.OfflineRefuse
 	apply.Value = map[string]any{"settings": string(raw), "seen": settingsSeen(b, f.Kind)}
 	on := sdui.OnTap

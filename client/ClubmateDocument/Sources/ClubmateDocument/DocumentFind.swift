@@ -23,6 +23,15 @@ public final class DocumentFind {
         #endif
     }
 
+    #if os(iOS)
+    /// The page is on the screen and no sheet covers it.
+    public var isFront: Bool {
+        guard let page = (target as? DocumentController)?.webView, var top = page.window?.rootViewController else { return false }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return page.isDescendant(of: top.view)
+    }
+    #endif
+
     public func hide() {
         visible = false
         query = ""

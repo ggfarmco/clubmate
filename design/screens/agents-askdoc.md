@@ -72,3 +72,5 @@ On Mac, Back in the header (click, ⌘[ or ⌥Q) saves the focused field before 
 Change answers, Ask again and Answer here are not there for a person without the right to prompt agents. A person who only lacks the team key keeps them, and a press names the key.
 
 After reconnect, selecting None of these in a multi-select question replaces the offline Other answer for that question once the server accepts the selection. A regular multi-select option keeps Other. A refused selection or a late reply cannot erase a newer edit.
+
+On iPhone and iPad a long press (0.4 s) opens only the menu of the document; it stays above the answer bar. The page and the card name the agent of the session ("Codex"), not always Claude.

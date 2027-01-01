@@ -28,6 +28,7 @@ private struct StartField: View {
     @State private var focus = 0
     @State private var focused = false
     @State private var rows: [PaletteThing] = []
+    @Environment(AppModel.self) private var app
     @Environment(\.focusRouter) private var router
     @Environment(\.theme) private var theme
 
@@ -40,7 +41,9 @@ private struct StartField: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.spacing.section) {
                     title
-                    QuickFieldView(session: session, focus: focus) { focused = $0 }
+                    if session.offersNew(.session, commands: app.commands(in: session.workspaceID)) {
+                        QuickFieldView(session: session, focus: focus) { focused = $0 }
+                    }
                     if !rows.isEmpty { recent }
                 }
                 .frame(maxWidth: Self.width)

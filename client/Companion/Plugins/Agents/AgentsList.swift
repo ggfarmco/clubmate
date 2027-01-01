@@ -22,7 +22,7 @@ struct AgentsEmptyDetail: View {
             if let oldest {
                 Button { context.navigation.select(oldest, tab: .agents) } label: { Text("Open the oldest waiting").foregroundStyle(Color.onAccent) }
                     .buttonStyle(.glassProminent)
-            } else {
+            } else if context.offers(AgentCommand.new) {
                 let off = workspace == nil || !context.connection.canWrite
                 Button { AgentsPlugin.startNew(context, picking: .session) } label: {
                     Text("New session").foregroundStyle(off ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.onAccent))

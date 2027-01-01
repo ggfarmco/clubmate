@@ -482,6 +482,8 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	see := b.sight(ctx, cmd.WorkspaceID)
 	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, e, kindUpdated, "", func(t *Task) error {
+		was := t.clone()
+		defer func() { t.sign(was, self) }()
 		if args.Note != nil {
 			note := see.typed(t.Note, *args.Note)
 			args.Note = &note
@@ -501,6 +503,10 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		*t = next
 		if args.Agreed != nil {
 			return writeAgreed(t, *args.Agreed)
+		}
+		if status == statusDone {
+			t.end(ctx, actor{Owner: self, Agent: isAgent}, status, whyDone)
+			return nil
 		}
 		if status != t.Status && t.Status == statusInProgress {
 			releaseClaim(ctx, t, whyReleased)
@@ -762,10 +768,7 @@ func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
 			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, holderWords(t.ClaimedBy), errNotHolder)
 		}
-		if t.Status == statusInProgress {
-			releaseClaim(ctx, t, whyDone)
-		}
-		t.Status = statusDone
+		t.end(ctx, who, statusDone, whyDone)
 		if args.Note != nil {
 			t.Note = *args.Note
 		}
@@ -799,10 +802,7 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
 			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, holderWords(t.ClaimedBy), errNotHolder)
 		}
-		if t.Status == statusInProgress {
-			releaseClaim(ctx, t, whyWontDo)
-		}
-		t.Status = statusWontDo
+		t.end(ctx, who, statusWontDo, whyWontDo)
 		t.Note = withReason(t.Note, reason)
 		return nil
 	})
@@ -817,6 +817,17 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 
 func withReason(note, reason string) string {
 	return withLine(note, wontDoPrefix+reason)
+}
+
+// end closes the task as done or won't do. It names a person who ends a task that nobody holds.
+func (t *Task) end(ctx context.Context, who actor, status, why string) {
+	switch {
+	case t.Status == statusInProgress:
+		releaseClaim(ctx, t, why)
+	case !who.Agent && t.Status != status:
+		t.move(OwnerMove{Owner: who.Owner, Why: why})
+	}
+	t.Status = status
 }
 
 func releaseClaim(ctx context.Context, t *Task, why string) {

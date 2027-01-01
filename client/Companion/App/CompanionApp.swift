@@ -185,6 +185,7 @@ struct CompanionApp: App {
         .onChange(of: pairing.paired) { _, _ in notifier.requestAuthorization() }
         .onChange(of: model.computers.isEmpty) { _, none in if !none { notifier.requestAuthorization() } }
         .task {
+            delegate.finds = { demo.session?.navigation.finds ?? navigation.finds }
             delegate.registered = { model.registered($0) }
             notifier.attach(model: model, navigation: navigation)
             notifier.leaving = { if demo.session != nil { demo.exit() } }

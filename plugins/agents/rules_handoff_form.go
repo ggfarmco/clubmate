@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ const (
 	handoffAnyway    = "Hand off anyway"
 	handoffIcon      = "arrow.turn.down.right"
 	handoffTitle     = "Hand off to a new session"
+	handoffShort     = "New session" // it must fit the bar of a phone beside the button
 	handoffGives     = "The new session gets the task, decisions, branch, file changes, open questions, queued messages and a link to this chat. Workspace permissions still apply."
 	handoffCloses    = "This session closes. Its transcript stays here."
 	handoffStops     = "This session closes and won’t resume "
@@ -84,7 +86,7 @@ func handoffButton(row sessionRow, rec record) []sdui.Node {
 	if why := handoffReason(rec, subagents); why != "" {
 		b = sdui.WithHelp(sdui.WithDisabled(b), why)
 	}
-	return []sdui.Node{b}
+	return []sdui.Node{forPrompter(b)}
 }
 
 // handoffHalfway is the line under the header of a session whose handoff stopped. Its button finishes the same one.
@@ -274,7 +276,7 @@ func (f formOf) screen() sdui.Screen {
 			notes = append(notes, showIf(sdui.MutedText(handoffOwnerAsks), c.when()))
 		}
 	}
-	rows := append([]sdui.Node{backlogapi.FormTitle(handoffIcon, handoffTitle), sdui.MutedText(f.line()),
+	rows := append([]sdui.Node{titleFor("pointer", handoffTitle), titleFor("touch", handoffShort), sdui.MutedText(f.line()),
 		sdui.HStack(sdui.MutedText("Agent"), sdui.Select(handoffFormAgent, agents, current))}, picks...)
 	rows = append(append(rows, sdui.Divider()), texts...)
 	rows = append(append(rows, sdui.Text(handoffGives), sdui.MutedText(closesLine(f.Rec, f.Now))), notes...)
@@ -294,6 +296,12 @@ func (f formOf) screen() sdui.Screen {
 	submit := sdui.Event(actHandoffSubmit)
 	submit.Offline, submit.Title, submit.Value = sdui.OfflineRefuse, handoffTitle, map[string]any{handoffFormSeen: seenModels(f.Agents...)}
 	return f.page(append(rows, foot), submit)
+}
+
+func titleFor(input, text string) sdui.Node {
+	title := backlogapi.FormTitle(handoffIcon, text)
+	title.When = &sdui.When{Input: input}
+	return title
 }
 
 func (f formOf) page(rows []sdui.Node, submit sdui.Action) sdui.Screen {
@@ -339,19 +347,31 @@ func askedHandoff(rec record, c heirChoice, place string, now time.Time) sdui.No
 	case c.Warnings[model] != "":
 		rows, allow = append(rows, sdui.WithTone(sdui.Text(c.Warnings[model]), "warning")), handoffAnyway
 	}
-	button := func(action, label, key, variant string) sdui.Node {
+	button := func(action, label, cant, key, variant string) sdui.Node {
 		press := sdui.Event(action)
 		press.Value, press.Offline, press.Title = map[string]any{"session": rec.ID, "id": ask.ID}, sdui.OfflineRefuse, label
-		return sdui.WithShortcut(sdui.WithVariant(onTap(sdui.Button(rec.ID+"/"+action, label, ""), press), variant), key)
+		return sdui.WithShortcut(sdui.WithVariant(onTap(sdui.Button(rec.ID+"/"+action, label, ""), sdui.WithCant(press, cant)), variant), key)
 	}
-	yes := button(actHandoffAllow, allow, "opt+1", sdui.VariantPrimary)
+	yes := button(actHandoffAllow, allow, "hand off this session", "opt+1", sdui.VariantPrimary)
 	if c.Refused != "" {
 		yes = sdui.WithDisabled(yes)
 	}
-	rows = append(rows, sdui.WithGap(sdui.HStack(yes, button(actHandoffDeny, "Don’t hand off", "opt+2", sdui.VariantSecondary)), discussGap))
+	rows = append(rows, sdui.WithGap(sdui.HStack(yes, button(actHandoffDeny, "Don’t hand off", "decline this handoff", "opt+2", sdui.VariantSecondary)), discussGap))
 	card := sdui.WithDock(sdui.Form(rec.ID+"/"+askedHandoffNode, discussRows(rows...)))
 	card.Right = contract.RightOwner
 	return card
+}
+
+// handoffBelow is the request of a handoff under another question, whose answers have the same keys.
+func handoffBelow(card sdui.Node, busy bool) sdui.Node {
+	if !busy {
+		return card
+	}
+	return onEach(card, func(n sdui.Node) sdui.Node {
+		n.Props = maps.Clone(n.Props)
+		delete(n.Props, "shortcut")
+		return n
+	})
 }
 
 var errHandoffChanged = errors.New(handoffChanged)

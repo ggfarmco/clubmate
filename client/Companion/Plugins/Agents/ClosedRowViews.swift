@@ -20,7 +20,11 @@ struct PhoneAgentList: View {
     private struct Folds: Codable, Equatable {
         var expanded: Set<String>
         var limits: [String: Int]
+        var jumped: String?
+        var reached: Set<String>?
     }
+
+    private var folds: Folds { Folds(expanded: expanded, limits: limits, jumped: jumped, reached: reached) }
 
     init(node: SDUINode, seat: ScreenSeat, context: SDUIContext, connection: ComputerConnection, workspace: String, usage: PluginContext?,
          refresh: @escaping @Sendable () async -> Void) {
@@ -34,6 +38,10 @@ struct PhoneAgentList: View {
     }
     @State private var expanded: Set<String> = ["needsYou", "mine", "runs"]
     @State private var limits: [String: Int] = [:]
+    /// The session that the last jump went to. The list holds the path to it also when its group is long.
+    @State private var jumped: String?
+    /// The rows on that path that page by page would come later.
+    @State private var reached: Set<String> = []
     @State private var choice: MenuChoice?
     @Environment(\.embeds) private var embeds
     @State private var current: PhoneSessions?
@@ -53,42 +61,45 @@ struct PhoneAgentList: View {
                         ForEach(queue) { QueueEntryRow(entry: $0).columnRow() }
                     }
                 }
-                if query.isEmpty {
-                    if data.sections.isEmpty {
-                        ContentUnavailableView("No Sessions", systemImage: "sparkles")
-                    }
-                    if let away = data.items["away"] { row(away, data) }
-                    ForEach(data.sections) { section in
-                        switch section {
-                        case .openItems(let entry):
-                            Section { link(entry) }
-                        case .sessions(let group):
-                            if group.cards != nil {
-                                requests(group, data)
-                            } else if group.icon == nil {
-                                headedGroup(group, data)
+                Group {
+                    if query.isEmpty {
+                        if data.sections.isEmpty {
+                            ContentUnavailableView("No Sessions", systemImage: "sparkles")
+                        }
+                        if let away = data.items["away"] { row(away, data) }
+                        ForEach(data.sections) { section in
+                            switch section {
+                            case .openItems(let entry):
+                                Section { link(entry) }
+                            case .sessions(let group):
+                                if group.cards != nil {
+                                    requests(group, data)
+                                } else if group.icon == nil {
+                                    headedGroup(group, data)
+                                }
                             }
                         }
-                    }
-                    Section {
-                        ForEach(data.groups.filter { $0.icon != nil }) { group in
-                            groupRow(group)
-                            if expanded.contains(group.key) { groupRows(group, data, depth: 1) }
+                        Section {
+                            ForEach(data.groups.filter { $0.icon != nil }) { group in
+                                groupRow(group)
+                                if expanded.contains(group.key) { groupRows(group, data, depth: 1) }
+                            }
                         }
-                    }
-                    Section {
-                        ForEach(data.dock) { entry in
-                            link(entry)
+                        Section {
+                            ForEach(data.dock) { entry in
+                                link(entry)
+                            }
                         }
+                    } else {
+                        let answer = seat.search.query == query ? seat.search.results : nil
+                        let found = answer == nil ? loaded(data) : seat.search.resultsTree()?.treeItems() ?? []
+                        if found.isEmpty {
+                            if answer == nil, connection.state == .online { ProgressView() } else { ContentUnavailableView.search(text: query) }
+                        }
+                        ForEach(found) { row($0, data) }
                     }
-                } else {
-                    let answer = seat.search.query == query ? seat.search.results : nil
-                    let found = answer == nil ? loaded(data) : seat.search.resultsTree()?.treeItems() ?? []
-                    if found.isEmpty {
-                        if answer == nil, connection.state == .online { ProgressView() } else { ContentUnavailableView.search(text: query) }
-                    }
-                    ForEach(found) { row($0, data) }
                 }
+                .dimmed(connection)
             }
         }
         .columnList()
@@ -98,18 +109,22 @@ struct PhoneAgentList: View {
             if let saved, let folds = try? JSONDecoder().decode(Folds.self, from: saved) {
                 expanded = folds.expanded
                 limits = folds.limits
+                jumped = folds.jumped
+                reached = folds.reached ?? []
             }
             syncParts(wishes(data))
+            unfold()
         }
         .onChange(of: wishes(data)) { _, wishes in syncParts(wishes) }
-        .onDisappear { syncParts([]) }
+        .onDisappear {
+            syncParts([])
+            pick(nil)
+        }
         .task(id: query) {
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             if !Task.isCancelled { seat.find(query) }
         }
-        .onChange(of: Folds(expanded: expanded, limits: limits)) { _, folds in
-            saved = try? JSONEncoder().encode(folds)
-        }
+        .onChange(of: folds) { keep() }
         .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
         .onChange(of: node, initial: true) { _, value in
             let latest = PhoneSessions(value)
@@ -121,9 +136,11 @@ struct PhoneAgentList: View {
                 current = latest
                 pending = nil
                 held = nil
+                unfold()
             }
         }
         .onChange(of: visible) { _, shown in if !shown { land() } }
+        .onChange(of: navigation.unfolding) { unfold() }
         .overlay(alignment: .top) {
             if let held { HoldPill(text: held, land: land).padding(.horizontal, 12).glassEffect() }
         }
@@ -215,13 +232,13 @@ struct PhoneAgentList: View {
     @ViewBuilder private func groupRows(_ group: PhoneSessions.Group, _ data: PhoneSessions, depth: Int) -> some View {
         let rows = data.roots(group), sources = group.sources ?? []
         let limit = PhoneSessions.page(group.key, limits).limit
-        ForEach(rows.prefix(limit)) { row($0, data, depth: depth) }
-        ForEach(sources.prefix(limit)) { sourceRows($0, data, icon: group.icon ?? "clock", depth: depth) }
+        ForEach(PhoneSessions.shown(rows, limit, reached)) { row($0, data, depth: depth) }
+        ForEach(PhoneSessions.shown(sources, limit, reached)) { sourceRows($0, data, icon: group.icon ?? "clock", depth: depth) }
         more(group.key, group.part, group.state, of: group.key == "cards" ? rows.count : group.count, loaded: rows.count + sources.count, depth: depth)
     }
 
     private func wishes(_ data: PhoneSessions) -> [PartWish] {
-        data.wishes(expanded: expanded, limits: limits, open: asked)
+        data.wishes(expanded: expanded, limits: limits, open: asked, reached: reached)
     }
 
     private func loaded(_ data: PhoneSessions) -> [SDUITreeItem] {
@@ -249,6 +266,32 @@ struct PhoneAgentList: View {
         if let pending { current = pending }
         pending = nil
         held = nil
+        unfold()
+    }
+
+    /// Opens the group and the rows over a session that the person came to by another way than its row.
+    /// A session of a folded group is not in the list yet: the list asks for the path to it.
+    private func unfold() {
+        if let goal = navigation.unfolding { jumped = goal }
+        pick(jumped)
+        let data = current ?? PhoneSessions(node)
+        navigation.takeUnfold { session in
+            guard let path = data.path(to: session) else { return false }
+            expanded.formUnion(path.above)
+            reached = path.reached
+            // A page over the list delays its changes, and the list reads the stored folds when it shows again.
+            keep()
+            return true
+        }
+    }
+
+    private func pick(_ session: String?) {
+        guard let model = seat.drawn else { return }
+        seat.screens.client.pick(session, on: model.ref, by: "phone")
+    }
+
+    private func keep() {
+        saved = try? JSONEncoder().encode(folds)
     }
 
     private func toggle(_ key: String) {
@@ -293,7 +336,7 @@ struct PhoneAgentList: View {
         .accessibilityValue(unfolded ? "Expanded" : "Collapsed")
         if unfolded {
             let runs = source.runs ?? []
-            ForEach(runs.prefix(PhoneSessions.page(source.key, limits).limit)) { run in
+            ForEach(PhoneSessions.shown(runs, PhoneSessions.page(source.key, limits).limit, reached)) { run in
                 if let item = data.items[run.id] {
                     row(item, data, depth: depth + 1, detail: run.time, failed: run.failed == true, report: true)
                 } else {
@@ -332,7 +375,7 @@ struct PhoneAgentList: View {
     private func sessionRow(_ item: SDUITreeItem, _ data: PhoneSessions, depth: Int, detail: String?, failed: Bool, report: Bool, request: WaitingRow.Card?) -> some View {
         let key = item.target
         let waiting = data.waiting.contains(item.id)
-        let children = item.children.filter { !$0.id.hasPrefix("wt:mac:past:") }
+        let children = item.children.filter { !$0.id.hasPrefix(PhoneSessions.pastRuns) }
         let child = !children.isEmpty || item.children.isEmpty && item.hasChildren
         let unfolded = expanded.contains(item.id)
         let menu = data.menus[item.id] ?? item.item.menu
@@ -421,6 +464,7 @@ struct PhoneAgentList: View {
             return
         }
         navigation.setPath([StackEntry(destination)], tab: .agents)
+        if !query.isEmpty { navigation.asksUnfold(destination) }
     }
 }
 

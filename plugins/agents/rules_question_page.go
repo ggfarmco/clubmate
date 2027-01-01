@@ -74,7 +74,7 @@ func (s askSource) screen() sdui.Screen {
 	foot := backlogapi.Footer(askFormNode, agentsapi.AskSend, sdui.VariantPrimary)
 	foot.Children[1] = bound(sdui.WithShortcut(foot.Children[1], flowSendKey), "disabled", stateAskTo+" == ''")
 	send := sdui.Event(actQuestionSend)
-	send.Offline, send.Title = sdui.OfflineRefuse, askFormTitle
+	send.Offline, send.Title, send.Cant = sdui.OfflineRefuse, askFormTitle, "send this question"
 	send.Value = map[string]any{stateAskTo: sdui.X(stateAskTo), stateAskDoc: sdui.X(stateAskDoc)}
 	form := sdui.WithNeedsAny(sdui.Form(askFormNode, append(rows, foot)...), []string{askFormText})
 	return sdui.Screen{Tree: sdui.WithOn(form, sdui.OnSubmit, send), State: state, Meta: sdui.ScreenMeta{Title: askFormTitle}}

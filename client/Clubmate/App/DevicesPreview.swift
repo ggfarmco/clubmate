@@ -67,7 +67,9 @@ enum DevicesPreview {
         case "relay-error":
             return #","relay":{"mode":"auto","url":"\#(url)","state":"error","detail":"This Mac is blocked by the relay"},"tunnel":{"on":true,"url":"\#(url)","connected":false,"error":"relay sign-up refused: 403","channels":0,"state":"error","detail":"Relay unreachable, trying again"},"pairReady":false,"pairHint":"Start Tailscale on this Mac, or wait until the relay path connects.""#
         default:
-            return #","relay":{"mode":"auto","url":"\#(url)","state":"ready","detail":"Ready"},"tunnel":{"on":false,"url":"\#(url)","connected":false,"error":"","channels":0,"state":"off","detail":"Off"},"pairReady":true,"pairHint":"""#
+            // The relay can refuse this Mac while the switch is off.
+            let relay = state == "relay-error" ? #""state":"error","detail":"This Mac is blocked by the relay""# : #""state":"ready","detail":"Ready""#
+            return #","relay":{"mode":"auto","url":"\#(url)",\#(relay)},"tunnel":{"on":false,"url":"\#(url)","connected":false,"error":"","channels":0,"state":"off","detail":"Off"},"pairReady":true,"pairHint":"""#
         }
     }
 
@@ -156,10 +158,11 @@ enum DevicesPreview {
     }
 
     private static func devices(_ state: String, now: Date) -> String {
-        func device(_ id: String, _ name: String, _ model: String, paired: Double, seen: Double?, connected: Bool) -> String {
+        func device(_ id: String, _ name: String, _ model: String, paired: Double, seen: Double?, connected: Bool, person: String = "", role: String = "") -> String {
             let pairedAt = now.addingTimeInterval(-paired).formatted(.iso8601)
             let lastSeen = seen.map { #","lastSeen":"\#(now.addingTimeInterval(-$0).formatted(.iso8601))""# } ?? ""
-            return #"{"id":"\#(id)","name":"\#(name)","model":"\#(model)","pairedAt":"\#(pairedAt)"\#(lastSeen),"connected":\#(connected)}"#
+            let whose = person.isEmpty ? "" : #","person":"\#(person)","role":"\#(role)""#
+            return #"{"id":"\#(id)","name":"\#(name)","model":"\#(model)","pairedAt":"\#(pairedAt)"\#(lastSeen),"connected":\#(connected)\#(whose)}"#
         }
         switch state {
         case "empty", "join", "used", "slow", "old-app", "old-computer":
@@ -170,6 +173,7 @@ enum DevicesPreview {
             return "[" + [
                 device("d1", "Robin’s iPhone", "iPhone", paired: 86_400 * 2, seen: nil, connected: true),
                 device("d2", "iPad Pro of the Extremely Long Device Name That Never Ends Anywhere Soon", "iPad", paired: 86_400 * 9, seen: 3 * 3600, connected: false),
+                device("d4", "Vasya’s iPhone", "iPhone", paired: 86_400 * 12, seen: 7200, connected: false, person: "Vasya", role: "Developer"),
                 device("d3", "Old Phone", "iPhone", paired: 86_400 * 40, seen: nil, connected: false),
             ].joined(separator: ",") + "]"
         }

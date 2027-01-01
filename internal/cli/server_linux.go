@@ -343,6 +343,32 @@ func (o installOptions) proxyFor() string {
 	return o.proxy
 }
 
+// serverZone is the zone that the service has, so a time in a terminal agrees with the one on the pages.
+func serverZone() *time.Location {
+	s, err := service()
+	if err != nil {
+		return time.Local
+	}
+	raw, _ := os.ReadFile(s.Settings())
+	if zone := varOf(string(raw), zoneVar); zone != "" {
+		if at, err := time.LoadLocation(zone); err == nil {
+			return at
+		}
+	}
+	return time.Local
+}
+
+// varOf reads a variable as systemd does: the last line wins, and quotes do not count.
+func varOf(text, name string) string {
+	var value string
+	for line := range strings.Lines(text) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), name+"="); ok {
+			value = strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return value
+}
+
 func hasVar(path, name string) bool {
 	raw, err := os.ReadFile(path)
 	return err == nil && setVar(string(raw), name, "") != string(raw)

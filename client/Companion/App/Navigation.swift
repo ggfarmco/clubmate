@@ -39,6 +39,7 @@ final class AppNavigation {
     }
     @ObservationIgnored let factoryPages = FactoryPages()
     @ObservationIgnored let menu = MenuBoard()
+    @ObservationIgnored let finds = VisibleFinds()
     @ObservationIgnored private var stacks: TabStacks {
         didSet {
             guard stacks != oldValue else { return }
@@ -102,7 +103,8 @@ final class AppNavigation {
     var windowIsLandscape = false
     var askAside: AskAsideSpot?
     var askAsideRequest: AskAsideSpot?
-    @ObservationIgnored private var unfolding: String?
+    /// The session whose rows above open in the list as soon as the list has it.
+    private(set) var unfolding: String?
     private(set) var chatShown = false
     @ObservationIgnored private var chatOpenPending = false
     var lastWiki: [WorkspaceKey: StackEntry] = [:]
@@ -278,8 +280,10 @@ final class AppNavigation {
 
     func setPath(_ entries: [StackEntry], tab: CompanionTab) {
         guard let workspace = stacks.workspace else { return }
+        let goesBack = path(tab).starts(with: entries)
         stacks.setPath(entries, for: StackKey(workspace, tab: tab))
-        asksUnfold(nil)
+        // The way back to the list keeps the row that it must show.
+        if !goesBack { asksUnfold(nil) }
     }
 
     func turned(_ entry: StackEntry, tab: CompanionTab) -> ScreenPlace? {
@@ -296,10 +300,9 @@ final class AppNavigation {
         unfolding = id
     }
 
-    func takeUnfold(_ session: String) -> Bool {
-        guard unfolding == session else { return false }
-        unfolding = nil
-        return true
+    /// `open` says if the list has the session.
+    func takeUnfold(_ open: (String) -> Bool) {
+        if let unfolding, open(unfolding) { self.unfolding = nil }
     }
 
     func workspace(_ computer: String) -> String? {
@@ -352,14 +355,16 @@ final class AppNavigation {
             return Self.decideTitle
         case .inbox:
             return "Inbox"
-        case .section(let id, _):
+        case .section(let id, let item):
+            let place = entry.destination.place
+            if item != nil, let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: place.route, params: place.params)) { return title }
             return sectionTitle(id, in: key)
         case .macDetails(let computer):
-            return model?.connection(computer)?.computer.name ?? "Mac"
+            return model?.connection(computer)?.computer.name ?? "Computer"
         }
     }
 
-    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? (id == AgentsPluginInfo.openQueue ? "Open" : id) }
+    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? (id == AgentsPluginInfo.openQueue ? "Open" : id.prefix(1).uppercased() + id.dropFirst()) }
 
     private func namedSection(_ id: String, in key: WorkspaceKey?) -> String? {
         PhoneSections.settings(id)?.title ?? key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title }
@@ -409,7 +414,9 @@ final class AppNavigation {
     func notified(_ tap: NoticeTap, active: Bool) {
         linked?("a notification")
         let (computer, workspace, destination) = (tap.computer, tap.workspace, tap.destination)
-        guard active || tap.stacks, let current = workspaceKey, model?.connection(computer) != nil else {
+        // A question on a closed app comes from no page. The bare Agents list, which can be empty for this person, is not the place to go back to.
+        let fromNowhere = !active && Self.isQuestion(destination) && tab == .agents && path.isEmpty
+        guard active || tap.stacks, !fromNowhere, let current = workspaceKey, model?.connection(computer) != nil else {
             jump(computer: computer, workspace: workspace, tab: .agents, to: destination, from: Origin(tab: .agents, title: CompanionTab.agents.title, kind: .notification))
             return
         }
@@ -426,11 +433,12 @@ final class AppNavigation {
     func jump(computer: String, workspace: String? = nil, tab: CompanionTab = .agents, to destination: Destination? = nil, from origin: Origin? = nil) {
         linked?("a link")
         self.pending = nil
+        if let connection = model?.connection(computer) { settle(connection) }
         guard let model, let connection = model.connection(computer), let target = workspace.flatMap({ id in connection.workspaces.first { $0.id == id } }) ?? self.workspace(for: connection) else {
             pending = (computer, workspace, tab, destination, origin)
             return
         }
-        if workspaces[computer] != target.id { workspaces[computer] = target.id }
+        if workspace != nil { workspaces[computer] = target.id }
         select(computer: computer, workspace: target.id)
         reset(tab, destination, from: origin)
     }
@@ -478,7 +486,6 @@ final class AppNavigation {
     func pop() {
         adoptListTab()
         stacks.pop()
-        asksUnfold(nil)
     }
 
     private func adoptListTab() {
@@ -707,15 +714,26 @@ final class AppNavigation {
     }
 
     func follow(_ model: CompanionModel) {
+        model.computers.compactMap { model.connection($0.id) }.forEach(settle)
         if let pending, let connection = model.connection(pending.computer),
            let workspace = pending.workspace.flatMap({ id in connection.workspaces.first { $0.id == id } }) ?? workspace(for: connection) {
-            if workspaces[pending.computer] != workspace.id { workspaces[pending.computer] = workspace.id }
+            if pending.workspace != nil { workspaces[pending.computer] = workspace.id }
             select(computer: pending.computer, workspace: workspace.id)
             return
         }
         let computer = computer.flatMap { model.connection($0) == nil ? nil : $0 } ?? model.computers.first?.id
         guard let computer, let connection = model.connection(computer), let workspace = workspace(for: connection) else { return }
         select(computer: computer, workspace: workspace.id)
+    }
+
+    /// Keeps one workspace of a computer when the computer said where something waits. A person who already opened a page stays there.
+    private func settle(_ connection: ComputerConnection) {
+        guard connection.listedDate != nil else { return }
+        let computer = connection.computer.id
+        let open = stacks.workspace.flatMap { $0.computer == computer && !path.isEmpty ? $0.workspace : nil }
+        var next = workspaces
+        next.settle(computer, in: connection.workspaces, open: open)
+        if next != workspaces { workspaces = next }
     }
 
     private func follow() {
@@ -736,8 +754,17 @@ final class AppNavigation {
     private func reset(_ tab: CompanionTab, _ destination: Destination?, from origin: Origin? = nil) {
         switchTab(tab)
         // A guest can have no such tab: the page opens in the one that shows.
-        setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: listTab)
+        if let destination, Self.isQuestion(destination) {
+            // The answer closes the page, and the person lands in the Inbox under it.
+            setPath([StackEntry(.inbox), StackEntry(destination, origin: Origin(tab: nil, title: "Inbox", kind: .inbox))], tab: listTab)
+        } else {
+            setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: listTab)
+        }
         asksUnfold(destination)
+    }
+
+    private static func isQuestion(_ destination: Destination) -> Bool {
+        if case .screen(QuestionEntry.route, _) = destination { true } else { false }
     }
 
     func land(_ session: String) {

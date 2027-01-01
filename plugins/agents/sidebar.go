@@ -936,7 +936,7 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	add := sdui.WithShortcut(sdui.WithHiddenButton(sdui.Button(newWithNode, pickerLabel, "chevron.down")), newWithKey)
 	add.Right = contract.RightAgentPrompt
 	add.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeNew}}
-	body := []sdui.Node{add, foldersView(w, folders, folders.uses(d.roots(), index.order), tools)}
+	body := []sdui.Node{add, foldersView(w, folders, folders.uses(d.roots(), index.order), tools, skip.owner)}
 	if len(all) > 0 {
 		body = append(body, field)
 	} else if items, ok := tree.Props["items"].([]sdui.TreeItem); ok && len(items) == 0 {

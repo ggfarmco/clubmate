@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -24,6 +25,9 @@ func (a *app) runCore(ctx context.Context, action string) error {
 	cmd.SetArgs([]string{action})
 	return cmd.ExecuteContext(ctx)
 }
+
+// serverZone is the zone of the Mac: its core has no settings of its own.
+func serverZone() *time.Location { return time.Local }
 
 func (a *app) serviceState(context.Context) string {
 	dirs, err := paths.Resolve()

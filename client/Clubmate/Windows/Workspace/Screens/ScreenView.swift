@@ -272,6 +272,8 @@ struct SectionSheet: View {
     let slot: String
 
     @Environment(AppModel.self) private var app
+    /// The sheet covers the banner of the window, so it has its own.
+    @State private var own = EventBanner()
     @Environment(EventBanner.self) private var banner: EventBanner?
     @Environment(\.theme) private var theme
     @State private var slow: ScreenRef?
@@ -292,7 +294,7 @@ struct SectionSheet: View {
                 let dispatch = SDUIDispatch(slot: slot, workspaceID: screens.key, sink: { @MainActor [screens, slot] event in
                     screens.send(event, from: slot)
                     return .success(.null)
-                }, banner: banner)
+                }, banner: own)
                 Group {
                     if let sheet {
                         Color.clear.frame(width: 0, height: 0).sheet(item: .constant(sheet)) { [theme] sheet in
@@ -304,12 +306,13 @@ struct SectionSheet: View {
                                 guard seat.drawn === model, model.tree?.rootSheet?.node.string("seen") == seen else { return .success(.null) }
                                 screens.send(event, from: slot)
                                 return .success(.null)
-                            }, banner: banner)
+                            }, banner: own)
                             SheetNodeView(node: current.node, presented: true)
                                 .environment(\.theme, theme)
                                 .environment(\.sduiDispatch, actions)
                                 .environment(\.composerDrafts, seat.drafts)
                                 .screenFields(screens, slot)
+                                .eventBanner(own)
                         }
                     } else {
                         let marked = model.tree.map { screens.routes.marked($0, on: screens.status()) }
@@ -323,6 +326,10 @@ struct SectionSheet: View {
                 .environment(\.composerDrafts, seat.drafts)
                 .screenFields(screens, slot)
             }
+        }
+        .onChange(of: model?.ref, initial: true) {
+            seat?.banner = own
+            own.clear()
         }
         .task(id: model?.ref) {
             slow = nil

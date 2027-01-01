@@ -25,3 +25,5 @@ the request within the session, including when the row leaves before the
 reply arrives. A refused answer does not claim the row.
 
 An execute request shows “Run make first?” once. A tool title can include the verb. A literal command keeps its first word.
+
+After an answer on this device the row says "Answered", also for a question to a person. An open question is not in Earlier today on iPhone and iPad.

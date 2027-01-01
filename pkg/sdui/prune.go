@@ -22,10 +22,12 @@ type View struct {
 	Rights       []string `json:"rights"`
 	HiddenRoutes []string `json:"hiddenRoutes,omitempty"`
 	Hides        []string `json:"hides,omitempty"`
+	// Lacks are the actions this person has no right to. A menu leaves them out.
+	Lacks []string `json:"lacks,omitempty"`
 }
 
 func (v View) Of(k *Keyed) *Keyed {
-	return prune(k, pruner{device: v.Device, env: v.Env, caps: v.Caps, rights: v.Rights, hides: v.Hides, hiddenRoutes: v.HiddenRoutes, guarded: true})
+	return prune(k, pruner{device: v.Device, env: v.Env, caps: v.Caps, rights: v.Rights, hides: v.Hides, lacks: v.Lacks, hiddenRoutes: v.HiddenRoutes, guarded: true})
 }
 
 func prune(k *Keyed, p pruner) *Keyed {
@@ -59,6 +61,7 @@ type pruner struct {
 	caps         *Caps
 	rights       []string
 	hides        []string
+	lacks        []string
 	hiddenRoutes []string
 	guarded      bool
 	gone         map[string]string
@@ -93,7 +96,7 @@ func (p *pruner) survivor(id string) string {
 }
 
 func (p *pruner) inner() pruner {
-	return pruner{device: p.device, env: p.env, caps: p.caps, rights: p.rights, hides: p.hides, hiddenRoutes: p.hiddenRoutes, guarded: p.guarded}
+	return pruner{device: p.device, env: p.env, caps: p.caps, rights: p.rights, hides: p.hides, lacks: p.lacks, hiddenRoutes: p.hiddenRoutes, guarded: p.guarded}
 }
 
 func (p *pruner) mayGet(n KeyedNode) bool { return p.has(n.Fields[fieldRight]) }
@@ -107,6 +110,10 @@ func (p *pruner) has(raw json.RawMessage) bool {
 }
 
 func (p *pruner) visit(n KeyedNode) bool {
+	if n.Parent != "" && !p.mayGet(n) && len(n.Fields["fallback"]) > 0 {
+		p.swap(n, n.Fields["fallback"])
+		return false
+	}
 	if n.Parent != "" && !(p.mayGet(n) && !p.hidden(n) && p.whenMatches(n.Fields["when"])) {
 		p.removes = append(p.removes, n.ID)
 		p.gone[n.ID] = n.Next
@@ -368,15 +375,23 @@ func (p *pruner) hidesAction(a Action) bool {
 
 func (p *pruner) hidesEntry(entry map[string]json.RawMessage) bool {
 	var action string
-	return len(p.hides) > 0 && json.Unmarshal(entry["action"], &action) == nil && slices.Contains(p.hides, action)
+	return json.Unmarshal(entry["action"], &action) == nil && (slices.Contains(p.hides, action) || slices.Contains(p.lacks, action))
+}
+
+// lacksAdd tells of the button of a tree row whose action this person has no right to.
+func (p *pruner) lacksAdd(row map[string]json.RawMessage) bool {
+	var add struct {
+		Action string `json:"action"`
+	}
+	return json.Unmarshal(row["add"], &add) == nil && slices.Contains(p.lacks, add.Action)
 }
 
 // tidyHidden takes the entries that this client may not run out of the menus of a header and of rows, and out of the actions of a tool card.
 func (p *pruner) tidyHidden(n KeyedNode, set *Op) {
-	if len(p.hides) == 0 {
+	if len(p.hides) == 0 && len(p.lacks) == 0 {
 		return
 	}
-	props := []string{"menu", RowProps[n.Type]}
+	props := []string{"menu", RowProps[n.Type], "historyMenus", "submenus"}
 	if n.Type == "toolCard" {
 		props = append(props, "actions")
 	}
@@ -395,18 +410,27 @@ func (p *pruner) tidyHidden(n KeyedNode, set *Op) {
 func (p *pruner) withoutHidden(rows []map[string]json.RawMessage) ([]map[string]json.RawMessage, bool) {
 	changed := false
 	kept := slices.DeleteFunc(rows, func(row map[string]json.RawMessage) bool {
-		if _, isRow := row["id"]; !isRow && p.hidesEntry(row) {
+		_, isRow := row["id"]
+		if !isRow && p.hidesEntry(row) {
 			changed = true
 			return true
+		}
+		if p.lacksAdd(row) {
+			changed = true
+			delete(row, "add")
 		}
 		for _, name := range []string{"menu", "children"} {
 			var inner []map[string]json.RawMessage
 			if json.Unmarshal(row[name], &inner) != nil {
 				continue
 			}
-			if left, less := p.withoutHidden(inner); less {
-				changed = true
-				row[name], _ = json.Marshal(left)
+			left, less := p.withoutHidden(inner)
+			if !less {
+				continue
+			}
+			changed = true
+			if row[name], _ = json.Marshal(left); name == "children" && len(left) == 0 && !isRow {
+				return true
 			}
 		}
 		return false

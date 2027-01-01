@@ -46,6 +46,9 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
         computerID + "|" + notificationID
     }
 
+    /// The row of Needs you that the notice is about.
+    public var entry: String? { question ?? session }
+
     public var destination: Destination? {
         if let question { return .of(entry: question) }
         if let open { return PhoneSections.page(open.section, open.page) }
@@ -131,14 +134,14 @@ public struct Inbox: Sendable, Equatable {
     private func note(_ item: InboxItem) -> InboxNote {
         InboxNote(
             id: item.id,
-            item: item.session.map { NeedsYouItem.id(computer: item.computerID, session: $0) },
+            item: item.entry.map { NeedsYouItem.id(computer: item.computerID, session: $0) },
             request: item.request,
             kind: item.kind,
             name: item.displayTitle,
             point: points[item.id] ?? InboxNote.point(item.message, kind: item.kind),
             date: item.date,
             read: !isUnread(item),
-            listed: InboxNote.listed(item.listed, session: item.session, viaAgent: item.viaAgent)
+            listed: InboxNote.listed(item.listed, session: item.entry, viaAgent: item.viaAgent)
         )
     }
 

@@ -47,6 +47,7 @@ struct RootView: View {
         .task { navigation.follow(model) }
         .onChange(of: model.computers) { _, _ in navigation.follow(model) }
         .onChange(of: workspaceIDs) { _, _ in navigation.follow(model) }
+        .onChange(of: listed) { _, _ in navigation.follow(model) }
     }
 
     private func sheets(_ content: some View) -> some View {
@@ -73,6 +74,10 @@ struct RootView: View {
     private var isClear: Bool {
         let sheets = navigation.showingAddComputer || navigation.connectionSheet != nil || navigation.reportSheet != nil || navigation.usageSheet != nil || navigation.captureSheet != nil
         return !sheets && !model.computers.isEmpty
+    }
+
+    private var listed: [String] {
+        model.computers.map(\.id).filter { model.connection($0)?.listedDate != nil }
     }
 
     private var workspaceIDs: [[String]] {
@@ -189,7 +194,7 @@ struct TabRoot: View {
                 }
             }
         } else {
-            ContentUnavailableView("Connecting", systemImage: "desktopcomputer", description: Text("Waiting for your Mac's workspaces."))
+            ContentUnavailableView("Connecting", systemImage: "desktopcomputer", description: Text("Waiting for the workspaces of your computer."))
         }
     }
 
@@ -452,9 +457,9 @@ struct WelcomeView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Pair a Mac", systemImage: "macbook.and.iphone")
+            Label("Pair a Computer", systemImage: "macbook.and.iphone")
         } description: {
-            Text("On your Mac, choose Clubmate › Pair iPhone or iPad, then scan the code.")
+            Text("On your computer, choose Clubmate › Pair iPhone or iPad, then scan the code.")
             Text("Works over Tailscale, or through the relay without it.")
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
@@ -488,10 +493,10 @@ struct WelcomeView: View {
                 .controlSize(.large)
                 .disabled(demo.starting)
                 .accessibilityIdentifier("demo.try")
-                .accessibilityHint("Opens the app with a sample Mac and sample data")
+                .accessibilityHint("Opens the app with a sample computer and sample data")
             }
             VStack(spacing: 2) {
-                Text("No Clubmate on your Mac yet?")
+                Text("No Clubmate on your computer yet?")
                     .foregroundStyle(Color.captionInk)
                 Link("github.com/ggfarmco/clubmate", destination: AddComputerView.macDownload)
             }

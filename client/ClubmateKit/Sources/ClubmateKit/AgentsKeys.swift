@@ -239,7 +239,7 @@ extension AgentsKeys {
         return ids[(index + delta % ids.count + ids.count) % ids.count]
     }
 
-    static func visible(_ items: [SDUITreeItem]) -> [SDUITreeItem] {
+    public static func visible(_ items: [SDUITreeItem]) -> [SDUITreeItem] {
         items.flatMap { [$0] + visible($0.shownChildren) }
     }
 }
@@ -286,12 +286,12 @@ extension WindowShell {
                 onNote?("Nothing needs you")
                 return true
             }
-            if let talk = row.row.session.talk, !talk.session.isEmpty { showNeed(talk.session) }
+            if let talk = row.row.session.talk, !talk.session.isEmpty { showNeed(talk.session, jump: true) }
             else if let page = row.row.target { showPage(page) }
             else {
                 let id = row.row.session.id
                 switch HubReveal(session: id, owner: nil) {
-                case .session(let id): showNeed(id)
+                case .session(let id): showNeed(id, jump: true)
                 case .page(let page): showPage(page)
                 case .secrets: openPluginSettings?("secrets")
                 default: break

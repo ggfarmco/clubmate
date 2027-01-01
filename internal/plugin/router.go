@@ -227,7 +227,7 @@ func (r *Router) warnOnce(msg string) {
 }
 
 func command(st Status, c rpc.CommandDef) rpc.Command {
-	return rpc.Command{CommandDef: c, Plugin: st.ID, PluginName: st.Manifest.Name, Running: st.State == StateRunning}
+	return rpc.Command{CommandDef: c, Plugin: st.ID, PluginName: st.Manifest.Name, Running: st.State == StateRunning, Failed: st.State == StateFailed}
 }
 
 func (r *Router) call(ctx context.Context, pluginID, method string, params json.RawMessage, timeout time.Duration) (json.RawMessage, error) {

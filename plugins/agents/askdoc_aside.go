@@ -27,10 +27,10 @@ const (
 
 	askSendBackParent  = "the ask doc"
 	askSendBackNote    = "Note on question %d's answer"
-	askSendBackReply   = "Reply to Claude's note"
+	askSendBackReply   = "Reply to {agent}'s note"
 	askSendBackComment = "Comment on %s"
 	askSendBackDraft   = "Draft in the doc's note"
-	askSendBackSaved   = "Saved in the doc at once; Claude gets it with your answers."
+	askSendBackSaved   = "Saved in the doc at once; {agent} gets it with your answers."
 )
 
 var errAskAnchor = errors.New("the ask doc has no such question, option or block")
@@ -124,7 +124,7 @@ func (a *app) askFirstTarget(parent *session, an asideAnchor) (askTarget, bool) 
 		return askTarget{Value: sendNote, Label: fmt.Sprintf(askSendBackNote, q.Number)}, true
 	}
 	if _, reply := askBlockLabel(d, an.Block); reply {
-		return askTarget{Value: sendReply, Label: askSendBackReply}, true
+		return askTarget{Value: sendReply, Label: d.Named(askSendBackReply)}, true
 	}
 	return askTarget{Value: sendComment, Label: fmt.Sprintf(askSendBackComment, an.Label)}, true
 }
@@ -200,7 +200,7 @@ func (a *app) askAsidePanel(parent *session, an asideAnchor, p *asidePanel) {
 	}
 	p.Text = cmp.Or(an.Quote, an.Label)
 	if first, ok := a.askFirstTarget(parent, an); ok {
-		p.Targets, p.SendLine = askTargets(first), askSendBackSaved
+		p.Targets, p.SendLine = askTargets(first), d.Named(askSendBackSaved)
 	}
 	q, ok := d.Question(an.AskQ)
 	if !ok {

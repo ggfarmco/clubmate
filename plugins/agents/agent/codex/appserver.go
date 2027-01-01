@@ -182,9 +182,7 @@ func (p process) lastTurns(ctx context.Context, thread string) ([]turn, error) {
 	defer release()
 	rpc := acp.NewConn(out, in, deaf{}, nil)
 	rpc.Start()
-	var res struct {
-		Data []turn `json:"data"`
-	}
+	var res turnsList
 	err = greet(ctx, rpc)
 	if err == nil {
 		err = rpc.Call(ctx, methodThreadTurns, turnsListParams{ThreadID: thread, Limit: turnsRead, ItemsView: "full"}, &res)

@@ -21,6 +21,7 @@ import (
 const (
 	askTries       = 3
 	boardTitleWait = 3 * time.Second
+	guestsWait     = 3 * time.Second
 )
 
 var errNoInviteHost = errors.New("an invitation needs a Tailscale or HTTPS address")
@@ -136,18 +137,23 @@ func (s *server) joinReply(st contract.JoinState) joinResponse {
 // requestState asks how a request stands. The reply of an Allow can get lost between the core and this plugin,
 // so the device that comes to ask also brings its new pairing into the index.
 func (s *server) requestState(ctx context.Context, p contract.RequestStatus) (contract.JoinState, *contract.LineAdmission, error) {
-	ask := func() (contract.JoinState, error) {
+	ask := func(ctx context.Context) (contract.JoinState, error) {
 		return askCore[contract.JoinState](ctx, s.ask, contract.MethodRequestStatus, p)
 	}
-	st, err := ask()
+	st, err := ask(ctx)
 	if err != nil || st.Device == nil {
 		return st, nil, err
 	}
+	s.changes.RLock()
+	defer s.changes.RUnlock()
 	s.pairMu.Lock()
-	// A revoke could have ended the pairing before the lock.
+	// A revoke could have ended the pairing before the lock, and it must not end between this answer and enter.
+	// Others wait for the lock meanwhile, so the answer has one short limit.
+	short, cancel := context.WithTimeout(ctx, pairWait)
+	defer cancel()
 	var line *contract.LineAdmission
 	var added bool
-	if st, err = ask(); err == nil && st.Device != nil {
+	if st, err = ask(short); err == nil && st.Device != nil {
 		line, added, err = s.enter(ctx, st.Request, *st.Device)
 	}
 	s.pairMu.Unlock()
@@ -159,7 +165,7 @@ func (s *server) requestState(ctx context.Context, p contract.RequestStatus) (co
 
 // enter shows a pairing that the core made for a person. Called with pairMu held, right after the core named the pairing.
 func (s *server) enter(ctx context.Context, r contract.JoinRequest, b contract.DeviceBinding) (*contract.LineAdmission, bool, error) {
-	if _, busy := s.unsettled[b.Device]; busy {
+	if s.unsettled[b.Device] != nil {
 		return nil, false, errUnsettled
 	}
 	line, err := s.tun.lineOf(ctx, b)

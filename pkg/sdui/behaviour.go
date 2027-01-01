@@ -56,6 +56,8 @@ type ScreenBehaviour struct {
 	Answered bool `json:"answered,omitempty"`
 	// Picks keeps the ticks of a plan on the device and sends them with the plan that the user saw.
 	Picks bool `json:"picks,omitempty"`
+	// Accents shows the picked values of a form in the accent colour.
+	Accents bool `json:"accents,omitempty"`
 	// Chat is the param with the object that a chat beside the screen is about.
 	Chat string `json:"chat,omitempty"`
 	// Typed are the params whose value the user types, so a change of one opens no new screen.

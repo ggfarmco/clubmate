@@ -142,10 +142,11 @@ struct DrawnRunsSummary: View {
 }
 
 struct SurfacePlaceholder: View {
+    @Environment(\.computerWord) private var computer
     @Environment(\.sduiInset) private var inset
 
     var body: some View {
-        PlaceholderBox(symbol: "terminal", title: "Terminal — open it on the Mac", detail: nil)
+        PlaceholderBox(symbol: "terminal", title: "Terminal — open it on the \(computer)", detail: nil)
             .padding(.horizontal, inset)
     }
 }

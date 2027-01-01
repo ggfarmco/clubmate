@@ -187,6 +187,7 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 	}
 	a.catalog.note(rec.Agent, res.Modes, res.ConfigOptions)
 	a.setupChecks.signedIn(rec.Agent)
+	a.setNoResume(rec.ID, false)
 	registered := p.register(res.SessionID, s)
 	a.agentsChanged()
 	if !registered {

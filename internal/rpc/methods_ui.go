@@ -69,6 +69,7 @@ type Command struct {
 	Plugin     string `json:"plugin"`
 	PluginName string `json:"pluginName,omitempty"`
 	Running    bool   `json:"running"`
+	Failed     bool   `json:"failed,omitempty"`
 }
 
 type uiState struct {
@@ -127,7 +128,7 @@ func (s *Server) uiMethods() map[string]handlerFunc {
 }
 
 // uiSections shows a section to a guest when its first page is in their catalog: a section itself names no right.
-func (s *Server) uiSections(ctx context.Context, workspaceID string) ([]sdui.Section, error) {
+func (s *Server) uiSections(ctx context.Context, p catalogParams) ([]sdui.Section, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
@@ -138,7 +139,7 @@ func (s *Server) uiSections(ctx context.Context, workspaceID string) ([]sdui.Sec
 			return true
 		}
 		root, found := u.routes.Root(sec.ID)
-		return guest && !(found && s.inCatalog(ctx, workspaceID, root.Scope, root.Right, root.On))
+		return guest && !(found && s.inCatalog(ctx, p.Workspace, root.Scope, root.Right, root.On))
 	})), nil
 }
 
@@ -201,13 +202,15 @@ func (s *Server) focusRoute(ctx context.Context, u *uiState, p contract.FocusPar
 	return false
 }
 
-func (s *Server) commandList(ctx context.Context, workspaceID string) ([]Command, error) {
+func (s *Server) commandList(ctx context.Context, p catalogParams) ([]Command, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
 	}
 	commands := append(primitiveCommands(), u.router.Commands()...)
-	return slices.DeleteFunc(commands, func(c Command) bool { return !s.inCatalog(ctx, workspaceID, c.Scope, c.Right, c.On) }), nil
+	return slices.DeleteFunc(commands, func(c Command) bool {
+		return c.Failed && !p.Failed || !s.inCatalog(ctx, p.Workspace, c.Scope, c.Right, c.On)
+	}), nil
 }
 
 func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMessage, error) {

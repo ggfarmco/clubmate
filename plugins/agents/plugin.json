@@ -380,7 +380,7 @@
         "actions": {"submit": {"right": "admin"}}},
       {"id": "agents.repos", "behaves": {"picks": true}, "needs": ["local"],
         "params": ["request"], "parent": "agents.list", "presentation": "sheet", "right": "admin", "actions": {"submit": {"right": "admin"}}},
-      {"id": "agents.handoff-form", "params": ["session", "id"], "parent": "agents.session", "presentation": "sheet", "perPerson": true, "right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session",
+      {"id": "agents.handoff-form", "behaves": {"accents": true}, "params": ["session", "id"], "parent": "agents.session", "presentation": "sheet", "perPerson": true, "right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session",
        "actions": {"submit": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session", "repeat": "keyed"}, "retry": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"}}},
       {"id": "agents.roles", "scope": "app", "presentation": "sheet", "right": "owner"},
       {"id": "agents.inbox", "scope": "app", "perPerson": true, "right": "member",

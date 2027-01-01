@@ -71,7 +71,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         case .linkLost:
             let content = UNMutableNotificationContent()
             content.title = "Voice mode ended"
-            content.body = "The link to your Mac dropped and the microphone is closed. Tap to continue."
+            content.body = "The link to your computer dropped and the microphone is closed. Tap to continue."
             content.interruptionLevel = .timeSensitive
             content.sound = .default
             center.add(UNNotificationRequest(identifier: "voice.linkLost", content: content, trigger: nil))

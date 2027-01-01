@@ -271,7 +271,34 @@ func resultOf(it item, streamed bool) body {
 	case "webSearch":
 		res["title"] = webTitle(it)
 	}
+	if text := failText(it); res["status"] == statusFailed && text != "" {
+		res["content"] = []body{{"type": "content", "content": body{"type": "text", "text": text}}}
+	}
 	return res
+}
+
+// failText is what a tool said when it failed. The journal keeps the content of a call and not its raw output.
+func failText(it item) string {
+	var said struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(it.Error, &said) == nil && said.Message != "" {
+		return said.Message
+	}
+	type part struct {
+		Text string `json:"text"`
+	}
+	var result struct {
+		Content []part `json:"content"`
+	}
+	_, _ = json.Unmarshal(it.Result, &result), json.Unmarshal(it.ContentItems, &result.Content)
+	texts := make([]string, 0, len(result.Content))
+	for _, p := range result.Content {
+		if p.Text != "" {
+			texts = append(texts, p.Text)
+		}
+	}
+	return strings.Join(texts, "\n")
 }
 
 func webTitle(it item) string {

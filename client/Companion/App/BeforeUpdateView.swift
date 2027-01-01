@@ -101,11 +101,11 @@ struct BeforeUpdateView: View {
     }
 
     private func name(_ computer: String) -> String {
-        model.connection(computer)?.computer.name ?? "the Mac"
+        model.connection(computer)?.computer.name ?? "the computer"
     }
 
     private func heading(_ place: Place) -> String {
-        guard let connection = model.connection(place.computer) else { return "A Mac that is not paired" }
+        guard let connection = model.connection(place.computer) else { return "A computer that is not paired" }
         let workspace = connection.workspaces.first { $0.id == place.workspace }?.name
         return [connection.computer.name, workspace].compactMap(\.self).joined(separator: " · ")
     }

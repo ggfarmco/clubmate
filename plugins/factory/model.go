@@ -246,6 +246,7 @@ type Card struct {
 	Stopped      time.Time      `json:"stopped,omitzero"`
 	BoardVersion int            `json:"boardVersion"`
 	Ask          string         `json:"ask,omitempty"`
+	HandBy       Address        `json:"handBy,omitempty"`
 	Why          string         `json:"why,omitempty"`
 	LimitBack    *time.Time     `json:"limitBack,omitempty"`
 	Waits        string         `json:"waits,omitempty"`

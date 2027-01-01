@@ -25,7 +25,7 @@ struct ReportView: View {
             if let connection = model.connection(sheet.computer) {
                 content(connection)
             } else {
-                ContentUnavailableView("Mac Removed", systemImage: "desktopcomputer")
+                ContentUnavailableView("Computer Removed", systemImage: "desktopcomputer")
             }
         }
         .onDisappear { Self.clearPreviews() }

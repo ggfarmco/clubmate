@@ -151,12 +151,12 @@ struct InboxListView: View {
         .columnList()
         .overlay {
             if all.isEmpty && model.inbox.items.isEmpty && away.isEmpty && trail.last == nil {
-                ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your Macs land here while the app is open."))
+                ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your computers land here while the app is open."))
             }
         }
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationSubtitle(model.computers.count > 1 ? "All Macs" : "")
+        .navigationSubtitle(model.computers.count > 1 ? "All computers" : "")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {

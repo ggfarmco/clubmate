@@ -13,7 +13,13 @@ struct FormParts {
     let frame: UIFormFrame?
 
     /// A long title, or one beside a long button, has no room in the bar: it stands above the form.
-    var barTitle: String? { frame == nil && ((submit.string("label") ?? "").count > 8 || (title ?? "").count > 14) ? nil : title }
+    var barTitle: String? {
+        if frame != nil { return title }
+        let (name, button) = ((title ?? "").count, (submit.string("label") ?? "").count)
+        return name > 14 || button > 8 && name + button > Self.barRoom ? nil : title
+    }
+
+    private static let barRoom = 26
 
     /// A question without fields needs no half of the screen.
     var detents: Set<PresentationDetent> {

@@ -42,10 +42,10 @@ public enum OutboxWords {
 
     public static let notKeptTitle = "Can't Save Drafts"
     public static let notKept = "Clubmate can't open its drafts and queue on this device. Until it can, text is lost when the app closes, and a change that can't be sent at once is refused. Check the free space, then open Clubmate again."
-    public static let notForgottenTitle = "Can't Forget the Mac"
+    public static let notForgottenTitle = "Can't Forget the Computer"
     public static let notForgotten = "This device could not save the request, so nothing was removed. Check the free space, then try again."
 
-    public static let marksUnread = "This device can't read which Mac it was to forget, so it connects to none. Install Clubmate again and pair it with your Macs."
+    public static let marksUnread = "This device can't read which computer it was to forget, so it connects to none. Install Clubmate again and pair it with your computers."
 
     /// What a person loses when this device forgets the computer.
     public static func forgetting(_ count: Int) -> String? {

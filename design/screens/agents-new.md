@@ -52,3 +52,7 @@ On upgrade from Companion 1.3, Before the update opens once. Copy and Dismiss wo
 On Mac, connect with the workspace open. Without visiting New, disconnect and press ⌘N. Repeat with a fresh workspace and choose **New session in worktree** from ⌘K. Both paths use the forms from `agents.offline`. The folder, checkout, branch, agent and available model, mode and effort choices come from the cached form.
 
 When the selected session uses a linked worktree, the offline index also includes that checkout. After reconnect, the queued session starts in that checkout. The repository root and linked worktrees have separate drafts.
+
+Files that could not be attached have their lines at the foot of the sheet, with ×. The chips show the names of the agent, model, mode and effort ("Codex"), never an id. A guest sees the name of a folder, not its path. Esc drops the files too, also one that still uploads.
+
+Hand off on iPhone and iPad: the title "New session" is in the bar, and the picked values are in the accent colour. For a pointer the title is "Hand off to a new session".

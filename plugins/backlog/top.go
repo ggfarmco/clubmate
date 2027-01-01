@@ -58,7 +58,7 @@ type placeMark struct {
 }
 
 func topOf(t *Task, owners map[string]owner, at places, linked map[int]Task) topView {
-	out := topView{State: stateOf(t, owners, at.on), Actions: ways(t, owners[t.ClaimedBy], at), More: moreWays(t)}
+	out := topView{State: stateOf(t, owners, at.on), Actions: ways(t, owners[t.ClaimedBy], at), More: moreWays(t, at)}
 	if i := slices.IndexFunc(out.Actions, func(w backlogapi.Way) bool { return w.ID == backlogapi.WaySend }); i >= 0 {
 		out.Actions[i].Send = sendChoices(*t, linked, at.send)
 	}
@@ -106,8 +106,13 @@ func ways(t *Task, cur owner, at places) []backlogapi.Way {
 	default:
 		out = []backlogapi.Way{takeBack}
 	}
-	return slices.DeleteFunc(out, func(w backlogapi.Way) bool { return w.ID == backlogapi.WaySend && len(at.send) == 0 })
+	return slices.DeleteFunc(out, func(w backlogapi.Way) bool {
+		return w.ID == backlogapi.WaySend && len(at.send) == 0 || at.reads && !opens(w)
+	})
 }
+
+// opens reports whether the way only shows a place. A reader has no other way.
+func opens(w backlogapi.Way) bool { return strings.HasPrefix(wayActions[w.ID], openPrefix) }
 
 func talkWays(t *Task, send backlogapi.Way) []backlogapi.Way {
 	out := []backlogapi.Way{{ID: backlogapi.WayOpenDiscuss, Label: "Open discussion", Icon: "bubble.left", Key: "cmd+return", Primary: true, Session: t.Discussion.Session}}
@@ -136,7 +141,10 @@ func returnWay(t *Task) backlogapi.Way {
 	}}
 }
 
-func moreWays(t *Task) []backlogapi.Way {
+func moreWays(t *Task, at places) []backlogapi.Way {
+	if at.reads {
+		return nil
+	}
 	done := backlogapi.Way{ID: backlogapi.WayDone, Label: "Done", Icon: "checkmark", Key: "d"}
 	wont := backlogapi.Way{ID: backlogapi.WayWontDo, Label: "Won't do", Icon: statusIcons[statusWontDo], Key: "w", Confirm: &backlogapi.Confirm{Title: fmt.Sprintf("Won't do #%d?", t.ID), Button: "Close", Reason: true}}
 	remove := backlogapi.Way{ID: backlogapi.WayDelete, Label: "Delete", Icon: "trash", Key: "cmd+delete", Confirm: &backlogapi.Confirm{Title: fmt.Sprintf("Delete #%d?", t.ID), Button: "Delete", Danger: true}}

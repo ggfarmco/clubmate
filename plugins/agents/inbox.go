@@ -358,7 +358,10 @@ func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 			names[w.ID] = w.Name
 		}
 	}
-	rows := slices.DeleteFunc(b.store.Notices(r.Person), func(n news.Notice) bool { _, ok := names[n.Workspace]; return !ok })
+	rows := slices.DeleteFunc(b.store.Notices(r.Person), func(n news.Notice) bool {
+		_, ok := names[n.Workspace]
+		return !ok || b.people.takenBack(n.Question, r.Person)
+	})
 	items := make([]sdui.Item, 0, len(rows))
 	for _, n := range rows {
 		item := sdui.Item{ID: n.ID, Label: cmp.Or(n.Title, n.Kind), Detail: n.Message, Caption: names[n.Workspace], Faint: n.Read}

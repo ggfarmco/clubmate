@@ -64,13 +64,17 @@ func (s *Server) sees(u *uiState, by contract.Subject, workspaceID string, def s
 	}
 	rights := slices.Clone(by.Rights)
 	slices.Sort(rights)
-	var hides []string
+	var hides, lacks []string
 	for _, name := range slices.Sorted(maps.Keys(def.Actions)) {
-		if far(by) && slices.Contains(def.Actions[name].Needs, contract.NeedsLocal) {
+		act, _ := def.Action(name)
+		if far(by) && slices.Contains(act.Needs, contract.NeedsLocal) {
 			hides = append(hides, name)
 		}
+		if !s.offers(by, workspaceID, def.Scope, act.Right, act.On) {
+			lacks = append(lacks, name)
+		}
 	}
-	view := pubsdui.View{Env: env, Caps: caps, Rights: rights, Hides: hides}
+	view := pubsdui.View{Env: env, Caps: caps, Rights: rights, Hides: hides, Lacks: lacks}
 	for _, target := range u.routes.List() {
 		if far(by) && slices.Contains(target.Needs, contract.NeedsLocal) || !s.offers(by, workspaceID, target.Scope, target.Right, target.On) {
 			view.HiddenRoutes = append(view.HiddenRoutes, target.ID)

@@ -321,6 +321,8 @@ struct ScreenPage: View {
             }
             .presentationDetents(behaves.short ? form?.detents ?? [.medium, .large] : [.large])
             .environment(\.factoryPosition, factoryPosition)
+            .environment(\.computerWord, connection.computer.word)
+            .environment(\.accentValues, behaves.accents)
             .environment(seat.liveFocus)
             .environment(seat.sends)
             .environment(\.chatSeat, seat)
@@ -365,6 +367,7 @@ struct ScreenPage: View {
                             .id(ObjectIdentifier(owner))
                     }
                     .environment(\.screenSheet, true)
+                    .environment(\.captures, false)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -377,6 +380,7 @@ struct ScreenPage: View {
     private func show() {
         seat.isVisible = true
         guard !isStarting else { return }
+        if reads { navigation.finds.set(seat.find, visible: true) }
         seat.open(seat.model?.ref ?? turned ?? ref)
         if !isSheet, seat.sheet == nil { seat.sheet = navigation.idea(over: ref) }
     }
@@ -384,6 +388,7 @@ struct ScreenPage: View {
     /// A page that leaves the stack gets no change of `isShown`, only `onDisappear`.
     private func hide() {
         seat.isVisible = false
+        navigation.finds.set(seat.find, visible: false)
         if !isRoot || !screens.isShown { seat.close() }
     }
 

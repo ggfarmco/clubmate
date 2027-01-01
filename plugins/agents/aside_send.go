@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -31,8 +32,8 @@ const (
 	sendBackTitle     = "Send back to %s"
 	sendBackPicks     = "Picks %s and adds this note:"
 	sendBackDrafts    = "Goes into its composer for you to edit and send:"
-	sendBackSummary   = "Claude wrote it on request"
-	sendBackWriting   = "Claude is writing a summary"
+	sendBackSummary   = "{agent} wrote it on request"
+	sendBackWriting   = "{agent} is writing a summary"
 	sendBackLast      = "The aside's last message"
 	sendBackNothing   = "Nothing to send yet"
 	sendBackCloseText = "close the aside after"
@@ -84,6 +85,7 @@ func (d *sendBackDraft) lastLimit() int {
 type sendBackView struct {
 	Draft    sendBackDraft
 	Parent   string
+	Agent    string
 	Option   string
 	Question int
 	Writing  bool
@@ -277,7 +279,7 @@ func (a *app) returnView(rec record, v transcriptView, d *sendBackDraft) *sendBa
 			writing = d.from == fromSummary
 		}
 	}
-	view := sendBackView{Draft: *d, Parent: parent, Option: rec.Aside.Anchor.Option, Writing: writing, Note: d.note, Ask: ask}
+	view := sendBackView{Draft: *d, Parent: parent, Agent: agentLabel(rec.Agent), Option: rec.Aside.Anchor.Option, Writing: writing, Note: d.note, Ask: ask}
 	if answerable {
 		view.Question = n
 	}
@@ -296,7 +298,7 @@ func sendBackPanel(sid string, v sendBackView, live bool) sdui.Node {
 		toOptions = askSendBackOptions(v.Ask, d)
 	}
 	fromOptions := []sdui.ChoiceOption{
-		{Value: fromSummary, Label: "Summary", Description: sendBackSummary, On: d.from == fromSummary},
+		{Value: fromSummary, Label: "Summary", Description: agentsapi.InAgentName(sendBackSummary, v.Agent), On: d.from == fromSummary},
 		{Value: fromLast, Label: "Last message", Description: sendBackLast, On: d.from == fromLast},
 	}
 	line := sendBackDrafts
@@ -304,11 +306,11 @@ func sendBackPanel(sid string, v sendBackView, live bool) sdui.Node {
 		line = fmt.Sprintf(sendBackPicks, v.Option)
 	}
 	if v.Ask != nil {
-		line = askSendBackSaved
+		line = agentsapi.InAgentName(askSendBackSaved, v.Agent)
 	}
 	placeholder := sendBackNothing
 	if v.Writing {
-		placeholder = sendBackWriting
+		placeholder = agentsapi.InAgentName(sendBackWriting, v.Agent)
 	}
 	text := sdui.WithLines(sdui.TextField(form+"/text", d.text, placeholder), sendBackTextLines)
 	send := sdui.WithShortcut(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(form+"/send", sendBackLabel, ""), actSendBackSend)), sdui.VariantPrimary), "cmd+return")

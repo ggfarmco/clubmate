@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,4 +86,26 @@ func TestLongValueRoundTripsAndAFailedSaveKeepsTheOldOne(t *testing.T) {
 	require.Error(t, e.user("secrets.set", setArgs("SSH_KEY", strings.Repeat("z", 9000)), nil))
 	assert.Equal(t, long, e.value("SSH_KEY"))
 	assert.Equal(t, before, fileNames(t, items))
+}
+
+func TestAFileKeepsEachByteAndATextRefusesBinary(t *testing.T) {
+	e := newEnv(t)
+	put := func(name, v string, more ...map[string]any) error {
+		args := map[string]any{"name": name, "valueBytes": []byte(v)}
+		for _, m := range more {
+			maps.Copy(args, m)
+		}
+		return e.user("secrets.set", args, nil)
+	}
+	first := map[string]any{"kind": "file", "allWorkspaces": true}
+	require.NoError(t, put("CERT_FILE", "0\x82\xff\x00\n", first))
+	require.Equal(t, "0\x82\xff\x00\n", e.value("CERT_FILE"))
+	require.NoError(t, put("CERT_FILE", "\xff\xfe\n\n"))
+	require.Equal(t, "\xff\xfe\n\n", e.value("CERT_FILE"))
+
+	e.set("TOKEN", "old-value")
+	require.ErrorIs(t, put("TOKEN", "new\xff\n"), errNotText)
+	require.Equal(t, "old-value", e.value("TOKEN"))
+	require.NoError(t, put("TOKEN", "new-value\n"))
+	require.Equal(t, "new-value", e.value("TOKEN"))
 }

@@ -85,7 +85,8 @@ extension AppNavigation {
     }
 
     private func captureKey(_ model: CompanionModel) -> WorkspaceKey? {
-        guard let computer, let connection = model.connection(computer), connection.canWrite, let workspace = workspace(for: connection) else { return nil }
+        guard let computer, let connection = model.connection(computer), connection.canWrite, let workspace = workspace(for: connection),
+              PluginContext(model: model, connection: connection, navigation: self).offers(AgentCommand.new) else { return nil }
         return WorkspaceKey(computer: computer, workspace: workspace.id)
     }
 

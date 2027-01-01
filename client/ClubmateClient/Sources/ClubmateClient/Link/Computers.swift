@@ -97,8 +97,20 @@ public struct Computer: Codable, Sendable, Equatable, Identifiable, Hashable {
     }
 
     public var symbol: String {
-        model == "laptop" ? "laptopcomputer" : "desktopcomputer"
+        switch model {
+        case "laptop": "laptopcomputer"
+        case Self.server: "server.rack"
+        default: "desktopcomputer"
+        }
     }
+
+    private static let server = "server"
+
+    /// What the texts call this computer: "the Mac", "the server".
+    public var word: String { model == Self.server ? "server" : "Mac" }
+
+    /// The same word at the start of a line.
+    public var titleWord: String { model == Self.server ? "Server" : "Mac" }
 }
 
 public protocol TokenVault: Sendable {

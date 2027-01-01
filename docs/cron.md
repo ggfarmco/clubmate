@@ -51,7 +51,7 @@ A run is skipped, never counted as a failure, with one of these reasons:
 | `owner gone` | The job's owner session is closed or deleted; the job is about to be deleted with it. |
 | `owner unknown` | The agents plugin can't be asked whether the job's owner session is open. |
 
-Three errors in a row pause the job, keep the last error and post a `stuck` notification to the workspace. `cron.resume` clears the count and schedules the next run from now.
+Three errors in a row pause the job, keep the last error and post a `stuck` notification to the workspace. `cron.resume` clears the count and schedules the next run from now. A paused one-time job whose time has passed is refused: the refusal names the job and its time, and asks for a new time.
 
 A job without an owner (`nobody`) has no session to report to, so its failed runs (kind `stuck`, `Cron job failed: <error>`) and missed runs (kind `info`, `Cron job missed a run: …`) are posted to the inbox, titled with the job's name; ok runs only stay in its history. The failure that pauses the job posts only the paused notification.
 

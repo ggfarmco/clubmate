@@ -20,7 +20,7 @@ A key you changed in Settings › Shortcuts shows as changed. ⌘N runs New of t
 
 **Text.** Case does not matter, Latin and Cyrillic both work, and `ё` equals `е`. A number, with or without `#`, puts the card and the task with this number on top. The order: an exact name, a name that starts with the text, a word that starts with it, the text inside a word, the folder of a page or doc, then commands that only contain the letters in order. Closed and done things go lower, parked ones lower still, except an exact name and your recent things. Among equal matches your recent things come first, then the newest change. While other kinds have a name with a word that starts with the text, one kind takes at most 4 rows (docs 3) and one name at most 3.
 
-**Last row.** Search sessions for “text” opens the Agents sidebar with this text in its search field, which also searches messages.
+**Last row.** Search sessions for “text” opens the Agents sidebar with this text in its search field, which also searches messages. It needs the command `agents.search`, so a person who may not read sessions does not have it. Pair iPhone or iPad is always the command of this Mac, also in a window of another computer.
 
 **`>`** at the start keeps only commands.
 

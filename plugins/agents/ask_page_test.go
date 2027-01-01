@@ -144,7 +144,13 @@ func TestAGuestReadsOneQuestionAndItsDocumentUntilTheAnswer(t *testing.T) {
 	mine, err := open(asker, "agents.question", sdui.Params{"question": id})
 	require.NoError(t, err)
 	require.False(t, act(t, page, id+"/takeBack", "takeBack", nil).OK, "only the asker takes it back")
+	bell, err := guest.Open(t.Context(), "", "agents.inbox", nil)
+	require.NoError(t, err)
+	bell.Wait(t, func(w *testutil.ScreenWindow) bool { return strings.Contains(string(w.Tree()), "First?") })
 	require.True(t, act(t, mine, id+"/takeBack", "takeBack", nil).OK)
+	bell.Wait(t, func(w *testutil.ScreenWindow) bool {
+		return !strings.Contains(string(w.Tree()), "First?") && strings.Contains(string(w.Tree()), "Second?")
+	})
 	paper.Wait(t, func(w *testutil.ScreenWindow) bool { return !strings.Contains(string(w.Tree()), "FULLTEXT") })
 	page.Wait(t, func(w *testutil.ScreenWindow) bool {
 		return strings.Contains(string(w.Tree()), "took this question back")

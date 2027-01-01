@@ -15,11 +15,11 @@ Source: `client/Companion/App/ConnectionView.swift`, `OfflineRow.swift`, `MacIde
 | "No connection to ‹computer›", "This iPhone can't read its access key": before the first unlock, or the key cannot be read; it tries again by itself | the same row |
 | Nothing saved yet: "‹Mac› Is Offline", reason or "Check that the Mac is awake and Tailscale is connected.", "Try Again"; "Access Revoked" or "Pairing Lost", "Pair Again"; "Connecting to ‹Mac›…" | whole page |
 | "Online", "Offline since ‹time›", "Access revoked", "Relay access revoked", "Pairing lost", with the usage | More › This Mac |
-| Connection ›, "Connect through" (Auto and each path; only when the Mac has more than one), "Verify this computer" (only when this device cannot prove the computer or its own access), "Report a Problem", "Pair a Mac", "Forget this Mac" | Mac details |
+| Connection ›, "Connect through" (Auto and each path; only when the Mac has more than one), "Verify this computer" (only when this device cannot prove the computer or its own access), "Report a Problem", "Pair a Computer", "Forget this ‹Mac or server›" | Mac details |
 
 ## Open invitation, iPhone and iPad
 
-The sheet opens from "Scan code", "Pair a Mac", "Pair again" and an invitation link. Nothing is sent before "Connect".
+The sheet opens from "Scan code", "Pair a Computer", "Pair again" and an invitation link. Nothing is sent before "Connect".
 
 | Today | Place |
 |---|---|
@@ -52,7 +52,7 @@ The sheet opens from "Scan code", "Pair a Mac", "Pair again" and an invitation l
 | "Retry", while the line is offline; dimmed while the app connects. It connects again and sends what waits | first section, under the reason |
 | "Run check", "Checking", then "Run again". It only checks | button |
 | Tailscale steps: "Tailscale on this phone", "Find ‹name›", "Reach ‹address›", "Clubmate answers", "Live updates" | under the button |
-| Relay steps: "Reach the relay", "‹Mac› at the relay", "The Mac's key", "Clubmate answers through the relay", "Live updates through the relay" | under the button; the steps of the active path first |
+| Relay steps: "Reach the relay", "‹Mac› at the relay", "Key of ‹computer›", "Clubmate answers through the relay", "Live updates through the relay" | under the button; the steps of the active path first |
 | "‹Plugin› crashed, restarting" or "‹Plugin› stopped", its last error, "Open ‹Plugin› and choose Restart"; for a plugin with no such page on the phone "Open Settings › Plugins on ‹Mac› and choose Restart". Both go on with "or run “clubmate plugin restart ‹id›” on ‹Mac›." | after the steps of both paths, one for each such plugin |
 | A step: running, pass, fail, skipped; its fact; on a fail what to do. A skipped step says why: "Skipped — no address answered" | row |
 | "Checks each step between this phone and ‹Mac› and says what to fix."; then "Everything answered." or "Something's off — see the steps above." and "Checked at ‹time›." | footer |
@@ -83,7 +83,7 @@ The rows have the words, details and questions of the panel "Queued" of the Mac 
 | "Couldn't connect", "This device could not save it": the pairings or the queue cannot be read or written now; nothing changed | sheet "Open invitation" |
 | "‹Mac› is being paired already. Wait until that ends.", "‹Mac› was forgotten meanwhile. Show a new pairing code on the Mac and scan it again." | sheet "Open invitation" |
 | "Can't Forget the Mac": nothing was removed; or the app cannot read which Mac it was to forget, and connects to none | alert after "Forget"; alert at the start; under a new pairing, which is refused then |
-| "1 item that was not sent is deleted too.", "‹n› items that were not sent are deleted too." | question of "Forget this Mac" |
+| "1 item that was not sent is deleted too.", "‹n› items that were not sent are deleted too." | question of "Forget this ‹Mac or server›" |
 
 ### Before the update
 
@@ -185,10 +185,12 @@ Paired devices, the relay and the computers that this Mac uses are in Settings �
 | Today | Place |
 |---|---|
 | Terminals, VS Code and lazygit are not listed | iPhone, iPad: More |
-| "Terminal — open it on the Mac" for a terminal; a diagram of the Mac is left out with no words | iPhone, iPad: in place of the node |
+| "Terminal — open it on the ‹Mac or server›" for a terminal; a diagram is left out with no words | iPhone, iPad: in place of the node |
 | "‹node› isn't supported on the phone", "Update Clubmate on this phone to see it." | iPhone, iPad: in place of the node |
-| "Answer on the Mac" for a question that the phone cannot draw | iPhone, iPad: card |
+| "Answer on the ‹Mac or server›" for a question that the phone cannot draw | iPhone, iPad: card |
 | "Can't ‹answer› — ‹Mac› is offline · as of ‹time›"; "Can't ‹answer› — access revoked" | iPhone, iPad: next to controls that are off |
 | "‹Mac› stopped answering — it may have gone through, check before trying again" | iPhone, iPad: after a failed action |
 | "Reveal in Finder" opens Finder on this Mac. iPhone and iPad do not have it | Mac: menus |
 | Wiki "Edit", "New page" and a link to a code file open the editor on this Mac. iPhone and iPad have no Edit and no New page; a tap on such a link says "Open Wiki on ‹computer› to open this file." | wiki |
+
+A queued action with no title of its own is "Message", "Comment", "Note", "Post" or "Action"; its code name never shows.

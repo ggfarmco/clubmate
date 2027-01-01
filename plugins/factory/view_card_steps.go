@@ -51,10 +51,14 @@ func (a *app) offersGate(ws string, b Board, c Card) bool {
 	return ok && a.ownerReads()
 }
 
-func (a *app) routeExtras(ws, id string, b Board, c Card) []sdui.Node {
+func (a *app) routeExtras(ws, id string, b Board, c Card, mac bool) []sdui.Node {
 	var out []sdui.Node
 	if a.offersGate(ws, b, c) {
-		out = append(out, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
+		apply := sdui.HStack(sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
+		if !mac {
+			apply = phoneInset(apply)
+		}
+		out = append(out, apply)
 	}
 	if note := a.cardNote(ws, c); note != "" {
 		out = append(out, sdui.MutedText(note))
@@ -71,7 +75,7 @@ func (a *app) stepsView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	s := a.spendingsOf(ws, b, c)
 	table := sdui.RouteTable(id+routeSuffix, labelRoute, s.spend.columns(), a.routeSteps(ws, "", b, c, s.times, s.spend))
-	body := []sdui.Node{section(append([]sdui.Node{sdui.WithStepOpen(sdui.WithStepTimes(table, actionStepTimes), actionStepShow)}, a.routeExtras(ws, id, b, c)...)...)}
+	body := []sdui.Node{section(append([]sdui.Node{sdui.WithStepOpen(sdui.WithStepTimes(table, actionStepTimes), actionStepShow)}, a.routeExtras(ws, id, b, c, mac)...)...)}
 	if n, ok := a.waiter().timeBar(id, s.times); ok {
 		body = append(body, n)
 	}
@@ -115,7 +119,7 @@ func (a *app) sideColumn(ws, id, shown string, b Board, c Card, line lineWords) 
 	} else {
 		table = sdui.RouteTitled(id+routeSuffix, title, a.shortRoute(ws, b, c, steps))
 	}
-	rows := []sdui.Node{section(append([]sdui.Node{sdui.WithStepOpen(sdui.WithStepTimes(table, actionStepTimes), actionStepOpen)}, a.routeExtras(ws, id, b, c)...)...)}
+	rows := []sdui.Node{section(append([]sdui.Node{sdui.WithStepOpen(sdui.WithStepTimes(table, actionStepTimes), actionStepOpen)}, a.routeExtras(ws, id, b, c, true)...)...)}
 	if button, ok := sessionToggle(id, line, a.showsPast(ws, b, c, shown)); ok {
 		rows = append(rows, sdui.HStack(button))
 	}

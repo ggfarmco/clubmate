@@ -312,7 +312,7 @@ func (s *session) summaryLocked(en *entry) *pendingSummary {
 		return &pendingSummary{Kind: pendingQuestion, Text: clipRunes(texts.FirstLine(en.Elicitation.Message), summaryRunes), At: perm.at, first: first, more: more}
 	case en.Kind == entryPermission:
 		kind, text := callSummary(en)
-		return &pendingSummary{Kind: entryPermission, Text: clipRunes(texts.FirstLine(text), summaryRunes), Tool: kind, At: perm.at}
+		return &pendingSummary{Kind: entryPermission, Text: clipRunes(shortPaths(texts.FirstLine(text), s.rec.Worktree), summaryRunes), Tool: kind, At: perm.at}
 	}
 	return nil
 }

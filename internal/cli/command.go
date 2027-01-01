@@ -125,7 +125,7 @@ func withCaller(params map[string]any) map[string]any {
 
 func (a *app) resolveCommand(ctx context.Context, id string) (rpc.Command, error) {
 	var list []rpc.Command
-	if err := a.call(ctx, "command.list", struct{}{}, &list); err != nil {
+	if err := a.call(ctx, "command.list", map[string]bool{"failed": true}, &list); err != nil {
 		return rpc.Command{}, err
 	}
 	var caps struct {

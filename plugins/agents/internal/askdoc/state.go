@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/docrender"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -133,6 +134,7 @@ type Closed struct {
 }
 
 type State struct {
+	Agent     string // the name of the agent that asks, for our own words
 	AnswerID  string
 	Person    string
 	Applied   map[string]bool
@@ -162,6 +164,9 @@ type State struct {
 	DocNote   string
 	Mermaid   map[string]string
 }
+
+// Named puts the name of the agent that asks in one of our texts.
+func (d *State) Named(text string) string { return agentsapi.InAgentName(text, d.Agent) }
 
 func (d *State) Clone() *State {
 	c := *d

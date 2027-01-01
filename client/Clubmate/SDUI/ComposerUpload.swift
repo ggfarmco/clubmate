@@ -8,11 +8,14 @@ import ClubmateKit
 enum ComposerUpload {
     /// How long a file waits for the line to come back. Send waits with it.
     private static let patience: Duration = .seconds(30)
+    /// The agents plugin takes no larger image. It would refuse the message only after the whole upload.
+    private static let imageLimit = 8 << 20
 
     static func send(_ file: URL, over client: ClientWorkspace, waits: () -> Void) async throws -> JSONValue {
         let data = try await Task.detached { try Data(contentsOf: file, options: .mappedIfSafe) }.value
-        let ref = try await send(data, over: client, waits: waits)
         let image = ComposerPaste.isImage(file)
+        guard !image || data.count <= imageLimit else { throw UploadError.tooLarge(limit: imageLimit) }
+        let ref = try await send(data, over: client, waits: waits)
         return .object(["name": .string(file.lastPathComponent), "ref": .string(ref), "kind": .string(image ? "image" : "file")])
     }
 
@@ -33,16 +36,6 @@ enum ComposerUpload {
                 guard cut.duration(to: .now) < patience else { throw error }
                 try await Task.sleep(for: .milliseconds(250))
             }
-        }
-    }
-
-    static func words(_ error: Error) -> String {
-        switch error {
-        case UploadError.empty: "The file is empty."
-        case UploadError.tooLarge(let limit): "The file is larger than \(limit >> 20) MB."
-        case ChannelError.refused(_, _, let message): message
-        case is ChannelError: "The connection was lost. Attach it again when it is back."
-        default: error.localizedDescription
         }
     }
 }

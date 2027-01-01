@@ -397,7 +397,7 @@ func (a *app) boardCard(ws string, b Board, c Card, inProgress bool) sdui.BoardC
 	n, asks, needs := a.tileNeed(ws, b, c)
 	switch {
 	case needs:
-		bc.Ask, bc.Fallback = a.at(ws, asks).askWords(n.Question), a.fallbackOf(ws, asks)
+		bc.Ask, bc.Fallback = a.at(ws, asks).askWords(ws, asks, n.Question), a.fallbackOf(ws, asks)
 		bc.By, bc.Rule = a.needWords(ws, asks, n)
 		bc.Tone = cmp.Or(bc.Tone, a.alert(toneWarning))
 		if !a.watches() && !a.forOther() {

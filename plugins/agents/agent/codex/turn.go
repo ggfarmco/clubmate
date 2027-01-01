@@ -232,11 +232,26 @@ func (c *server) afterBreak(ctx context.Context, thread, prompt string, r *run) 
 	return outcomeOf(turns, prompt, id)
 }
 
+// HasPrompt asks a process that does not have the thread open.
+func (c *server) HasPrompt(ctx context.Context, thread, prompt string) (bool, error) {
+	var res turnsList
+	if err := c.rpc.Call(ctx, methodThreadTurns, turnsListParams{ThreadID: thread, Limit: turnsRead, ItemsView: "full"}, &res); err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(res.Data, func(t turn) bool { return t.has(prompt) }), nil
+}
+
+func (t turn) has(prompt string) bool {
+	return prompt != "" && slices.ContainsFunc(t.Items, func(i turnItem) bool { return i.ClientID == prompt })
+}
+
+// PromptLost says that Codex has no such thread. It writes one only with the first prompt.
+func (Agent) PromptLost(err error) bool { return isMissing(err) }
+
 // outcomeOf finds the prompt by its own id or by its turn.
 func outcomeOf(turns []turn, prompt, id string) (harness.Ended, error) {
 	for _, t := range turns {
-		has := id != "" && t.ID == id || prompt != "" && slices.ContainsFunc(t.Items, func(i turnItem) bool { return i.ClientID == prompt })
-		if !has {
+		if has := id != "" && t.ID == id || t.has(prompt); !has {
 			continue
 		}
 		if t.Status == turnCompleted || t.Status == turnFailed {

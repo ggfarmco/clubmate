@@ -335,7 +335,7 @@ func (s *Server) call(ctx context.Context, p callParams) (any, error) {
 		return failure(err), nil
 	}
 	defer core.Close()
-	tools, err := list(ctx, core, s.logf)
+	tools, err := list(ctx, core, true, s.logf)
 	if err != nil {
 		return failure(err), nil
 	}
@@ -423,7 +423,7 @@ func (s *Server) tools(ctx context.Context) ([]tool, error) {
 		return nil, err
 	}
 	defer core.Close()
-	tools, err := list(ctx, core, s.logf)
+	tools, err := list(ctx, core, false, s.logf)
 	return listed(s.offered(tools)), err
 }
 
@@ -544,9 +544,10 @@ func (s *Server) check(ctx context.Context) {
 	}
 }
 
-func list(ctx context.Context, core Core, logf func(string, ...any)) ([]tool, error) {
+// list gives the tools. With failed it also has those of a plugin that crashed for good, so a call of one says why it cannot run.
+func list(ctx context.Context, core Core, failed bool, logf func(string, ...any)) ([]tool, error) {
 	var cmds []rpc.Command
-	if err := core.Call(ctx, "command.list", struct{}{}, &cmds); err != nil {
+	if err := core.Call(ctx, "command.list", map[string]bool{"failed": failed}, &cmds); err != nil {
 		return nil, err
 	}
 	var caps struct {

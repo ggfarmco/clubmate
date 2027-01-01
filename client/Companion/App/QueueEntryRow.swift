@@ -100,7 +100,7 @@ struct QueueEntryRow: View {
     @State private var note: String?
     @State private var isBusy = false
 
-    private var computer: String { model.connection(entry.computer)?.computer.name ?? "the Mac" }
+    private var computer: String { model.connection(entry.computer)?.computer.name ?? "the computer" }
     private var online: Bool { host.computers[entry.computer]?.status.state == .online }
 
     var body: some View {

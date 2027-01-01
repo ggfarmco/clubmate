@@ -439,13 +439,39 @@ public struct PhoneSessions {
         return (limits[key] ?? step, step)
     }
 
+    /// The row of the tree that holds the earlier runs of a source.
+    public static let pastRuns = "wt:mac:past:"
+
+    /// The first rows of a group, and below them the one that a jump went to.
+    public static func shown<Row: Identifiable>(_ rows: [Row], _ limit: Int, _ reached: Set<String>) -> [Row] where Row.ID == String {
+        rows.prefix(limit) + rows.dropFirst(limit).filter { reached.contains($0.id) }
+    }
+
+    /// What has to be open to see a session: its group, its source and the rows above it. `reached` has those that a page limit could hide.
+    public func path(to session: String) -> (above: [String], reached: Set<String>)? {
+        // The tree holds the earlier runs of a source under its newest one. Here each of them has a row of its own.
+        func way(_ rows: [SDUITreeItem]) -> [String]? {
+            TreePath.above(session, rows).flatMap { path in path.contains { $0.hasPrefix(Self.pastRuns) } ? nil : path }
+        }
+        for group in groups {
+            if let above = way(roots(group)) { return ([group.key] + above, [above.first ?? session]) }
+            for source in group.sources ?? [] {
+                for run in source.runs ?? [] {
+                    guard let above = run.id == session ? [] : items[run.id].flatMap({ way([$0]) }) else { continue }
+                    return ([group.key, source.key] + above, [source.key, run.id])
+                }
+            }
+        }
+        return nil
+    }
+
     /// The length of the part that holds this many rows.
     public static func asked(_ limit: Int) -> Int {
         min(SDUITreeMore.most, (max(limit, 1) + SDUITreeMore.step - 1) / SDUITreeMore.step * SDUITreeMore.step)
     }
 
     /// The parts that the unfolded groups and rows need. `open` has those of the last time: a row keeps its part when the part shows that it has more.
-    public func wishes(expanded: Set<String>, limits: [String: Int], open: Set<String>) -> [PartWish] {
+    public func wishes(expanded: Set<String>, limits: [String: Int], open: Set<String>, reached: Set<String> = []) -> [PartWish] {
         var out: [PartWish] = []
         func visit(_ row: SDUITreeItem, _ above: [String]) {
             guard expanded.contains(row.id) else { return }
@@ -464,11 +490,11 @@ public struct PhoneSessions {
                 out.append(PartWish(key: part, count: Self.asked(limit), row: group.key))
                 above = [part]
             }
-            for row in roots(group).prefix(limit) { visit(row, above) }
+            for row in Self.shown(roots(group), limit, reached) { visit(row, above) }
             for source in group.sources ?? [] where expanded.contains(source.key) {
                 let limit = Self.page(source.key, limits).limit
                 if let part = source.part { out.append(PartWish(key: part, count: Self.asked(limit), row: source.key, above: above)) }
-                for run in (source.runs ?? []).prefix(limit) { if let row = items[run.id] { visit(row, above + [source.part].compactMap(\.self)) } }
+                for run in Self.shown(source.runs ?? [], limit, reached) { if let row = items[run.id] { visit(row, above + [source.part].compactMap(\.self)) } }
             }
         }
         return out

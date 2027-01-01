@@ -80,7 +80,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label(connection.revokedBy == nil ? "Pairing Lost" : "Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad For a workspace of another person, ask them for a new invitation.")
+                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: \(connection.computer.pairingStep) For a workspace of another person, ask them for a new invitation.")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)
@@ -89,7 +89,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label("\(connection.computer.name) Is Offline", systemImage: "wifi.slash")
             } description: {
-                Text(reason ?? "Check that the Mac is awake and Tailscale is connected.")
+                Text(reason ?? "Check that the \(connection.computer.word) is awake and Tailscale is connected.")
             } actions: {
                 Button("Try Again") {
                     connection.reconnectNow()
@@ -351,4 +351,16 @@ struct OpenOfferChoice: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+}
+
+extension Computer {
+    /// How this computer gives a new pairing code.
+    var pairingStep: String {
+        word == "server" ? "on that server run clubmate server invite." : "on that Mac choose Clubmate › Pair iPhone or iPad."
+    }
+}
+
+extension EnvironmentValues {
+    /// What the text of a page calls its computer: "Mac" or "server".
+    @Entry var computerWord = "computer"
 }

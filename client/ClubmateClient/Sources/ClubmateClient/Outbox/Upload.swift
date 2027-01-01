@@ -6,6 +6,17 @@ import ClubmateProtocol
 public enum UploadError: Error, Equatable {
     case empty
     case tooLarge(limit: Int)
+
+    /// Why a file did not go up, in the words of the user. `lost` is the sentence for a line that was cut.
+    public static func reason(_ error: any Error, lost: String) -> String {
+        switch error {
+        case UploadError.empty: "The file is empty."
+        case UploadError.tooLarge(let limit): "The file is larger than \(limit >> 20) MB."
+        case ChannelError.refused(_, _, let message): message
+        case is ChannelError: lost
+        default: error.localizedDescription
+        }
+    }
 }
 
 /// Sends a file to the computer before the action that names it. A call after a cut line goes on where the first one stopped.

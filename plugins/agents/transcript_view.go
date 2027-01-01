@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/hub"
@@ -638,9 +639,17 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if n.Repo != "" {
 			return afkRow(sc, en, n), true
 		}
-		return sdui.MutedText(strings.TrimSpace(strings.Join(nonEmpty(n.Title, n.Description), " — "))), true
+		return sdui.MutedText(n.line()), true
 	}
 	return sdui.Node{}, false
+}
+
+// line is the notice as one line. Some agents send the title again as the description.
+func (n noticeUpdate) line() string {
+	if n.Title == n.Description {
+		return strings.TrimSpace(n.Title)
+	}
+	return strings.TrimSpace(strings.Join(nonEmpty(n.Title, n.Description), " — "))
 }
 
 func parseTool(tool map[string]json.RawMessage) (toolFields, string, string) {
@@ -854,6 +863,10 @@ func permissionCard(sc screen, en *entry) sdui.Node {
 	case en.Outcome != nil || !sc.Pending[en.ID]:
 		p.Outcome = harness.OutcomeCancelled
 	}
+	p.Options = slices.Clone(p.Options)
+	for i := range p.Options {
+		p.Options[i].Right = cmp.Or(p.Options[i].Right, contract.RightAgentPrompt)
+	}
 	return sdui.PermissionCard(rec.ID+"/permission/"+en.ID, en.ID, p)
 }
 
@@ -1000,13 +1013,13 @@ func promptAttachments(content []json.RawMessage, root string) []sdui.Attachment
 			if m := selectionRe.FindStringSubmatch(b.Text); m != nil {
 				start, _ := strconv.Atoi(m[2])
 				end, _ := strconv.Atoi(m[3])
-				out = append(out, sdui.Attachment{Kind: "selection", Path: relPath(m[1], root), StartLine: start, EndLine: end})
+				out = append(out, sdui.Attachment{Kind: "selection", Path: attachedName(m[1], root), StartLine: start, EndLine: end})
 			}
 		case "image":
 			out = append(out, sdui.Attachment{Kind: "image", Path: "image"})
 		case "resource_link":
 			if path, _, _ := fileURI(b.URI); path != "" {
-				out = append(out, sdui.Attachment{Kind: "file", Path: relPath(path, root)})
+				out = append(out, sdui.Attachment{Kind: "file", Path: attachedName(path, root)})
 			}
 		case "resource":
 			if b.Resource == nil {
@@ -1016,7 +1029,7 @@ func promptAttachments(content []json.RawMessage, root string) []sdui.Attachment
 			if path == "" {
 				continue
 			}
-			a := sdui.Attachment{Kind: "file", Path: relPath(path, root)}
+			a := sdui.Attachment{Kind: "file", Path: attachedName(path, root)}
 			if start > 0 {
 				a.Kind, a.StartLine, a.EndLine = "selection", start, end
 			}
@@ -1037,6 +1050,14 @@ func fileURI(uri string) (string, int, int) {
 		return u.Path, start, end
 	}
 	return u.Path, 0, 0
+}
+
+// attachedName names a file outside the worktree without its folder: each person with the session reads the message.
+func attachedName(path, root string) string {
+	if rel := relPath(path, root); !filepath.IsAbs(rel) {
+		return rel
+	}
+	return filepath.Base(path)
 }
 
 func relPath(path, root string) string {

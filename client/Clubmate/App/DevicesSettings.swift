@@ -29,7 +29,7 @@ struct DevicesSettings: View {
                 buttons
             }
             notes
-            if isOff { off } else { access }
+            if isOff { off } else { access.opacity(dim) }
             if !connecting.isOpen { lists(devices, computers, waits) }
             if ready, let status = model.status {
                 Rectangle().fill(theme.border).frame(height: 1)
@@ -46,6 +46,9 @@ struct DevicesSettings: View {
         .onDisappear { connecting.close() }
         .sheet(isPresented: showsCode) { CodeSheet(model: model, presenter: RemoteDevicesModel.settingsPresenter) }
     }
+
+    /// The settings of this Mac step back while it can't change them. The computers that it uses do not.
+    private var dim: Double { blocked == nil ? 1 : 0.55 }
 
     private var showsCode: Binding<Bool> {
         Binding { model.presents(in: RemoteDevicesModel.settingsPresenter) } set: { if !$0 { Task { await model.done(in: RemoteDevicesModel.settingsPresenter) } } }
@@ -111,13 +114,13 @@ struct DevicesSettings: View {
 
     @ViewBuilder private func lists(_ devices: [RemoteDevice], _ computers: [UsedComputer], _ waits: [JoinWait]) -> some View {
         let words = query.trimmingCharacters(in: .whitespaces)
-        let mine = devices.filter { words.isEmpty || "You \($0.title) \($0.model)".localizedCaseInsensitiveContains(words) }
+        let mine = devices.filter { words.isEmpty || "\($0.owner) \($0.title) \($0.model)".localizedCaseInsensitiveContains(words) }
         let used = computers.filter { words.isEmpty || $0.name.localizedCaseInsensitiveContains(words) }
         let asked = waits.filter { words.isEmpty || "\($0.computer) \($0.workspace) \($0.from)".localizedCaseInsensitiveContains(words) }
         if devices.isEmpty, computers.isEmpty, waits.isEmpty {
             if ready { empty }
         } else {
-            SettingsTextField(title: "Find", text: $query, prompt: "Find a person, device or computer", width: SettingsMetrics.width(theme) - SettingsMetrics.inset * 2)
+            SettingsTextField(title: "Find", text: $query, prompt: "Find a person, device or computer", icon: "magnifyingglass", width: SettingsMetrics.width(theme) - SettingsMetrics.inset * 2)
                 .settingsRowAnchor("connections/find", title: "Find")
                 .padding(.horizontal, SettingsMetrics.inset)
             if mine.isEmpty, used.isEmpty, asked.isEmpty {
@@ -126,22 +129,30 @@ struct DevicesSettings: View {
             if !mine.isEmpty {
                 group(.pairedDevices) {
                     ForEach(mine) { device in
+                        if device.id != mine.first?.id { line }
                         DeviceRow(device: device, mac: model.macName) { Task { await model.revoke(device) } }
                             .disabled(model.busy || blocked != nil)
                     }
                 }
+                .opacity(dim)
             }
             if !used.isEmpty || !asked.isEmpty {
                 group(.usedComputers) {
                     ForEach(asked) { wait in
+                        if wait.id != asked.first?.id { line }
                         WaitRow(wait: wait, again: openAnother) { cancel(wait) }
                     }
                     ForEach(used) { computer in
+                        if !asked.isEmpty || computer.id != used.first?.id { line }
                         ComputerRow(computer: computer, open: { connecting.open(for: computer) }, disconnect: { Task { await connecting.source.disconnect(computer) } })
                     }
                 }
             }
         }
+    }
+
+    private var line: some View {
+        theme.border.frame(height: 1).padding(.horizontal, SettingsMetrics.inset)
     }
 
     private func openAnother(_ wait: JoinWait) {
@@ -171,14 +182,16 @@ struct DevicesSettings: View {
     }
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text("No connections yet")
-                .font(theme.strong)
-                .foregroundStyle(theme.foreground)
-            SettingsCaption("Open an invitation from your own computer, or invite your phone, iPad or another computer.")
+        SettingsSurface {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                Text("No connections yet")
+                    .font(theme.strong)
+                    .foregroundStyle(theme.foreground)
+                SettingsCaption("Open an invitation from your own computer, or invite your phone, iPad or another computer.")
+            }
+            .padding(.horizontal, SettingsMetrics.inset)
+            .padding(.vertical, theme.spacing.m)
         }
-        .padding(.horizontal, SettingsMetrics.inset)
-        .padding(.vertical, theme.spacing.xl)
         .testNode("connections.empty", role: "text", label: "No connections yet")
     }
 }
@@ -319,7 +332,7 @@ private struct DeviceRow: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            ConnectionLine(anchor: "devices/\(device.id)", name: "You", suffix: "on \(device.title)", caption: "Access to \(mac) · Owner", presence: device.presence(now: context.date), action: "Revoke", run: revoke) { EmptyView() }
+            ConnectionLine(anchor: "devices/\(device.id)", name: device.owner, suffix: "on \(device.title)", caption: device.access(to: mac), presence: device.presence(now: context.date), action: "Revoke", run: revoke) { EmptyView() }
         }
     }
 }
@@ -463,7 +476,7 @@ private struct PushToPhone: View {
     var body: some View {
         let workspaces = (app.workspaceStore?.workspaces ?? []).filter { WorkspaceKey($0.id).isLocal }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if !workspaces.isEmpty {
-            SettingsFold(page: .phone, title: "Push to phone", summary: summary(workspaces), leads: true) {
+            SettingsFold(page: .phone, title: NativeSetting.push.title, summary: summary(workspaces), leads: true) {
                 SettingsSurface {
                     ForEach(workspaces, id: \.id) { workspace in
                         row(workspace, first: workspace.id == workspaces.first?.id)
@@ -483,7 +496,7 @@ private struct PushToPhone: View {
 
     private func row(_ workspace: Workspace, first: Bool) -> some View {
         let rule = rules.rule(workspace.id)
-        return SettingsLabelRow(anchor: "push/\(workspace.id)", title: workspace.name, caption: [SettingsText(first ? "Questions, finished turns and stopped runs" : "")], cut: true) {
+        return SettingsLabelRow(anchor: first ? NativeSetting.push.anchor : "push/\(workspace.id)", title: workspace.name, caption: [SettingsText(first ? NativeSetting.push.caption : "")], cut: true) {
             EmptyView()
         } control: {
             if let on = rule.on {
@@ -536,9 +549,11 @@ private struct RelayFold: View {
         }
     }
 
+    /// While the switch is off nothing here is in use, so nothing here can fail.
     private var failure: String? {
+        guard tunnel.on else { return nil }
         if let relay, relay.state == "error", !relay.detail.isEmpty { return relay.detail }
-        return tunnel.on && tunnel.state == "error" && !tunnel.detail.isEmpty ? tunnel.detail : nil
+        return tunnel.state == "error" && !tunnel.detail.isEmpty ? tunnel.detail : nil
     }
 
     private var summary: String {
@@ -546,6 +561,7 @@ private struct RelayFold: View {
     }
 
     private var line: (text: String, colour: Color)? {
+        guard tunnel.on else { return nil }
         if let relay, relay.state == "signing-up" || relay.state == "error", !relay.detail.isEmpty {
             return (relay.detail, relay.state == "error" ? theme.dangerInk : theme.warningInk)
         }

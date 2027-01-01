@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	askCardHead     = "Claude is asking in a doc"
+	askCardHead     = "{agent} is asking in a doc"
 	askCardOpen     = agentsapi.AskDocOpen
 	askBarOpenWord  = "Open"
 	askOpenKey      = "⌥Q"
-	askPromptLink   = "What Claude got"
-	askSentKept     = "Sent to Claude as your reply · the %s you had picked stay in the doc, not sent"
-	askSentReply    = "Sent to Claude as your reply"
+	askPromptLink   = "What {agent} got"
+	askSentKept     = "Sent to {agent} as your reply · the %s you had picked stay in the doc, not sent"
+	askSentReply    = "Sent to {agent} as your reply"
 	askAnsweredHead = "✓ Answered"
 	askDismissHead  = "✕ Dismissed"
 	askCancelHead   = "✕ Cancelled"
@@ -31,7 +31,7 @@ const (
 	askOtherHead    = "↻ Replaced"
 	askOtherLine    = "a newer doc took its place"
 	askWithdrawHead = "✕ Withdrawn"
-	askWithdrawLine = "Claude closed it, no answers sent"
+	askWithdrawLine = "{agent} closed it, no answers sent"
 	askHoldLine     = "Sending in %d s"
 	askHoldWord     = "sending %d s"
 	askUndoWord     = agentsapi.AskDocUndo
@@ -53,13 +53,13 @@ const (
 	askNoDocWord    = agentsapi.AskDocMissing
 	askWhyPart      = "why/"
 	askDockHeld     = agentsapi.AskDocSending
-	askDockSent     = "Sent · Claude has your answers"
-	askDockReason   = "Doc closed · Claude waits for your reason"
-	askWhyChip      = "Why not this approach · goes to Claude"
-	askWhySend      = "Send to Claude"
+	askDockSent     = "Sent · {agent} has your answers"
+	askDockReason   = "Doc closed · {agent} waits for your reason"
+	askWhyChip      = "Why not this approach · goes to {agent}"
+	askWhySend      = "Send to {agent}"
 	askQueueWord    = "Queue"
 	askQueueCaption = "Queued after your answers · Undo keeps it here, unsent"
-	askUndoneText   = "Send undone · nothing went to Claude"
+	askUndoneText   = "Send undone · nothing went to {agent}"
 	askHeaderHeld   = "Sending in %d s"
 	askHeaderWhy    = agentsapi.AskDocWhy
 	askDockShort    = "Sending in %d s"
@@ -248,15 +248,15 @@ func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui a
 	}
 	for _, d := range docs {
 		if d.State == askdoc.Rejected {
-			dock := &askDockView{Kind: askDockKindReason, Request: d.Request, Title: askDockReason, Actions: []askActionView{{Op: askdoc.OpReopen, Label: askReopenWord}}}
-			return dock, &askComposerView{Request: d.Request, Chip: askWhyChip, Send: askWhySend, Caption: askWhyCaption}
+			dock := &askDockView{Kind: askDockKindReason, Request: d.Request, Title: d.Named(askDockReason), Actions: []askActionView{{Op: askdoc.OpReopen, Label: askReopenWord}}}
+			return dock, &askComposerView{Request: d.Request, Chip: d.Named(askWhyChip), Send: d.Named(askWhySend), Caption: askWhyCaption}
 		}
 	}
 	d := askLastAnswered(docs)
 	if d == nil || ui.Seen[d.Request] || s.askReplied(d.SentTurn) {
 		return nil, nil
 	}
-	dock := &askDockView{Kind: askDockKindSent, Request: d.Request, Title: askDockSent, Close: true}
+	dock := &askDockView{Kind: askDockKindSent, Request: d.Request, Title: d.Named(askDockSent), Close: true}
 	if n := nextOf(); n != nil {
 		dock.Next = &askDockNext{Session: n.Session, Label: askNextLead + strings.TrimPrefix(n.Label, "→ "), Key: askNextKey, Line: askNextLine + n.Title}
 	}
@@ -391,7 +391,7 @@ func askCardOf(d *askDocState, many bool) *askCardView {
 		parts = append(parts, counted(n, "comment"))
 	}
 	return &askCardView{
-		Head: askCardHead, Title: d.Title, Line: strings.Join(parts, " · "), Bars: askFooterBars(d),
+		Head: d.Named(askCardHead), Title: d.Title, Line: strings.Join(parts, " · "), Bars: askFooterBars(d),
 		Count: fmt.Sprintf("%d of %d", answered, len(d.Doc.Questions)), Open: askCardOpen, Key: askOpenKey,
 	}
 }
@@ -423,7 +423,7 @@ func askBarOf(d *askDocState, many bool) *askBarView {
 
 func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
 	answered, skipped := d.Counts()
-	r := &askRecordView{State: d.State, Prompt: d.Prompt, PromptLink: askPromptLink, Open: askCardOpen, Key: askOpenKey}
+	r := &askRecordView{State: d.State, Prompt: d.Prompt, PromptLink: d.Named(askPromptLink), Open: askCardOpen, Key: askOpenKey}
 	comments := d.LiveComments()
 	counts := func() []string {
 		head := []string{fmt.Sprintf("%d of %d", answered+skipped, len(d.Doc.Questions))}
@@ -473,15 +473,15 @@ func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
 	case d.State == askdoc.Dismissed:
 		r.Head = strings.Join([]string{askDismissHead, d.Title, "no answers sent"}, " · ")
 		r.Reason = strconv.Quote(d.Reason)
-		r.Sent = askSentReply
+		r.Sent = d.Named(askSentReply)
 		if answered > 0 {
-			r.Sent = fmt.Sprintf(askSentKept, counted(answered, "answer"))
+			r.Sent = fmt.Sprintf(d.Named(askSentKept), counted(answered, "answer"))
 		}
 	default:
 		r.Head = askCancelHead + " · " + d.Title
 		switch {
 		case d.Withdrawn:
-			r.Head = strings.Join([]string{askWithdrawHead, d.Title, askWithdrawLine}, " · ")
+			r.Head = strings.Join([]string{askWithdrawHead, d.Title, d.Named(askWithdrawLine)}, " · ")
 		case d.Other:
 			r.Head = strings.Join([]string{askOtherHead, d.Title, askOtherLine}, " · ")
 		case d.By != "":
@@ -536,7 +536,7 @@ func askRecordComments(d *askDocState, comments []askdoc.Comment) string {
 	for _, c := range comments {
 		label, reply := askBlockLabel(d, c.Block)
 		if reply {
-			labels = append(labels, askReplyLabel)
+			labels = append(labels, d.Named(askReplyLabel))
 			continue
 		}
 		labels = append(labels, "on "+label)

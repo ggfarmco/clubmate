@@ -37,6 +37,9 @@ func (s *session) workingLocked() bool {
 }
 
 func (s *session) trackLocked(kind string, payload json.RawMessage) (started, ended bool) {
+	if slices.Contains(cycleKinds, kind) && s.running {
+		s.rec.spoke()
+	}
 	switch {
 	case s.rec.closed():
 	case kind == harness.UpdateToolCallUpdate:

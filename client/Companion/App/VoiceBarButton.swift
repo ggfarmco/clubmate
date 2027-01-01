@@ -9,6 +9,7 @@ struct VoiceBarButton: View {
     var body: some View {
         if let target = navigation.assistantTarget(model) {
             VoiceButton(size: VoiceButton.inBar, online: model.connection(target.computer)?.state == .online, bar: true)
+                .environment(\.computerWord, model.connection(target.computer)?.computer.word ?? "computer")
         }
     }
 }

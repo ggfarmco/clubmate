@@ -55,6 +55,8 @@ func isPerson(addr Address) bool {
 	return strings.HasPrefix(string(addr), addrPerson+":")
 }
 
+func sameHuman(x, y Address) bool { return x == y || isUserAddress(x) && isUserAddress(y) }
+
 func personOf(addr Address) string {
 	id, _ := strings.CutPrefix(string(addr), addrPerson+":")
 	return id

@@ -297,6 +297,23 @@ func presetWords(g contract.Grant) string {
 	return presetLabel(g.Preset)
 }
 
+// guestRole says what a guest may do on this computer: the access, when it is the same in each workspace, else how many there are.
+func guestRole(access []contract.Grant) string {
+	var words []string
+	for _, g := range access {
+		if w := presetWords(g); !slices.Contains(words, w) {
+			words = append(words, w)
+		}
+	}
+	switch len(words) {
+	case 0:
+		return ""
+	case 1:
+		return words[0]
+	}
+	return strconv.Itoa(len(access)) + " workspaces"
+}
+
 func rightWords(rights []string, of []right, none string) string {
 	var out []string
 	for _, r := range of {
