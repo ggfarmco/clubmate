@@ -60,6 +60,7 @@ enum SDUIKind: String, CaseIterable {
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
     case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots, ask, screen, waiting, waitingRow
+    case stages, fileList
 
     @MainActor static let versions = Dictionary(uniqueKeysWithValues: (allCases.map(\.rawValue) + MacDrawing.types).map { ($0, 1) })
 }
@@ -151,6 +152,8 @@ struct SDUINodeView: View {
         case .cardpaths: CardPathsNode(node: node, context: context)
         case .parts: PartsNode(node: node, context: context)
         case .shots: ShotsNode(node: node)
+        case .stages: StagesNode(node: node)
+        case .fileList: FileListNode(node: node, context: context)
         case .decision: DecisionNode(node: node, context: context)
         case .choice: ChoiceNode(node: node, context: context)
         case .ask: AskNode(node: node, context: context)

@@ -6,6 +6,8 @@ import CompanionKit
 enum PadLayout {
     static let measure: CGFloat = 780
     static let margin: CGFloat = 28
+    /// The one column of a card, with its margins.
+    static let cardColumn: CGFloat = 720 + 2 * margin
     static let aside: CGFloat = 240
     static let asideGap: CGFloat = 40
     static let wide: CGFloat = measure + asideGap + aside

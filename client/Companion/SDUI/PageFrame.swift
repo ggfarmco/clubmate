@@ -34,6 +34,17 @@ struct PageParts {
         return String(title.dropFirst(number.count + 1))
     }
 
+    /// The title stands in the body, after something that comes first.
+    var titleBelow: Bool { header.bool("titleBelow") == true }
+
+    /// The name of a page that belongs to a card, such as Details. The title of the card itself starts with its number.
+    var pageName: String? {
+        guard let number, let title = header.string("title"), !title.hasPrefix(number + " ") else { return nil }
+        return title
+    }
+
+    func isCard(_ context: SDUIContext) -> Bool { number != nil && context.layout == .card }
+
     /// A page that asks for one decision: its header is the header of the decision.
     var decision: SDUINode? {
         guard content.count == 1, let node = content.first?.node, node.type == "decision", node.bool("page") == true else { return nil }
@@ -89,7 +100,8 @@ struct PageFrame: View {
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     private var pad: Bool { PadLayout.on(sizeClass) }
-    private var ask: SDUINode? { parts.ask }
+    /// The question of a card keeps its buttons in its own block. Any other question has them at the foot of the page.
+    private var ask: SDUINode? { parts.isCard(context) ? nil : parts.ask }
     private var tabsBelow: SDUINode? { pad && PageFrameBar.fitsTabs(width, typeSize, badges: parts.header.headerBadges()) ? nil : parts.tabs }
 
     var body: some View {
@@ -110,7 +122,7 @@ struct PageFrame: View {
         .environment(\.pageScroll, scroll)
         .environment(\.sduiInset, pad ? PadLayout.margin : inset)
         .environment(\.askForm, ask == nil ? nil : asked)
-        .onChange(of: ask != nil, initial: true) { _, asks in
+        .onChange(of: parts.ask != nil, initial: true) { _, asks in
             if let entry { navigation?.answering(asks, entry) }
         }
     }
@@ -130,17 +142,7 @@ struct PageFrame: View {
             let index = scrollAt
             let above = index.map { Array(parts.content[..<$0]) } ?? parts.content
             let body = index.map { parts.content[$0].node }
-            let columns = pad && width >= 1116 && !typeSize.isAccessibilitySize && parts.number != nil && context.layout == .card
-                ? body.flatMap(FactoryColumns.init) : nil
-            HStack(alignment: .top, spacing: 0) {
-                mainScroll(above, body: columns?.main ?? body)
-                if let columns {
-                    Divider()
-                    ScrollNode(node: SDUINode(type: "scroll", children: [columns.side]), context: context)
-                        .frame(width: 320)
-                        .accessibilityIdentifier("factory.card.side")
-                }
-            }
+            mainScroll(above, body: body)
             if let index { ForEach(parts.content[(index + 1)...]) { PageRest(node: $0.node, context: context) } }
         }
     }
@@ -156,7 +158,8 @@ struct PageFrame: View {
                 }
                 .padding(.vertical, 12)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(maxWidth: pad && parts.isCard(context) ? PadLayout.cardColumn : .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity)
             .modifier(FillsScroll(on: (body ?? above.last?.node)?.centresEmpty == true))
         }
         .modifier(FactoryPageScroll())
@@ -186,7 +189,7 @@ struct PageFrame: View {
 
     @ViewBuilder
     private var title: some View {
-        if parts.number != nil {
+        if parts.number != nil, !parts.titleBelow {
             Text(parts.title)
                 .font(.title2.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
@@ -307,8 +310,9 @@ struct PageFrameBar: ViewModifier {
     }
 
     private var line: String {
+        if let name = parts.pageName { return name }
         guard let number = parts.number else { return parts.title }
-        return scroll.titled ? number + " · " + parts.title : number
+        return scroll.titled && header.headerEpic == nil ? number + " · " + parts.title : number
     }
 
     func body(content: Content) -> some View {
@@ -324,7 +328,7 @@ struct PageFrameBar: ViewModifier {
                         .sharedBackgroundVisibility(.hidden)
                 } else {
                     ToolbarItem(placement: .principal) {
-                        title.frame(idealWidth: width, maxWidth: .infinity)
+                        title.frame(idealWidth: width, maxWidth: .infinity, alignment: leads ? .leading : .center)
                             .modifier(BarTitleRoom(beside: [width, bar.map(\.id), more.isEmpty]))
                             .onGeometryChange(for: Double.self) { $0.size.width } action: { barRoom = $0 }
                     }
@@ -344,24 +348,39 @@ struct PageFrameBar: ViewModifier {
             .onChange(of: stateOverflows, initial: true) { _, wide in scroll.stateBelow = wide }
     }
 
+    private var leads: Bool { pad || parts.isCard(context) }
+
+    /// A page of a card says the number of the card under its name.
+    private var stateLine: Text? {
+        guard parts.pageName != nil, let number = parts.number else { return header.headerStateLine }
+        let card = Text(number).foregroundStyle(Color.captionInk)
+        return header.headerStateLine.map { Text("\($0)\(Text(" · ").foregroundStyle(Color.captionInk))\(card)") } ?? card
+    }
+
     private var title: some View {
         HStack(spacing: 16) {
-            VStack(alignment: pad ? .leading : .center, spacing: 1) {
-                Text(line)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .contentTransition(.opacity)
-                    .animation(.easeOut(duration: 0.2), value: scroll.titled)
-                    .accessibilityIdentifier("page.barTitle")
-                if !scroll.stateBelow, let words = header.headerStateLine {
-                    words
-                        .font(.caption)
+            VStack(alignment: leads ? .leading : .center, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(line)
+                        .font(.headline)
                         .lineLimit(1)
-                        .accessibilityIdentifier("page.state")
+                        .contentTransition(.opacity)
+                        .animation(.easeOut(duration: 0.2), value: scroll.titled)
+                        .accessibilityIdentifier("page.barTitle")
+                    if let epic = header.headerEpic, parts.pageName == nil { EpicLink(epic: epic).font(.subheadline) }
+                }
+                if !scroll.stateBelow, let words = stateLine {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        words
+                            .lineLimit(1)
+                            .accessibilityIdentifier("page.state")
+                        if let epic = header.headerEpic, parts.pageName != nil { EpicLink(epic: epic) }
+                    }
+                    .font(.caption)
                 }
             }
             .background(alignment: .leading) {
-                if let words = header.headerStateLine {
+                if let words = stateLine {
                     words
                         .font(.caption)
                         .lineLimit(1)

@@ -92,6 +92,7 @@ type showParams struct {
 	Layout   string           `json:"layout,omitempty"`
 	Labels   labels           `json:"labels"`
 	About    About            `json:"about"`
+	File     string           `json:"file,omitempty"`
 }
 
 type labels struct {

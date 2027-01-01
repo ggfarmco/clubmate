@@ -32,7 +32,7 @@ func (a *app) dossierLines(ctx context.Context, ws string, c Card) string {
 				told = append(told, toldDecision{at: r.At, line: r.toldLine(of)})
 			}
 		}
-		for _, d := range documentRowsOf(f).All {
+		for _, d := range documentRowsOf(f) {
 			if at := a.dossiers.Path(ws, c.ID, d.Version); d.Newest && at != "" {
 				papers = append(papers, "- "+joinRow(of+d.Label, d.Came)+": "+at)
 			}

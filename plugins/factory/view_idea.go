@@ -168,6 +168,6 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, e
 		}
 		logUI("open the Analyst of card "+c.ID, err)
 	}
-	at, _ := a.routeOf(ws, a.cardTarget(ws, c.ID))
+	at, _ := a.routeOf(ws, cardPage(c.ID))
 	return sdui.Result{Nav: navInstead(at)}, nil
 }

@@ -139,11 +139,4 @@ func (a *app) noAnswer() string {
 	return "you do not answer"
 }
 
-func (a *app) pickWords() string {
-	if a.watches() {
-		return "Open a card from the queue."
-	}
-	return "Open a card from the queue to decide it."
-}
-
 func (w waiter) name() string { return string(w) }

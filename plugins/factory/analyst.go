@@ -546,19 +546,24 @@ func parseAttachments(in []string) ([]Attachment, error) {
 	return out, nil
 }
 
+// analystStep is the step of the Analyst, or the first step of a board that has none.
 func analystStep(b Board) Step {
-	if s, ok := stepOf(b, analystRole); ok {
+	if s, ok := analystStepOf(b); ok || len(b.Steps) == 0 {
 		return s
+	}
+	return b.Steps[0]
+}
+
+func analystStepOf(b Board) (Step, bool) {
+	if s, ok := stepOf(b, analystRole); ok {
+		return s, true
 	}
 	for _, s := range b.Steps {
 		if r, ok := roleOf(b, s.Role); ok && (strings.EqualFold(r.ID, analystRole) || strings.EqualFold(r.Title, analystRole)) {
-			return s
+			return s, true
 		}
 	}
-	if len(b.Steps) == 0 {
-		return Step{}
-	}
-	return b.Steps[0]
+	return Step{}, false
 }
 
 func draftPrompt(c Card, prompt string) string {

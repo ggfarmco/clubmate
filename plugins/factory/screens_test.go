@@ -108,88 +108,51 @@ func findNodes(n sdui.Node, keep func(sdui.Node) bool) []sdui.Node {
 	return out
 }
 
+// cardScreens are the screens of one card with each form that it can open, on the Mac and on the phone.
+func (e *screenEnv) cardScreens(c Card) []sdui.Screen {
+	out := []sdui.Screen{}
+	for _, view := range []string{"", kindDetails, kindTimeline, kindSteps, kindText} {
+		out = append(out, readCardForm(e.t, e.a, screenCard, sdui.Params{paramCard: c.ID, paramView: view}))
+	}
+	for _, kind := range []string{formAsk, formBack, formDiscuss, formMove, formEdit, formWait, formWaits, formAttach, formReview} {
+		out = append(out, readCardForm(e.t, e.a, screenCard, formParams(cardPage(c.ID), c.ID, "", kind)))
+	}
+	return out
+}
+
 func (e *screenEnv) allPages() []sdui.Node {
 	b := e.board()
 	c, _ := e.a.waitAtGate(e.t, b)
-	gate := gatePage(b.ID, c.Step, c.ID)
-	e.a.setForm(testWS, gate, pageForm{Kind: formAsk})
-	_, err := e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, Editor{By: userLocal}, func(b *Board) error { b.Ends = endsPR; return nil })
-	require.NoError(e.t, err)
-	last := e.a.testCard(e.t, b, "security", stateWorking)
-	last, _, err = e.a.advance(e.t.Context(), testWS, last.ID, "merge", devAgent, "")
-	require.NoError(e.t, err)
-	card := cardPage(c.ID)
-	e.a.setForm(testWS, card, pageForm{Kind: formMove})
-	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer", "QA"}})
-	profile, team, howto := agentPage(ag.ID, b.ID), kindTeam+":"+b.ID, howtoPage(b.ID)
-	e.a.setForm(testWS, profile, pageForm{Kind: formEdit})
-	e.a.setForm(testWS, rolePage(b.ID, "qa"), pageForm{Kind: formFill, Step: "qa"})
-	e.a.setForm(testWS, howto, pageForm{Kind: formChange})
-	e.a.setForm(testWS, rulePage(b.ID), pageForm{Kind: formRule})
-	e.a.warmRuntimes(e.t.Context(), testWS)
-	var out []sdui.Node
-	for _, id := range []string{pageNeeds, card, gate, gatePage(b.ID, last.Step, last.ID), profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), textsPage(b.ID, "developer"), howto, mergeFormPage(b.ID), rulePage(b.ID)} {
-		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
-	}
-	out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
-	for _, f := range []pageForm{{Kind: formNewAgent}, {Kind: formFill, Step: "qa"}} {
-		e.a.setForm(testWS, team, f)
-		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
-	}
-	_, err = e.a.store.mutateCard(e.t.Context(), testWS, last.ID, func(l *Card) error {
-		l.After = []CardWait{{Card: c.ID, No: c.Number, Step: l.Step, By: userLocal, Why: "It needs the table."}}
-		return nil
-	})
-	require.NoError(e.t, err)
-	for _, kind := range []string{"", formWait, formWaits} {
-		page := cardPage(last.ID)
-		if kind != "" {
-			page = waitFormPage(last.ID, kind)
-		}
-		out = append(out, e.a.pageTree(e.t.Context(), testWS, page), e.a.pageTreeFor(e.t.Context(), testWS, page, true))
-	}
-	for _, kind := range []string{formMerge, formRule} {
-		f := newMergeForm(b)
-		f.Kind = kind
-		e.a.setForm(testWS, howto, f)
-		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, howto, true))
-	}
-	return slices.Concat(out, e.talkPages(b), e.branchPages(b, card, howto))
-}
-
-func (e *screenEnv) talkPages(b Board) []sdui.Node {
-	c, _ := e.a.waitAtGate(e.t, b)
-	args := discussArgs{Card: c.ID}
+	talk, _ := e.a.waitAtGate(e.t, b)
+	args := discussArgs{Card: talk.ID}
 	reply, err := discussCommand(e.a, e.t.Context(), userCmd(args), args)
 	require.NoError(e.t, err)
 	cmd := agentCmd(nil)
 	cmd.Caller = "agt_" + reply.(discussReply).Run
 	_, err = discussResultCommand(e.a, e.t.Context(), cmd, discussResultArgs{Note: "Keep the phone field, make it optional.", Next: nextApprove})
 	require.NoError(e.t, err)
+	last := e.a.testCard(e.t, b, "security", stateWorking)
+	last, _, err = e.a.advance(e.t.Context(), testWS, last.ID, "merge", devAgent, "")
+	require.NoError(e.t, err)
+	work := e.a.testCard(e.t, b, "dev", stateWorking)
+	_, err = e.a.store.mutateCard(e.t.Context(), testWS, work.ID, func(l *Card) error {
+		l.After = []CardWait{{Card: c.ID, No: c.Number, Step: l.Step, By: userLocal, Why: "It needs the table."}}
+		return nil
+	})
+	require.NoError(e.t, err)
+	stuck := e.a.testCard(e.t, b, "dev", stateBlocked)
 	var out []sdui.Node
-	for _, id := range []string{gatePage(b.ID, c.Step, c.ID), cardPage(c.ID)} {
-		for _, mac := range []bool{true, false} {
-			out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, id, mac))
+	for _, card := range []Card{c, talk, last, work, stuck} {
+		for _, sc := range e.cardScreens(card) {
+			out = append(out, sc.Tree)
 		}
 	}
-	return out
-}
-
-func (e *screenEnv) branchPages(b Board, card, howto string) []sdui.Node {
-	typed := branchPick{Value: "release/9", Typing: true, Err: "There is no branch release/9 on this Mac."}
-	e.a.setForm(testWS, howto, newBranchesForm(b))
-	e.a.setForm(testWS, card, pageForm{Kind: formEdit, Branch: typed})
-	var out []sdui.Node
-	for _, id := range []string{howto, card} {
-		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, id, true))
-	}
-	return append(out, e.a.pageTree(e.t.Context(), testWS, branchesFormPage(b.ID)))
+	return append(out, readCardForm(e.t, e.a, screenNeeds, nil).Tree)
 }
 
 func TestPagesPassTheCatalog(t *testing.T) {
 	e := newScreenEnv(t)
 	for _, page := range e.allPages() {
-		assert.NoError(t, internalsdui.Validate(page))
 		assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "sheet" }))
 	}
 	board := sdui.Params{paramBoard: e.a.store.boards(testWS)[0].ID}

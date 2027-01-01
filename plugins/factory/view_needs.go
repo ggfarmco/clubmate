@@ -122,7 +122,7 @@ func (a *app) needsPageRows(ws, id string, needs []Need, mac bool) []sdui.Item {
 func (a *app) needPhoneItems(ws string, needs []Need, rows []sdui.Item) []sdui.PhoneItem {
 	facts := map[string]sdui.PhoneItem{}
 	for _, s := range a.stuckForMe(ws) {
-		facts[a.cardTarget(ws, s.Card.ID)] = sdui.PhoneItem{Detail: a.boardLabel(ws, s.Board.Title), Since: knownTime(s.Since)}
+		facts[cardPage(s.Card.ID)] = sdui.PhoneItem{Detail: a.boardLabel(ws, s.Board.Title), Since: knownTime(s.Since)}
 	}
 	for _, n := range needs {
 		c, ok := a.store.card(ws, n.ID)
@@ -135,7 +135,7 @@ func (a *app) needPhoneItems(ws string, needs []Need, rows []sdui.Item) []sdui.P
 			it.Deadline, rule = &sdui.PhoneDeadline{At: *n.Deadline, By: n.DeadlineBy}, ""
 		}
 		it.Detail = joinRow(n.Reply, by, rule, a.boardLabel(ws, n.Label))
-		facts[a.cardTarget(ws, n.ID)] = it
+		facts[cardPage(n.ID)] = it
 	}
 	out := make([]sdui.PhoneItem, 0, len(rows))
 	for _, row := range rows {
@@ -160,8 +160,8 @@ func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
 		if !ok {
 			continue
 		}
-		target := a.cardTarget(ws, n.ID)
-		row := sdui.Item{ID: target, Label: n.Question, Excerpt: n.Title, Strong: true, Tone: toneWarning, Activity: a.pageActivity(ws, target)}
+		target := cardPage(n.ID)
+		row := sdui.Item{ID: target, Label: n.Question, Excerpt: n.Title, Strong: true, Tone: toneWarning, Activity: pageActivity(target)}
 		word, icon := a.needAction(ws, c)
 		row.Icon = icon
 		row.Detail = joinRow(a.whoWaits(ws, c, n), a.boardLabel(ws, n.Label), a.sinceText(n.Since))
@@ -176,8 +176,8 @@ func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
 func (a *app) stuckRows(ws string, mac bool) []sdui.Item {
 	var rows []sdui.Item
 	for _, s := range a.stuckForMe(ws) {
-		target := a.cardTarget(ws, s.Card.ID)
-		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: a.pageActivity(ws, target)}
+		target := cardPage(s.Card.ID)
+		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: pageActivity(target)}
 		row.Detail = joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))
 		if !mac {
 			row.Badge = labelOpen
@@ -219,7 +219,7 @@ func (a *app) pickedNeed(ws string, rows []sdui.Item) string {
 func (a *app) pickedNeedCard(ws, id string) string {
 	needs := a.needList(ws)
 	picked := a.pickedNeed(ws, a.needsPageRows(ws, id, needs, true))
-	i := slices.IndexFunc(needs, func(n Need) bool { return a.cardTarget(ws, n.ID) == picked })
+	i := slices.IndexFunc(needs, func(n Need) bool { return cardPage(n.ID) == picked })
 	if i < 0 {
 		return ""
 	}
@@ -243,7 +243,7 @@ func (a *app) pickedAskDoc(ws, id string, mac bool) string {
 
 func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target string) sdui.Node {
 	for _, n := range needs {
-		if a.cardTarget(ws, n.ID) != target {
+		if cardPage(n.ID) != target {
 			continue
 		}
 		c, ok := a.store.card(ws, n.ID)
@@ -290,7 +290,7 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		return n
 	}
 	for _, s := range a.stuckForMe(ws) {
-		if a.cardTarget(ws, s.Card.ID) == target {
+		if cardPage(s.Card.ID) == target {
 			return a.stuckPreview(ws, s, target)
 		}
 	}

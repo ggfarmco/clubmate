@@ -312,3 +312,37 @@ func TestAPersonWhoReadsNoSessionsGetsNoLinkToTheDiscussionOfACard(t *testing.T)
 	assert.Contains(t, got, session)
 	assert.Contains(t, got, screenBeside)
 }
+
+func TestTheLastAcceptanceOpensForWhoMayNotMerge(t *testing.T) {
+	e := newScreenEnv(t)
+	people := fakePeople{}
+	e.a.folks = people
+	dir := t.TempDir()
+	e.a.reviewTree = func(string) (string, bool) { return dir, true }
+	reader := people.add("prs_reader", contract.Boards{All: []string{contract.RightBoardWatch, contract.RightBoardAct}}, contract.RightWorkSee)
+	b := e.board()
+	e.followWithFinalGate(b)
+	c := e.a.testCard(t, b, "security", stateWorking)
+	c, _, err := e.a.advance(t.Context(), testWS, c.ID, "merge", devAgent, "")
+	require.NoError(t, err)
+	opens := func(ctx context.Context, person string, off any) {
+		sc, err := e.a.cardScreen(ctx, pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenCard, Person: person, Params: sdui.Params{paramCard: c.ID}})
+		require.NoError(t, err)
+		_, err = sdui.CompileScreen(sc, sdui.AnyRoute, nil)
+		require.NoError(t, err)
+		for _, layout := range sc.Tree.Children[:2] {
+			for action, disabled := range map[string]any{actionChanges: nil, actionApprove: off} {
+				buttons := findNodes(layout, func(n sdui.Node) bool { return n.Props["action"] == action })
+				require.Len(t, buttons, 1, action)
+				require.Equal(t, disabled, buttons[0].Props["disabled"], action)
+			}
+		}
+	}
+	opens(e.as(reader), reader.ID, true)
+
+	r, _ := e.a.openGateOf(testWS, c)
+	require.NoError(t, e.a.store.changeRequest(t.Context(), testWS, r, func(r *Request) bool { r.GivenBack = true; return true }))
+	_, err = e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.State, c.Step = stateWorking, "dev"; return nil })
+	require.NoError(t, err)
+	opens(t.Context(), "", nil)
+}

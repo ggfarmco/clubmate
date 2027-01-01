@@ -61,11 +61,9 @@ struct BoardNodeView: View {
                 HStack(alignment: .top, spacing: theme.spacing.l) {
                     ForEach(board.columns) { column in
                         let here = cursor.column == column.id
-                        BoardColumnView(column: column, cursor: here ? cursor.card : nil, here: here, focused: focused, k: k) { card in
+                        BoardColumnView(column: column, cursor: here ? cursor.card : nil, here: here, focused: focused, k: k, press: press(column, board)) {
                             focused = true
-                            guard let card else { return views.enter(id, column.id, in: board) }
-                            views.point(id, at: card.id, in: column.id, board: board)
-                            open(card)
+                            views.enter(id, column.id, in: board)
                         }
                         .equatable()
                         .id(column.id)
@@ -108,6 +106,24 @@ struct BoardNodeView: View {
         .accessibilityLabel("Board")
     }
 
+    private func press(_ column: SDUIBoardColumn, _ board: SDUIBoard) -> BoardPress {
+        let point = { (card: SDUIBoardCard) in
+            focused = true
+            views.point(id, at: card.id, in: column.id, board: board)
+        }
+        return BoardPress { card in
+            point(card)
+            open(card)
+        } agent: { card, agent in
+            guard let action = node.string("agentAction") else { return open(card) }
+            point(card)
+            dispatch(node, .named(action, .object(["card": .string(card.id), "run": .string(agent.run ?? "")])))
+        } epic: { card, epic in
+            point(card)
+            openActivity?(epic.activity)
+        }
+    }
+
     private func open(_ card: SDUIBoardCard) {
         if let activity = card.activity, let openActivity { return openActivity(activity) }
         dispatch(node, .named(node.string("action") ?? "open", .string(card.id)))
@@ -120,7 +136,8 @@ private struct BoardColumnView: View, Equatable {
     let here: Bool
     let focused: Bool
     let k: CGFloat
-    let pick: (SDUIBoardCard?) -> Void
+    let press: BoardPress
+    let enter: () -> Void
 
     @Environment(\.theme) private var theme
 
@@ -150,7 +167,7 @@ private struct BoardColumnView: View, Equatable {
         }
         .background(theme.surface1, in: .rect(cornerRadius: theme.radius.l))
         .contentShape(.rect(cornerRadius: theme.radius.l))
-        .onTapGesture { pick(nil) }
+        .onTapGesture(perform: enter)
         .overlay {
             if here {
                 RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(ringed ? theme.accent : theme.border, lineWidth: ringed ? theme.focusRing : 1)
@@ -203,7 +220,7 @@ private struct BoardColumnView: View, Equatable {
                             case .group(let group):
                                 BoardGroupHeader(group: group)
                             case .card(let card):
-                                BoardCardView(card: card, cursor: cursor == card.id, focused: focused, k: k) { pick(card) }
+                                BoardCardView(card: card, cursor: cursor == card.id, focused: focused, k: k, press: press)
                                     .id(card.id)
                             }
                         }
@@ -280,13 +297,12 @@ private struct BoardCardView: View {
     let cursor: Bool
     let focused: Bool
     let k: CGFloat
-    let open: () -> Void
+    let press: BoardPress
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button(action: open) {
-            BoardTile(card: card, k: k)
+        BoardTile(card: card, press: press)
             .padding(.horizontal, theme.spacing.xl)
             .padding(.vertical, theme.spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,11 +311,21 @@ private struct BoardCardView: View {
                 RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(border, lineWidth: cursor && focused ? theme.focusRing : 1)
             }
             .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(card.help ?? card.title)
-        .accessibilityLabel(card.spoken())
-        .testRow(card.id, label: card.title, selected: cursor, focused: cursor && focused)
+            .onTapGesture { press.card(card) }
+            .help(card.help ?? card.title)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(card.spoken())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { press.card(card) }
+            .accessibilityActions {
+                if let agent = card.agent, agent.run != nil {
+                    Button("Open the session of \(agent.name)") { press.agent(card, agent) }
+                }
+                if let epic = card.epic {
+                    Button("Open \(epic.label)") { press.epic(card, epic) }
+                }
+            }
+            .testRow(card.id, label: card.title, selected: cursor, focused: cursor && focused)
     }
 
     private var border: Color {
@@ -307,122 +333,123 @@ private struct BoardCardView: View {
     }
 }
 
+/// What a press on each part of a tile opens.
+struct BoardPress {
+    let card: (SDUIBoardCard) -> Void
+    let agent: (SDUIBoardCard, SDUIBoardCard.Agent) -> Void
+    let epic: (SDUIBoardCard, SDUIEpicLink) -> Void
+}
+
 private struct BoardTile: View {
     let card: SDUIBoardCard
-    let k: CGFloat
+    let press: BoardPress
 
     @Environment(\.theme) private var theme
 
-    private var tone: Color? { theme.tone(card.tone == .neutral ? nil : card.tone.rawValue) }
-    private var number: String? { card.number.map { "#" + String($0) } }
-
-    private var under: String {
-        let words = card.lead == nil ? [card.state] + card.marks : [card.title]
-        return ([number].compactMap(\.self) + words).filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    private var asks: [String] { [card.by, card.rule].compactMap(\.self) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.l) {
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                Text(card.lead ?? card.title)
-                    .font(theme.strong)
-                    .foregroundStyle(card.lead == nil ? theme.foreground : tone ?? theme.foreground)
-                    .lineLimit(card.lead == nil ? 2 : nil)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(under)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(card.lead == nil ? tone ?? theme.muted : theme.muted)
-                    .lineLimit(card.lead == nil ? nil : 2)
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
+            Text(card.ask ?? card.title)
+                .font(theme.strong)
+                .foregroundStyle(card.ask == nil ? theme.foreground : theme.warningInk)
+                .lineLimit(card.ask == nil ? 3 : nil)
+                .fixedSize(horizontal: false, vertical: true)
+            meta
+            if card.ask != nil {
+                Text(card.title)
+                    .font(theme.ui)
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let note = card.note { live(note) }
-            if card.rule == nil, let fallback = card.fallback { BoardChip(fallback: fallback) }
-            if !asks.isEmpty || card.act != nil { foot }
+            if let stuck = card.stuck {
+                Text(stuck)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.dangerInk)
+                    .wholeText()
+            }
+            if let below = card.below {
+                Text(below)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(2)
+                    .truncationMode(.label)
+            }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func live(_ note: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            if card.live {
-                Circle()
-                    .fill(theme.success)
-                    .frame(width: 6 * k, height: 6 * k)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 * k }
-                    .accessibilityHidden(true)
-            }
-            Text(note)
-                .font(theme.uiSmall)
-                .foregroundStyle(card.live ? theme.text2 : theme.muted)
-                .lineLimit(card.live ? 1 : nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .truncationMode(.tail)
-        }
-    }
-
-    private var foot: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                waits.fixedSize()
-                Spacer(minLength: 0)
-                act
-            }
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                waits
-                act.frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        }
-        .font(theme.uiSmall)
-    }
-
-    @ViewBuilder
-    private var waits: some View {
-        if !asks.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
-                if card.fallback?.deadline != nil {
-                    Image(systemName: "clock")
-                        .accessibilityHidden(true)
+    @ViewBuilder private var meta: some View {
+        if card.number != nil || card.epic != nil || card.stage != nil || card.agent != nil {
+            TrailingOrBelow(spacing: theme.spacing.m) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                    if let number = card.number {
+                        Text("#" + String(number))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.muted)
+                            .fixedSize()
+                    }
+                    if let epic = card.epic {
+                        EpicLinkView(epic: epic, font: theme.uiSmall) { press.epic(card, epic) }
+                            .testNode("\(card.id)/epic", role: "button", label: epic.label)
+                    }
                 }
-                Text(asks.joined(separator: " · "))
-                    .fixedSize(horizontal: false, vertical: true)
+            } tail: {
+                if let stage = card.stage {
+                    Text(stage).foregroundStyle(theme.text2)
+                } else if let agent = card.agent {
+                    name(agent)
+                }
             }
-            .foregroundStyle(tone ?? theme.muted)
+            .font(theme.uiSmall)
         }
     }
 
-    @ViewBuilder
-    private var act: some View {
-        if let act = card.act {
-            HStack(spacing: theme.spacing.s) {
-                Text(act)
-                Image(systemName: "chevron.right")
-                    .font(theme.glyph)
-                    .accessibilityHidden(true)
+    @ViewBuilder private func name(_ agent: SDUIBoardCard.Agent) -> some View {
+        if agent.run == nil {
+            Text(agent.name)
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+                .truncationMode(.label)
+        } else {
+            Button { press.agent(card, agent) } label: {
+                HStack(spacing: theme.spacing.s) {
+                    Image(systemName: "text.bubble").font(theme.glyph)
+                    Text(agent.name).lineLimit(1).truncationMode(.label)
+                }
+                .foregroundStyle(theme.accentInk)
+                .contentShape(.rect)
             }
-            .foregroundStyle(theme.foreground)
-            .fixedSize()
+            .buttonStyle(.plain)
+            .focusable(false)
+            .help("Open the session of \(agent.name)")
+            .testNode("\(card.id)/agent", role: "button", label: agent.name)
         }
     }
 }
 
-private struct BoardChip: View {
-    let fallback: SDUIBoardFallback
+/// The epic of a card, on the tile and in the header.
+struct EpicLinkView: View {
+    let epic: SDUIEpicLink
+    let font: Font
+    var focusable = false
+    let open: () -> Void
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            Text(fallback.chip(now: context.date))
-                .font(theme.uiSmall.monospacedDigit())
-                .foregroundStyle(theme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, theme.spacing.m)
-                .padding(.vertical, 1)
-                .background(theme.hover, in: .rect(cornerRadius: theme.radius.m))
+        Button(action: open) {
+            Text(epic.label)
+                .font(font)
+                .monospacedDigit()
+                .underline()
+                .foregroundStyle(theme.accentInk)
+                .fixedSize()
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .focusable(focusable)
+        .help(epic.title ?? epic.label)
     }
 }
 

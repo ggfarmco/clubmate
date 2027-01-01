@@ -125,6 +125,7 @@ type puller struct {
 	epoch     int64
 	seq       int64
 	dossiers  coalesce.Keyed
+	files     coalesce.Keyed
 }
 
 func (a *app) startWork() {
@@ -170,6 +171,7 @@ func (a *app) stopWork() {
 	a.pl.cancel()
 	a.pl.wg.Wait()
 	a.pl.dossiers.Wait()
+	a.pl.files.Wait()
 	a.reviews.jobs.Wait()
 }
 

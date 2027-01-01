@@ -28,6 +28,7 @@ struct ButtonNodeView: View {
     @Environment(\.decisionDesk) private var desk
     @Environment(\.chatColumnShown) private var chatShown
     @Environment(\.sduiReading) private var reading
+    @Environment(\.sduiSheet) private var sheet
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.formFramed) private var framed
@@ -132,6 +133,8 @@ struct ButtonNodeView: View {
 
     private var iconOnly: Bool { node.bool("iconOnly") == true && node.string("icon") != nil }
     private var fullWidth: Bool { node.bool("fill") == true }
+    /// The agent of a card: a filled row that says at its end what a press opens.
+    private var opens: Bool { sheet && fullWidth && variant == nil && node.string("detail") != nil }
     private var flat: Bool { flush && variant == "ghost" }
 
     private var height: CGFloat { variant == nil ? theme.rowHeight : theme.control }
@@ -152,8 +155,8 @@ struct ButtonNodeView: View {
         }
         .font(theme.ui)
         .foregroundStyle(foreground)
-        .padding(.horizontal, iconOnly || flat ? 0 : (variant == nil ? theme : theme.withGutter()).gutter)
-        .frame(width: iconOnly ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
+        .padding(.horizontal, iconOnly || flat ? 0 : (variant == nil && !opens ? theme : theme.withGutter()).gutter)
+        .frame(width: iconOnly ? height : nil, height: row && !underRow || opens ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear).padding(.horizontal, flat ? -theme.spacing.s : 0))
@@ -175,12 +178,28 @@ struct ButtonNodeView: View {
     static let ringGap: CGFloat = 2
     static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
 
+    private static let leaving = "arrow.up.right"
+
+    /// A link that leaves the page: its arrow stands after the words.
+    private var leaves: Bool { variant == "ghost" && !iconOnly && node.string("icon") == Self.leaving }
+
     private var label: some View {
         HStack(spacing: theme.spacing.m) {
-            if let icon = node.string("icon") {
+            if let icon = node.string("icon"), !leaves {
                 Image(systemName: SymbolName.resolve(icon))
             }
-            if !iconOnly {
+            if opens {
+                Text(title)
+                    .font(theme.strong)
+                    .lineLimit(1)
+                    .truncationMode(.label)
+                Spacer(minLength: theme.spacing.m)
+                Group {
+                    Text(node.string("detail") ?? "")
+                    Image(systemName: "arrow.up.right")
+                }
+                .foregroundStyle(theme.accentInk)
+            } else if !iconOnly {
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -193,7 +212,8 @@ struct ButtonNodeView: View {
                         .layoutPriority(row && underRow ? 1 : 0)
                 }
             }
-            if fullWidth, !(row && underRow) {
+            if leaves { Image(systemName: Self.leaving) }
+            if fullWidth, !opens, !(row && underRow) {
                 Spacer(minLength: 0)
             }
         }
@@ -213,6 +233,7 @@ struct ButtonNodeView: View {
         switch variant {
         case "primary": return theme.onAccent
         case "danger": return confirms ? theme.onAccent : theme.dangerInk
+        case "ghost" where leaves: return theme.accentInk
         case "ghost": return hovering ? theme.foreground : theme.text2
         default: return theme.foreground
         }
@@ -223,6 +244,7 @@ struct ButtonNodeView: View {
         case _ where marked: theme.selected
         case "primary": disabled && loading == nil ? theme.selectedIdle : theme.accent
         case "secondary": theme.surface2
+        case _ where opens: theme.surface2
         case "danger" where confirms: disabled ? theme.selectedIdle : theme.danger
         default: .clear
         }

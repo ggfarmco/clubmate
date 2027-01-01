@@ -320,9 +320,20 @@ extension WorkspaceScreens: RoutedSections {
               let label = under(ref, in: section) else { return tree }
         return tree.replacingFirst("header") { header in
             var header = header
+            var label = label
+            if overItself(ref, in: section), let number = header.string("number") {
+                label = number
+                header.props["number"] = nil
+            }
             header.props["back"] = .object(["id": .string(Self.backNode), "label": .string(label), "action": .string("back")])
             return header
         }
+    }
+
+    /// Details over its card: Back says the number of the card, and the title says what the page is.
+    private func overItself(_ ref: ScreenRef, in section: SectionRoute) -> Bool {
+        guard SectionRoute.ofCard.contains(ref.route), let card = ref.params["card"] else { return false }
+        return pages(section).prefix { $0 != ref }.last { $0.address != nil }.map { SectionRoute.ofCard.contains($0.route) && $0.params["card"] == card } ?? false
     }
 
     /// The name of the page that Back shows. With nothing under the page the section shows its first page.

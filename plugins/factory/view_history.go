@@ -506,8 +506,8 @@ func groupShares(groups map[string]amount, share func(amount) string) []string {
 }
 
 func (a *app) historyLine(ws string, b Board, d pathDraft, most float64) sdui.PathLine {
-	target := a.cardTarget(ws, d.card.ID)
-	line := sdui.PathLine{ID: target, Kind: sdui.PathLineCard, Tag: d.tag, Title: cmp.Or(d.card.Title, "Untitled"), Activity: a.pageActivity(ws, target), Limit: d.tm.limitWords(false)}
+	target := cardPage(d.card.ID)
+	line := sdui.PathLine{ID: target, Kind: sdui.PathLineCard, Tag: d.tag, Title: cmp.Or(d.card.Title, "Untitled"), Activity: pageActivity(target), Limit: d.tm.limitWords(false)}
 	var words []string
 	if len(d.tm.Visits) > 0 {
 		line.Time = awayDuration(d.tm.sums().total())
@@ -598,8 +598,8 @@ func (v spendView) lostWords(b Board) string {
 }
 
 func (a *app) oneCard(ws string, b Board, d pathDraft) *sdui.PathSummary {
-	target := a.cardTarget(ws, d.card.ID)
-	out := &sdui.PathSummary{Title: strings.TrimSpace(d.tag + " " + d.card.Title), Span: textNoUsage, Activity: a.pageActivity(ws, target), Limit: d.tm.limitWords(false)}
+	target := cardPage(d.card.ID)
+	out := &sdui.PathSummary{Title: strings.TrimSpace(d.tag + " " + d.card.Title), Span: textNoUsage, Activity: pageActivity(target), Limit: d.tm.limitWords(false)}
 	if len(d.tm.Visits) > 0 {
 		out.Title += keySeparator + totalWords(d.tm)
 	}
@@ -878,7 +878,7 @@ func pathCutsOf(x pathAxis, picked []pathDraft, steps []sdui.PathStep, row func(
 }
 
 func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui.PathStep, row func(string) int) sdui.PathCard {
-	target, w := a.cardTarget(ws, d.card.ID), a.waiter()
+	target, w := cardPage(d.card.ID), a.waiter()
 	last := d.tm.Visits[len(d.tm.Visits)-1]
 	var details []string
 	if last.Open {
@@ -887,7 +887,7 @@ func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui
 	if waited := d.tm.sums()[partWaited]; waited > 0 {
 		details = append(details, awayDuration(waited)+" waited for "+string(w))
 	}
-	out := sdui.PathCard{ID: target, Tag: d.tag, Title: d.card.Title, Total: totalWords(d.tm), Activity: a.pageActivity(ws, target), Longest: longestWords(d.tm, steps, row), Limit: d.tm.limitWords(false), Note: d.note(b), Side: a.cardSide(d, row, len(steps))}
+	out := sdui.PathCard{ID: target, Tag: d.tag, Title: d.card.Title, Total: totalWords(d.tm), Activity: pageActivity(target), Longest: longestWords(d.tm, steps, row), Limit: d.tm.limitWords(false), Note: d.note(b), Side: a.cardSide(d, row, len(steps))}
 	seen, count, backs := map[int]int{}, map[int]int{}, map[int]int{}
 	total := map[int]time.Duration{}
 	for _, v := range d.tm.Visits {

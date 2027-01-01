@@ -48,19 +48,20 @@ func (a *app) lookAtPage(ws, page string) {
 			if _, run, asks := a.askWaitOf(ws, c); asks {
 				a.exec.Look(run)
 			}
-			if b, ok := a.store.board(ws, c.Board); ok && undoable(c) && checkRevertable(c) == nil {
+			b, ok := a.store.board(ws, c.Board)
+			if ok && undoable(c) && checkRevertable(c) == nil {
 				a.lookAtRepo(ws, b, nil)
+			}
+			if r, asks := a.acceptOf(ws, c); ok && asks && endsOf(b, c) == endsPR {
+				if s, _ := stepOf(b, r.Step); isFinal(s) {
+					a.lookAtRepo(ws, b, &c)
+				}
 			}
 		}
 	case kindHowto:
 		_, q := pageQuery(ref)
 		if b, ok := a.store.board(ws, base); ok && (b.Ends == endsPR || q.Get(queryForm) == formMerge) {
 			a.lookAtRepo(ws, b, nil)
-		}
-	case kindGate:
-		b, s, _, picked, ok := a.gateOf(ws, ref)
-		if ok && picked.ID != "" && isFinal(s) && endsOf(b, picked) == endsPR {
-			a.lookAtRepo(ws, b, &picked)
 		}
 	}
 }

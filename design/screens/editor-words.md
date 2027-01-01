@@ -14,7 +14,7 @@ A label names no program. Its tooltip names the program and the key: "Open in Ne
 | "Full diff" | edit card |
 | "Open review" (⌘R), "Review ‹n›/‹m› · ‹k› comments" | session header, review card |
 | "Review" | landing card |
-| "Review changes" (R) | decision page, Factory card and gate |
+| "Review changes" (R) | decision page; on a Factory card the button is "Review" |
 | "Open review tool", never the main button: the program gets the worktree and not the changes (lazygit) | in place of each review button |
 | Offer of a file, places, a review: "Open ‹file›", "Show ‹title›", "Open the review of ‹branch›"; buttons "Open in editor", "Show in editor", "Open review"; used: "Opened ‹file› · ‹time›" | transcript |
 | Offer of a worktree: "Open ‹branch›", "another worktree" or "a new worktree", "Open in editor" | transcript |

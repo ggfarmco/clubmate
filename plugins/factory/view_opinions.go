@@ -81,10 +81,8 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 	reqs := a.store.requestsOf(ws, c.ID)
 	v.k, v.all = shown[0], shown
 	kind, _ := pageOf(id)
-	own := mac && c.State != stateWaitsForApproval
-	if kind == kindGate {
-		own = mac && len(a.gateCards(ws, b, c.Step)) == 1
-	}
+	_, gate := a.acceptOf(ws, c)
+	own := mac && kind == kindCard && (!gate || len(a.gateCards(ws, b, c.Step)) < 2)
 	if own {
 		for _, s := range v.k.inOrder() {
 			v.picks = append(v.picks, s.Role)
@@ -108,7 +106,7 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 	free := a.form(ws, id).Kind == ""
 	for i, k := range shown {
 		p := sdui.PartsProps{Title: k.panelTitle(), Summary: k.panelLine(reqs), StateRight: true, Open: actionSeatOpen, Act: actionSeatAct, Folded: i > 0}
-		if kind == kindGate && k.Kind == councilOpinions {
+		if gate && k.Kind == councilOpinions {
 			p.Title, p.Folded = "Opinions before the result", true
 		}
 		if i == 0 {
@@ -332,14 +330,6 @@ func (a *app) goWithout(ctx context.Context, ev pluginsdk.UIEvent, c Card, k *co
 	return discard(a.run(ctx, ev, cmdid.FactoryCouncilSkip, councilSkipArgs{Card: c.ID, Council: k.ID, Role: role}))
 }
 
-func (a *app) sessionRun(ws string, c Card) (string, bool) {
-	if q, ok := seatQuestion(c, a.store.requestsOf(ws, c.ID)); ok {
-		_, linked := a.exec.TranscriptLink(q.Run)
-		return q.Run, linked
-	}
-	return a.currentRun(ws, c)
-}
-
 func (a *app) resultNode(ws string, b Board, c Card, step string) (sdui.Node, bool) {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
 	for _, e := range slices.Backward(entries) {
@@ -392,7 +382,7 @@ func (a *app) opinionsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, 
 	case "x":
 		a.setForm(ws, id, pageForm{Kind: formWithout, Step: seatPick(v.k.ID, v.at)})
 	case "v":
-		out, err = a.show(ctx, ws, gatePage(b.ID, c.Step, c.ID), mac)
+		a.chooseGate(ws, c)
 	case "cmd+return":
 		err = a.tryAgain(ctx, ev, c)
 	default:

@@ -190,7 +190,11 @@ struct ListNodeView: View {
     @Environment(\.sduiPopover) private var popover
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.keysRefocus) private var keysRefocus
+    @Environment(\.sduiSheet) private var sheet
+    @Environment(\.sduiUnderRow) private var underRow
     @Environment(\.theme) private var theme
+
+    private var sheetRow: Bool { sheet && !underRow }
 
     private var routedSlot: String? {
         sidebarSlot ?? focusSlot ?? (picking && ChatColumn.section(ofSlot: dispatch.slot) != nil ? dispatch.slot : nil)
@@ -416,12 +420,15 @@ struct ListNodeView: View {
                 CellsRow(item: item, ruled: ruled, selected: current, active: active, cursor: outlined, takes: takes, action: press)
             } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, takes: takes, action: press)
+            } else if sheetRow, let preview = item.preview {
+                PreviewRow(item: item, preview: preview, cursor: outlined || takes, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, help: item.help, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, takes: takes, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, detailHidden: sheetRow, help: item.help, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, takes: takes, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
                     EmptyView()
                 }
             }
         }
+        .modifier(SheetRow(drawn: sheetRow && !item.isEvent, detail: item.detail, opens: item.icon?.hasPrefix("chevron") != true && !item.disabled))
         .itemMenu(item.menu) { dispatch.choose($0, item: item.id, in: node) }
         .id(item.id)
     }
@@ -1278,6 +1285,72 @@ struct Disclosure: View {
 
 enum TreeWords {
     static let ems: CGFloat = 12
+}
+
+/// A row on the page of a card: taller, with a line under it and a chevron when a press opens a page.
+/// The start of a text on a page. The row opens the whole text.
+private struct PreviewRow: View {
+    let item: SDUIItem
+    let preview: String
+    let cursor: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            Text(preview)
+                .font(theme.ui)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(3)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, theme.spacing.s)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .rowHighlight(hovering ? theme.hover : .clear, ring: cursor ? theme.accent : nil)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(item.label + ". " + preview)
+        .testRow(item.id, label: item.label, selected: false, focused: cursor, hovered: hovering)
+    }
+}
+
+private struct SheetRow: ViewModifier {
+    let drawn: Bool
+    let detail: String?
+    let opens: Bool
+
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if drawn {
+            HStack(spacing: theme.spacing.m) {
+                content
+                if let detail {
+                    Text(detail)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .lineLimit(1)
+                        .truncationMode(.label)
+                        .help(detail)
+                }
+                if opens {
+                    Image(systemName: "chevron.right")
+                        .font(theme.glyph)
+                        .foregroundStyle(theme.faint)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.vertical, theme.spacing.m)
+            .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+        } else {
+            content
+        }
+    }
 }
 
 struct ItemRow<Leading: View>: View {

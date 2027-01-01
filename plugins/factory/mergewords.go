@@ -354,20 +354,8 @@ func oneOrMany(n int, one, many string) string {
 	return many
 }
 
-func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) (sdui.Node, bool) {
-	open := func(r Request) sdui.Node {
-		if a.mayAnswerHere(ws, b, r) != nil {
-			if talk, ok := a.talkButton(ws, id, c); ok {
-				return sdui.HStack(talk)
-			}
-			return sdui.VStack()
-		}
-		gate := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
-		if row := a.approveAndTalk(ws, id, c, gate, nil); len(row) > 1 {
-			return sideBySide(mac, row...)
-		}
-		return sdui.HStack(gate)
-	}
+// decidedNode is the merge that was approved for the user, while they can still take it back.
+func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 	past := func(r Request, icon, then string, button sdui.Node) sdui.Node {
 		nodes := []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s approved the merge for %s at %s.** %s", a.shortName(ws, r.Verdict.By), a.whom(), whenText(r.Verdict.At, a.now()), then))}
 		if r.Verdict.Notes != "" {
@@ -381,27 +369,7 @@ func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) 
 	if r, ok := a.landedForYou(ws, b, c); ok {
 		return past(r, "arrow.triangle.merge", "The card "+a.landsWords(b, c, "merged into", "merged")+" at "+whenText(c.Landing.At, a.now())+".", a.revertButton(ws, id, b, c)), true
 	}
-	r, ok := a.waitingRequest(ws, c)
-	if !ok || r.Kind != requestGate || c.State != stateWaitsForApproval {
-		return sdui.Node{}, false
-	}
-	var nodes []sdui.Node
-	switch n, _ := a.needOf(ws, b, c); {
-	case a.watches():
-		nodes = append(nodes, sdui.Text(a.waitWords(ws, b, c, r).Line))
-	case !r.discussed():
-		nodes = append(nodes, sdui.WithLines(sdui.TitleText(n.Question), headingLines))
-	}
-	if r.discussed() && !a.watches() && mac {
-		nodes = append(nodes, sdui.WithGap(sdui.HStack(sdui.Icon("clock"), sdui.MutedText(a.waitWords(ws, b, c, r).onPage())), buttonGap))
-	}
-	switch {
-	case r.NoFallback == noFallbackTakenBack:
-		nodes = append(nodes, sdui.Markdown(fmt.Sprintf("**%s took it back at %s.** The merge stopped. %s now.", upperFirst(a.whom()), whenText(r.Created, a.now()), a.onlyDecide())))
-	case r.stopped():
-		nodes = append(nodes, sdui.Markdown("**The merge stopped.** "+a.stoppedText(ws, b, c, r)))
-	}
-	return sdui.WithGap(sdui.VStack(append(nodes, open(r))...), answerGap), true
+	return sdui.Node{}, false
 }
 
 func (a *app) landsWords(b Board, c Card, verb, alone string) string {

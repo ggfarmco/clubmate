@@ -79,51 +79,46 @@ final class RemotePhoneUITests: XCTestCase {
 
     private func back() { app.buttons.matching(NSPredicate(format: "identifier IN {'back.chip', 'BackButton'}")).firstMatch.tap() }
 
-    func testTheGatesOpenChangesAndDocumentsOfTheirCard() {
-        let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Review changes'")).firstMatch
-        let one = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'one'")).firstMatch
+    func testACardThatWaitsOpensItsReviewAndDocuments() {
+        let review = app.buttons["Review"].firstMatch
         let two = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'two'")).firstMatch
-        open("factory.gate?card=fc_00000000000000d1&request=first", ["-factoryTruncated", "YES"])
-        see(review, 30)
+        open("factory.gate?card=fc_00000000000000d1&request=first")
+        // A question takes presses a moment after it shows.
+        see(any("decision"), 30)
+        see(app.buttons["Approve"].firstMatch)
         keep("gate")
         review.tap()
-        see(app.staticTexts["2 files · +0 −0"])
-        see(app.staticTexts["Only the beginning of the diff is shown"])
-        keep("changes")
+        see(app.staticTexts["Text of one.md"])
         back()
-        for (row, text) in [(one, "Text of one.md"), (two, "Text of two.md")] {
-            see(row)
-            row.tap()
-            see(app.staticTexts[text])
-            back()
-        }
-        see(review)
-        XCTAssertEqual(calls().filter { $0.hasPrefix("document") }, ["document 0", "document 1"])
+        see(any("decision"))
+        two.tap()
+        see(app.staticTexts["Text of two.md"])
+        back()
+        see(any("decision"))
+        XCTAssertEqual(calls().filter { $0.hasPrefix("document") }, ["document 0"])
         XCTAssertFalse(calls().contains { $0.hasPrefix("run editor") })
 
         app.terminate()
-        open("factory.gate?card=fc_00000000000000d1&request=final", ["-factoryStale", "YES"])
-        see(review, 30)
-        two.tap()
-        see(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The documents changed'")).firstMatch)
-        XCTAssertFalse(app.staticTexts["Text of two.md"].exists)
+        open("factory.gate?card=fc_00000000000000d1&request=second", ["-factoryStale", "YES"])
+        // A question takes presses a moment after it shows.
+        see(any("decision"), 30)
         review.tap()
-        see(app.staticTexts["2 files · +0 −0"])
-        XCTAssertFalse(app.staticTexts["Only the beginning of the diff is shown"].exists)
+        see(any("decision.error"))
+        XCTAssertFalse(app.staticTexts["Text of one.md"].exists)
     }
 
     func testAPageStaysOnItsComputerWhenTwoUseOneWorkspaceID() {
         open("factory.card?card=fc_00000000000000d1", ["-macs", "2", "-sameWorkspace", "YES", "-notifyDelay", "2"])
         let capsule = app.buttons["workspace.capsule"].firstMatch
-        let thread = app.buttons["Open to approve"].firstMatch
-        see(thread, 30)
+        let agent = app.buttons["Dev-1"].firstMatch
+        see(agent, 30)
         keep("card")
         app.buttons["More Actions"].firstMatch.tap()
         app.buttons["Review changes"].firstMatch.tap()
         let changes = app.staticTexts["2 files · +0 −0"]
         see(changes)
         back()
-        see(thread)
+        see(agent)
         // An iPad has the capsule beside the card.
         if !capsule.exists { back() }
         see(capsule)
@@ -132,7 +127,7 @@ final class RemotePhoneUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'infra'")).firstMatch.tap()
         see(app.buttons.matching(NSPredicate(format: "identifier == 'workspace.capsule' AND label CONTAINS 'infra'")).firstMatch)
         XCTAssertFalse(changes.exists)
-        XCTAssertFalse(thread.exists)
+        XCTAssertFalse(agent.exists)
         keep("neighbour")
     }
 }

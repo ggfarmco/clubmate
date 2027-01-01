@@ -1,8 +1,6 @@
 package main
 
 import (
-	"slices"
-
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -44,19 +42,14 @@ func (f reviewKeyFacts) button() []pageAction {
 }
 
 type gateKeyFacts struct {
-	Mac      bool
 	Form     string
 	Picks    bool
-	Empty    bool
-	Left     bool
+	Busy     bool // a form of the card is open above the gate
 	Request  string
 	Yes      string
 	GoesBack bool
 	Docs     bool
-	AskPost  bool
-	Talk     talkKeyFacts
-	Review   reviewKeyFacts
-	Voters   councilKeyFacts
+	Review   string // the node of the button that opens the document which the gate asks about
 }
 
 func gateFormActions(form string, picks bool) []pageAction {
@@ -80,35 +73,24 @@ func gateFormActions(form string, picks bool) []pageAction {
 	return out
 }
 
+// gateActions are the keys that a card has only while its gate waits. They come before the keys of the card.
 func gateActions(f gateKeyFacts) []pageAction {
-	var leave []pageAction
-	if f.Mac {
-		leave = closeActions(f.Form)
-	}
-	switch {
-	case f.Empty:
-		return joinActions(leave)
-	case f.Left:
-		return joinActions([]pageAction{held("open a card of the queue", keyReturn)}, leave)
-	case f.Form != "" && f.Form != formReview:
-		return joinActions(gateFormActions(f.Form, f.Picks), leave)
+	if f.Busy || (pageForm{Kind: f.Form}).fills() {
+		return nil
 	}
 	var out []pageAction
 	if f.Yes != "" {
 		out = append(out, press(lowerFirst(f.Yes), "a").on("/approve/"+f.Request))
+		out = append(out, press("ask in thread", "q").on("/askOpen"))
 	}
-	out = append(out, talkActions(f.Talk)...)
-	out = append(out, press("ask in thread", "q").on("/askOpen"))
 	if f.GoesBack {
 		out = append(out, press("send back", keySendBack).on("/backOpen"))
 	}
 	if f.Docs {
 		out = append(out, press("open the first document", keyOpenDoc))
 	}
-	out = append(out, f.Review.button()...)
-	if f.AskPost {
-		out = append(out, press("ask about your comment", agentsapi.AskKey))
+	if f.Review != "" {
+		out = append(out, press("review the document", reviewKey).on(f.Review))
 	}
-	voters := slices.DeleteFunc(councilActions(f.Voters, true), func(x pageAction) bool { return slices.Contains(x.Combos, keyOpenDoc) })
-	return joinActions(f.Review.rows(), out, voters, leave)
+	return out
 }

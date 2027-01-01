@@ -423,6 +423,9 @@ requests["review/show"] = function(p)
   tab = tab or open_review(api, p)
   vim.api.nvim_set_current_tabpage(tab)
   put_about(api, tab, p.about)
+  if p.file and api.select then
+    api.select(p.file, tab)
+  end
   sync()
 end
 

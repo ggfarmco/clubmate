@@ -189,7 +189,7 @@ func (a *app) swarmOf(ws string, b Board, parent Card) swarm {
 	s := a.partsNow(ws, b, parent)
 	count := strconv.Itoa(s.Done) + " of " + strconv.Itoa(s.Total) + " parts"
 	if s.Total == 0 {
-		count = "all parts left out"
+		count = "All parts left out"
 	}
 	s.Column, s.Text = cardColumn(parent, b), count
 	switch {

@@ -164,7 +164,7 @@ func partsSummary(words []partWord) string {
 	}
 	switch {
 	case total == 0:
-		out = append(out, "all parts left out")
+		out = append(out, "All parts left out")
 	case n[wordDone] == total:
 		out = append(out, fmt.Sprintf("All %d done", total))
 	default:
@@ -411,7 +411,7 @@ func (a *app) plannedParts(ws, id string, b Board, c Card, q url.Values, mac boo
 		order := routeOrder(b)
 		if i := slices.Index(order, code.ID); i > 0 {
 			before, _ := stepOf(b, order[i-1])
-			props.Note = fmt.Sprintf("They start by themselves after “%s”. To change them, write to @%s below.", cmp.Or(before.Title, roleTitle(b, before)), roleTitle(b, code))
+			props.Note = fmt.Sprintf("They start by themselves after “%s”. To change them, write to @%s in the thread.", cmp.Or(before.Title, roleTitle(b, before)), roleTitle(b, code))
 		}
 	}
 	lines := partOrder(parts, func(Card) bool { return false })
@@ -503,7 +503,7 @@ func wholeParts(parts []Card) int {
 }
 
 func (a *app) partAt(ws string, c Card, picks []string, finished map[string]bool) string {
-	at := a.cursor(ws, cardPage(c.ID))
+	at := a.cursor(ws, detailsPage(c.ID, ""))
 	if blockStop(at) || at == "" && c.State == stateWaitsForApproval {
 		return ""
 	}
@@ -687,11 +687,8 @@ func (a *app) openPart(ctx context.Context, ws, id string, v partsView, row stri
 	default:
 		return a.show(ctx, ws, target, mac)
 	}
-	if !mac {
-		a.openAnew(ws, target)
-		return replacePage(target), nil
-	}
-	return a.show(ctx, ws, target, mac)
+	a.openAnew(ws, target)
+	return replacePage(target), nil
 }
 
 func (a *app) partsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q url.Values, mac bool) (any, error) {
@@ -707,10 +704,9 @@ func (a *app) partsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 			return nil, err
 		}
 		if mac {
-			a.moveCursor(ws, cardPage(c.ID), func(string) string { return row })
+			a.moveCursor(ws, cursorPage(id), func(string) string { return row })
 		}
-		page := cardPage(c.ID)
-		return a.openPart(ctx, ws, page, v, row, mac)
+		return a.openPart(ctx, ws, id, v, row, mac)
 	}
 	var press struct {
 		Part string `json:"part"`
@@ -770,9 +766,8 @@ func (a *app) partsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 	}
 	switch combo {
 	case gateKey:
-		a.moveCursor(ws, cardPage(c.ID), func(string) string { return v.at })
-		page := cardPage(c.ID)
-		out, err = a.openPart(ctx, ws, page, v, v.at, mac)
+		a.moveCursor(ws, cursorPage(id), func(string) string { return v.at })
+		out, err = a.openPart(ctx, ws, id, v, v.at, mac)
 	case "cmd+return":
 		err = a.tryAgain(ctx, ev, v.rows[v.at])
 	}

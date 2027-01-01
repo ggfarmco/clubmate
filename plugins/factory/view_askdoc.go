@@ -261,7 +261,7 @@ func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 	case actionDocSendNow:
 		return nil, send(askOpSendNow)
 	case actionDocWhy:
-		if !mac {
+		if !mac || ev.By.RemoteApp() {
 			return a.openRun(run, map[string]any{"compose": true})
 		}
 		return a.exec.OpenSession(ctx, run, false)

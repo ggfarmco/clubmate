@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -84,9 +83,10 @@ func TestFactoryBoardTiles(t *testing.T) {
 	in.eventually("both tiles appear", both)
 	for _, id := range ids {
 		in.pointer("click", tile+id)
-		link := "card:" + id + "/pages#board:" + board.ID
-		in.eventually("the selected card opens", func() bool { return in.snapshot().main().has(link) })
-		in.pointer("click", link)
+		in.eventually("the selected card opens", func() bool {
+			return strings.HasSuffix(in.snapshot().main().screen(), "page/card:"+id)
+		})
+		in.key("cmd+[")
 		in.eventually("both tiles return", both)
 	}
 }
@@ -104,25 +104,19 @@ func TestFactoryThreadKeys(t *testing.T) {
 	in.pointer("click", row)
 	in.eventually("Violet appears", func() bool { return in.snapshot().main().has(tile) })
 	in.pointer("click", tile)
-	for _, page := range []string{"card:", "timeline:"} {
-		post := page + card.ID + "/post"
-		folded := func() bool {
-			w := in.snapshot().main()
-			return w.has(post) && !w.has(post+"/text")
-		}
-		in.eventually("the thread is folded on "+page, folded)
-		for _, key := range []string{"t", "shift+2"} {
-			in.key(key)
-			in.eventually(key+" focuses the thread on "+page, func() bool {
-				w := in.snapshot().key()
-				return w != nil && w.Focus == post+"/text" && w.has(post+"/send")
-			})
-			in.key("a", "d", "w", "x", "esc")
-			in.eventually("Escape returns to "+page, folded)
-		}
-		if page == "card:" {
-			in.key("f")
-		}
+	onCard := func() bool { return strings.HasSuffix(in.snapshot().main().screen(), "page/card:"+card.ID) }
+	in.eventually("the card opens", onCard)
+	post := "details:" + card.ID + "?open=thread/post"
+	for _, key := range []string{"t", "shift+2"} {
+		in.key(key)
+		in.eventually(key+" focuses the thread", func() bool {
+			w := in.snapshot().key()
+			return w != nil && w.Focus == post+"/text" && w.has(post+"/send")
+		})
+		in.key("a", "d", "w", "x", "esc")
+		in.eventually("Escape folds the field", func() bool { return !in.snapshot().main().has(post + "/text") })
+		in.key("esc")
+		in.eventually("the next Escape returns to the card", onCard)
 	}
 }
 
@@ -166,8 +160,9 @@ func TestFactoryGateDocuments(t *testing.T) {
 		require.NoError(t, err, string(out))
 	}
 	run("analyst", "factory.card-write", map[string]any{"text": "Body", "conditions": []string{"architecture"}})
-	run("analyst", "factory.step-done", map[string]any{"next": "architect", "notes": "Ready."})
-	run("architect", "factory.step-done", map[string]any{"next": "dev", "notes": "Read.", "docs": []map[string]string{
+	run("analyst", "factory.step-done", map[string]any{"next": "architect", "notes": "Ready.", "now": "The text is ready",
+		"what": "Two documents", "why": "To read both", "how": "One by one"})
+	run("architect", "factory.step-done", map[string]any{"next": "dev", "notes": "Read.", "now": "The plan is ready", "docs": []map[string]string{
 		{"path": docs[0], "kind": "design", "name": "One"}, {"path": docs[1], "kind": "design", "name": "Two"},
 	}})
 
@@ -190,17 +185,16 @@ func TestFactoryGateDocuments(t *testing.T) {
 			return name == "" && e == nil || name != "" && e != nil && strings.Contains(e.Label, name)
 		}
 	}
-	click("the gate", func(e element) bool { return e.Label == "Decide" })
-	in.eventually("the gate opens", func() bool { return page("gate") })
+	click("the board", func(e element) bool { return e.ID == "boards#"+board.ID })
+	click("the card", func(e element) bool { return e.ID == board.ID+"/board#"+card.ID })
+	in.eventually("the card opens", func() bool { return page("card") })
 	for i, name := range []string{"one.md", "two.md"} {
-		click(name, func(e element) bool { return strings.HasSuffix(e.ID, "/list#"+strconv.Itoa(i)) })
+		click(name, func(e element) bool { return strings.HasSuffix(e.ID, "/files#"+docs[i]) })
 		in.eventually(name+" opens", document(name))
 		in.key("esc")
 		in.eventually("Esc closes "+name, document(""))
-		require.True(t, page("gate"), "Esc went to the page under the document")
+		require.True(t, page("card"), "Esc went to the page under the document")
 	}
-	in.key("cmd+[")
-	in.eventually("Back opens the card", func() bool { return page("card") })
 	selected := func(name string) func() bool {
 		return func() bool {
 			return in.snapshot().main().find(func(e element) bool {
@@ -208,10 +202,10 @@ func TestFactoryGateDocuments(t *testing.T) {
 			}) != nil
 		}
 	}
-	for _, name := range []string{"One", "Two"} {
-		in.key("j")
-		in.eventually("the cursor is on "+name, selected(name))
-	}
+	in.key("k")
+	in.eventually("K goes to one.md", selected("one.md"))
+	in.key("j")
+	in.eventually("J goes to two.md", selected("two.md"))
 	in.key("return")
-	in.eventually("Two opens from the keys", document("Two"))
+	in.eventually("two.md opens from the keys", document("two.md"))
 }

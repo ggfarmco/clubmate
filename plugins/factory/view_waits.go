@@ -61,7 +61,7 @@ func (a *app) waitsNode(ws, id string, c Card, whole, mac bool) (sdui.Node, bool
 }
 
 func (a *app) waitRow(ws string, busy Card, held busyCard, who string, mac bool) sdui.Item {
-	item := sdui.Item{ID: a.cardTarget(ws, busy.ID), Label: cardTitle(busy), Icon: iconWork, Tone: toneAccent}
+	item := sdui.Item{ID: cardPage(busy.ID), Label: cardTitle(busy), Icon: iconWork, Tone: toneAccent}
 	state := "working"
 	switch {
 	case cardAsks(held):

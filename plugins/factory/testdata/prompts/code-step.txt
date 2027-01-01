@@ -47,8 +47,10 @@ No new colours
 - Dec 22 09:33 agent:fa_1 post: The field is there
 - Dec 22 09:34 user:local mark: blocked
 
-When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the gate page then shows it as a row that opens it.
+When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the card then shows it at its gate as a row that opens it.
 When your work changed the code, also pass the result with factory_step_done: the user reads it at the final gate and on your session's page, so write it in the language of the card's text, for a person who did not follow the work, with no file or function names. changed: what is different now in the whole card (not only in this round) and how it was before, up to 400 characters. check: up to 3 things only the user can check, what works before the landing first; a later one starts with "after it lands". notDone: up to 3 things left out or not checked. shots: when the interface changed, image files {after, before?, label?}, cropped to the part that changed. The notes stay for the next agent: don't repeat the result there, the thread gets both.
 If a page of the wiki explains what you change (wiki_search), update it with wiki_write. Do not add a page for the card.
-End your step with factory_step_done {card: "fc_2", next: "<one of the next steps>", notes: "<what you did and why>"}.
+In factory_step_done give now: one sentence of at most 120 characters that says where the card stands, in the language of the card's text. Say what is done and what comes next, not "it waits for you", and name no file or function. The user reads it on the card until the next agent works.
+When you give a document of kind plan, give how too: how the plan does the work, one sentence of at most 160 characters, in the language of the card's text, with no file or function names. It takes the place of How on the card.
+End your step with factory_step_done {card: "fc_2", next: "<one of the next steps>", notes: "<what you did and why>", now: "<where the card stands>"}.
 When nobody needs this card any more (the work is done already, another card covers it, its reason is gone), end the step with close: "<the reason>" in place of next. Give the main fact first, in 1 or 2 sentences of 500 characters at most, in the language of the card's text. Only the user closes the card: it waits for the answer and no session starts before that.

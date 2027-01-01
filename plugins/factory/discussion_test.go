@@ -84,7 +84,7 @@ func TestTalkAgentIsNoStepAgent(t *testing.T) {
 	x.queueMu.Unlock()
 
 	e := newTalkEnv(t)
-	done := stepDoneArgs{Card: e.c.ID, Next: "dev", Notes: "Done"}
+	done := stepDoneArgs{Card: e.c.ID, Next: "dev", Notes: "Done", briefArgs: briefArgs{Now: "The step is done."}}
 	_, err = stepDoneCommand(e.a, t.Context(), e.talker(), done)
 	require.Error(t, err)
 	_, err = verdictCommand(e.a, t.Context(), e.talker(), verdictArgs{Request: e.r.ID, Verdict: verdictApprove, Notes: "ok"})

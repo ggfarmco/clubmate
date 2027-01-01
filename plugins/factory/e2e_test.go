@@ -592,7 +592,11 @@ func (f *flow) nextSession(card, step string) flowRow {
 
 func (f *flow) stepDone(session, card, next, notes string) {
 	f.t.Helper()
-	require.NoError(f.t, f.as(session, "factory.step-done", map[string]any{"card": card, "next": next, "notes": notes}, nil))
+	args := map[string]any{"card": card, "next": next, "notes": notes, "now": "The step is done."}
+	if next == "architect" {
+		args["what"], args["why"], args["how"] = "A login page.", "People cannot sign in.", "With a password."
+	}
+	require.NoError(f.t, f.as(session, "factory.step-done", args, nil))
 }
 
 func (f *flow) cardReply(card string) flowCardReply {

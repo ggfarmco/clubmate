@@ -62,17 +62,6 @@ func askCard(id string, w lineWords, mac bool, node sdui.Node) sdui.Node {
 	return sdui.Card(w.Tone, "", since, node)
 }
 
-func sessionToggle(id string, w lineWords, past bool) (sdui.Node, bool) {
-	if w.Button == "" || w.Primary {
-		return sdui.Node{}, false
-	}
-	button := sdui.WithClientAction(sdui.WithAction(sdui.Button(id+"/session", w.Button, "bubble.left.and.text.bubble.right"), actionAgents), sdui.ClientToggleChat)
-	if past {
-		return button, true
-	}
-	return sdui.WithShownLabel(button, lineHide), true
-}
-
 func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	in := lineInput{State: c.State, Why: shownWhy(c.Why), Waits: c.Waits, Remote: a.watches(), Now: a.now()}
 	if len(c.WaitsFor) > 0 {
@@ -188,12 +177,4 @@ func answerKeyed(q Request) answerKeyFacts {
 		out.Pick, out.Next, out.Send = true, v.several(), true
 	}
 	return out
-}
-
-func gateHeading(b Board, c Card) string {
-	s, _ := stepOf(b, c.Step)
-	if isFinal(s) {
-		return "Merge into " + landsIn(c, b) + "?"
-	}
-	return "Approve " + cmp.Or(s.Title, s.ID) + "?"
 }

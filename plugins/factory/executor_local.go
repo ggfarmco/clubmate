@@ -27,6 +27,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/factory/internal/dayretro"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
@@ -198,7 +199,7 @@ type cardRecord struct {
 
 type resultEntry struct {
 	at   time.Time
-	node *sdui.Node
+	said *StepResult
 }
 
 type modelsEntry struct {
@@ -1101,7 +1102,7 @@ func (e *localExecutor) PutResult(ctx context.Context, run string, words ResultW
 	return err
 }
 
-func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error) {
+func (e *localExecutor) Result(_ context.Context, run string) (StepResult, error) {
 	e.mu.Lock()
 	entry := e.results[run]
 	read := e.runs[run] != nil && !e.refreshing[resultKey+run] && e.now().Sub(entry.at) > resultTTL
@@ -1109,10 +1110,10 @@ func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error)
 	if read {
 		e.resultLater(run)
 	}
-	if entry.node == nil {
-		return sdui.Node{}, ErrNotReady
+	if entry.said == nil {
+		return StepResult{}, ErrNotReady
 	}
-	return *entry.node, nil
+	return *entry.said, nil
 }
 
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error {
@@ -2360,7 +2361,9 @@ func (e *localExecutor) resultOnce(run string) {
 	}
 	var reply struct {
 		Result struct {
-			Changed string `json:"changed"`
+			Changed string   `json:"changed"`
+			Check   []string `json:"check"`
+			NotDone []string `json:"notDone"`
 		} `json:"result"`
 		Node *sdui.Node `json:"node"`
 	}
@@ -2371,15 +2374,30 @@ func (e *localExecutor) resultOnce(run string) {
 	}
 	entry := resultEntry{at: e.now()}
 	if reply.Result.Changed != "" {
-		entry.node = reply.Node
+		entry.said = &StepResult{Changed: reply.Result.Changed, Check: reply.Result.Check, NotDone: reply.Result.NotDone, Shots: shotsIn(reply.Node)}
 	}
 	e.mu.Lock()
-	same := reflect.DeepEqual(e.results[run].node, entry.node)
+	same := reflect.DeepEqual(e.results[run].said, entry.said)
 	e.results[run] = entry
 	e.mu.Unlock()
 	if !same {
 		e.emit(ExecEvent{Kind: execResult, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	}
+}
+
+// shotsIn are the screenshots in the page of a result, drawn by Agents, which keeps the files.
+func shotsIn(n *sdui.Node) []sdui.Node {
+	if n == nil {
+		return nil
+	}
+	if n.Type == "shots" {
+		return []sdui.Node{*n}
+	}
+	var out []sdui.Node
+	for i := range n.Children {
+		out = append(out, shotsIn(&n.Children[i])...)
+	}
+	return out
 }
 
 func (e *localExecutor) oneAtATime(key string, read func()) {
@@ -2441,7 +2459,7 @@ func (e *localExecutor) diffOnce(card string) {
 		stat = DiffStat{base: base, failed: true}
 	}
 	e.mu.Lock()
-	if e.cards[card] != rec || cmp.Or(e.bases[card], rec.Base, defaultBase) != base || stat == cached {
+	if e.cards[card] != rec || cmp.Or(e.bases[card], rec.Base, defaultBase) != base || stat.failed && cached.failed && cached.base == base {
 		e.mu.Unlock()
 		return
 	}
@@ -2471,18 +2489,64 @@ func (d DiffStat) samePair(other DiffStat) bool {
 
 func (e *localExecutor) fillDiff(ctx context.Context, dir string, d *DiffStat) error {
 	span := d.ResolvedBase + "..." + d.Tip
-	num, err := e.git(ctx, dir, "diff", "--numstat", "--no-ext-diff", "--no-textconv", "--end-of-options", span)
+	list, err := e.diffFiles(ctx, dir, span)
 	if err != nil {
 		return err
 	}
-	d.Files, d.Added, d.Removed = parseNumstat(string(num))
-	patch, err := e.git(ctx, dir, "diff", "--no-ext-diff", "--no-textconv", "--end-of-options", span)
+	d.List, d.Files, d.Added, d.Removed = list, list.Files, list.Added, list.Removed
+	return e.fillPatch(ctx, dir, d)
+}
+
+// FileDiff is the patch of one file of the change that d names. A late file of a large change has its own limit then.
+func (e *localExecutor) FileDiff(ctx context.Context, card string, d DiffStat, f dossier.FileRow) (DiffStat, error) {
+	e.mu.Lock()
+	rec := e.cards[card]
+	e.mu.Unlock()
+	if rec.Worktree == "" {
+		return DiffStat{}, errWorktreeGone
+	}
+	ctx, cancel := context.WithTimeout(ctx, diffTimeout)
+	defer cancel()
+	paths := []string{f.Path}
+	if f.Old != "" {
+		paths = append(paths, f.Old)
+	}
+	one := DiffStat{ResolvedBase: d.ResolvedBase, Tip: d.Tip, Files: 1, Added: f.Added, Removed: f.Removed}
+	err := e.fillPatch(ctx, rec.Worktree, &one, paths...)
+	return one, err
+}
+
+func (e *localExecutor) fillPatch(ctx context.Context, dir string, d *DiffStat, paths ...string) error {
+	args := []string{"--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--end-of-options", d.ResolvedBase + "..." + d.Tip, "--"}
+	patch, err := e.git(ctx, dir, append(args, paths...)...)
 	if err != nil {
 		return err
 	}
-	d.Truncated = len(num) > patchBytes || len(patch) > patchBytes || bytes.Count(bytes.TrimSuffix(patch, []byte("\n")), []byte("\n")) >= patchLines
+	d.Truncated = len(patch) > patchBytes || bytes.Count(bytes.TrimSuffix(patch, []byte("\n")), []byte("\n")) >= patchLines
 	d.Patch = firstLines(string(patch[:min(len(patch), patchBytes)]), patchLines)
 	return nil
+}
+
+func (e *localExecutor) diffFiles(ctx context.Context, dir string, span ...string) (dossier.FileList, error) {
+	raw, err := e.git(ctx, dir, append([]string{"diff", "--raw", "--numstat", "-z", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)...)
+	if err != nil {
+		return dossier.FileList{}, err
+	}
+	if len(raw) > patchBytes {
+		return dossier.FileList{}, errors.New("the diff has too many files")
+	}
+	return dossier.ParseFiles(raw)
+}
+
+// CommitFiles reads a landing from its two ends with one diff, so a file that several of its commits changed is one row.
+func (e *localExecutor) CommitFiles(ctx context.Context, at PRPlace, span dossier.Span) (dossier.FileList, error) {
+	dir, err := e.dirOf(ctx, at)
+	if err != nil {
+		return dossier.FileList{}, err
+	}
+	list, err := e.diffFiles(ctx, dir, fmt.Sprintf("%s~%d", span.Commit, span.Back), span.Commit)
+	list.Span = span
+	return list, err
 }
 
 func sinceBase(base, tip string) string {
@@ -2713,21 +2777,6 @@ func execRunKey(ws, run string) string {
 
 func execCardKey(ws, card string) string {
 	return execPrefix + ws + "/" + card
-}
-
-func parseNumstat(out string) (files, added, removed int) {
-	for line := range strings.Lines(out) {
-		fields := strings.Split(strings.TrimSpace(line), "\t")
-		if len(fields) < 3 {
-			continue
-		}
-		files++
-		a, _ := strconv.Atoi(fields[0])
-		r, _ := strconv.Atoi(fields[1])
-		added += a
-		removed += r
-	}
-	return files, added, removed
 }
 
 func firstLines(s string, n int) string {

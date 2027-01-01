@@ -56,6 +56,7 @@
       "version": 1,
       "props": [
         "action",
+        "agentAction",
         "focusColumn",
         "selected"
       ],
@@ -449,6 +450,34 @@
         "title": "string"
       }
     },
+    "fileList": {
+      "version": 1,
+      "props": [
+        "action",
+        "added",
+        "files",
+        "more",
+        "moreAction",
+        "removed",
+        "rest",
+        "rows",
+        "title"
+      ],
+      "required": [
+        "added",
+        "files",
+        "removed",
+        "rows"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
+    },
     "flow": {
       "version": 1,
       "props": [
@@ -524,6 +553,7 @@
         "compact",
         "context",
         "details",
+        "epic",
         "error",
         "facts",
         "field",
@@ -547,6 +577,7 @@
         "statusTone",
         "time",
         "title",
+        "titleBelow",
         "titleLines"
       ],
       "required": [
@@ -1194,6 +1225,19 @@
       },
       "bind": {
         "title": "string"
+      }
+    },
+    "stages": {
+      "version": 1,
+      "props": [
+        "items"
+      ],
+      "required": [
+        "items"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
       }
     },
     "surface": {

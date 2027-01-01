@@ -385,7 +385,9 @@ func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(R
 		c.State = stateQueued
 		return nil
 	}
-	r := put(openGate(*c, g, by, now))
+	r := openGate(*c, g, by, now)
+	r.Ends = new(endsOf(b, *c))
+	r = put(r)
 	c.Landing = nil
 	c.State = gateState(r.To)
 	return &r

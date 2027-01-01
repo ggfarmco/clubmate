@@ -538,6 +538,7 @@ action factory.board export
 action factory.board key
 action factory.board open
 action factory.board openCard
+action factory.board openCardSession
 action factory.board prCheck
 action factory.board switchOff
 action factory.board trial
@@ -568,6 +569,7 @@ action factory.card closeForm
 action factory.card closingNote
 action factory.card decide
 action factory.card decideMyself
+action factory.card detailsOpen
 action factory.card discuss
 action factory.card discussOpen
 action factory.card docAgain
@@ -582,7 +584,6 @@ action factory.card editOpen
 action factory.card entry
 action factory.card folder
 action factory.card gateApply
-action factory.card gateCard
 action factory.card giveBack
 action factory.card keep
 action factory.card key
@@ -593,6 +594,7 @@ action factory.card move
 action factory.card moveOpen
 action factory.card open
 action factory.card openCard
+action factory.card openCardSession
 action factory.card openDoc
 action factory.card openFile
 action factory.card openSession
@@ -612,6 +614,7 @@ action factory.card priorityOpen
 action factory.card revealSession
 action factory.card revert
 action factory.card review
+action factory.card reviewFile
 action factory.card reviewPick
 action factory.card save
 action factory.card seatAct
@@ -626,6 +629,7 @@ action factory.card stepTimes
 action factory.card stopClose
 action factory.card talkChat
 action factory.card talkOpen
+action factory.card threadOpen
 action factory.card timelineMoves
 action factory.card timelineOpen
 action factory.card toAnalyst
@@ -729,6 +733,7 @@ action factory.gate closeForm
 action factory.gate closingNote
 action factory.gate decide
 action factory.gate decideMyself
+action factory.gate detailsOpen
 action factory.gate discuss
 action factory.gate discussOpen
 action factory.gate docAgain
@@ -743,7 +748,6 @@ action factory.gate editOpen
 action factory.gate entry
 action factory.gate folder
 action factory.gate gateApply
-action factory.gate gateCard
 action factory.gate giveBack
 action factory.gate keep
 action factory.gate key
@@ -754,6 +758,7 @@ action factory.gate move
 action factory.gate moveOpen
 action factory.gate open
 action factory.gate openCard
+action factory.gate openCardSession
 action factory.gate openDoc
 action factory.gate openFile
 action factory.gate openSession
@@ -773,6 +778,7 @@ action factory.gate priorityOpen
 action factory.gate revealSession
 action factory.gate revert
 action factory.gate review
+action factory.gate reviewFile
 action factory.gate reviewPick
 action factory.gate save
 action factory.gate seatAct
@@ -787,6 +793,7 @@ action factory.gate stepTimes
 action factory.gate stopClose
 action factory.gate talkChat
 action factory.gate talkOpen
+action factory.gate threadOpen
 action factory.gate timelineMoves
 action factory.gate timelineOpen
 action factory.gate toAnalyst

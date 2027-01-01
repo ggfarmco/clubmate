@@ -11,7 +11,7 @@ import (
 
 const textNoContent = "Nothing to show here yet"
 
-var cardKinds = []string{kindCard, kindTimeline, kindText, kindSteps}
+var cardKinds = []string{kindCard, kindTimeline, kindText, kindSteps, kindDetails}
 
 func onCardKind(kind string) bool { return slices.Contains(cardKinds, kind) }
 

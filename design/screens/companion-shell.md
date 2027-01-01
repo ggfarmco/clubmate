@@ -14,7 +14,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | With the iPad keyboard open in a session, rotate from 834 to 1210 pt and back. Also resize from 375 × 765 pt to 1210 × 834 pt and back. The active chat keeps focus and the insertion point or the full selection across both changes for the same unchanged draft. An unfocused editor stays unfocused. | session |
 | iPad above 1000 pt: room for a third column on some pages | screen |
 | The tab bar gets small when you scroll down | iPhone, bottom |
-| The tab bar is hidden on a session, a request, a gate page and an ask document | iPhone |
+| The tab bar is hidden on a session, a request, a card of the Factory and an ask document | iPhone |
 | Tabs as icon and word at the bottom of the list column | iPad |
 | Each visited tab stays alive with its own pages | both |
 | "Show List" / "Hide List" (⌃⌘S) | iPad, button and View menu |

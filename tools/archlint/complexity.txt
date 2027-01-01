@@ -41,7 +41,7 @@ plugins/agents (*listIndex).phoneGroups 27 debt # on the branch before this chec
 plugins/agents (*listIndex).pickPart 38 debt # on the branch before this check
 plugins/agents (listRoutes).sessionsScreen 34 debt # on the branch before this check
 plugins/factory (*app).applyEvent 30 debt # on the branch before this check
-plugins/factory (*app).cardScene 40 debt # on the branch before this check
+plugins/factory (*app).cardScene 32 debt # on the branch before this check
 plugins/factory (*app).decisionNodes 27 debt # on the branch before this check
 plugins/factory (*app).eventRow 41 debt # on the branch before this check
 plugins/factory (*app).lineOf 38 debt # on the branch before this check

@@ -255,7 +255,6 @@ final class DecisionLaunch: LaunchStage {
 
     private static func movesOn(_ path: [StackEntry], from item: NeedsYouItem, since: Date?) -> Bool {
         guard let top = path.last else { return false }
-        if top.destination.isGatePage { return true }
         guard let since, item.at <= since else { return false }
         return top.origin?.kind == .notification || path.dropLast().last?.destination == .inbox
     }

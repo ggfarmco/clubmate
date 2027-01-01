@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -29,7 +30,6 @@ const (
 	atParam  = "at"
 
 	labelAnswer  = "Answer"
-	labelApprove = "Open to approve"
 	labelOpen    = "Open"
 	nameNewCard  = "New card"
 	titleNoCards = "No cards yet"
@@ -173,7 +173,7 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 		if _, ok := a.openTalkOf(ws, c); ok {
 			return agentsapi.TalkRowWord, agentsapi.TalkIcon
 		}
-		if _, ok := a.cardGate(ws, c); !ok {
+		if _, ok := a.acceptOf(ws, c); !ok {
 			return labelOpen, "arrow.right"
 		}
 		return labelDecide, "checkmark.seal"
@@ -198,25 +198,6 @@ func needsTone(n int) string {
 		return ""
 	}
 	return "warning"
-}
-
-func (a *app) cardTarget(ws, card string) string {
-	if c, ok := a.store.card(ws, card); ok {
-		b, _ := a.store.board(ws, c.Board)
-		if page, waits := a.cardGate(ws, c); waits && !a.stuckCard(ws, b, c) {
-			return page
-		}
-	}
-	return cardPage(card)
-}
-
-func (a *app) cardGate(ws string, c Card) (string, bool) {
-	if c.State == stateWaitsForApproval {
-		b, _ := a.store.board(ws, c.Board)
-		return gatePage(c.Board, c.Step, c.ID), hasGate(b, c.Step)
-	}
-	r, ok := a.givenBackGate(ws, c)
-	return gatePage(c.Board, r.Step, c.ID), ok
 }
 
 func (s scene) boardView(context.Context) sdui.Node {
@@ -334,7 +315,7 @@ func (a *app) boardColumns(ws string, b Board, cards []Card) []sdui.BoardColumn 
 				bc.More = len(in) - maxColumnCards
 				break
 			}
-			card := a.at(ws, c).boardCard(ws, b, c, col.Kind == columnProgress)
+			card := a.at(ws, c).boardCard(ws, b, c, col.Kind)
 			if col.Kind == columnMerge && len(bc.Groups) > 0 {
 				card.Group = mergeGroup(c)
 			}
@@ -350,7 +331,7 @@ func (a *app) boardColumns(ws string, b Board, cards []Card) []sdui.BoardColumn 
 
 func boardNode(b Board, columns []sdui.BoardColumn) sdui.Node {
 	n := sdui.Board(b.ID+"/board", columns)
-	n.Props = map[string]any{"action": actionOpenCard}
+	n.Props = map[string]any{"action": actionOpenCard, "agentAction": actionCardSession}
 	return n
 }
 
@@ -379,13 +360,13 @@ func roleTitle(b Board, s Step) string {
 	return cmp.Or(s.Title, s.ID)
 }
 
-func (a *app) boardCard(ws string, b Board, c Card, inProgress bool) sdui.BoardCard {
+func (a *app) boardCard(ws string, b Board, c Card, kind string) sdui.BoardCard {
 	state := a.stateWords(ws, b, c)
 	words := state
-	if inProgress {
+	if kind == columnProgress {
 		words = a.stepWords(ws, b, c, state)
 	}
-	phrase, marks, lands, where, source := a.liveLine(ws, c), a.cardMarks(c), a.landNote(b, c), cardPlace(c), a.cardSource(ws, c)
+	marks, lands, where, source := a.cardMarks(c), a.landNote(b, c), cardPlace(c), a.cardSource(ws, c)
 	bc := sdui.BoardCard{
 		ID:       c.ID,
 		Number:   c.Number,
@@ -394,26 +375,29 @@ func (a *app) boardCard(ws string, b Board, c Card, inProgress bool) sdui.BoardC
 		Tone:     words.Tone,
 		Who:      words.Who,
 		Doing:    words.Doing,
-		Activity: a.pageActivity(ws, a.cardTarget(ws, c.ID)),
-	}
-	bc.Marks, bc.Note, bc.Live = tileExtra(words.Reason, phrase, marks, lands, where)
-	if words.Reason == "" {
-		bc.Dots, bc.Place = tilePlace(b, c)
+		Activity: pageActivity(cardPage(c.ID)),
 	}
 	n, asks, needs := a.tileNeed(ws, b, c)
+	stuck := !needs && a.stuckCard(ws, b, c)
 	switch {
 	case needs:
 		bc.Ask, bc.Fallback = a.at(ws, asks).askWords(ws, asks, n.Question), a.fallbackOf(ws, asks)
 		bc.By, bc.Rule = a.needWords(ws, asks, n)
 		bc.Tone = cmp.Or(bc.Tone, a.alert(toneWarning))
-		if !a.watches() && !a.forOther() {
-			bc.Act, _ = a.needAction(ws, asks)
-		}
-	case a.stuckCard(ws, b, c):
+	case stuck:
 		bc.Stuck = a.stuckReason(ws, b, c)
+	default:
+		bc.Waits = state.waits(c)
+	}
+	if kind == columnNeedsYou || kind == columnBlocked {
+		bc.Stage = stageTitle(b, c.Step)
+	} else if who := a.shownAgent(ws, b, c); who.Opens {
+		bc.Agent = &sdui.BoardAgent{Name: who.Name, Opens: true, Run: who.Run}
+	} else if who.Name != "" && bc.Waits == "" {
+		bc.Agent = &sdui.BoardAgent{Name: who.Name}
 	}
 	said := tileSays(bc, words.line())
-	bc.Help = tileHelp(slices.Concat(said, []string{phrase, placeLine(b, c, said[1:]), strings.Join(marks, keySeparator), lands, where, source, bc.Act})...)
+	bc.Help = tileHelp(slices.Concat(said, []string{placeLine(b, c, said[1:]), strings.Join(marks, keySeparator), lands, where, source})...)
 	return bc
 }
 
@@ -674,7 +658,8 @@ func (a *app) fallbackOf(ws string, c Card) *sdui.BoardFallback {
 }
 
 var boardPageActs = map[string]sceneAct{
-	actionOpenCard: scene.openCard,
+	actionOpenCard:    scene.openCard,
+	actionCardSession: scene.openCardSession,
 	actionPRCheck: func(s scene, ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
 		_, err := s.run(ctx, ev, cmdid.FactoryPRCheck, prCheckArgs{Board: s.b.ID})
 		return nil, err
@@ -690,7 +675,27 @@ func (s scene) openCard(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, err
 	if c, ok := s.store.card(s.ws, card); !ok || c.Board != s.b.ID {
 		return nil, pluginsdk.ErrGone
 	}
-	return s.goTo(s.cardTarget(s.ws, card))
+	return s.goTo(cardPage(card))
+}
+
+// openCardSession opens the session of the agent that the tile names. The tile can be older than the board, so the press is checked again.
+func (s scene) openCardSession(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
+	var at struct{ Card, Run string }
+	if ev.Agent || ev.Caller != "" {
+		return nil, errUserOnlyOpen
+	}
+	if err := json.Unmarshal(ev.Value, &at); err != nil {
+		return nil, fmt.Errorf("read the card and its session: %w", err)
+	}
+	c, ok := s.store.card(s.ws, at.Card)
+	if !ok || c.Board != s.b.ID {
+		return nil, pluginsdk.ErrGone
+	}
+	link, err := s.runOfCard(s.ws, c, at.Run)
+	if err != nil {
+		return nil, err
+	}
+	return navTo(place{screenSession, sdui.Params{"session": link.Session}}), nil
 }
 
 func (s scene) boardKey(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {

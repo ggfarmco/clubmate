@@ -11,7 +11,7 @@ No page hides its bar on scroll, and a tap on the text changes no bar.
 | HTML document | iPhone: large title that folds. iPad: title in the page | Shrinks |
 | Ask doc | "Ask doc", fixed | No |
 | Session | Title, state, place and time, fixed; its other facts in rows under it | No |
-| Factory card and its tabs (Timeline, …), gate page | Number; "#N · title" after the title has scrolled off. The row of tabs stays | No |
+| Factory card, its Details and its other pages | At the left: the number with "Epic #…", under it the state and the name of the board; the title stands in the page. Details has its own name there | No |
 | Factory board | Fixed, with tabs | Yes |
 | Queue of open items | "Open · N items in N sessions" after the title has scrolled off; Send answers in a bar at the bottom | No; yes when nothing is open |
 | Journal, history, reports, other pushed pages with a scroll | Title | Yes, unless a question is open |

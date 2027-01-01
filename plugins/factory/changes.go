@@ -3,18 +3,23 @@ package main
 import (
 	"context"
 	"errors"
+	pathpkg "path"
 	"strconv"
 	"strings"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
 	screenChanges = "factory.changes"
 	actionChanges = "changes"
+
+	actionReviewFile = "reviewFile"
+	paramFile        = "file"
 )
 
 var errChangesUnavailable = errors.New("card changes are unavailable")
@@ -52,12 +57,38 @@ func (a *app) changesScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}
 	d, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
+	title, path := labelChanges, ""
+	if row, ok := d.List.Find(r.Params[paramFile]); ok && err == nil {
+		title, path = pathpkg.Base(row.Path), row.Path
+		d, err = a.exec.FileDiff(ctx, c.ID, d, row)
+	}
 	current, check := a.changesCard(r.WorkspaceID, c.ID)
 	board, ok := a.store.board(r.WorkspaceID, liveBoard(current.Board))
 	if check != nil || !ok || current.Board != c.Board || diffBase(board, current) != diffBase(b, c) {
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}
-	return sdui.Screen{Meta: sdui.ScreenMeta{Title: labelChanges}, Tree: sdui.Scroll(changesTree(d, err))}, nil
+	tree := changesTree(d, err)
+	if path != "" {
+		tree = sdui.VStack(sdui.MutedText(path), tree, allChanges(c.ID))
+	}
+	return sdui.Screen{Meta: sdui.ScreenMeta{Title: title}, Tree: sdui.Scroll(tree)}, nil
+}
+
+func allChanges(card string) sdui.Node {
+	b := sdui.Button("allChanges", "All changes", "doc.text.magnifyingglass")
+	return onTap(b, goes(sdui.DoReplace, screenChanges, map[string]any{paramCard: card}))
+}
+
+// changedFile finds a file in the list of changes that the card has now. Only such a path goes on to git or to a review tool.
+func (a *app) changedFile(ctx context.Context, b Board, c Card, path string) (dossier.FileRow, bool) {
+	if path == "" {
+		return dossier.FileRow{}, false
+	}
+	d, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
+	if err != nil {
+		return dossier.FileRow{}, false
+	}
+	return d.List.Find(path)
 }
 
 func changesTree(d DiffStat, err error) sdui.Node {
@@ -113,17 +144,24 @@ func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resu
 	if err != nil {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
-	switch ev.Route {
-	case screenGate:
-		r, ok := a.openGateOf(ev.WorkspaceID, c)
-		if !ok || r.ID != ev.Params["request"] || r.Step != c.Step {
-			return sdui.Result{}, pluginsdk.ErrGone
-		}
-	case screenCard:
-	default:
+	if ev.Route != screenCard && ev.Route != screenGate {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
+	file := ""
+	if ev.Action == actionReviewFile {
+		b, _ := a.store.board(ev.WorkspaceID, liveBoard(c.Board))
+		path, err := stringValue(ev.Value)
+		if err != nil {
+			return sdui.Result{}, err
+		}
+		if _, ok := a.changedFile(ctx, b, c, path); ok {
+			file = path
+		}
+	}
 	if ev.By.Local && a.editors.State().Review != nil {
+		if ev.Action == actionReviewFile {
+			return sdui.Result{}, a.openReview(ctx, ev, c, reviewOpenArgs{File: file})
+		}
 		ev.Action = actionReview
 		return a.origin().cardPress(ctx, ev)
 	}
@@ -131,14 +169,7 @@ func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resu
 	if touch := strings.HasPrefix(ev.NodeID, touchPrefix); !a.hasWorktree(c.ID) || touch && !a.hasFolder(c.ID) {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
-	return sdui.Result{Nav: navTo(place{screenChanges, sdui.Params{paramCard: c.ID}})}, nil
-}
-
-type stepDocSelection struct {
-	Card     string `json:"card"`
-	Step     string `json:"step"`
-	Revision string `json:"revision"`
-	Row      string `json:"row"`
+	return sdui.Result{Nav: navTo(place{screenChanges, sdui.Params{paramCard: c.ID, paramFile: file}}.trim())}, nil
 }
 
 func decisionDocs(shown []shownDoc) (out []agentsapi.DecisionDoc) {
@@ -148,41 +179,53 @@ func decisionDocs(shown []shownDoc) (out []agentsapi.DecisionDoc) {
 	return out
 }
 
-func (a *app) openStepDoc(ctx context.Context, ev pluginsdk.UIEvent, c Card, step string) error {
-	if !canReadCard(ev) || a.visit == nil || c.Step != step {
+// docsRevision names the documents that a page of this request shows, each with its kind and its version.
+func docsRevision(r Request, docs []shownDoc) string {
+	rows := make([][3]string, 0, len(docs))
+	for _, d := range docs {
+		rows = append(rows, [3]string{d.Path, d.kind, d.version})
+	}
+	return revisionOf(r.ID, r.Step, rows)
+}
+
+func subjectDocs(docs []shownDoc) []subjectDoc {
+	out := make([]subjectDoc, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, subjectDoc{Kind: d.kind, At: d.at})
+	}
+	return out
+}
+
+// openStepDoc opens a document of the step that the gate asks about. A row, the button Review and the keys all name the documents as the page drew them.
+func (a *app) openStepDoc(ctx context.Context, ev pluginsdk.UIEvent, c Card, r Request) error {
+	if !canReadCard(ev) || a.visit == nil {
 		return errNoDoc
 	}
-	docs := a.stepDocs(ctx, ev.WorkspaceID, c, step)
-	sel := selectedStepDoc(c.ID, step, ev.NodeID)
-	if sel.Revision != revisionOf(c.ID, step, decisionDocs(docs)) {
+	docs := a.stepDocs(ctx, ev.WorkspaceID, c, r.Step)
+	revision, row, ok := parseStepDocNode(ev.NodeID)
+	if !ok || revision != docsRevision(r, docs) {
 		return errNoDoc
 	}
-	if ev.Action == actionKey {
-		if sel.Row != "first" {
+	if ev.Action == actionKey || row == "list" {
+		value, err := stringValue(ev.Value)
+		switch {
+		case err != nil:
 			return errNoDoc
+		case row == "list":
+			row = value
+		case value == reviewKey:
+			b, _ := a.store.board(ev.WorkspaceID, c.Board)
+			row = strconv.Itoa(a.subject(ev.WorkspaceID, b, c, r, subjectDocs(docs)).Doc)
+		default:
+			row = "0"
 		}
-		sel.Row = "0"
-	} else if sel.Row == "list" {
-		row, err := stringValue(ev.Value)
-		if err != nil {
-			return errNoDoc
-		}
-		sel.Row = row
 	}
-	i, err := strconv.Atoi(sel.Row)
+	i, err := strconv.Atoi(row)
 	if err != nil || i < 0 || i >= len(docs) || docs[i].Path == "" {
 		return errNoDoc
 	}
 	a.visit.openStepDoc(c.ID, docs[i].Path)
 	return nil
-}
-
-func selectedStepDoc(card, step, node string) stepDocSelection {
-	revision, row, ok := parseStepDocNode(node)
-	if !ok || row == "" {
-		return stepDocSelection{Card: card, Step: step}
-	}
-	return stepDocSelection{Card: card, Step: step, Revision: revision, Row: row}
 }
 
 // stepDocNode is the end of a node id that names a row of the documents and the list it was drawn from.
@@ -192,19 +235,4 @@ func parseStepDocNode(node string) (revision, row string, ok bool) {
 	_, tail, found := strings.Cut(node, "/doc/")
 	revision, row, ok = strings.Cut(tail, "/")
 	return revision, row, found && ok
-}
-
-func bindStepRows(nodes []sdui.Node, id, revision string) {
-	for i := range nodes {
-		n := &nodes[i]
-		if n.ID == id {
-			n.ID += stepDocNode(revision, "list")
-			n.Props["action"] = actionStepDoc
-			rows, _ := n.Props["items"].([]sdui.Item)
-			for j := range rows {
-				rows[j].ID = strconv.Itoa(j)
-			}
-		}
-		bindStepRows(n.Children, id, revision)
-	}
 }

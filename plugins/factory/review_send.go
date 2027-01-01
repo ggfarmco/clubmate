@@ -43,6 +43,7 @@ type reviewOpenArgs struct {
 	View    string `json:"view,omitempty"`
 	Request string `json:"request,omitempty"`
 	From    string `json:"from,omitempty"`
+	File    string `json:"file,omitempty"`
 }
 
 type reviewSendReply struct {
@@ -77,6 +78,9 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		if err := a.aimAt(ctx, ws, b, parent, view, &call); err != nil {
 			return nil, err
 		}
+	}
+	if _, ok := a.changedFile(ctx, b, c, args.File); ok && view == "" {
+		call.File = args.File
 	}
 	card, err := a.reviewCard(ctx, ws, b, parent)
 	if err != nil {

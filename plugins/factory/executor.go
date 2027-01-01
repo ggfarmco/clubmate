@@ -8,6 +8,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/factory/internal/dayretro"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -77,10 +78,11 @@ type Executor interface {
 	OpenBase(ctx context.Context, ws, repo, base string) (Place, error)
 	Diff(ctx context.Context, card, base string) (DiffStat, error)
 	ReadDiff(ctx context.Context, card, base string) (DiffStat, error)
+	FileDiff(ctx context.Context, card string, d DiffStat, f dossier.FileRow) (DiffStat, error)
 	Changed(ctx context.Context, card, base string) (tip string, files []string, err error)
 	ReviewBases(ctx context.Context, card, base string, commits []string) (ReviewBases, error)
 	PutResult(ctx context.Context, run string, words ResultWords) error
-	Result(ctx context.Context, run string) (sdui.Node, error)
+	Result(ctx context.Context, run string) (StepResult, error)
 	// Capacity tells whether a run of the model can start on the runtime. An empty model is the default one of the runtime.
 	Capacity(runtime, model string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
@@ -93,6 +95,7 @@ type Executor interface {
 	ReadPR(ctx context.Context, at PRPlace, p PullRequest) (forgePR, error)
 	Unpushed(ctx context.Context, at PRPlace, base string) (int, error)
 	Undo(ctx context.Context, at PRPlace, p PullRequest) (Undo, error)
+	CommitFiles(ctx context.Context, at PRPlace, span dossier.Span) (dossier.FileList, error)
 	DropBranch(ctx context.Context, at PRPlace, p PullRequest) (*LeftWork, error)
 	Stop(ctx context.Context, run string) error
 	Measure(ctx context.Context, card, commit string) (Measure, error)
@@ -258,6 +261,8 @@ type DiffStat struct {
 	Removed      int    `json:"removed"`
 	Patch        string `json:"patch"`
 
+	List dossier.FileList `json:"-"`
+
 	base   string
 	failed bool
 }
@@ -267,6 +272,13 @@ type ResultWords struct {
 	Check   []string     `json:"check,omitempty"`
 	NotDone []string     `json:"notDone,omitempty"`
 	Shots   []ResultShot `json:"shots,omitempty"`
+}
+
+// StepResult is the result that the last code step left: the words and the nodes of its screenshots.
+type StepResult struct {
+	Changed        string
+	Check, NotDone []string
+	Shots          []sdui.Node
 }
 
 type ResultShot struct {

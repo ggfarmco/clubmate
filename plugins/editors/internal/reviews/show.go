@@ -32,6 +32,7 @@ type press struct {
 	scope     *editorapi.Scope
 	card      *editorapi.ReviewCard
 	opener    string
+	file      string
 	reopen    bool
 }
 
@@ -63,7 +64,7 @@ func (s *Service) Diff(ctx context.Context, in Diff) error {
 	if err != nil {
 		return err
 	}
-	p := press{workspace: in.Workspace, who: in.Who, from: in.From, place: at, scope: in.Scope, card: in.Card, opener: in.Session}
+	p := press{workspace: in.Workspace, who: in.Who, from: in.From, place: at, scope: in.Scope, card: in.Card, opener: in.Session, file: in.File}
 	if in.Turn > 0 {
 		p.left = fmt.Sprintf(beforeMark+"turn %d", in.Turn)
 	}
@@ -223,7 +224,7 @@ func (s *Service) send(ctx context.Context, rec Record, p press) (links.Link, er
 	left, right := sides(rec)
 	params := showParams{
 		ID: rec.ID, Worktree: rec.Worktree, BaseName: rec.BaseName, Base: rec.Base, Head: rec.Head, Scope: rec.Scope, Layout: s.layoutOf(ctx, link),
-		Labels: labels{Left: left, Right: right}, About: aboutOf(rec, gitrepo.BranchAt(ctx, rec.Worktree), rec.RecipientTitle),
+		Labels: labels{Left: left, Right: right}, About: aboutOf(rec, gitrepo.BranchAt(ctx, rec.Worktree), rec.RecipientTitle), File: p.file,
 	}
 	return link, links.Revealing(reveal, func() error { return s.ports.Linked.Call(wait, link, contract.EditorReviewShow, params, nil) })
 }

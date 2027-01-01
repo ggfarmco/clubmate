@@ -100,7 +100,7 @@ When Clubmate starts again, it gets the last `editor/roots`, the last `editor/ac
 | `editor/selection` | `selection` | `{}` → `{path, startLine, endLine, text}` or `null` | 2 s |
 | `editor/unsaved` | `unsaved` | `{root?}` → `{paths}` | 3 s |
 | `editor/reload` | `reload` | `{root}`, a notification | - |
-| `review/show` | `review` | `{id, worktree, baseName, base, head?, scope?, layout?, labels, about}` → `null` | 15 s |
+| `review/show` | `review` | `{id, worktree, baseName, base, head?, scope?, layout?, labels, about, file?}` → `null` | 15 s |
 | `review/about` | `review` | `{id, about}`, a notification | - |
 | `review/layout` | `review` | `{id, layout}`, a notification | - |
 | `review/close` | `review` | `{id}` → `null` | 5 s |
@@ -143,6 +143,7 @@ Only for an editor that announces `review`. A review is the difference between a
 | `layout?` | `inline` or `split`; without it the editor decides |
 | `labels` | `{left, right}`: titles of the two sides |
 | `about` | Texts for a heading, each optional: `{title, subtitle, base, changes, recipient, card, tab, about: [line], sent}`. `recipient` is who gets the comments, `sent` the number of comments sent so far, `tab` a short title. Show what you have room for |
+| `file?` | The file to start at: its path from `worktree`, the new one when the file was renamed. Select it also when the review is open already. An editor that cannot, or that has no such file in the review, shows the whole review and does not reply with an error |
 
 1. Show the review, or bring it to the front when a review with this `id` is open. When that one has another `base` or `head`, open the new one in its place, and send no `closed` for the old one. Take the new `labels`, `about` and `layout`, and keep the kinds of files that the user switched on.
 2. Send `review/state` with `open`.

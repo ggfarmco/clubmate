@@ -71,6 +71,8 @@ struct ButtonNode: View {
         }
     }
 
+    /// The buttons of a question have only words, except the wide bar of a card on the iPad.
+    private var iconed: Bool { desk == nil || context.layout == .card && PadLayout.on(sizeClass) }
     private var row: Bool { desk != nil && node.bool("fill") == true }
     private var plain: Bool { partial != nil || desk != nil && node.string("variant") == "ghost" || (desk != nil || quiet) && disabled && !busy }
     private var busy: Bool { sending || submitting }
@@ -83,10 +85,13 @@ struct ButtonNode: View {
         return Button(action: tap) {
             if row {
                 DecisionRow(node: node, marked: desk?.mark == node.id)
+            } else if desk == nil, node.bool("fill") == true, let opens = node.string("detail"), !opens.isEmpty {
+                SessionRow(name: label, icon: node.string("icon"), opens: opens)
+                    .padding(.horizontal, panelRows == nil ? inset : 0)
             } else if flush, node.string("variant") == "ghost", node.bool("iconOnly") != true {
                 FlushButtonLabel(label: label, icon: node.string("icon"))
             } else {
-                SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: off ? "off" : plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key, detail: desk == nil ? nil : node.string("detail"))
+                SDUIButtonLabel(label: label, icon: iconed ? node.string("icon") : nil, variant: off ? "off" : plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key, detail: desk == nil ? nil : node.string("detail"))
             }
         }
         .onChange(of: desk?.pressed) { _, press in
@@ -150,8 +155,14 @@ struct SDUIButtonLabel: View {
     var detail: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private static let leaving = "arrow.up.right"
+
+    /// A link that leaves the page: its arrow stands after the words.
+    private var leaves: Bool { variant == "ghost" && icon == Self.leaving }
+
     private var foreground: Color {
         switch variant {
+        case _ where leaves: .accent
         case "primary": .onAccent
         case "danger": .dangerInk
         case "off": .captionInk
@@ -180,7 +191,7 @@ struct SDUIButtonLabel: View {
             HStack(spacing: 6) {
                 if loading != nil {
                     ProgressView().controlSize(.small)
-                } else if let icon {
+                } else if let icon, !leaves {
                     Image(systemName: icon)
                 }
                 if let detail {
@@ -198,6 +209,7 @@ struct SDUIButtonLabel: View {
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(compact ? 0.9 : 1)
                 }
+                if leaves { Image(systemName: Self.leaving).font(.subheadline) }
                 if let key {
                     Text(key)
                         .font(.footnote)

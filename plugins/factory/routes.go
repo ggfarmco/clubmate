@@ -86,7 +86,7 @@ func isLive(route string) bool {
 	return slices.Contains(liveRoutes, route) || slices.Contains(roomRoutes, route)
 }
 
-func (sc scope) touchesBoard() bool   { return sc.all || sc.ofAny(oldPage{}) || len(sc.lines) > 0 }
+func (sc scope) touchesBoard() bool   { return sc.all || sc.ofAny() }
 func (sc scope) touchesJournal() bool { return sc.all || sc.clock || len(sc.boards) > 0 }
 
 func (a *app) addLiveRoutes(h *pluginsdk.Host) {
@@ -109,7 +109,7 @@ func (a *app) addLiveRoutes(h *pluginsdk.Host) {
 }
 
 func (a *app) refreshLive(ctx context.Context, ws string, sc scope) {
-	if sc.touchesBoard() || sc.clock {
+	if sc.touchesBoard() || sc.clock || len(sc.lines) > 0 {
 		for _, route := range slices.Concat(cardRoutes, roomRoutes, []string{screenChanges}) {
 			logUI("draw "+route, a.uiHost.Invalidate(ctx, ws, route, nil))
 		}

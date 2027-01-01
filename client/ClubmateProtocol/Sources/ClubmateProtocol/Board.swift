@@ -69,70 +69,90 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
         case danger
     }
 
-    public enum Dot: String, Sendable {
-        case done
-        case here
-        case ahead
-        case skipped
+    /// Who works on the card. The name opens the session of `run`; without it the name only reads.
+    public struct Agent: Sendable, Equatable {
+        public let name: String
+        public let run: String?
+
+        public init(name: String, run: String? = nil) {
+            self.name = name
+            self.run = run
+        }
+
+        init?(_ value: JSONValue?) {
+            guard let fields = value?.objectValue, let name = fields["name"]?.stringValue, !name.isEmpty else { return nil }
+            self.init(name: name, run: fields["opens"]?.boolValue == true ? fields["run"]?.stringValue : nil)
+        }
     }
 
     public let id: String
     public let number: Int?
     public let title: String
     public let state: String
-    public let who: String?
-    public let doing: String?
-    public let place: String?
     public let help: String?
     public let tone: Tone
     public let fallback: SDUIBoardFallback?
-    public let marks: [String]
-    public let dots: [Dot]
     public let group: String?
     public let activity: String?
-    public let note: String?
-    public let live: Bool
+    /// The question that waits for the user: the tile starts with it.
     public let ask: String?
-    public let by: String?
-    public let rule: String?
-    public let act: String?
+    /// Why the card stands, in red.
     public let stuck: String?
+    /// What the card waits for while nothing is wrong.
+    public let waits: String?
+    public let stage: String?
+    public let agent: Agent?
+    public let epic: SDUIEpicLink?
+    public let into: String?
 
-    public init(id: String, number: Int? = nil, title: String, state: String, who: String? = nil, doing: String? = nil, place: String? = nil, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil, live: Bool = false, ask: String? = nil, by: String? = nil, rule: String? = nil, act: String? = nil, stuck: String? = nil) {
+    public init(id: String, number: Int? = nil, title: String, state: String, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, group: String? = nil, activity: String? = nil, ask: String? = nil, stuck: String? = nil, waits: String? = nil, stage: String? = nil, agent: Agent? = nil, epic: SDUIEpicLink? = nil, into: String? = nil) {
         self.id = id
         self.number = number
         self.title = title
         self.state = state
-        self.who = who
-        self.doing = doing
-        self.place = place
         self.help = help
         self.tone = tone
         self.fallback = fallback
-        self.marks = marks
-        self.dots = dots
         self.group = group
         self.activity = activity
-        self.note = note
-        self.live = live
         self.ask = ask
-        self.by = by
-        self.rule = rule
-        self.act = act
         self.stuck = stuck
+        self.waits = waits
+        self.stage = stage
+        self.agent = agent
+        self.epic = epic
+        self.into = into
     }
 
-    public var parts: (who: String, doing: String)? {
-        guard let who, let doing else { return nil }
-        return (who, doing)
-    }
-
-    public var lead: String? { stuck.map { "Stuck · \($0)" } ?? ask }
+    /// The line under the number: the branch the work lands in, or what the card waits for.
+    public var below: String? { waits ?? into.map { "Into \($0)" } }
 
     public func spoken(now: Date = .now) -> String {
-        var words = help.map { $0.components(separatedBy: "\n") } ?? [title, state] + marks + [note].compactMap(\.self)
+        var words = help.map { $0.components(separatedBy: "\n") } ?? [ask, title, state].compactMap(\.self)
         if let chip = fallback?.chip(now: now) { words.insert(chip, at: ask == nil ? 0 : 1) }
         return words.joined(separator: "\n")
+    }
+}
+
+public struct SDUIEpicLink: Sendable, Equatable {
+    public let id: String
+    public let number: Int
+    public let title: String?
+    public let activity: String
+
+    public var label: String { "Epic #\(number)" }
+
+    public init(id: String, number: Int, title: String? = nil, activity: String) {
+        self.id = id
+        self.number = number
+        self.title = title
+        self.activity = activity
+    }
+
+    public init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let id = fields["id"]?.stringValue, let activity = fields["activity"]?.stringValue,
+              let number = fields["number"]?.numberValue.flatMap({ Int(exactly: $0) }) else { return nil }
+        self.init(id: id, number: number, title: fields["title"]?.stringValue, activity: activity)
     }
 }
 
@@ -212,23 +232,18 @@ extension SDUIBoardCard {
             number: fields["number"]?.numberValue.flatMap { Int(exactly: $0) },
             title: title,
             state: fields["state"]?.stringValue ?? "",
-            who: filled("who"),
-            doing: filled("doing"),
-            place: filled("place"),
             help: filled("help"),
             tone: fields["tone"]?.stringValue.flatMap(Tone.init(rawValue:)) ?? .neutral,
             fallback: SDUIBoardFallback(fields["fallback"]),
-            marks: fields["marks"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-            dots: fields["dots"]?.arrayValue?.compactMap { $0.stringValue.flatMap(Dot.init(rawValue:)) } ?? [],
             group: fields["group"]?.stringValue,
             activity: filled("activity"),
-            note: filled("note"),
-            live: fields["live"]?.boolValue ?? false,
             ask: filled("ask"),
-            by: filled("by"),
-            rule: filled("rule"),
-            act: filled("act"),
-            stuck: filled("stuck")
+            stuck: filled("stuck"),
+            waits: filled("waits"),
+            stage: filled("stage"),
+            agent: Agent(fields["agent"]),
+            epic: SDUIEpicLink(fields["epic"]),
+            into: filled("into")
         )
     }
 }

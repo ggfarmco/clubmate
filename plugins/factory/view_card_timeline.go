@@ -52,6 +52,7 @@ type timelineView struct {
 	moves  bool
 	from   string
 	mac    bool
+	inside bool
 }
 
 func (a *app) timelineView(ws, id, ref string, mac bool) sdui.Node {
@@ -185,6 +186,9 @@ type entryRows struct {
 	nodes  []sdui.Node
 	items  []sdui.Item
 	lists  int
+
+	// reads says that the rows only read: the same posts have their buttons in another list of the page.
+	reads bool
 }
 
 func (a *app) entryRows(ws, id string, b Board, c Card, mac bool) *entryRows {
@@ -195,7 +199,11 @@ func (r *entryRows) flush() {
 	if len(r.items) == 0 {
 		return
 	}
-	list := sdui.WithAction(sdui.List(listOf(r.id+"/timeline", r.lists), r.items, ""), actionEntry)
+	base := "/timeline"
+	if r.reads {
+		base = "/entries"
+	}
+	list := sdui.WithAction(sdui.List(listOf(r.id+base, r.lists), r.items, ""), actionEntry)
 	if r.picked != "" {
 		list = list.WithKeyCursor()
 		if slices.ContainsFunc(r.items, func(it sdui.Item) bool { return it.ID == r.picked }) {
@@ -248,6 +256,9 @@ func (r *entryRows) add(e Entry) {
 	if long {
 		r.put(sdui.WithLines(a.prose(r.ws, r.card, e.Text), postLinesMax))
 	}
+	if r.reads {
+		return
+	}
 	if asks {
 		r.put(sdui.WithInset(sdui.VStack(a.askFoot(r.id, asked)), sdui.InsetEvent))
 	} else if n, ok := r.posts.buttons(r.id, e, line); ok {
@@ -258,6 +269,7 @@ func (r *entryRows) add(e Entry) {
 func (a *app) timelineNodes(ws, id string, b Board, c Card, v timelineView) []sdui.Node {
 	entries, start, more := a.entriesShown(ws, c, v)
 	rows := a.entryRows(ws, id, b, c, v.mac)
+	rows.reads = v.inside
 	if v.mac && v.from != "" && len(entries) > 0 {
 		rows.picked = entries[0].ID
 	}
@@ -305,52 +317,6 @@ func (a *app) timelineNodes(ws, id string, b Board, c Card, v timelineView) []sd
 		return []sdui.Node{sdui.MutedText("The card has not moved yet")}
 	}
 	return []sdui.Node{sdui.MutedText(textNoPosts)}
-}
-
-func (a *app) threadBlock(ws, id string, b Board, c Card, mac bool) sdui.Node {
-	var posts, shown []Entry
-	for _, e := range a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)) {
-		if e.Kind == entryPost && !quietEntry(e) {
-			posts = append(posts, e)
-		}
-	}
-	rows := a.entryRows(ws, id, b, c, mac)
-	for _, r := range a.stepAsks(ws, c) {
-		rows.posts.apart[r.Person.Post] = true
-	}
-	last := len(posts) - 1
-	for last >= 0 && rows.posts.apart[posts[last].ID] {
-		last--
-	}
-	answered := ""
-	if last >= 0 {
-		answered = rows.posts.questionOf(posts[last].ID)
-	}
-	for i, e := range posts {
-		t, _ := rows.posts.of(e)
-		if i == last || e.ID == answered || rows.posts.waits(e, t) {
-			shown = append(shown, e)
-		}
-	}
-	for _, e := range shown {
-		rows.add(e)
-	}
-	rows.flush()
-	title := "Thread"
-	if len(posts) > 0 {
-		title += keySeparator + strconv.Itoa(len(posts))
-	} else {
-		rows.nodes = append(rows.nodes, sdui.MutedText(textNoPosts))
-	}
-	return section(slices.Concat([]sdui.Node{sdui.StrongText(title)}, rows.nodes, openTimeline(id, c, mac))...)
-}
-
-// openTimeline is the row under the thread on the Mac; a touch client has the Timeline row beside the steps.
-func openTimeline(id string, c Card, mac bool) []sdui.Node {
-	if !mac {
-		return nil
-	}
-	return []sdui.Node{pageRows(id+"/thread", sdui.Item{ID: timelinePage(c.ID), Label: "Open timeline", Caption: "moves and posts", Icon: "clock.arrow.circlepath"})}
 }
 
 func isPageEntry(value string) bool {

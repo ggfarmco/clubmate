@@ -32,7 +32,7 @@ var (
 	errUserTalk   = errors.New("only the user starts, decides or ends a discussion of a card")
 	errTalkGate   = errors.New("only a gate that waits for the user can be discussed")
 	errTalkAbout  = fmt.Errorf("invalid_params: about has at most %d characters", maxPost)
-	errTalkClosed = errors.New("this discussion is closed: decide on the gate page")
+	errTalkClosed = errors.New("this discussion is closed: decide on the page of the card")
 	errTalkNoNote = errors.New("there is no note yet: ask the agent to write what you agreed")
 	errTalkWay    = errors.New("invalid_params: way must be approve, return or end")
 	errTalkOnly   = errors.New("only the agent that discusses a card with the user writes its note")
@@ -321,7 +321,7 @@ func (a *app) talkOver(ws string, b Board, c Card, r Request) string {
 	if r.Discuss.Here {
 		return line + at
 	}
-	return line + " on the gate page" + at + ". The discussion is closed."
+	return line + " on the card" + at + ". The discussion is closed."
 }
 
 func (a *app) talkOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string, bool) {

@@ -738,6 +738,11 @@ public struct SDUIChanges: Sendable, Equatable {
     public let added: Int
     public let removed: Int
 
+    public init(added: Int, removed: Int) {
+        self.added = added
+        self.removed = removed
+    }
+
     public init?(_ json: JSONValue) {
         guard let fields = json.objectValue, let added = fields["added"]?.numberValue, let removed = fields["removed"]?.numberValue else { return nil }
         self.added = Int(added)
@@ -1433,6 +1438,8 @@ extension SDUINode {
         let node = self
         return node.type == "route" && node.routeSteps().contains(where: \.selected) || node.children.contains(where: \.showsStepSession)
     }
+
+    public var headerEpic: SDUIEpicLink? { SDUIEpicLink(props["epic"]) }
 
     public var headerBack: SDUIHeaderBack? { SDUIHeaderBack(props["back"]) }
 

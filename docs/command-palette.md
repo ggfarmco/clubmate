@@ -26,7 +26,7 @@ A key you changed in Settings › Shortcuts shows as changed. ⌘N runs New of t
 
 **`>`** at the start keeps only commands.
 
-↩ opens the row on its own screen and moves the keys there; a doc opens in the popup. A card that waits at a gate opens its gate page. ↩ pressed before the first rows show opens the first row when it comes; a letter or an arrow cancels that.
+↩ opens the row on its own screen and moves the keys there; a doc opens in the popup. ↩ pressed before the first rows show opens the first row when it comes; a letter or an arrow cancels that.
 
 The rules are in ClubmateKit: `PaletteRank` (order), `PaletteModel` (rows, selection), `PaletteSide` (right side), `PaletteFit` (a long name keeps the part that matches).
 
@@ -37,7 +37,7 @@ Each plugin gives the names of its things in one command, hidden and only for th
 | Field | Meaning |
 |---|---|
 | `activity` | the activity id, which also gives the kind |
-| `open` | the activity that ↩ opens, when it is another one (a card's gate page) |
+| `open` | the activity that ↩ opens, when it is another one |
 | `number`, `title` | what the text is compared with |
 | `state` | a word for the right side; the folder for a page or doc |
 | `at` | the last change, Unix seconds |

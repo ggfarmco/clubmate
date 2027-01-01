@@ -249,7 +249,7 @@ func (a *app) endYes(ws string, b Board, c Card) gateYes {
 		return a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: text}})
 	}
 	if endsOf(b, c) != endsPR {
-		out := gateYes{Button: wordMerge, Icon: mergeIcon, Then: "This is the last confirmation before merging into " + mergeTarget(b, c) + ".", Lines: a.waitLines(ws, b, c, nil)}
+		out := gateYes{Button: wordMerge, Icon: mergeIcon, Lines: a.waitLines(ws, b, c, nil)}
 		if once != "" {
 			out.Button, out.Then = wordApprove, approveText(b, c)
 		}
@@ -258,14 +258,14 @@ func (a *app) endYes(ws string, b Board, c Card) gateYes {
 	w := a.boardWords(ws, b)
 	if prIsOpen(c.PR) {
 		name := prName(*c.PR)
-		out := gateYes{Button: "Approve and update " + name, Icon: iconPR, Then: "This is the last confirmation before the new commits go to " + name + "."}
+		out := gateYes{Button: "Approve and update " + name, Icon: iconPR}
 		if once != "" {
 			out.Then = "The new commits go to " + name + once + "."
 		}
 		out.Lines = append(line("Approving pushes the new commits to "+name+once+c.PR.words().in(". No second pull request opens.")), a.heldLines(b, c, w)...)
 		return out
 	}
-	out := gateYes{Button: "Approve and open " + w.Short, Icon: iconPR, Then: w.in("This is the last confirmation before the pull request opens.")}
+	out := gateYes{Button: "Approve and open " + w.Short, Icon: iconPR}
 	if once != "" {
 		out.Then = w.in("The pull request opens") + once + "."
 	}
@@ -291,7 +291,7 @@ func (y gateYes) then() []sdui.Node {
 
 func (a *app) endLines(ws string, b Board, c Card) (approve string, lines []agentsapi.DecisionLine) {
 	yes := a.endYes(ws, b, c)
-	if endsOf(b, c) != endsPR {
+	if endsOf(b, c) != endsPR && yes.Then != "" {
 		return yes.Button, append(yes.Lines, agentsapi.DecisionLine{Text: yes.Then})
 	}
 	return yes.Button, yes.Lines
@@ -315,9 +315,10 @@ func (a *app) heldLines(b Board, c Card, w prWords) []agentsapi.DecisionLine {
 	return []agentsapi.DecisionLine{{Text: fmt.Sprintf("%s %s of %s that %s not on %s.", w.in("This pull request also holds"), countNoun(n, "commit"), prBase(b, c), oneOrMany(n, "is", "are"), w.Host), Tone: toneWarning}}
 }
 
-func (a *app) endsNote(ws, page string, c Card, end cardEnd) string {
+// endsNote warns that the board ends its cards another way now than when the gate asked.
+func endsNote(r Request, end cardEnd) string {
 	switch {
-	case a.visit == nil || a.visit.First == "" || a.visit.First == end.Ends:
+	case r.Ends == nil || *r.Ends == end.Ends:
 		return ""
 	case end.Ends != endsPR:
 		return textEndsLands

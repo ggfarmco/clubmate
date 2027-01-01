@@ -569,6 +569,7 @@ struct HeaderNodeView: View {
     @Environment(\.scrollProxy) private var scroll
     @Environment(\.sduiHang) private var hang
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.openActivity) private var openActivity
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.quietKeys) private var quietKeys
@@ -641,6 +642,7 @@ struct HeaderNodeView: View {
         HStack(spacing: theme.spacing.m) {
             back
             HeaderTitleMenu(node: node) { barTitle(fold.title) }
+            epic
             if !fold.below, barState != nil {
                 barStateText
                     .lineLimit(1)
@@ -666,6 +668,13 @@ struct HeaderNodeView: View {
             }
             more(Array(barActions.dropFirst(fold.inline)) + node.headerButtons.filter { $0.node.bool("overflow") == true }, unseen: fold.inline >= barActions.count && !node.titleMenu.isEmpty)
             corner
+        }
+    }
+
+    @ViewBuilder private var epic: some View {
+        if let epic = node.headerEpic {
+            EpicLinkView(epic: epic, font: theme.ui, focusable: true) { openActivity?(epic.activity) }
+                .testNode("\(node.id ?? "header").epic", role: "button", label: epic.label)
         }
     }
 
@@ -840,6 +849,7 @@ struct HeaderNodeView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([number, title, node.headerState?.place, node.headerState?.text].compactMap(\.self).joined(separator: ", "))
             .testNode("\(node.id ?? "header").number", role: "text", label: [number, node.headerState?.place].compactMap(\.self).joined(separator: " "))
+            epic
             badges
             if !short { lineMeta }
             Spacer(minLength: theme.spacing.m)

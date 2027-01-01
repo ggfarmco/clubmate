@@ -93,13 +93,17 @@ struct StackNodeView: View {
                 .environment(\.sduiPage, true)
                 .padding(.vertical, theme.spacing.xl)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        case "reading":
+        case "reading", "sheet":
+            let sheet = node.string("inset") == "sheet"
             stack
                 .environment(\.sduiReading, true)
+                .environment(\.sduiSheet, sheet)
                 .environment(\.sduiGutter, false)
                 .environment(\.theme, theme.withoutGutter())
                 .font(theme.ui)
                 .frame(maxWidth: CGFloat(FactorySection.readingMax), alignment: .leading)
+                .frame(maxWidth: sheet ? .infinity : nil)
+                .padding(.vertical, sheet ? theme.spacing.l : 0)
                 .modifier(OnChatSheet())
         case "column":
             stack
@@ -658,6 +662,7 @@ struct FormNodeView: View {
     @Environment(\.sduiInsetButtons) private var insetButtons
     @Environment(\.sduiFlush) private var flush
     @Environment(\.formSheet) private var formSheet
+    @Environment(\.sduiSheet) private var sheet
     @Environment(\.screenField) private var screenField
 
     @Environment(\.focusRouter) private var router
@@ -699,7 +704,8 @@ struct FormNodeView: View {
                 }
             } else if node.bool("pinned") == true, node.actionRow != nil || header != nil {
                 let pinned = node.actionRow == nil ? 0 : 1
-                if let header, let first = children.first, let title = first.node.children.first {
+                let foot = sheet && pinned > 0
+                if !foot, let header, let first = children.first, let title = first.node.children.first {
                     headed(title, first.node, header)
                     rows(Array(children.dropFirst().dropLast(pinned)))
                 } else {
@@ -707,6 +713,7 @@ struct FormNodeView: View {
                 }
                 if pinned > 0 {
                     rows(Array(children.suffix(pinned)))
+                        .overlay(alignment: .leading) { if foot, let header { FormHeaderActionView(header: header) } }
                         .modifier(PinnedRow())
                 }
             } else {
@@ -755,6 +762,7 @@ struct FormNodeView: View {
         .onAppear {
             state.mount(mount)
             popover?.submit = { [state] in state.submit() }
+            if fold?.open == true { unfold() }
         }
         .onDisappear {
             if state.dirty, state.sends(mount) { send() }
@@ -839,6 +847,7 @@ struct FormFold: Equatable {
     let title: String?
     let note: String?
     let close: String?
+    let open: Bool
 
     init?(_ value: JSONValue?) {
         guard let label = value?["label"]?.stringValue else { return nil }
@@ -847,6 +856,7 @@ struct FormFold: Equatable {
         title = value?["title"]?.stringValue
         note = value?["note"]?.stringValue
         close = value?["close"]?.stringValue
+        open = value?["open"]?.boolValue == true
     }
 }
 
@@ -1031,6 +1041,8 @@ extension EnvironmentValues {
     @Entry var foldedAside: SDUINode?
     @Entry var sduiFoldedContent = false
     @Entry var sduiReading = false
+    /// The one page of a card: a centred column with ruled rows, and a card with a tone has a bar at its edge.
+    @Entry var sduiSheet = false
     @Entry var formDocked = false
     @Entry var formHeaderKeyed = false
     @Entry var formCompact = false

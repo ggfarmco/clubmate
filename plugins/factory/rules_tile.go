@@ -17,16 +17,12 @@ const (
 	titleBlocked   = "Blocked"
 	maxTileReason  = 60
 	minRouteDots   = 2
-	maxRouteDots   = 8
-	tilePlaceShort = "Step %d/%d"
 	tilePlaceLong  = "Step %d of %d"
 )
 
 var agentStopped = regexp.MustCompile(`^\S+( \S+)? stopped: `)
 
 type routePlace struct{ At, Of int }
-
-func (p routePlace) short() string { return fmt.Sprintf(tilePlaceShort, p.At, p.Of) }
 
 func (p routePlace) long() string { return fmt.Sprintf(tilePlaceLong, p.At, p.Of) }
 
@@ -44,17 +40,6 @@ func placeOf(b Board, c Card) (routePlace, bool) {
 		return routePlace{}, false
 	}
 	return routePlace{At: at + 1, Of: len(route)}, true
-}
-
-func tilePlace(b Board, c Card) (dots []string, place string) {
-	p, ok := placeOf(b, c)
-	switch {
-	case !ok:
-		return nil, ""
-	case p.Of <= maxRouteDots:
-		return dotsOf(countedSteps(b), c), ""
-	}
-	return nil, p.short()
 }
 
 func dotsOf(order []string, c Card) []string {
@@ -75,6 +60,30 @@ func dotsOf(order []string, c Card) []string {
 		}
 	}
 	return dots
+}
+
+// waits is the calm line of a tile: what the card waits for, in its own column. A card that works has none.
+func (w stateWords) waits(c Card) string {
+	halts := []string{stateAsksYou, stateWaitsForApproval, stateWaitsForLimit}
+	switch {
+	case c.State == stateDone:
+		return ""
+	case w.Who == "":
+		return capital(w.line())
+	case slices.Contains(halts, c.State), c.Landing.asksPR():
+		return capital(w.Doing)
+	}
+	return ""
+}
+
+// stageTitle is the column that holds the step: the stage of a card in a column that does not name it.
+func stageTitle(b Board, step string) string {
+	s, ok := stepOf(b, step)
+	i := slices.IndexFunc(b.Columns, func(c Column) bool { return c.ID == s.Column })
+	if !ok || i < 0 {
+		return ""
+	}
+	return columnTitle(b.Columns[i])
 }
 
 func columnTitle(c Column) string {
@@ -112,18 +121,6 @@ func tileReason(why string) string {
 		rest = strings.TrimPrefix(rest, agentStopped.FindString(rest))
 	}
 	return cmp.Or(rest, why)
-}
-
-func tileExtra(reason, phrase string, marks []string, notes ...string) (shown []string, note string, live bool) {
-	switch {
-	case reason != "":
-		return nil, "", false
-	case phrase != "":
-		return nil, phrase, true
-	case len(marks) > 0:
-		return marks, "", false
-	}
-	return nil, cmp.Or(notes...), false
 }
 
 func stepLine(b Board, c Card) string {

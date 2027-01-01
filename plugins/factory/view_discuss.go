@@ -68,7 +68,7 @@ func (a *app) talkButton(ws, id string, c Card) (sdui.Node, bool) {
 	if !ok || a.form(ws, id).Kind == formDiscuss {
 		return sdui.Node{}, false
 	}
-	label, icon, action, variant := agentsapi.LabelDiscuss, "", actionDiscussOpen, sdui.VariantSecondary
+	label, icon, action, variant := agentsapi.LabelDiscuss, "text.bubble", actionDiscussOpen, sdui.VariantSecondary
 	if r.discussed() {
 		label, icon, action, variant = agentsapi.LabelTalk, agentsapi.TalkIcon, actionTalkOpen, sdui.VariantPrimary
 	}
@@ -88,30 +88,6 @@ func (a *app) talkKeyed(ws string, c Card) talkKeyFacts {
 		return talkKeyFacts{}
 	}
 	return talkKeyFacts{Node: talkSuffix(r), Open: r.discussed()}
-}
-
-func (a *app) approveAndTalk(ws, id string, c Card, approve sdui.Node, keyed func(sdui.Node, string) sdui.Node) []sdui.Node {
-	talk, ok := a.talkButton(ws, id, c)
-	if ok && keyed != nil {
-		talk = keyed(talk, agentsapi.DiscussKey)
-	}
-	switch r, _ := a.talkGate(ws, c); {
-	case !ok:
-		return []sdui.Node{approve}
-	case r.discussed():
-		return []sdui.Node{talk, sdui.WithVariant(approve, sdui.VariantSecondary)}
-	}
-	return []sdui.Node{approve, talk}
-}
-
-func sideBySide(mac bool, buttons ...sdui.Node) sdui.Node {
-	if mac {
-		return sdui.WithGap(sdui.HStack(buttons...), buttonGap)
-	}
-	for i := range buttons {
-		buttons[i] = sdui.HStack(sdui.WithFill(buttons[i]))
-	}
-	return sdui.WithGap(sdui.VStack(buttons...), buttonGap)
 }
 
 func (r Request) noteRev() int {
@@ -187,15 +163,6 @@ func (a *app) chatButton(id, run string, mac bool) (sdui.Node, bool) {
 	return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/chat/"+run, "Open chat", ""), actionTalkChat), sdui.VariantGhost), true
 }
 
-func (a *app) talkBehind(ws string, c Card, back cameBack) (string, bool) {
-	for _, r := range slices.Backward(a.store.requestsOf(ws, c.ID)) {
-		if r.Kind == requestGate && r.Verdict != nil && r.Step == back.From {
-			return r.talkRun(), r.Discuss != nil && r.Discuss.Used && r.Verdict.Kind != verdictApprove
-		}
-	}
-	return "", false
-}
-
 type talkSpan struct {
 	timePart
 	Run  string
@@ -254,13 +221,6 @@ func (a *app) talkRow(ws string, c Card, gate string, spend spendView, links ses
 		}
 	}
 	return row, true
-}
-
-func (r Request) talkRun() string {
-	if r.Discuss == nil {
-		return ""
-	}
-	return r.Discuss.Run
 }
 
 func (a *app) talkForm(ws, id string, c Card, r Request, mac bool) agentpick.TalkForm {

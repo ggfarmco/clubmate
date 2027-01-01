@@ -23,6 +23,8 @@ struct StackNode: View {
     @Environment(\.sduiInScroll) private var inScroll
     /// The second row starts under the words of the first, after its icon.
     @ScaledMetric private var iconLead: CGFloat = 28
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var frame: PageParts? {
         quiet && framed == nil && livePage ? PageParts(node) : nil
@@ -59,6 +61,20 @@ struct StackNode: View {
                 }
             }
         }
+    }
+
+    /// A label and its text. The texts of all such rows start at one edge.
+    private var labelled: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout {
+            SDUINodeView(node: node.children[0], context: context)
+                .frame(width: typeSize.isAccessibilitySize ? nil : labelWidth, alignment: .leading)
+            SDUINodeView(node: node.children[1], context: context)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .environment(\.sduiInset, 0)
+        .padding(.horizontal, inset)
+        .accessibilityElement(children: .combine)
     }
 
     private static func buttons(_ node: SDUINode) -> Bool {
@@ -172,6 +188,8 @@ struct StackNode: View {
             } else {
                 PageFrame(parts: frame, context: context)
             }
+        } else if context.layout == .card, node.bool("labelled") == true, node.children.count == 2, node.children.allSatisfy({ $0.type == "text" }) {
+            labelled
         } else if flush || node.flushStack {
             FlushStack(node: node, context: context)
                 .scrollsUnlessNested(node)
@@ -192,6 +210,8 @@ struct StackNode: View {
                 Divider()
             }
             .background(Color.surface1)
+        } else if node.string("inset") == "folds" {
+            FoldsCard(node: node, context: context)
         } else if node.string("direction") == "horizontal" {
             horizontal
         } else if panelRows != nil, node.string("inset") == "foot" {
@@ -401,19 +421,15 @@ struct CardNode: View {
         if quiet, let tone = Color.toneFill(node.string("tone")) { barred(tone) } else { filled }
     }
 
-    private var question: Bool {
-        context.layout == .card && (node.firstNode(type: "ask") != nil || node.firstNode(type: "button")?.id?.hasSuffix("/toGate") == true)
-    }
-
     private func barred(_ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 10) { SDUIChildren(node: node, context: context) }
             .environment(\.sduiInset, 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .padding(.leading, 3)
-            .background(question ? Color.clear : Color.surface1)
+            .background(Color.surface1)
             .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 3) }
-            .clipShape(.rect(cornerRadius: question ? 0 : 12))
+            .clipShape(.rect(cornerRadius: 12))
             .padding(.horizontal, inset)
     }
 

@@ -344,10 +344,11 @@ func (a *app) askTarget(ws string, c Card, run string) (wakeTarget, error) {
 
 func (a *app) senderOf(ws string, c Card, r Request) (wakeTarget, bool) {
 	runs := a.askable(ws, c)
-	i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == c.StepEndedRun })
-	if c.StepEndedRun == "" {
-		i = slices.IndexFunc(runs, func(p pastRun) bool { return p.Agent == r.From && !isHuman(r.From) })
+	if c.StepEndedRun != "" {
+		run, ok := endedRun(c, runs)
+		return run.target(), ok
 	}
+	i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Agent == r.From && !isHuman(r.From) })
 	if i < 0 {
 		return wakeTarget{}, false
 	}

@@ -46,6 +46,10 @@ type shownDoc struct {
 	attached bool
 	named    bool
 	copied   dossier.Version
+
+	kind    string
+	version string
+	at      time.Time
 }
 
 func (d shownDoc) source() string { return cmp.Or(d.copied.Origin.Path, d.Path) }
@@ -95,14 +99,6 @@ func hostDocDirs(h *pluginsdk.Host) func(context.Context, string) []string {
 	}
 }
 
-func opensDoc(n sdui.Node, id string) bool {
-	if n.ID == id {
-		items, _ := n.Props["items"].([]sdui.Item)
-		return slices.ContainsFunc(items, func(it sdui.Item) bool { return !it.Disabled })
-	}
-	return slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return opensDoc(c, id) })
-}
-
 func findDoc(path string, roots []string) (shownDoc, bool) {
 	tries := []string{path}
 	if !filepath.IsAbs(path) {
@@ -141,11 +137,7 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 func (a *app) docsOf(roots []string, ws string, c Card, step string) (out []shownDoc, post Entry) {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
 	mentioned, post := docsAt(roots, entries, c.Attachments, step)
-	have := a.dossiers.Of(ws, c.ID)
-	named := have.NamedSince(step, arrivedAt(entries, step))
-	if post.Step != "" && post.Step != step {
-		named = append(named, have.NamedSince(post.Step, arrivedAt(entries, post.Step))...)
-	}
+	named := a.namedDocs(ws, c, entries, step)
 	has := func(path string) bool {
 		return slices.ContainsFunc(out, func(d shownDoc) bool { return d.Path == path })
 	}
@@ -153,10 +145,10 @@ func (a *app) docsOf(roots []string, ws string, c Card, step string) (out []show
 		d, ok := findDoc(v.Origin.Path, roots)
 		if !ok {
 			name := filepath.Base(v.Origin.Path)
-			d = shownDoc{Path: a.dossiers.Path(ws, c.ID, v), Title: cmp.Or(v.Title, name), Rel: name, copied: v}
+			d = shownDoc{Path: a.dossiers.Path(ws, c.ID, v.Version), Title: cmp.Or(v.Title, name), Rel: name, copied: v.Version}
 		}
 		if d.Path != "" && !has(d.Path) {
-			d.named = true
+			d.named, d.kind, d.version, d.at = true, v.Kind, v.ID, v.At
 			out = append(out, d)
 		}
 	}
@@ -166,6 +158,15 @@ func (a *app) docsOf(roots []string, ws string, c Card, step string) (out []show
 		}
 	}
 	return out, post
+}
+
+// docsFrom is the step whose documents a gate asks about: its own, or the one before it when no agent worked here. A comment of a person changes nothing. The page and the question of the tile both ask it.
+func docsFrom(entries []Entry, step string) (from string, ok bool) {
+	work := slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
+		return e.Kind == entryPost && !e.teamResult()
+	})
+	note, ok := stepNoteOf(work, step)
+	return cmp.Or(note.From, step), ok
 }
 
 func docsAt(roots []string, entries []Entry, attachments []Attachment, step string) (out []shownDoc, post Entry) {
@@ -183,13 +184,9 @@ func docsAt(roots []string, entries []Entry, attachments []Attachment, step stri
 		d.attached = attached
 		out = append(out, d)
 	}
-	entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
-		return e.Kind == entryPost && !e.teamResult()
-	})
-	if note, ok := stepNoteOf(entries, step); ok {
-		from := cmp.Or(note.From, step)
+	if from, ok := docsFrom(entries, step); ok {
 		for _, e := range slices.Backward(entries) {
-			if e.Kind != entryPost || e.Step != from {
+			if e.Kind != entryPost || !e.teamResult() || e.Step != from {
 				continue
 			}
 			if post.ID == "" {

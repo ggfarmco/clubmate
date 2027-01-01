@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -231,18 +230,12 @@ type postLines struct {
 	see    deliverySight
 	last   string
 	opened string
-	gate   string
 	asks   map[string]Request
 	apart  map[string]bool
 }
 
 func (a *app) postLines(ws, id string, b Board, c Card) postLines {
 	p := postLines{app: a, ws: ws, have: a.store.deliveriesOf(ws, c.ID), opened: a.form(ws, id+entryKey).Step}
-	if kind, _ := pageOf(id); kind == kindGate {
-		if r, ok := a.openGateOf(ws, c); ok {
-			p.gate = "/" + r.ID
-		}
-	}
 	p.asks, p.apart = map[string]Request{}, map[string]bool{}
 	for _, r := range a.store.personAsks(ws, c.ID) {
 		p.asks[r.Person.Post] = r
@@ -295,7 +288,7 @@ func (p postLines) buttons(id string, e Entry, t deliveryText) (sdui.Node, bool)
 	if p.app.watches() || !p.waits(e, t) {
 		return sdui.Node{}, false
 	}
-	return sdui.WithInset(sdui.WithGap(sdui.HStack(askLook(id, e.ID, p.gate).Buttons(t.Again)...), buttonGap), sdui.InsetEvent), true
+	return sdui.WithInset(sdui.WithGap(sdui.HStack(askLook(id, e.ID, "").Buttons(t.Again)...), buttonGap), sdui.InsetEvent), true
 }
 
 func (t deliveryText) under(row sdui.Item) sdui.Item {
@@ -392,7 +385,7 @@ type cameBack struct {
 func returnOf(entries []Entry, step string) (cameBack, bool) {
 	for i, e := range slices.Backward(entries) {
 		switch {
-		case e.Kind == entryVerdict && e.Text == verdictRevise && e.Step == step && (e.To == "" || e.To == step):
+		case e.Kind == entryVerdict && e.sentBack(step):
 			return cameBack{By: e.By, Entry: e, From: step, Note: e.Why, Again: true}, true
 		case e.Kind != entryMove || e.To != step:
 			continue
@@ -416,32 +409,4 @@ func returnOf(entries []Entry, step string) (cameBack, bool) {
 
 func returnPair(before, e Entry) bool {
 	return e.Kind == entryMove && e.Back && before.Kind == entryVerdict && before.By == e.By && before.To == e.To && before.Text != verdictApprove
-}
-
-func (a *app) returnNode(ws, id string, b Board, c Card, mac bool) (sdui.Node, bool) {
-	back, ok := returnOf(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), c.Step)
-	if !ok {
-		return sdui.Node{}, false
-	}
-	if g := c.YesGone; g != nil && g.To == c.Step && back.From == g.From && slices.Contains(back.Entry.Cards, g.Card) {
-		return a.yesGoneNode(ws, b, *g, back.Entry.At), true
-	}
-	head := "Why it is here · " + back.Entry.At.In(time.Local).Format(entryLayout)
-	if n, limit := roundsInto(b, c, c.Step); n > 0 && limit > 0 {
-		head += fmt.Sprintf(" · round %d of %d", n, limit)
-	}
-	line := fmt.Sprintf("**%s sent it back from %s**", a.entryWho(ws, back.Entry), placeName(b, back.From))
-	if back.Again {
-		line = fmt.Sprintf("**%s asked for another pass**", a.entryWho(ws, back.Entry))
-	}
-	if note := strings.TrimSpace(back.Note); note != "" {
-		line += "\n\n" + note
-	}
-	nodes := []sdui.Node{sdui.MutedText(head), sdui.Markdown(line)}
-	if run, ok := a.talkBehind(ws, c, back); ok {
-		if chat, ok := a.chatButton(id, run, mac); ok {
-			nodes = append(nodes, sdui.WithGap(sdui.HStack(sdui.MutedText("From a discussion ·"), chat), buttonGap))
-		}
-	}
-	return sdui.Card("", "", nodes...), true
 }

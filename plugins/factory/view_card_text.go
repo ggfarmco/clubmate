@@ -28,14 +28,7 @@ func (c Card) described() string {
 	return text
 }
 
-func (c Card) leadText() string {
-	first, _, _ := strings.Cut(c.described(), "\n\n")
-	lead := excerptLines(plain(first))
-	if strings.EqualFold(lead, strings.TrimSpace(c.Title)) {
-		return ""
-	}
-	return lead
-}
+func (c Card) leadText() string { return leadOf(c.described(), strings.TrimSpace(c.Title)) }
 
 func descriptionRow(c Card) (sdui.Item, bool) {
 	var holds []string
@@ -66,19 +59,20 @@ func opensPage(row sdui.Item) sdui.Item {
 	return row
 }
 
-func (a *app) aboutNode(ws, id string, parent, c Card, isPart, mac bool) (sdui.Node, bool) {
-	nodes := []sdui.Node{sdui.StrongText(headAbout)}
-	if row, ok := descriptionRow(c); ok && mac {
-		nodes = append(nodes, pageRows(id+"/about", row))
-	}
-	if isPart {
-		nodes = append(nodes, a.partFacts(ws, parent, c)...)
-	}
-	return section(nodes...), len(nodes) > 1
-}
-
 func pageRows(id string, items ...sdui.Item) sdui.Node {
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id, items, ""), actionOpen))
+}
+
+// textNodes are the text of the card and its Accept when, on their own page and in Details.
+func (a *app) textNodes(ws string, c Card) []sdui.Node {
+	var out []sdui.Node
+	if text := c.described(); text != "" {
+		out = append(out, a.prose(ws, c, text))
+	}
+	if c.AcceptWhen != "" {
+		out = append(out, section(sdui.StrongText(headAccept), a.prose(ws, c, c.AcceptWhen)))
+	}
+	return out
 }
 
 func (a *app) cardTextView(ws, id, ref string, mac bool) sdui.Node {
@@ -87,13 +81,7 @@ func (a *app) cardTextView(ws, id, ref string, mac bool) sdui.Node {
 	if !ok {
 		return sdui.Empty(textGone)
 	}
-	var body []sdui.Node
-	if text := c.described(); text != "" {
-		body = append(body, a.prose(ws, c, text))
-	}
-	if c.AcceptWhen != "" {
-		body = append(body, section(sdui.StrongText(headAccept), a.prose(ws, c, c.AcceptWhen)))
-	}
+	body := a.textNodes(ws, c)
 	if len(body) == 0 {
 		body = append(body, sdui.MutedText(textNoContent))
 	}

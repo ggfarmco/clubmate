@@ -80,9 +80,11 @@ func (e *personEnv) words(c Card) stateWords { return e.a.stateWords(testWS, e.b
 
 func (e *personEnv) page(c Card) string {
 	require.NoError(e.t, e.a.tl.load(e.t.Context(), testWS, c.ID))
-	raw, err := json.Marshal(e.a.cardView(testWS, c.ID, true))
+	card, err := json.Marshal(e.a.cardView(e.t.Context(), testWS, c.ID, true))
 	require.NoError(e.t, err)
-	return string(raw)
+	details, err := json.Marshal(e.a.detailsView(testWS, detailsPage(c.ID, groupThread), c.ID, true))
+	require.NoError(e.t, err)
+	return string(card) + string(details)
 }
 
 func TestAPersonAsksAPersonAndTheAnswerComesOnce(t *testing.T) {
@@ -215,53 +217,46 @@ func TestATextAsksOnePersonOnTheBoard(t *testing.T) {
 	}
 }
 
-func TestTheOneWhoAskedTakesItBackOnEachPage(t *testing.T) {
-	for _, route := range []string{screenCard, screenGate} {
-		for _, who := range []string{"", "prs_vasya"} {
-			for layout := range 2 {
-				t.Run(fmt.Sprint(route, who, layout), func(t *testing.T) {
-					e := newPersonEnv(t)
-					c, _ := e.atGate()
-					ctx, by := t.Context(), testutil.Owner
-					if who != "" {
-						ctx = e.as(e.people[who])
-						by, _ = pluginsdk.SubjectFrom(ctx)
-						require.NoError(t, e.calls(e.people[who], cmdid.FactoryThreadPost, map[string]any{"card": c.ID, "text": "@mira Which tax?"}))
-					} else {
-						e.post(c.ID, "@mira Which tax?")
-					}
-					testutil.Eventually(t, func() bool {
-						asks := e.a.store.personAsks(testWS, c.ID)
-						return len(asks) == 1 && asks[0].Person.State == agentsapi.QuestionOpen
-					}, waitFor)
-					require.NoError(t, e.a.tl.load(t.Context(), testWS, c.ID))
-					p := sdui.Params{paramCard: c.ID}
-					if route == screenGate {
-						gate, ok := e.a.openGateOf(testWS, c)
-						require.True(t, ok)
-						p["request"] = gate.ID
-					}
-					backs := func(ctx context.Context) []sdui.Node {
-						sc, err := e.a.cardScreen(ctx, pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: route, Params: p})
-						require.NoError(t, err)
-						return findNodes(sc.Tree.Children[layout], func(n sdui.Node) bool { return n.Props["action"] == actionPersonBack })
-					}
-					drawn := backs(ctx)
-					require.Len(t, drawn, 1)
-					assert.Empty(t, backs(e.as(e.people["prs_mira"])))
-					press := pluginsdk.UIEvent{WorkspaceID: testWS, Route: route, Params: p, Action: actionPersonBack, NodeID: drawn[0].ID}
-					_, err := e.a.cardPress(e.as(e.people["prs_mira"]), press)
-					require.ErrorIs(t, err, errNotYourAsk)
-					press.By = by
-					_, err = e.a.cardPress(ctx, press)
+func TestTheOneWhoAskedTakesItBack(t *testing.T) {
+	for _, who := range []string{"", "prs_vasya"} {
+		for layout := range 2 {
+			t.Run(fmt.Sprint(who, layout), func(t *testing.T) {
+				e := newPersonEnv(t)
+				c, _ := e.atGate()
+				ctx, by := t.Context(), testutil.Owner
+				if who != "" {
+					ctx = e.as(e.people[who])
+					by, _ = pluginsdk.SubjectFrom(ctx)
+					require.NoError(t, e.calls(e.people[who], cmdid.FactoryThreadPost, map[string]any{"card": c.ID, "text": "@mira Which tax?"}))
+				} else {
+					e.post(c.ID, "@mira Which tax?")
+				}
+				testutil.Eventually(t, func() bool {
+					asks := e.a.store.personAsks(testWS, c.ID)
+					return len(asks) == 1 && asks[0].Person.State == agentsapi.QuestionOpen
+				}, waitFor)
+				require.NoError(t, e.a.tl.load(t.Context(), testWS, c.ID))
+				p := sdui.Params{paramCard: c.ID, paramView: kindDetails}
+				backs := func(ctx context.Context) []sdui.Node {
+					sc, err := e.a.cardScreen(ctx, pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenCard, Params: p})
 					require.NoError(t, err)
-					testutil.Eventually(t, func() bool {
-						return e.a.store.personAsks(testWS, c.ID)[0].Person.State == agentsapi.QuestionWithdrawn
-					}, waitFor)
-					assert.Equal(t, cmp.Or(who, contract.PersonOwner), e.a.store.personAsks(testWS, c.ID)[0].Person.Back)
-					assert.Empty(t, backs(ctx))
-				})
-			}
+					return findNodes(sc.Tree.Children[layout], func(n sdui.Node) bool { return n.Props["action"] == actionPersonBack })
+				}
+				drawn := backs(ctx)
+				require.Len(t, drawn, 1)
+				assert.Empty(t, backs(e.as(e.people["prs_mira"])))
+				press := pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenCard, Params: p, Action: actionPersonBack, NodeID: drawn[0].ID}
+				_, err := e.a.cardPress(e.as(e.people["prs_mira"]), press)
+				require.ErrorIs(t, err, errNotYourAsk)
+				press.By = by
+				_, err = e.a.cardPress(ctx, press)
+				require.NoError(t, err)
+				testutil.Eventually(t, func() bool {
+					return e.a.store.personAsks(testWS, c.ID)[0].Person.State == agentsapi.QuestionWithdrawn
+				}, waitFor)
+				assert.Equal(t, cmp.Or(who, contract.PersonOwner), e.a.store.personAsks(testWS, c.ID)[0].Person.Back)
+				assert.Empty(t, backs(ctx))
+			})
 		}
 	}
 }

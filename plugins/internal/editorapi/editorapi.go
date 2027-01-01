@@ -177,6 +177,7 @@ type DiffviewArgs struct {
 	Card    *ReviewCard `json:"card,omitempty"`
 	Scope   *Scope      `json:"scope,omitempty"`
 	From    string      `json:"from,omitempty"`
+	File    string      `json:"file,omitempty"`
 }
 
 type ReviewCardArgs struct {

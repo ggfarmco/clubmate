@@ -6,6 +6,9 @@ func (a *app) cardDone(ctx context.Context, ws string, c Card, by Address, commi
 	if !wontDo {
 		a.keepFindings(ws, c)
 	}
+	if commit != "" && !wontDo {
+		a.keepFiles(ws, c.ID)
+	}
 	if c.Part != nil {
 		text := markLanded + short(commit)
 		switch {

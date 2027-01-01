@@ -137,6 +137,8 @@ struct PageActionBar<Content: View>: View {
 struct FloatingPost: View {
     let form: SDUINode
     let context: SDUIContext
+    /// The field stands between other rows of the page, not over them.
+    var inline = false
 
     private static let maxLines = 6
 
@@ -164,7 +166,7 @@ struct FloatingPost: View {
     private var text: String { field?.id.flatMap { state.values[$0]?.stringValue } ?? "" }
     private var ids: [String] { [form.id, button?.id].compactMap(\.self) }
     private var sending: Bool { sends?.node.map(ids.contains) == true }
-    private var steppedAside: Bool { navigation?.typing == true && !focused }
+    private var steppedAside: Bool { !inline && navigation?.typing == true && !focused }
     private var ready: Bool { button?.bool("disabled") != true && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending && field?.overLimit(text) == nil }
 
     var body: some View {
@@ -217,8 +219,8 @@ struct FloatingPost: View {
         .glassEffect(.regular.tint(Color.surface1.opacity(0.85)).interactive(), in: .rect(cornerRadius: 24))
         .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Color.border, lineWidth: 1).allowsHitTesting(false) }
         .frame(maxWidth: PadLayout.measure)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, inline ? 0 : 16)
+        .padding(.vertical, inline ? 0 : 8)
         .frame(maxWidth: .infinity)
         .frame(height: steppedAside ? 0 : nil)
         .opacity(steppedAside ? 0 : 1)

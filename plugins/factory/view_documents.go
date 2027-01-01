@@ -1,9 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"clubmate/pkg/docext"
@@ -21,7 +21,6 @@ const (
 	stopFile        = "row:file:"
 	stopPaper       = "row:paper:"
 	stopDecided     = "row:decided:"
-	stopMoreFiles   = "row:more:files"
 	stopMoreDecided = "row:more:decided"
 	stopPlace       = "row:place:"
 
@@ -29,6 +28,7 @@ const (
 	quoteLines   = 4
 	otherFilesID = "other"
 	iconFile     = "doc.richtext"
+	iconPlan     = "list.clipboard"
 )
 
 type cardBlocks struct {
@@ -39,6 +39,8 @@ type cardBlocks struct {
 	order     []string
 	paths     map[string]string
 	at        string
+
+	decided, attached, papers int
 }
 
 type rowLists struct {
@@ -126,48 +128,87 @@ func (a *app) decidedFacts(ws string, b Board, c Card) decidedFacts {
 	}
 }
 
-func (a *app) blocksOf(ws, id string, b Board, c Card, whole, mac bool) cardBlocks {
+// blocksOf are the rows that the keys can pick: on the card the documents of its gate with the newest design and plan, in Details all that the card holds.
+func (a *app) blocksOf(ws, id string, b Board, c Card, gate []shownDoc, whole, mac bool) cardBlocks {
 	f := a.decidedFacts(ws, b, c)
 	v := cardBlocks{paths: map[string]string{}}
 	if mac && !holdsRows(a.form(ws, id).Kind) {
 		v.at = a.cursor(ws, cursorPage(id))
 	}
 	path := func(d dossier.Version) string { return a.versionPath(ws, c.ID, d) }
-	v.documentNodes(id, documentRowsOf(f), path, a.unfolded(foldPage(id+filesSuffix, mac)), mac)
+	papers := documentRowsOf(f)
+	if kind, _ := pageOf(id); kind != kindDetails {
+		v.paperNodes(id, a.cardPapers(ws, c, gate, newestPapers(papers)), mac)
+		v.order = slices.Clone(v.stops)
+		return v
+	}
 	a.decisionNodes(&v, id, decidedRows(f), path, mac)
 	v.placeNodes(id, a.placeItems(ws, c, whole, mac), mac)
+	v.documentNodes(id, papers, path, mac)
 	return v
 }
 
-func (v *cardBlocks) documentNodes(id string, rows documentRows, path func(dossier.Version) string, open, mac bool) {
-	if len(rows.All) == 0 {
+// newestPapers are the newest version of the design and of the plan.
+func newestPapers(rows []documentRow) []documentRow {
+	var out []documentRow
+	for _, kind := range []string{dossier.KindDesign, dossier.KindPlan} {
+		if i := slices.IndexFunc(rows, func(r documentRow) bool { return r.Kind == kind && r.Newest && !r.Loose }); i >= 0 {
+			out = append(out, rows[i])
+		}
+	}
+	return out
+}
+
+// paper is a document that the page of a card names.
+type paper struct {
+	path, title, kind, stop string
+}
+
+// cardPapers are the documents of the step that the gate asks about, then the newest ones that it did not name.
+func (a *app) cardPapers(ws string, c Card, gate []shownDoc, newest []documentRow) []paper {
+	var out []paper
+	listed := map[string]bool{}
+	for _, d := range gate {
+		listed[d.version], listed[d.Path] = true, true
+		out = append(out, paper{path: d.Path, title: d.Title, kind: d.kind, stop: stopFile + cmp.Or(d.version, d.Path)})
+	}
+	for _, row := range newest {
+		if at := a.versionPath(ws, c.ID, row.Version); at != "" && !listed[at] && !listed[row.Version.ID] {
+			out = append(out, paper{path: at, title: row.Title, kind: row.Kind, stop: stopFile + row.Version.ID})
+		}
+	}
+	return out
+}
+
+func (v *cardBlocks) paperNodes(id string, papers []paper, mac bool) {
+	lists := rowLists{id: id + filesSuffix, action: actionOpenDoc, mac: mac, at: v.at}
+	for _, p := range papers {
+		lists.add(paperItem(p), p.stop)
+		v.stops, v.paths[p.stop] = append(v.stops, p.stop), p.path
+	}
+	if lists.flush(); len(lists.nodes) > 0 {
+		v.documents = []sdui.Node{section(append([]sdui.Node{sdui.StrongText(headDocs)}, lists.nodes...)...)}
+	}
+}
+
+func (v *cardBlocks) documentNodes(id string, rows []documentRow, path func(dossier.Version) string, mac bool) {
+	if v.papers = len(rows); v.papers == 0 {
 		return
 	}
-	open = open && rows.More != ""
-	shown := rows.Short
-	if open {
-		shown = rows.All
-	}
+	from := len(v.stops)
 	lists := rowLists{id: id + filesSuffix, action: actionOpenDoc, mac: mac, at: v.at}
-	for i, row := range shown {
-		if open && i > 0 && row.Loose && !shown[i-1].Loose {
+	for i, row := range rows {
+		if i > 0 && row.Loose && !rows[i-1].Loose {
 			lists.add(sdui.Item{ID: otherFilesID, Label: "Other files", Section: true}, "")
 		}
 		v.document(&lists, row, path, stopFile, mac)
-		if open && row.Words != "" {
+		if row.Words != "" {
 			lists.put(sdui.WithInset(sdui.VStack(sdui.WithLines(sdui.MutedText("“"+plain(row.Words)+"”"), quoteLines)), sdui.InsetIcon))
 		}
 	}
 	lists.flush()
-	if rows.More != "" {
-		label := rows.More
-		if open {
-			label = showLess
-		}
-		lists.put(moreRow(id+filesSuffix+moreSuffix, label, open, mac, v.at, stopMoreFiles, titledEvent(actionMoreRows, label, "show the other documents")))
-		v.stops = append(v.stops, stopMoreFiles)
-	}
-	v.documents = []sdui.Node{section(sdui.StrongText(counted("Documents", len(rows.All))), sdui.VStack(lists.nodes...))}
+	v.order = append(v.order, v.stops[from:]...)
+	v.documents = []sdui.Node{sdui.VStack(lists.nodes...)}
 }
 
 func (v *cardBlocks) document(lists *rowLists, row documentRow, path func(dossier.Version) string, stop string, mac bool) {
@@ -191,8 +232,6 @@ func noCopyWords(v dossier.Version) string {
 	}
 	return "No copy. The file was gone before Clubmate could copy it."
 }
-
-func counted(name string, n int) string { return name + keySeparator + strconv.Itoa(n) }
 
 func (a *app) unfolded(page string) bool { return a.visit != nil && a.visit.Folds[page] }
 

@@ -32,7 +32,7 @@ func (k *memKV) of(card string) map[string]string {
 
 func (e *pullEnv) endWith(card, run, more string) (cardReply, error) {
 	var args stepDoneArgs
-	require.NoError(e.t, json.Unmarshal([]byte(`{"card":"`+card+`","next":"qa","notes":"Done.",`+more+`}`), &args))
+	require.NoError(e.t, json.Unmarshal([]byte(`{"card":"`+card+`","next":"qa","notes":"Done.","now":"The step is done.",`+more+`}`), &args))
 	cmd := agentCmd(args)
 	cmd.Caller = "agt_" + run
 	if _, err := stepDoneCommand(e.a, e.t.Context(), cmd, args); err != nil {
@@ -110,7 +110,7 @@ func TestVersionsOfADocumentKeepTheirBytesAfterARewriteAndARestart(t *testing.T)
 			return cl.Started && cl.Run != ""
 		}, waitFor)
 		args := stepDoneArgs{}
-		require.NoError(t, json.Unmarshal([]byte(`{"card":"`+c.ID+`","next":"`+next+`","notes":"Done.","docs":[{"path":"`+path+`","kind":"design","name":"Design"}]}`), &args))
+		require.NoError(t, json.Unmarshal([]byte(`{"card":"`+c.ID+`","next":"`+next+`","notes":"Done.","now":"The step is done.","docs":[{"path":"`+path+`","kind":"design","name":"Design"}]}`), &args))
 		cmd := agentCmd(args)
 		cmd.Caller = "agt_" + cl.Run
 		_, err := stepDoneCommand(e.a, t.Context(), cmd, args)

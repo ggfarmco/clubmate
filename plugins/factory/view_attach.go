@@ -286,7 +286,7 @@ func (a *app) attachAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c 
 			if rows := a.placeItems(ws, c, true, mac); len(rows) > placeRows {
 				at = placeStops(append(rows[placeRows:], sdui.Item{ID: moreRowID}))[0]
 			}
-			out, err = a.show(ctx, ws, cardPage(c.ID+"?"+url.Values{queryAll: {allPlaces}}.Encode()), mac)
+			out, err = a.show(ctx, ws, detailsPage(c.ID, groupPlaces)+"&"+url.Values{queryAll: {allPlaces}}.Encode(), mac)
 		} else {
 			out, err = a.openPlace(ctx, ev, kind, ref, mac)
 		}
@@ -444,7 +444,8 @@ func (v *cardBlocks) placeNodes(id string, rows []sdui.Item, mac bool) {
 		list = sdui.WithPickLocal(list)
 	}
 	v.stops = append(v.stops, stops...)
-	v.places = []sdui.Node{section(sdui.StrongText("Attached to"), list)}
+	v.attached = len(rows)
+	v.places = []sdui.Node{list}
 }
 
 func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui.Item {
@@ -487,7 +488,7 @@ func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui
 		}
 	case r.Why != "":
 	case p.Kind == placeCard:
-		item.Activity = a.pageActivity(ws, a.cardTarget(ws, r.Ref))
+		item.Activity = pageActivity(cardPage(r.Ref))
 	case p.Kind == placeWiki:
 		item.Activity = wikiActivity + p.Ref
 	case p.Kind == placeTask:
@@ -523,7 +524,7 @@ func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref str
 		if _, ok := a.store.card(ws, ref); !ok {
 			return nil, errCardNotFound
 		}
-		return a.show(ctx, ws, a.cardTarget(ws, ref), mac)
+		return a.show(ctx, ws, cardPage(ref), mac)
 	}
 	if guest {
 		return nil, errOwnerOpensHere

@@ -69,6 +69,9 @@ type Request struct {
 	Answer     *RequestAnswer `json:"answer,omitempty"`
 	Docs       *GateDocs      `json:"docs,omitempty"`
 	DocsAtOpen *GateDocs      `json:"docsAtOpen,omitempty"`
+
+	// Ends is the merge setting when this last gate opened, so the page can say that it changed. An old request has none.
+	Ends *string `json:"ends,omitempty"`
 }
 
 type RequestAnswer = agentsapi.Asked
@@ -344,7 +347,7 @@ func (a *app) returnToUser(ws string, c *Card, b Board, noFallback string, now t
 		g.Fallback = s.Gate.Fallback
 	}
 	r := openGate(*c, g, from, now)
-	r.NoFallback, r.Past = noFallback, past
+	r.NoFallback, r.Past, r.Ends = noFallback, past, new(endsOf(b, *c))
 	c.Landing, c.State, c.Ask, c.Why = nil, stateWaitsForApproval, "", ""
 	return put(r)
 }

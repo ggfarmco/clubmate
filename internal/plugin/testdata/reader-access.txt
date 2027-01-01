@@ -202,6 +202,7 @@ action factory.agent revealSession work.see
 action factory.board key board.watch
 action factory.board open board.watch
 action factory.board openCard board.watch
+action factory.board openCardSession work.see
 action factory.board view board.watch
 action factory.card agents board.watch
 action factory.card allTalk board.watch
@@ -213,6 +214,7 @@ action factory.card backOpen board.watch
 action factory.card branchesOpen board.watch
 action factory.card changes work.see
 action factory.card closeForm board.watch
+action factory.card detailsOpen board.watch
 action factory.card discussOpen board.watch
 action factory.card docOpen board.watch
 action factory.card docWhy board.watch
@@ -220,13 +222,13 @@ action factory.card eachBoard board.watch
 action factory.card editOpen board.watch
 action factory.card entry board.watch
 action factory.card folder board.watch
-action factory.card gateCard board.watch
 action factory.card key board.watch
 action factory.card mergeOpen board.watch
 action factory.card moreRows board.watch
 action factory.card moveOpen board.watch
 action factory.card open board.watch
 action factory.card openCard board.watch
+action factory.card openCardSession work.see
 action factory.card openDoc board.watch
 action factory.card openFile board.watch
 action factory.card openSession board.watch
@@ -235,6 +237,7 @@ action factory.card placeOpen board.watch
 action factory.card priorityOpen board.watch
 action factory.card revealSession board.watch
 action factory.card review board.watch
+action factory.card reviewFile work.see
 action factory.card reviewPick board.watch
 action factory.card seatOpen board.watch
 action factory.card showThread board.watch
@@ -244,6 +247,7 @@ action factory.card stepShow board.watch
 action factory.card stepTimes board.watch
 action factory.card talkChat board.watch
 action factory.card talkOpen board.watch
+action factory.card threadOpen board.watch
 action factory.card timelineMoves board.watch
 action factory.card timelineOpen board.watch
 action factory.card waitBack board.watch
@@ -307,6 +311,7 @@ action factory.gate backOpen board.watch
 action factory.gate branchesOpen board.watch
 action factory.gate changes work.see
 action factory.gate closeForm board.watch
+action factory.gate detailsOpen board.watch
 action factory.gate discussOpen board.watch
 action factory.gate docOpen board.watch
 action factory.gate docWhy board.watch
@@ -314,13 +319,13 @@ action factory.gate eachBoard board.watch
 action factory.gate editOpen board.watch
 action factory.gate entry board.watch
 action factory.gate folder board.watch
-action factory.gate gateCard board.watch
 action factory.gate key board.watch
 action factory.gate mergeOpen board.watch
 action factory.gate moreRows board.watch
 action factory.gate moveOpen board.watch
 action factory.gate open board.watch
 action factory.gate openCard board.watch
+action factory.gate openCardSession work.see
 action factory.gate openDoc board.watch
 action factory.gate openFile board.watch
 action factory.gate openSession board.watch
@@ -329,6 +334,7 @@ action factory.gate placeOpen board.watch
 action factory.gate priorityOpen board.watch
 action factory.gate revealSession board.watch
 action factory.gate review board.watch
+action factory.gate reviewFile work.see
 action factory.gate reviewPick board.watch
 action factory.gate seatOpen board.watch
 action factory.gate showThread board.watch
@@ -338,6 +344,7 @@ action factory.gate stepShow board.watch
 action factory.gate stepTimes board.watch
 action factory.gate talkChat board.watch
 action factory.gate talkOpen board.watch
+action factory.gate threadOpen board.watch
 action factory.gate timelineMoves board.watch
 action factory.gate timelineOpen board.watch
 action factory.gate waitBack board.watch

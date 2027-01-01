@@ -10,6 +10,7 @@ import (
 const (
 	sectionGap = 20
 	headingGap = 6
+	labelGap   = 16
 )
 
 var (

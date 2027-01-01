@@ -68,6 +68,7 @@ type stepDoneArgs struct {
 	Notes      string   `json:"notes"`
 	Conditions []string `json:"conditions"`
 	ResultWords
+	briefArgs
 	Close string      `json:"close"`
 	Parts *[]PlanPart `json:"parts"`
 	Over  string      `json:"over"`
@@ -297,7 +298,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if len([]rune(post)) > maxText {
 		return nil, errPostLong
 	}
-	named, err := dossier.CleanSources(args.Docs)
+	named, short, err := args.short(b, c, reason != "")
 	if err != nil {
 		return nil, err
 	}
@@ -360,6 +361,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			c.ResultRun = resultRun
 		}
 		c.Kept, c.StepEndedRun = nil, run
+		short.put(c, a.now())
 		var entries []Entry
 		if post != "" {
 			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: post, Run: run})
@@ -545,20 +547,21 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 	} else if userReadsNotes(b, step) {
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
-	line("When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the gate page then shows it as a row that opens it.")
+	line("When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the card then shows it at its gate as a row that opens it.")
 	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID {
 		if c.Part == nil {
 			line("%s", resultPrompt)
 		}
 		line(wikiPrompt)
 	}
+	line("%s", briefPrompt(b, c, step))
 	if c.Part == nil && step.ID == analystStep(b).ID {
 		line(waitRuleAnalyst)
 	}
 	if !prIsOpen(c.PR) {
 		line("%s", waitRule(b, c, step))
 	}
-	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
+	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\", now: \"<where the card stands>\"}.", c.ID)
 	if c.Part != nil {
 		return p.String()
 	}

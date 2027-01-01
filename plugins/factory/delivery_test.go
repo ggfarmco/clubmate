@@ -40,7 +40,7 @@ func (e *askEnv) by(run string) string { return "agt_" + run }
 
 func (e *askEnv) endStep(run, card, next, notes string) {
 	e.t.Helper()
-	args := stepDoneArgs{Card: card, Next: next, Notes: notes, Conditions: []string{"architecture"}}
+	args := stepDoneArgs{Card: card, Next: next, Notes: notes, Conditions: []string{"architecture"}, briefArgs: briefArgs{Now: "The step is done."}}
 	cmd := agentCmd(args)
 	cmd.Caller = e.by(run)
 	_, err := stepDoneCommand(e.a, e.t.Context(), cmd, args)

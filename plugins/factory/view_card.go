@@ -18,23 +18,25 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
-	actionEntry     = "entry"
-	actionPost      = "post"
-	actionAnswer    = "answer"
-	actionAgents    = "agents"
-	actionReview    = "review"
-	actionMove      = "move"
-	actionSave      = "save"
-	actionPriority  = "priority"
-	actionCloseForm = "closeForm"
-	actionMoveOpen  = "moveOpen"
-	actionEditOpen  = "editOpen"
+	actionEntry       = "entry"
+	actionPost        = "post"
+	actionAnswer      = "answer"
+	actionAgents      = "agents"
+	actionCardSession = "openCardSession"
+	actionReview      = "review"
+	actionMove        = "move"
+	actionSave        = "save"
+	actionPriority    = "priority"
+	actionCloseForm   = "closeForm"
+	actionMoveOpen    = "moveOpen"
+	actionEditOpen    = "editOpen"
 
 	actionPriorityOpen = "priorityOpen"
+	actionDetailsOpen  = "detailsOpen"
+	actionThreadOpen   = "threadOpen"
 
 	actionGateApply = "gateApply"
 	actionRevert    = "revert"
@@ -127,10 +129,10 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 				a.warmBranches(ctx, ws, b.Repo)
 			}
 		}
-	case kindGate:
-		a.warmTalk(ctx, ws, id)
-		_, _, _, picked, _ := a.gateOf(ws, ref)
-		base = cmp.Or(q.Get("card"), picked.ID)
+	case kindDetails:
+		if a.form(ws, id).Kind == formAttach {
+			a.warmPlaces(ctx, ws)
+		}
 	case pageNeeds:
 		base = a.pickedNeedCard(ws, id)
 	case kindTimeline, kindText, kindSteps:
@@ -154,219 +156,10 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	if base == "" {
 		return
 	}
-	if _, ok := a.store.card(ws, base); ok {
+	if c, ok := a.store.card(ws, base); ok {
 		logUI("load the timeline of "+base, a.tl.load(ctx, ws, base))
+		a.warmFiles(ctx, ws, c)
 	}
-}
-
-func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
-	base, q := pageQuery(ref)
-	c, ok := a.store.card(ws, base)
-	if !ok {
-		return sdui.Empty(textGone)
-	}
-	b, ok := a.store.board(ws, c.Board)
-	if !ok {
-		return sdui.Empty(textGone)
-	}
-	id := cardNodes(ref)
-	if asksTimeline(q) {
-		return a.timelineView(ws, id, ref, mac)
-	}
-	a.dropTalkForm(ws, id, c)
-	a.dropReview(ws, id, c)
-	_, shown := factoryapi.CardOf(cardPage(ref))
-	f := a.shownForm(ws, id, c, q, mac)
-	if !mac && isWaitForm(f.Kind) && a.mayWait(c) {
-		return a.waitFormView(ws, id, b, c, f)
-	}
-	if !mac && f.Kind == formAttach && a.mayAttach(c) {
-		return a.attachFormView(ws, id, c, f.Attach)
-	}
-	parent, isPart := a.parentOf(ws, c)
-	op := a.opinionsOf(ws, id, b, c, mac)
-	in := a.lineOf(ws, b, c)
-	in.Narrow = !mac
-	line, asks := firstLine(in), in.asks()
-	for _, w := range []*lineWords{&line, &asks} {
-		if w.Tone == toneWarning {
-			w.Tone = a.alert(w.Tone)
-		}
-	}
-	var body []sdui.Node
-	if mac {
-		body = append(body, sdui.WithLines(sdui.TitleText(c.Title), titleLines))
-	}
-	state := a.stateBlock(ws, id, b, c, line, asks, op, f, mac)
-	lead, about := a.leadPlace(ws, id, b, c, line, state.quiet, mac)
-	body = append(body, lead...)
-	switch {
-	case isWaitForm(f.Kind):
-		body = append(body, a.waitFormNode(ws, id, b, c, f, mac))
-	case f.Kind == formAttach && a.mayAttach(c):
-		body = append(body, a.attachForm(ws, id, c, f.Attach, mac))
-	case formOnTop(f.Kind):
-		body = append(body, a.cardForm(ws, id, b, c, f, mac))
-	}
-	body = slices.Concat(body, state.nodes, about, a.askRows(ws, id, c))
-	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
-		body = append(body, n)
-	}
-	if !isWaitForm(f.Kind) {
-		body = append(body, a.cardWaits(ws, id, b, c, mac)...)
-	}
-	if n, ok := a.awaitedNode(ws, id, c, q.Get(queryAll) == allWaiters, mac); ok {
-		body = append(body, n)
-	}
-	if n, ok := a.landsLine(b, c); ok && !state.landed {
-		body = append(body, n)
-	}
-	foot := []sdui.Node{postForm(id, a.postField(ws, b, c), mac)}
-	switch f.Kind {
-	case formAskRun:
-		foot = []sdui.Node{a.askRunForm(ws, id, b, c, f.Step, "", mac)}
-	case formDiscuss:
-		if r, ok := a.talkGate(ws, c); ok {
-			body = append(body, a.discussForm(ws, id, c, r, mac))
-		}
-	case formWithout:
-		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f, mac)}, foot...)
-	case formReview:
-		if list, ok := a.reviewShown(ws, id, c); ok {
-			body = append(body, list.node(id))
-		}
-	}
-	body = append(body, state.after...)
-	body = append(body, a.panels(ws, b, c, op)...)
-	side, sums := a.sideColumn(ws, id, shown, b, c, line)
-	if mac {
-		span, cost := sums.sums()
-		body = append(body, sdui.AsideFold(id+"/side", a.sideTitle(), span, cost))
-	} else {
-		body = append(body, a.pagesRow(ws, id, b, c, sums))
-		body = append(body, a.routeExtras(ws, id, b, c, mac)...)
-	}
-	if n, ok := a.returnNode(ws, id, b, c, mac); ok {
-		body = append(body, n)
-	}
-	parts, cut := a.partsNode(ws, id, b, c, q, mac)
-	if cut {
-		body = append(body, parts.node)
-	}
-	rows := a.blocksOf(ws, id, b, c, q.Get(queryAll) == allPlaces, mac)
-	body = slices.Concat(body, rows.documents, rows.decisions, rows.places)
-	body = append(body, a.threadBlock(ws, id, b, c, mac))
-	if n, ok := a.aboutNode(ws, id, parent, c, isPart, mac); ok {
-		body = append(body, n)
-	}
-	if mac && (f.Kind == formAskRun || f.Kind == formWithout) {
-		foot = append([]sdui.Node{sdui.Divider()}, foot...)
-	}
-	header := a.cardHeader(ws, id, b, c, line, mac)
-	inset := func(rows []sdui.Node) sdui.Node {
-		return sdui.WithInset(sdui.WithGap(sdui.VStack(rows...), sectionGap), sdui.InsetPage)
-	}
-	keyed := a.cardKeyed(ws, id, b, c, f, mac)
-	keyed.Session = line.Button != ""
-	keyed.Council, keyed.Parts = op.keyed(), parts.keyed()
-	keyed.Rows, keyed.RowAt = len(rows.stops) > 0, slices.Contains(rows.stops, rows.at)
-	keyed.StuckAct = state.act
-	keys := cardActions(keyed)
-	if !mac {
-		return pageKeys(id, keys, sdui.VStack(header, sdui.Scroll(inset(body)), sdui.VStack(append([]sdui.Node{sdui.Divider()}, foot...)...)))
-	}
-	reading := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetReading)
-	main := sdui.VStack(
-		sdui.Scroll(sdui.WithInset(sdui.VStack(reading), sdui.InsetPage)),
-		sdui.WithInset(sdui.VStack(foot...), sdui.InsetReading),
-	)
-	return pageKeys(id, keys, sdui.VStack(header, sdui.WithAsideColumn(sdui.Split("horizontal", main, sdui.Scroll(inset(side))))))
-}
-
-type cardState struct {
-	nodes  []sdui.Node
-	after  []sdui.Node
-	act    string
-	quiet  bool
-	landed bool
-}
-
-// leadPlace is the start of the description: above the state of the card, or below it when the card waits for the user.
-func (a *app) leadPlace(ws, id string, b Board, c Card, line lineWords, quiet, mac bool) (above, below []sdui.Node) {
-	switch {
-	case !mac && a.waitsForUser(ws, b, c, line):
-		return nil, leadRow(id, c)
-	case !mac:
-		return leadRow(id, c), nil
-	case quiet && c.leadText() != "":
-		return []sdui.Node{sdui.WithLines(sdui.MutedText(c.leadText()), leadLines)}, nil
-	}
-	return nil, nil
-}
-
-// waitsForUser says that the card is stuck or needs the user, as the state in its header does.
-func (a *app) waitsForUser(ws string, b Board, c Card, line lineWords) bool {
-	return a.stuckCard(ws, b, c) || a.cardNeedsYou(ws, c) || line.Primary
-}
-
-func (a *app) stateBlock(ws, id string, b Board, c Card, line, asks lineWords, op opinionsView, f pageForm, mac bool) cardState {
-	free := mac && f.Kind == ""
-	parent, isPart := a.parentOf(ws, c)
-	stuck, isStuck := stuckOf(c)
-	closing, suggested := a.closeAsk(ws, c)
-	doc, _, inDoc := a.docOnCard(ws, c)
-	decided, isDecided := a.decidedNode(ws, id, b, c, mac, f)
-	prs := a.prNodes(ws, id, b, c)
-	acts := op.lineActs(id, c, free)
-	var out cardState
-	var own []sdui.Node
-	need := a.asideNeed(ws, id, b, c)
-	switch {
-	case isPart && stuckPart(parent, c):
-		own = []sdui.Node{a.stuckNode(ws, id, parent, c, free)}
-	case suggested:
-		own = []sdui.Node{askCard(id, asks, mac, a.closeNode(id, c, closing, free))}
-	case c.State == stateWontDo && !isPart:
-		own = []sdui.Node{sdui.Card("", iconClose, a.closedNode(ws, b, c, id+"/bringBack"))}
-	case inDoc:
-		own = []sdui.Node{askCard(id, asks, mac, docBlock(id, doc, mac, free))}
-	case a.asksNow(ws, c):
-		own = []sdui.Node{askCard(id, asks, mac, a.questionNode(ws, id, b, c, mac, f.Kind == ""))}
-	case isStuck && !isPart:
-		card, act := a.stuckBranchNode(id, b, c, stuck, f.Kind != "", mac)
-		own, out.act = []sdui.Node{card}, act
-	case stuckOnPR(c), c.PR != nil && (c.State == statePRClosed || c.State == statePullRequest):
-		own, prs = prs, nil
-	case isDecided && c.State == stateWaitsForApproval:
-		own, isDecided = []sdui.Node{askCard(id, asks, mac, decided)}, false
-	case c.State == stateDone && !isPart:
-		own, out.quiet, out.landed = []sdui.Node{a.doneNode(ws, b, c)}, true, c.PR == nil
-	case a.offersWaysOut(c, isPart):
-		retried := op.retry || line.Primary
-		ways := wayOutButtons(id, b, free, retried)
-		if free && !retried {
-			out.act = labelAgain
-		}
-		if line.Primary {
-			own = []sdui.Node{lineNode(id, asks, "", mac, ways...)}
-		} else {
-			acts = append(acts, ways...)
-		}
-	default:
-		out.quiet = len(need) == 0 && a.atWork(ws, c)
-	}
-	if vote := a.councilWords(b, c); len(own) > 0 && !line.Primary && vote != nil {
-		line = *vote
-	}
-	if len(own) == 0 && line.Text != "" || line.Primary || len(acts) > 0 {
-		out.nodes = append(out.nodes, lineNode(id, line, a.liveLine(ws, c), mac, acts...))
-	}
-	out.nodes = slices.Concat(out.nodes, need, own)
-	if isDecided && c.State != stateWaitsForCard {
-		out.after = append(out.after, decided)
-	}
-	out.after = append(out.after, prs...)
-	return out
 }
 
 func (a *app) openForm(ctx context.Context, ws, id, kind string, mac bool) error {
@@ -449,7 +242,7 @@ func (a *app) savePriority(ctx context.Context, ev pluginsdk.UIEvent, id string,
 }
 
 func formOnTop(kind string) bool {
-	return kind != "" && !slices.Contains([]string{formAskRun, formDiscuss, formWithout, formWait, formWaits, formAttach, formReview}, kind)
+	return kind != "" && !slices.Contains([]string{formAsk, formBack, formAskRun, formDiscuss, formWithout, formWait, formWaits, formAttach, formReview}, kind)
 }
 
 func (a *app) offersWaysOut(c Card, isPart bool) bool {
@@ -473,140 +266,6 @@ func wayOutButtons(id string, b Board, keys, retried bool) []sdui.Node {
 		out = append(out, button(actToAnalyst, labelToAnalyst, "", actToAnalyst, sdui.VariantSecondary))
 	}
 	return append(out, button("move", "Move", "", actionMoveOpen, sdui.VariantSecondary))
-}
-
-func (a *app) asideNeed(ws, id string, b Board, c Card) []sdui.Node {
-	n, ok := a.needOf(ws, b, c)
-	_, _, inDoc := a.docOnCard(ws, c)
-	if !ok || n.Held || inDoc || a.holdsAsk(ws, c) {
-		return nil
-	}
-	nodes := []sdui.Node{sdui.WithLines(sdui.TitleText(n.Question), headingLines)}
-	if s, ok := a.exec.CardSession(c.ID); !ok || !s.Needs || s.Kind != pendingQuestion || s.Run != n.Run {
-		nodes = append(nodes, sdui.MutedText("since "+whenText(n.Since, a.now())))
-	}
-	if r, ok := a.givenBackGate(ws, c); ok && a.mayAnswerHere(ws, b, r) == nil {
-		decide := sdui.WithAction(sdui.Button(id+"/toGate", labelDecide, "checkmark.seal"), actionToGate)
-		nodes = append(nodes, sdui.HStack(sdui.WithVariant(decide, sdui.VariantPrimary)))
-	}
-	return []sdui.Node{sdui.Card(a.alert(toneWarning), "", nodes...)}
-}
-
-func (a *app) doneNode(ws string, b Board, c Card) sdui.Node {
-	text := "Done"
-	var facts []string
-	if l := c.Landing; l != nil && l.Commit != "" {
-		if c.PR == nil {
-			text = "Merged into " + landsIn(c, b)
-		}
-		facts = append(facts, short(l.Commit), whenText(l.At, a.now()))
-	}
-	if parts := a.store.partsOf(ws, c.ID); wholeParts(parts) > 0 {
-		lines := 0
-		for _, p := range parts {
-			if !p.Part.over() {
-				lines += builtLines(p)
-			}
-		}
-		facts = append(facts, countNoun(wholeParts(parts), "part"))
-		if lines > 0 {
-			facts = append(facts, thousands(lines)+" lines")
-		}
-	}
-	if c.Landing != nil && c.Landing.Reverted {
-		facts = append(facts, "reverted")
-	}
-	nodes := []sdui.Node{sdui.StrongText(text)}
-	if len(facts) > 0 {
-		nodes = append(nodes, sdui.MutedText(joinRow(facts...)))
-	}
-	return sdui.Card("success", "checkmark", nodes...)
-}
-
-func (a *app) cardKeyed(ws, id string, b Board, c Card, f pageForm, mac bool) cardKeyFacts {
-	parent, isPart := a.parentOf(ws, c)
-	_, closing := a.closeAsk(ws, c)
-	_, takeBack := a.finalYes(ws, c)
-	waiting, gate := a.waitingGate(ws, c)
-	returned, back := a.givenBackGate(ws, c)
-	gate, back = gate && a.mayAnswerHere(ws, b, waiting) == nil, back && a.mayAnswerHere(ws, b, returned) == nil
-	_, opens := a.cardGate(ws, c)
-	_, _, inDoc := a.docOnCard(ws, c)
-	skipped := a.offersGate(ws, b, c)
-	_, finishes := doneStep(b)
-	out := cardKeyFacts{
-		Mac: mac, Form: f.Kind, Placed: f.At != "", State: c.State, Part: isPart, PartMoves: isPart && len(a.partMovesOf(ws, c)) > 0, Closing: closing,
-		BringBack: mayBringBack(c), BacksPR: backsPR(c), ShutsPR: c.State == statePRClosed, TakeBack: takeBack, Skipped: skipped,
-		ToGate: opens && (gate && c.State == stateWaitsForApproval || back && !inDoc), MayWait: a.mayWait(c), MayAttach: a.mayAttach(c), Copies: c.Part == nil,
-		StuckPart: isPart && stuckPart(parent, c), LeaveOut: isPart && a.mayLeaveOut(ws, c) == nil,
-		Talk: a.talkKeyed(ws, c), Review: a.reviewKeyed(ws, id, c, mac),
-		Agents: a.hasSession(ws, c), Done: !isPart && !closed(c.State) && finishes, AskPost: !isPart && a.mayAskPost(ws, id, b, c),
-	}
-	if c.PR != nil {
-		out.PRHost = c.PR.words().Host
-	}
-	if w, _, ok := a.docOnCard(ws, c); ok {
-		out.AskDoc = w.State
-	} else if q, ok := a.cardQuestion(ws, c.ID); ok && a.asksNow(ws, c) && !out.Closing {
-		out.Answer = answerKeyed(q)
-	}
-	return out
-}
-
-func (a *app) cardHeader(ws, id string, b Board, c Card, line lineWords, mac bool) sdui.Node {
-	var actions []sdui.Node
-	entry := func(node, label, icon, action, group string) {
-		actions = append(actions, sdui.WithMenu(sdui.WithAction(sdui.Button(id+node, label, icon), action), sdui.MenuWords{Label: label, Group: group}))
-	}
-	parent, isPart := a.parentOf(ws, c)
-	_, suggested := a.closeAsk(ws, c)
-	if label, hint, ok := a.reviewLabel(ws, c, mac); ok {
-		review := a.reviewButton(id, label, hint, mac && a.form(ws, id).Kind == formReview)
-		if !mac {
-			review = sdui.WithMenu(review, sdui.MenuWords{Label: label, Group: menuOpen})
-		}
-		actions = append(actions, review)
-	}
-	if a.hasSession(ws, c) {
-		entry("/agentsOpen", "Open in Agents", "bubble.left", actionAgents, menuOpen)
-	}
-	entry("/timelineOpen", nameTimeline, "clock.arrow.circlepath", actionTimelineOpen, menuOpen)
-	if !isPart {
-		entry("/moveOpen", "Move", "arrow.right", actionMoveOpen, menuCard)
-	}
-	entry("/editOpen", "Edit", "pencil", actionEditOpen, menuCard)
-	if !isPart {
-		entry("/priorityOpen", "Priority", "flag", actionPriorityOpen, menuCard)
-	}
-	if a.mayWait(c) {
-		entry("/waitOpen", labelWait, "clock", actionWaitOpen, menuCard)
-	}
-	actions = append(actions, a.attachButtons(id, c)...)
-	_, forYou := a.landedForYou(ws, b, c)
-	if !isPart && checkRevertable(c) == nil && !forYou {
-		actions = append(actions, sdui.WithMenu(a.revertButton(ws, id, b, c), sdui.MenuWords{Label: "Revert", Group: menuClose}))
-	}
-	if isPart && !stuckPart(parent, c) && a.mayLeaveOut(ws, c) == nil {
-		actions = append(actions, sdui.WithMenu(a.leaveButton(id+"/part/leave", parent, c), sdui.MenuWords{Label: "Leave out", Group: menuClose}))
-	}
-	if !isPart && !suggested && !closed(c.State) {
-		entry("/wontDo", "Won't do", iconClose, actionWontDo, menuClose)
-	}
-	props := sdui.HeaderProps{Number: "#" + cardNo(c), State: a.headState(ws, b, c, line), Large: true}
-	switch {
-	case isPart:
-		props.Meta = "Part of #" + cardNo(parent)
-	case !mac:
-		props.Meta = b.Title
-	}
-	return sdui.Header(cardTitle(c), props, actions...)
-}
-
-func (a *app) sideTitle() string {
-	if !a.seesWork() {
-		return labelRoute
-	}
-	return "Route, time and spend"
 }
 
 func (a *app) headState(ws string, b Board, c Card, line lineWords) *sdui.HeaderState {
@@ -634,33 +293,8 @@ func (a *app) headState(ws string, b Board, c Card, line lineWords) *sdui.Header
 	return state("In progress", "")
 }
 
-func (a *app) hasSession(ws string, c Card) bool {
-	if s, ok := a.exec.CardSession(c.ID); ok && s.Run != "" {
-		return true
-	}
-	_, ok := a.sessionRun(ws, c)
-	return ok
-}
-
-func (a *app) currentRun(ws string, c Card) (string, bool) {
-	if c.Where != "" && c.Where != whereLocal {
-		return "", false
-	}
-	cl, ok := a.store.claim(ws, c.ID)
-	if !ok || cl.Run == "" {
-		return "", false
-	}
-	_, linked := a.exec.TranscriptLink(cl.Run)
-	return cl.Run, linked
-}
-
 func (a *app) opens(ws string, b Board, c Card, session string) bool {
 	return session != "" && slices.ContainsFunc(a.spendSessions(ws, b, c), func(s spendSession) bool { return s.Session == session && !s.Gone })
-}
-
-func (a *app) showsPast(ws string, b Board, c Card, session string) bool {
-	now, ok := a.exec.CardSession(c.ID)
-	return a.opens(ws, b, c, session) && !(ok && now.Session == session)
 }
 
 func (a *app) hasWorktree(card string) bool {
@@ -732,7 +366,7 @@ func postForm(id string, f postField, mac bool) sdui.Node {
 	if len(f.People) > 0 {
 		rows, note = append(f.notes(name), rows...), ""
 	}
-	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", rows...), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
+	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", rows...), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close", Open: f.Open})
 }
 
 func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend spendView) []sdui.RouteStep {
@@ -957,12 +591,18 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	return a.onCard(ctx, ev, id, ref, mac)
 }
 
+// openedGroup is the group of Details that a press or a key opens.
+var openedGroup = map[string]string{actionTimelineOpen: groupTimeline, actionThreadOpen: groupThread, "f": groupTimeline, "t": groupThread, "shift+2": groupThread}
+
 func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
 	if !ok {
 		return nil, errCardNotFound
+	}
+	if do := gateHandlers()[ev.Action]; do != nil {
+		return a.gateAct(ctx, ev, id, c, do, mac)
 	}
 	if isDocAction(ev.Action) {
 		return a.docCardAct(ctx, ev, id, c, mac)
@@ -978,7 +618,7 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 	}
 	fields := fieldsValue(ev.Value)
 	switch ev.Action {
-	case sdui.OnSelect:
+	case sdui.OnSelect, actionNoteOnly:
 		return nil, nil
 	case actionKey:
 		combo, err := stringValue(ev.Value)
@@ -996,8 +636,9 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return a.opinionsAct(ctx, ev, id, c, mac)
 	case actionMoreRows, actionShowThread:
 		return a.blocksAct(ctx, ev, id, c, mac)
-	case actionVoteDecide:
-		return a.show(ctx, ws, gatePage(c.Board, c.Step, c.ID), mac)
+	case actionVoteDecide, actionToGate:
+		a.chooseGate(ws, c)
+		return nil, nil
 	case actionWithout:
 		return nil, a.withoutNow(ctx, ev, id, c)
 	case actionTryAgain:
@@ -1055,6 +696,13 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return a.decideOnPhone(ev, q)
 	case actionAgents:
 		return a.openCardSession(ctx, ev, c, mac)
+	case actionCardSession:
+		_, run, _ := strings.Cut(ev.NodeID, runSuffix)
+		return a.openAgentRun(ctx, ev, c, run, mac)
+	case actionAllTalk:
+		r, _ := a.acceptOf(ws, c)
+		a.setForm(ws, id+entryKey+actionAllTalk, pageForm{Kind: formPick, Step: r.ID})
+		return nil, nil
 	case actionReview:
 		return nil, a.toggleReview(ctx, ev, id, c, mac)
 	case actionReviewPick:
@@ -1071,8 +719,6 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return a.prAct(ctx, ev, c, ev.Action, mac)
 	case actionGiveBack:
 		return a.takeBack(ctx, ev, c)
-	case actionToGate:
-		return a.openCardGate(ctx, ws, c, mac)
 	case actionBringBack:
 		return nil, a.setWontDo(ctx, ev, c.ID, false)
 	case actionWontDo:
@@ -1081,14 +727,12 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return nil, a.closeAfter(ws, id, a.setWontDo(ctx, ev, c.ID, true))
 	case actionClose, actionKeep:
 		return nil, a.answerClosing(ctx, ev)
-	case actionNoteOnly:
-		return nil, nil
 	case actionMoveOpen:
 		return nil, a.openMove(ctx, ws, id, c, mac)
 	case actionPriorityOpen:
 		return nil, a.openForm(ctx, ws, id, formPriority, mac)
-	case actionTimelineOpen:
-		return a.show(ctx, ws, timelinePage(c.ID), mac)
+	case actionDetailsOpen, actionTimelineOpen, actionThreadOpen:
+		return a.show(ctx, ws, detailsPage(c.ID, openedGroup[ev.Action]), mac)
 	case actionEditOpen, actionChooseBranch:
 		return nil, a.openEdit(ctx, ws, id, c, ev.Action == actionChooseBranch, mac)
 	case actionBranchesOpen:
@@ -1097,12 +741,7 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		a.setForm(ws, id, pageForm{})
 		return nil, nil
 	case actionMove:
-		step := fieldsValue(ev.State)[moveStep]
-		if step == "" {
-			return nil, errNoPlace
-		}
-		_, err := a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: step, Why: fields[id+"/form/why"]})
-		return nil, a.closeAfter(ws, id, err)
+		return nil, a.closeAfter(ws, id, a.movePicked(ctx, ev, c, fields[id+"/form/why"]))
 	case actionSave:
 		return nil, a.saveEdit(ctx, ev, id, c, fields)
 	case actionPriority:
@@ -1113,6 +752,14 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return nil, a.savePriority(ctx, ev, id, c, value)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
+}
+
+func (a *app) movePicked(ctx context.Context, ev pluginsdk.UIEvent, c Card, why string) error {
+	step := fieldsValue(ev.State)[moveStep]
+	if step == "" {
+		return errNoPlace
+	}
+	return discard(a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: step, Why: why}))
 }
 
 func (a *app) askedOn(ws, id, node string, c Card) (Request, error) {
@@ -1151,14 +798,6 @@ func (a *app) closeAfter(ws, id string, err error) error {
 	return err
 }
 
-func (a *app) openCardGate(ctx context.Context, ws string, c Card, mac bool) (any, error) {
-	page, ok := a.cardGate(ws, c)
-	if !ok {
-		return nil, nil
-	}
-	return a.show(ctx, ws, page, mac)
-}
-
 func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 
@@ -1176,10 +815,10 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 			return out, err
 		}
 	}
-	if out, handled, err := a.opinionsKey(ctx, ev, id, c, combo, mac); handled {
+	if out, handled, err := a.gateKey(ctx, ev, id, c, combo, mac); handled {
 		return out, err
 	}
-	if out, handled, err := a.partsKey(ctx, ev, id, c, q, combo, mac); handled {
+	if out, handled, err := a.opinionsKey(ctx, ev, id, c, combo, mac); handled {
 		return out, err
 	}
 	switch combo {
@@ -1190,11 +829,8 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 			return nil, nil
 		}
 		return nil, openPRLink(ctx, ev, c)
-	case "f":
-		return a.show(ctx, ws, timelinePage(c.ID), mac)
-	case "t", "shift+2":
-		// The folded post form handles its shortcut on this client.
-		return nil, nil
+	case "f", "t", "shift+2":
+		return a.show(ctx, ws, detailsPage(c.ID, openedGroup[combo]), mac)
 	case "d":
 		b, _ := a.store.board(ws, c.Board)
 		done, ok := doneStep(b)
@@ -1237,7 +873,11 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	case "o":
 		return a.openCardSession(ctx, ev, c, mac)
 	case gateKey:
-		return a.openCardGate(ctx, ws, c, mac)
+		b, _ := a.store.board(ws, c.Board)
+		if _, ok := a.stuckReturn(ws, b, c); ok {
+			a.chooseGate(ws, c)
+		}
+		return nil, nil
 	case "y":
 		return a.gateApply(ctx, ev, c)
 	case agentsapi.DiscussKey:
@@ -1246,20 +886,28 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		b, _ := a.store.board(ws, c.Board)
 		return a.askKey(ctx, ev, id, b, c, "")
 	case "esc", "cmd+[":
-		if kind := a.form(ws, id).Kind; combo == "esc" && (kind == formStop || kind == formAskRun || kind == formDiscuss) {
-			a.setForm(ws, id, pageForm{})
-			return nil, nil
-		}
-		if !mac {
-			return nil, nil
-		}
-		if combo == "esc" && a.form(ws, id).Kind != "" {
-			a.setForm(ws, id, pageForm{})
-			return nil, a.focusKeys(ctx, ws, id)
-		}
-		return a.goBack(ctx, ws, id)
+		return a.leaveKey(ctx, ws, id, combo == "esc", mac)
 	}
 	return nil, nil
+}
+
+// leaveKey closes what stands over the card first: its form, then the gate that the reader opened, then the page.
+func (a *app) leaveKey(ctx context.Context, ws, id string, esc, mac bool) (any, error) {
+	kind := a.form(ws, id).Kind
+	switch {
+	case esc && (kind == formStop || kind == formAskRun || kind == formDiscuss):
+		a.setForm(ws, id, pageForm{})
+		return nil, nil
+	case !mac:
+		return nil, nil
+	case esc && kind != "":
+		a.setForm(ws, id, pageForm{})
+		return nil, a.focusKeys(ctx, ws, id)
+	case esc && a.visit != nil && a.visit.Decides != "":
+		a.visit.Decides = ""
+		return nil, nil
+	}
+	return a.goBack(ctx, ws, id)
 }
 
 func (a *app) takeBack(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, error) {
@@ -1280,16 +928,12 @@ func (a *app) gateApply(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any,
 }
 
 func (a *app) openCardSession(ctx context.Context, ev pluginsdk.UIEvent, c Card, mac bool) (any, error) {
-	run, ok := a.sessionRun(ev.WorkspaceID, c)
-	if s, shown := a.exec.CardSession(c.ID); shown && s.Run != "" {
-		run, ok = s.Run, true
+	b, _ := a.store.board(ev.WorkspaceID, c.Board)
+	run := a.menuRun(ev.WorkspaceID, b, c)
+	if run == "" {
+		return nil, errNoAgentSession
 	}
-	if !ok {
-		return nil, errors.New("this card has no session on this Mac")
-	}
-	raw, _ := json.Marshal(run)
-	ev.Action, ev.Value = actionRevealSession, raw
-	return a.openSession(ctx, ev, mac)
+	return a.openChat(ctx, ev, run, mac)
 }
 
 func (a *app) openEntry(ctx context.Context, ev pluginsdk.UIEvent, c Card, entry string, mac bool) (any, error) {

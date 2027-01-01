@@ -136,10 +136,11 @@ type Module struct {
 
 	mu    sync.RWMutex
 	cards map[string]map[string]Dossier
+	files map[string]FileList
 }
 
 func New(h storage, root string) *Module {
-	return &Module{storage: h, root: root, cards: map[string]map[string]Dossier{}}
+	return &Module{storage: h, root: root, cards: map[string]map[string]Dossier{}, files: map[string]FileList{}}
 }
 
 func (m *Module) Load(ctx context.Context, ws string) error {
@@ -214,11 +215,14 @@ func (m *Module) Drop(ctx context.Context, ws, card string) error {
 		return errNoCard
 	}
 	defer m.lock(ws, card)()
-	if err := m.storage.StorageDelete(ctx, recordKey(ws, card)); err != nil {
-		return err
+	for _, key := range []string{recordKey(ws, card), filesKey(ws, card)} {
+		if err := m.storage.StorageDelete(ctx, key); err != nil {
+			return err
+		}
 	}
 	m.mu.Lock()
 	delete(m.cards[ws], card)
+	delete(m.files, filesKey(ws, card))
 	m.mu.Unlock()
 	folder := m.Folder(ws, card)
 	if folder == "" {

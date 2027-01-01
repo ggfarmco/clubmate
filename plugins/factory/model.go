@@ -271,6 +271,8 @@ type Card struct {
 	After        []CardWait     `json:"after,omitempty"`
 	YesGone      *YesGone       `json:"yesGone,omitempty"`
 	StepEndedRun string         `json:"stepEndedRun,omitempty"`
+	Brief        *Brief         `json:"brief,omitempty"`
+	Now          *NowLine       `json:"now,omitempty"`
 
 	Limit *agentsapi.Limit `json:"limit,omitempty"`
 
@@ -557,6 +559,7 @@ func (c Card) clone() Card {
 		skip := *c.Marks.SkippedByHand
 		c.Marks.SkippedByHand = &skip
 	}
+	c.Brief, c.Now = councils.CloneOf(c.Brief), councils.CloneOf(c.Now)
 	c.LimitBack, c.Limit = councils.CloneOf(c.LimitBack), councils.CloneOf(c.Limit)
 	if c.Landing != nil {
 		landing := *c.Landing

@@ -21,7 +21,7 @@ func TestCardRoutes(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, r.ID, need.Waits)
 	require.Equal(t, c.ID, need.ID)
-	require.Contains(t, need.Page, "gate:")
+	require.Contains(t, need.Page, "card:")
 	other, _ := e.a.waitAtGate(t, b)
 	read := func(route string, p sdui.Params) sdui.Screen {
 		sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: route, Params: p})
@@ -36,7 +36,7 @@ func TestCardRoutes(t *testing.T) {
 	read(screenCard, left)
 	read(screenCard, right)
 	read(screenNeeds, nil)
-	for _, view := range []string{kindTimeline, kindSteps, kindText} {
+	for _, view := range []string{kindDetails, kindTimeline, kindSteps, kindText} {
 		read(screenCard, sdui.Params{"card": c.ID, "view": view})
 	}
 	gate := sdui.Params{"card": c.ID, "request": r.ID}
@@ -51,13 +51,14 @@ func TestCardRoutes(t *testing.T) {
 		if !touch {
 			seen = buttons[0].On[sdui.OnTap].Value.(map[string]any)["seen"].(string)
 		}
-		return pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: gate, NodeID: buttons[0].ID, Action: actionApprove, Seen: seen, Value: json.RawMessage("null")}
+		return pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: left, NodeID: buttons[0].ID, Action: actionApprove, Seen: seen, Value: json.RawMessage("null")}
 	}
-	old := press(read(screenGate, gate), false)
+	read(screenGate, gate)
+	old := press(read(screenCard, left), false)
 	e.followWithFinalGate(b)
 	_, err := e.a.cardPress(t.Context(), old)
 	require.Error(t, err)
-	sc := read(screenGate, gate)
+	sc := read(screenCard, left)
 	events := []pluginsdk.UIEvent{press(sc, false), press(sc, true)}
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
@@ -75,6 +76,8 @@ func TestCardRoutes(t *testing.T) {
 	require.Equal(t, 1, count)
 	now, _ := e.a.store.card(testWS, c.ID)
 	require.Equal(t, "merge", now.Step)
+	link := read(screenGate, gate)
+	require.NotEmpty(t, findNodes(link.Tree, func(n sdui.Node) bool { return n.Props["text"] == now.Title }), "a link to an answered gate opens the card")
 	still, ok := e.a.openGateOf(testWS, other)
 	require.True(t, ok)
 	require.Equal(t, other.ID, still.Card)

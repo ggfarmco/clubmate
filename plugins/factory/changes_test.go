@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -77,19 +78,13 @@ func TestRemoteBaseChanges(t *testing.T) {
 	}) {
 		action := node.Props["action"].(string)
 		ev := pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: params, NodeID: node.ID, Action: action, By: owner}
-		want := two
 		if action == actionKey {
-			want = one
 			ev.Value = []byte(`"v"`)
-		} else if node.Type == "list" {
-			ev.Value = []byte(`"1"`)
-		} else if !strings.HasSuffix(node.ID, "/1") {
-			continue
 		}
 		got, err := e.a.cardPress(t.Context(), ev)
 		require.NoError(t, err, node.ID)
 		require.Nil(t, got.Value)
-		require.Equal(t, navTo(place{"docs.doc", sdui.Params{"path": want}}), got.Nav)
+		require.Equal(t, navTo(place{"docs.doc", sdui.Params{"path": one}}), got.Nav)
 		events = append(events, ev)
 		fixture[node.Type+"-doc"] = got
 		denied := ev
@@ -140,8 +135,8 @@ func TestDiffSourceAndCatalog(t *testing.T) {
 	for _, n := range []int{2000, 2001} {
 		e := newLocalExecutor(nil, time.Now)
 		e.git = func(_ context.Context, _ string, args ...string) ([]byte, error) {
-			if args[1] == "--numstat" {
-				return []byte("1\t2\ta\n-\t-\tb\n"), nil
+			if args[1] == "--raw" {
+				return []byte(":1 1 a b M\x00a\x00:1 1 a b M\x00b\x001\t2\ta\x00-\t-\tb\x00"), nil
 			}
 			return []byte(strings.Repeat("+x\n", n)), nil
 		}
@@ -180,7 +175,7 @@ func TestChangesDiscardMovedRefs(t *testing.T) {
 	var move atomic.Bool
 	e.git = func(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		raw, err := original(ctx, dir, args...)
-		if args[0] == "diff" && args[1] == "--no-ext-diff" && move.Swap(false) {
+		if slices.Contains(args, "diff") && !slices.Contains(args, "--raw") && move.Swap(false) {
 			if err := os.WriteFile(filepath.Join(dir, "b"), []byte("four\n"), 0600); err != nil {
 				return nil, err
 			}

@@ -13,7 +13,6 @@ enum FactoryChangesFixture {
     static func body(_ route: String, _ params: JSONValue?) -> JSONValue? {
         guard let pages else { return nil }
         switch route {
-        case "factory.gate": return pages[params?["request"]?.stringValue == "final" ? "finalGate" : route]
         case "factory.changes": return pages[FixtureFlags.bool(forKey: "factoryTruncated") ? "truncated" : "changes"]
         case "docs.doc":
             guard let path = params?["path"]?.stringValue, documents.contains(path) else { return nil }

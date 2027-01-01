@@ -140,14 +140,6 @@ func rolePage(board, role string) string {
 	return teamPage(board) + "?" + url.Values{queryRole: {role}}.Encode()
 }
 
-func newAgentPage(board, role string) string {
-	q := url.Values{queryForm: {formAgent}}
-	if role != "" {
-		q.Set(queryRole, role)
-	}
-	return teamPage(board) + "?" + q.Encode()
-}
-
 func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
 	base, _ := pageQuery(ref)
 	b, ok := a.store.board(ws, base)

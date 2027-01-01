@@ -97,7 +97,7 @@ func (a *app) sendPRBack(ctx context.Context, ws, card string) (Card, error) {
 		text := backText(*c)
 		from := c.Step
 		enter(c, b, to.ID)
-		c.Why = ""
+		c.Why, c.Now = "", nil
 		entries = []Entry{
 			{Kind: entryMove, By: actorOf(ctx), From: from, To: to.ID, Back: true},
 			{Kind: entryPost, By: actorOf(ctx), Step: to.ID, Text: text},
@@ -162,7 +162,9 @@ func (a *app) askNewYes(ctx context.Context, ws string) {
 				return errNoChange
 			}
 			c.Landing, c.Why = nil, ""
-			r := put(openGate(*c, Gate{Decider: humanDecider(b, *c, c.Step)}, userLocal, a.now()))
+			r := openGate(*c, Gate{Decider: humanDecider(b, *c, c.Step)}, userLocal, a.now())
+			r.Ends = new(endsOf(b, *c))
+			r = put(r)
 			c.State, opened = stateWaitsForApproval, &r
 			return nil
 		})

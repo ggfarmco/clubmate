@@ -116,7 +116,7 @@ func TestCardRoutesLongNoteAndLocalPick(t *testing.T) {
 	e := newTalkEnv(t)
 	note := strings.Repeat("я", 2000)
 	require.NoError(t, e.note(note, "analyst"))
-	id := gatePage(e.b.ID, e.c.Step, e.c.ID)
+	id := cardPage(e.c.ID)
 	ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: sdui.Params{paramCard: e.c.ID, "request": e.r.ID}, NodeID: id + "/backOpen", Action: actionBackOpen, Value: json.RawMessage(`{"open":true}`)}
 	res, err := e.a.cardPress(t.Context(), ev)
 	require.NoError(t, err)
@@ -134,7 +134,7 @@ func TestCardRoutesLongNoteAndLocalPick(t *testing.T) {
 	touch := sdui.ForEnv(live.Tree, sdui.Env{Idiom: "phone", Input: "touch", Width: "compact"}, nil)
 	decisions := findNodes(sc.Tree.Children[1], func(n sdui.Node) bool { return n.Type == "decision" })
 	require.Len(t, decisions, 1)
-	for _, key := range []string{"open", "cancel"} {
+	for _, key := range []string{"cancel"} {
 		link := decisions[0].Props[key].(sdui.DecisionLink)
 		_, ok := touch.Action(link.ID, link.Action)
 		require.True(t, ok, link.ID)
@@ -143,7 +143,7 @@ func TestCardRoutesLongNoteAndLocalPick(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, result.Nav)
 	}
-	for _, layout := range sc.Tree.Children {
+	for _, layout := range sc.Tree.Children[:2] {
 		notes := findNodes(layout, func(n sdui.Node) bool { return strings.HasSuffix(n.ID, notesNode) })
 		require.NotEmpty(t, notes)
 		require.Equal(t, note, notes[0].Props["value"])
@@ -169,7 +169,7 @@ func TestCardRoutesDiscussLocalAgent(t *testing.T) {
 			c, r := e.a.waitAtGate(t, b)
 			id, request := cardPage(c.ID), ""
 			if route == screenGate {
-				id, request = gatePage(b.ID, c.Step, c.ID), r.ID
+				request = r.ID
 			}
 			p := formParams(id, c.ID, request, formDiscuss)
 			sc := readCardForm(t, e.a, route, p)
@@ -264,8 +264,7 @@ func TestAGateWhoseResultHasScreenshotsTakesTheAnswer(t *testing.T) {
 	r, ok := e.a.openGateOf(testWS, c)
 	require.True(t, ok)
 	after := sdui.ImageRef{Path: "/r/after.png", Rel: "after.png"}
-	result := sdui.VStack(sdui.Text("Done"), sdui.Shots("agt_dev/result-1/shots", "agt_dev", []sdui.Shot{{After: after}, {Label: "List", Before: &after, After: after}}))
-	e.fx.ResultPage = &result
+	e.fx.Said = &StepResult{Changed: "Done", Shots: []sdui.Node{sdui.Shots("agt_dev/result-1/shots", "agt_dev", []sdui.Shot{{After: after}, {Label: "List", Before: &after, After: after}})}}
 	params := sdui.Params{paramCard: c.ID, "request": r.ID}
 	sc := readCardForm(t, e.a, screenGate, params)
 	require.Len(t, findNodes(sc.Tree.Children[1], func(n sdui.Node) bool { return n.Type == "shots" }), 1)

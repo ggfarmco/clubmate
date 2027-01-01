@@ -20,7 +20,7 @@ var (
 	errRevealTarget   = errors.New("invalid_params: give either card or page")
 	errRevealPage     = errors.New("invalid_params: page is not a Factory page id")
 
-	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|link|day|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal|move|server|day|daytalk|daytopic|daytidy|timeline|text|steps|spend):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
+	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|link|day|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal|move|server|day|daytalk|daytopic|daytidy|timeline|text|steps|details|spend):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
 )
 
 type revealArgs struct {
@@ -41,10 +41,7 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	case args.Card != "":
 		page = cardPage(args.Card)
 		if _, ok := a.store.card(cmd.WorkspaceID, args.Card); !ok {
-			page = a.cardTarget(cmd.WorkspaceID, args.Card)
-			if page == cardPage(args.Card) {
-				return nil, errCardNotFound
-			}
+			return nil, errCardNotFound
 		}
 	case !pageIDForm.MatchString(page) || len(page) > maxPageIDBytes:
 		return nil, errRevealPage

@@ -98,6 +98,7 @@ public enum Destination: Hashable, Codable, Sendable {
     public func sectionLine(workspace: String) -> String? {
         switch self {
         case .screen(ScreenRoute.doc, let params): "File · " + ((params["path"] ?? "") as NSString).lastPathComponent
+        case .screen(ScreenRoute.card, _): nil
         case .session, .run, .task, .askDoc, .screen: tab.map { $0.title + " · " + workspace }
         default: nil
         }

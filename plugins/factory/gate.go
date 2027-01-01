@@ -100,6 +100,7 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 			}
 			entries = pre
 		}
+		said := c.Now
 		s, _ := stepOf(b, c.Step)
 		if !m.Back && decidedGate(s) {
 			if gateApplies(*s.Gate, *c) {
@@ -114,6 +115,7 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 		if err != nil {
 			return err
 		}
+		c.keepNow(said, prep != nil)
 		entries = append(entries, e)
 		if e.Kind == entryMove {
 			opened = a.enterFinal(c, b, by, now, put)
@@ -132,6 +134,13 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 		a.pokeRisk(ws, c)
 	}
 	return c, stored, nil
+}
+
+// keepNow puts back the sentence of the step that ends here. A move clears it, and only the end of a step has a new one.
+func (c *Card) keepNow(said *NowLine, ended bool) {
+	if ended {
+		c.Now = said
+	}
 }
 
 func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args gateAnswerArgs) (any, error) {
@@ -513,6 +522,7 @@ func (v Verdict) ownStep(b Board, step string) Verdict {
 }
 
 func backTo(c *Card, b Board, step string, by Address) []Entry {
+	c.Now = nil
 	c.movedBy(by)
 	if c.Step == step {
 		c.State = stateQueued
@@ -537,6 +547,23 @@ func (a *app) dropGates(ws string, c Card, put func(Request) Request, now time.T
 func (a *app) waitingGate(ws string, c Card) (Request, bool) {
 	r, ok := a.openGateOf(ws, c)
 	return r, ok && !r.GivenBack && r.Step == c.Step
+}
+
+// acceptOf is the gate that the page of a card asks about. A live vote and a stuck card with a returned gate ask something else first, so there the gate shows only after the user chose to decide it.
+func (a *app) acceptOf(ws string, c Card) (Request, bool) {
+	chosen := ""
+	if a.visit != nil {
+		chosen = a.visit.Decides
+	}
+	r, waits := a.waitingGate(ws, c)
+	if c.State == stateWaitsForApproval || waits && chosen == r.ID && c.ballot != nil && c.live(c.ballot) {
+		return r, waits
+	}
+	r, ok := a.givenBackGate(ws, c)
+	if b, _ := a.store.board(ws, c.Board); ok && a.stuckCard(ws, b, c) {
+		return r, chosen == r.ID
+	}
+	return r, ok
 }
 
 func (a *app) gateByID(ws string, c Card, id string) (Request, error) {

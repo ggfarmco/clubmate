@@ -37,7 +37,7 @@ struct BoardNode: View {
                     if column.rail, !page.opened.contains(column.id) {
                         BoardRail(column: column, width: Self.railWidth) { page.opened.insert(column.id) }
                     } else {
-                        BoardColumn(column: column, position: page.anchor("column/" + column.id), selected: pad ? board.selected : nil, fold: column.rail ? { page.opened.remove(column.id) } : nil, open: open)
+                        BoardColumn(column: column, position: page.anchor("column/" + column.id), selected: pad ? board.selected : nil, fold: column.rail ? { page.opened.remove(column.id) } : nil, press: press)
                             .frame(width: max(columnWidth, 0))
                     }
                 }
@@ -52,6 +52,13 @@ struct BoardNode: View {
         .animation(.easeOut(duration: 0.2), value: page.opened)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.board.columns")
+    }
+
+    private var press: BoardPress {
+        BoardPress(card: open) { card, agent in
+            guard let action = node.string("agentAction") else { return open(card) }
+            context.run { await $0.fire(node, .named(action, .object(["card": .string(card.id), "run": .string(agent.run ?? "")]))) }
+        }
     }
 
     private func open(_ card: SDUIBoardCard) {
@@ -119,7 +126,7 @@ private struct BoardColumn: View {
     @Binding var position: String?
     let selected: String?
     let fold: (() -> Void)?
-    let open: (SDUIBoardCard) -> Void
+    let press: BoardPress
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -136,8 +143,7 @@ private struct BoardColumn: View {
                     ForEach(column.sections) { section in
                         if let group = section.group { BoardGroupHeader(group: group) }
                         ForEach(section.cards) { card in
-                            Button { open(card) } label: { BoardTile(card: card, selected: card.id == selected) }
-                                .buttonStyle(.plain)
+                            BoardTile(card: card, selected: card.id == selected, press: press)
                                 .id(card.id)
                                 .accessibilityIdentifier("sdui.board.card.\(card.id)")
                         }
@@ -217,101 +223,108 @@ private extension SDUIBoardColumn {
     }
 }
 
+/// What a press on each part of a tile opens.
+struct BoardPress {
+    let card: (SDUIBoardCard) -> Void
+    let agent: (SDUIBoardCard, SDUIBoardCard.Agent) -> Void
+}
+
 private struct BoardTile: View {
     let card: SDUIBoardCard
     let selected: Bool
+    let press: BoardPress
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     private var large: Bool { typeSize.isAccessibilitySize }
-    private var ink: Color { Color.tone(card.tone == .neutral ? nil : card.tone.rawValue) ?? .captionInk }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(card.lead ?? card.title)
+            Text(card.ask ?? card.title)
                 .font(.headline)
-                .foregroundStyle(card.lead == nil ? Color.primary : ink)
-                .lineLimit(large || card.lead != nil ? nil : 2)
-            if card.lead != nil {
-                numbered(Text(card.title))
+                .foregroundStyle(card.ask == nil ? Color.primary : Color.warningInk)
+                .lineLimit(large || card.ask != nil ? nil : 3)
+            if card.number != nil || card.epic != nil || card.stage != nil || card.agent != nil { meta }
+            if card.ask != nil {
+                Text(card.title)
                     .font(.subheadline)
                     .foregroundStyle(Color.captionInk)
                     .lineLimit(large ? nil : 2)
-            } else {
-                numbered(Text(card.state).foregroundStyle(ink))
-                    .font(.subheadline)
-                    .foregroundStyle(Color.captionInk)
+            }
+            if let stuck = card.stuck {
+                Text(stuck)
+                    .font(.footnote)
+                    .foregroundStyle(Color.dangerInk)
                     .wholeText()
-                if let fallback = card.fallback {
-                    TimelineView(.everyMinute) { timeline in
-                        Text(fallback.chip(now: timeline.date))
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
-                    }
+            }
+            if let below = card.below {
+                Text(below)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
-                }
+                    .lineLimit(large ? nil : 2)
             }
-            if !card.marks.isEmpty { quiet(card.marks.joined(separator: " · ")) }
-            if let note = card.note {
-                if card.live { live(note) } else { quiet(note) }
-            }
-            if who != nil || card.act != nil { foot }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(selected ? Color.selectedRow : Color.surface1, in: .rect(cornerRadius: 12))
         .contentShape(.rect(cornerRadius: 12))
+        .onTapGesture { press.card(card) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken())
         .accessibilityAddTraits(.isButton)
-    }
-
-    private func numbered(_ text: Text) -> Text {
-        card.number.map { Text("#\(String($0)) · \(text)") } ?? text
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(Color.captionInk)
-            .wholeText()
-    }
-
-    private func live(_ phrase: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Circle().fill(Color.success).frame(width: 7, height: 7)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-            Text(phrase).lineLimit(large ? 20 : 2, reservesSpace: !large)
+        .accessibilityAction { press.card(card) }
+        .accessibilityActions {
+            if let agent = card.agent, agent.run != nil {
+                Button("Open the session of \(agent.name)") { press.agent(card, agent) }
+            }
+            if let epic = card.epic {
+                Button("Open \(epic.label)") { navigation?.open(epic) }
+            }
         }
-        .font(.footnote)
-        .foregroundStyle(Color.primary)
     }
 
-    private var who: String? {
-        let words = [card.by, card.rule].compactMap(\.self)
-        return words.isEmpty ? nil : words.joined(separator: " · ")
-    }
-
-    private var foot: some View {
-        let layout = typeSize.sideBySideOrStacked(8)
+    private var meta: some View {
+        let layout = typeSize.sideBySideOrStacked(10)
         return layout {
-            if let who {
-                Text(who)
-                    .foregroundStyle(ink)
-                    .wholeText()
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let number = card.number {
+                    Text("#" + String(number))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.captionInk)
+                        .fixedSize()
+                }
+                if let epic = card.epic { EpicLink(epic: epic) }
             }
             if !large { Spacer(minLength: 0) }
-            if let act = card.act {
-                HStack(spacing: 6) {
-                    Text(act)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                }
-                .fixedSize()
+            if let stage = card.stage {
+                Text(stage).lineLimit(1)
+            } else if let agent = card.agent {
+                name(agent)
             }
         }
         .font(.subheadline)
+    }
+
+    @ViewBuilder private func name(_ agent: SDUIBoardCard.Agent) -> some View {
+        if agent.run == nil {
+            Text(agent.name)
+                .foregroundStyle(Color.captionInk)
+                .lineLimit(1)
+        } else {
+            Button { press.agent(card, agent) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "text.bubble").font(.footnote)
+                    Text(agent.name).lineLimit(1)
+                }
+                .foregroundStyle(Color.accent)
+                .padding(.vertical, 12)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -12)
+        }
     }
 }
 

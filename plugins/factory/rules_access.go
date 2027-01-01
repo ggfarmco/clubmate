@@ -98,7 +98,7 @@ var openedRight = map[string]string{
 	actionMoveOpen: contract.RightBoardAct, actionWaitOpen: contract.RightBoardAct, actionAttachOpen: contract.RightBoardAct,
 	actionBackOpen: contract.RightBoardAct, actionAskOpen: contract.RightBoardAct, actionDiscussOpen: contract.RightBoardAct,
 	actionNewCard: contract.RightBoardAct, actionToGate: contract.RightBoardAct, actionDocOpen: contract.RightBoardAct, actionDocWhy: contract.RightBoardAct,
-	actionReview: contract.RightWorkSee, actionReviewPick: contract.RightWorkSee, actionChanges: contract.RightWorkSee, actionAgents: contract.RightWorkSee,
+	actionReview: contract.RightWorkSee, actionReviewPick: contract.RightWorkSee, actionChanges: contract.RightWorkSee, actionReviewFile: contract.RightWorkSee, actionCardSession: contract.RightWorkSee, actionAgents: contract.RightWorkSee,
 	actionOpenSession: contract.RightWorkSee, actionRevealSession: contract.RightWorkSee, actionTalkChat: contract.RightWorkSee,
 	actionTalkOpen: contract.RightWorkSee, actionStepTimes: contract.RightWorkSee, actionNoteTranscript: contract.RightWorkSee,
 }
@@ -115,7 +115,7 @@ var (
 	watchMoves = map[string][]string{
 		kindBoard:   {"j", "k", "h", "l", keyReturn},
 		kindCard:    cardRowKeys,
-		kindGate:    {keyReturn},
+		kindDetails: cardRowKeys,
 		kindHowto:   {"j", "k", "down", "up", "shift+z", keyReturn},
 		kindJournal: {"j", "k", "down", "up", keyReturn, "h", "left", "right"},
 	}

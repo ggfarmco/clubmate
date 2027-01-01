@@ -25,7 +25,7 @@ func TestSendBackGoesToTheStepOfTheOpenDialog(t *testing.T) {
 			e := newScreenEnv(t)
 			b := e.board()
 			c, r := e.a.waitAtGate(t, b)
-			page := gatePage(b.ID, "architect", c.ID)
+			page := cardPage(c.ID)
 			params := sdui.Params{paramCard: c.ID, "request": r.ID}
 			sc, err := e.a.cardScene(t.Context(), testWS, screenGate, params, "")
 			require.NoError(t, err)

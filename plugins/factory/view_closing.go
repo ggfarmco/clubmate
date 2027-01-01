@@ -276,7 +276,7 @@ func needOrder(x, y Need) int {
 func (a *app) answeredPreview(ws, target string) (sdui.Node, bool) {
 	for _, n := range a.answeredNeeds(ws) {
 		c, ok := a.store.card(ws, n.ID)
-		if !ok || a.cardTarget(ws, c.ID) != target {
+		if !ok || cardPage(c.ID) != target {
 			continue
 		}
 		b, _ := a.store.board(ws, c.Board)

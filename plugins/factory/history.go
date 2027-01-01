@@ -211,6 +211,8 @@ func (a *app) pageName(ws, id string) string {
 		return nameText
 	case kindSteps:
 		return nameSteps
+	case kindDetails:
+		return nameDetails
 	case kindSpend:
 		return nameSpend
 	case kindDay:

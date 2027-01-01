@@ -142,9 +142,9 @@ func (a *app) spotRow(ws string, s waitSpot, mac bool) sdui.Item {
 }
 
 func (a *app) cardRow(ws string, c Card, text, icon, tone string, mac bool) sdui.Item {
-	item := sdui.Item{ID: a.cardTarget(ws, c.ID), Label: cardTitle(c), Caption: text, Icon: icon, Tone: tone}
+	item := sdui.Item{ID: cardPage(c.ID), Label: cardTitle(c), Caption: text, Icon: icon, Tone: tone}
 	if !mac {
-		item.Activity = a.pageActivity(ws, item.ID)
+		item.Activity = pageActivity(item.ID)
 		return item
 	}
 	now := sdui.GridNow{Text: text}
@@ -238,7 +238,7 @@ func (a *app) whyLines(ws string, waits []CardWait) []sdui.Node {
 	var out []sdui.Node
 	var said []string
 	for _, w := range waits {
-		if text := a.shortName(ws, w.By) + ": " + w.Why; w.Why != "" && !slices.Contains(said, text) {
+		if text := upperFirst(a.shortName(ws, w.By)) + ": " + w.Why; w.Why != "" && !slices.Contains(said, text) {
 			said = append(said, text)
 			out = append(out, sdui.MutedText(text))
 		}
@@ -583,33 +583,6 @@ func (a *app) waitLinks(ws string, cards map[string]bool) (linked []Card, ended 
 		}
 	}
 	return linked, ended
-}
-
-func (a *app) yesGoneNode(ws string, b Board, g YesGone, at time.Time) sdui.Node {
-	approval := "The approval"
-	if !g.Yes.IsZero() {
-		approval = a.yesOwner("Your approval", "The approval") + " at " + whenText(g.Yes, a.now())
-	}
-	nodes := []sdui.Node{
-		sdui.Markdown(fmt.Sprintf("**Sent back from %s to %s** · %s", titleOfStep(b, g.From), longStep(b, g.To), whenText(at, a.now()))),
-		sdui.Text(g.Why),
-		sdui.MutedText(fmt.Sprintf("%s was for merging after #%d, so it no longer counts.", approval, g.No)),
-	}
-	if route := mainRoute(b); slices.Contains(route, g.To) && slices.Contains(route, g.From) {
-		from, to := slices.Index(route, g.To)+1, slices.Index(route, g.From)
-		steps := make([]string, 0, len(route))
-		for i := from; i < to; i++ {
-			steps = append(steps, shortLabel(b, route[i]))
-		}
-		s, _ := stepOf(b, g.From)
-		decides := a.deciderName(ws, b, s) + " decides"
-		if decides == plainYou+" decides" {
-			decides = plainYou + " decide"
-		}
-		steps = append(steps, decides+" at "+titleOfStep(b, g.From))
-		nodes = append(nodes, sdui.MutedText("Next: "+strings.Join(steps, " → ")+"."))
-	}
-	return section(nodes...)
 }
 
 func (a *app) changedNode(c Card, step string) (sdui.Node, bool) {

@@ -1,6 +1,10 @@
 package main
 
-import "clubmate/plugins/internal/agentsapi"
+import (
+	"slices"
+
+	"clubmate/plugins/internal/agentsapi"
+)
 
 type councilKeyFacts struct {
 	Picks bool
@@ -142,12 +146,12 @@ type cardKeyFacts struct {
 	LeaveOut  bool
 	StuckAct  string
 
+	Gate    *gateKeyFacts // the gate that the page asks about
 	Answer  answerKeyFacts
 	AskDoc  string
 	Talk    talkKeyFacts
 	Review  reviewKeyFacts
 	Council councilKeyFacts
-	Parts   partsKeyFacts
 	Rows    bool
 	RowAt   bool
 }
@@ -213,11 +217,7 @@ func cardRowActions(f cardKeyFacts) []pageAction {
 		out = append(out, press("open the row", keyReturn))
 	}
 	free := f.Form == ""
-	if f.Council.Picks {
-		out = append(out, councilActions(f.Council, free)...)
-	} else {
-		out = append(out, partsActions(f.Parts, free)...)
-	}
+	out = append(out, councilActions(f.Council, free)...)
 	if f.Rows {
 		out = append(out, press("row", stepCombos...))
 	}
@@ -297,20 +297,29 @@ func threadActions(mac bool) []pageAction {
 	return []pageAction{press("thread", "t"), press("mention", "shift+2"), held("post to thread", keySend), newLineAction()}
 }
 
+// gateForm says that a form stands in the place of the buttons of a gate.
+func gateForm(kind string) bool {
+	return slices.Contains([]string{formAsk, formAskRun, formBack, formDiscuss}, kind)
+}
+
 func cardActions(f cardKeyFacts) []pageAction {
 	leave := closeActions(f.Form)
 	if !f.Mac {
 		leave = nil
-		if f.Form == formStop || f.Form == formAskRun || f.Form == formDiscuss {
+		if f.Form == formStop || gateForm(f.Form) {
 			leave = []pageAction{press(labelStop, "esc")}
 		}
 	}
-	if f.Form == formAskRun || f.Form == formDiscuss {
-		return joinActions(gateFormActions(f.Form, true), leave)
+	if gateForm(f.Form) {
+		return joinActions(gateFormActions(f.Form, f.Gate == nil || f.Gate.Picks || f.Form != formAsk), leave)
+	}
+	var gate []pageAction
+	if f.Gate != nil {
+		gate = gateActions(*f.Gate)
 	}
 	return joinActions(
-		cardFormActions(f), cardWaitsActions(f), f.Review.rows(), cardRowActions(f), cardStateActions(f),
-		talkActions(f.Talk), threadActions(f.Mac), f.Review.button(), cardOwnActions(f),
+		gate, cardFormActions(f), cardWaitsActions(f), f.Review.rows(), cardRowActions(f), cardStateActions(f),
+		talkActions(f.Talk), []pageAction{press("thread", "t", "shift+2").on("/threadOpen")}, f.Review.button(), cardOwnActions(f),
 		leave,
 	)
 }

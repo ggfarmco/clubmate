@@ -145,7 +145,7 @@ func (e *councilEnv) leadDone(c Card, n int) {
 		return held && len(e.startsOf("Architect"))+len(slices.DeleteFunc(e.fx.Delivered(), func(d Delivery) bool { return d.Run != e.startsOf("Architect")[0].Run })) == n
 	}, waitFor)
 	cl, _ := e.a.store.claim(testWS, c.ID)
-	_, err := stepDoneCommand(e.a, e.t.Context(), e.as(cl.Run), stepDoneArgs{Card: c.ID, Next: "dev", Notes: "the plan is ready"})
+	_, err := stepDoneCommand(e.a, e.t.Context(), e.as(cl.Run), stepDoneArgs{Card: c.ID, Next: "dev", Notes: "the plan is ready", briefArgs: briefArgs{Now: "The step is done."}})
 	require.NoError(e.t, err)
 }
 

@@ -25,7 +25,7 @@ func TestACardGoesOnWithItsStepWhenItsSessionIsHandedOff(t *testing.T) {
 	assert.Equal(t, dev.Worktree, next.Worktree)
 	testutil.Eventually(t, func() bool { return f.prompts("Go on from the place where the earlier session stopped") == 1 }, flowWait)
 	assert.Equal(t, "working", f.cardReply(card).Card.State)
-	require.Error(t, f.as(dev.ID, "factory.step-done", map[string]any{"card": card, "next": "qa", "notes": "From the closed session."}, nil))
+	require.Error(t, f.as(dev.ID, "factory.step-done", map[string]any{"card": card, "next": "qa", "now": "The step is done.", "notes": "From the closed session."}, nil))
 
 	f.stepDone(next.ID, card, "qa", "The login page is in login.go.")
 	f.nextSession(card, "qa")

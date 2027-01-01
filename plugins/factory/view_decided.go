@@ -95,7 +95,8 @@ func (a *app) decisionNodes(v *cardBlocks, id string, rows []decidedRow, path fu
 		}
 		v.stops = append(v.stops, stopMoreDecided)
 	}
-	v.decisions = []sdui.Node{section(sdui.StrongText(counted("Decisions", len(rows))), sdui.VStack(nodes...))}
+	v.decided = len(rows)
+	v.decisions = []sdui.Node{sdui.VStack(nodes...)}
 }
 
 func widestLead(rows []decidedRow) string {
@@ -185,9 +186,9 @@ func (r decidedRow) answerTitle() string {
 }
 
 func cursorPage(id string) string {
-	if kind, ref := pageOf(id); kind == kindCard {
+	if kind, ref := pageOf(id); kind == kindCard || kind == kindDetails {
 		base, _ := pageQuery(ref)
-		return cardPage(base)
+		return kind + ":" + base
 	}
 	return id
 }
@@ -196,8 +197,7 @@ func (a *app) blocksAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c 
 	ws := ev.WorkspaceID
 	switch ev.Action {
 	case actionMoreRows:
-		a.showMore(ws, id, strings.TrimSuffix(ev.NodeID, moreSuffix), c, mac)
-		return nil, nil
+		return nil, a.showMore(id, ev, mac)
 	case actionShowThread:
 		_, entry, ok := strings.Cut(ev.NodeID, decidedSuffix+threadSuffix)
 		if !ok {
@@ -208,30 +208,35 @@ func (a *app) blocksAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c 
 	return nil, errCardNotFound
 }
 
-func (a *app) showMore(ws, id, list string, c Card, mac bool) {
-	if list != id+filesSuffix {
-		return
+// showMore folds or unfolds what a page shows only the start of: the files of the change, or a part of a summary.
+func (a *app) showMore(id string, ev pluginsdk.UIEvent, mac bool) error {
+	if ev.NodeID == id+changedSuffix {
+		a.fold(ev.NodeID)
+		return nil
 	}
-	b, _ := a.store.board(ws, c.Board)
-	before := a.blocksOf(ws, id, b, c, false, mac).stops
-	a.fold(foldPage(list, mac))
-	if !mac {
-		return
+	row, err := stringValue(ev.Value)
+	if err != nil {
+		return err
 	}
-	next := stopMoreFiles
-	prefix := stopFile
-	for _, stop := range a.blocksOf(ws, id, b, c, false, mac).stops {
-		if strings.HasPrefix(stop, prefix) && !slices.Contains(before, stop) {
-			next = stop
-			break
-		}
-	}
-	a.moveCursor(ws, cursorPage(id), func(string) string { return next })
+	a.fold(summaryFold(id, row, mac))
+	return nil
 }
 
-func (a *app) pickedPaper(ws, id, node, path string) {
+// acceptDocs are the documents of the acceptance that the page of a card shows.
+func (a *app) acceptDocs(ctx context.Context, ws, id string, c Card) []shownDoc {
+	if kind, _ := pageOf(id); kind == kindDetails {
+		return nil
+	}
+	r, ok := a.acceptOf(ws, c)
+	if !ok {
+		return nil
+	}
+	return a.stepDocs(ctx, ws, c, r.Step)
+}
+
+func (a *app) pickedPaper(ctx context.Context, ws, id, node, path string) {
 	kind, ref := pageOf(id)
-	if kind != kindCard {
+	if kind != kindCard && kind != kindDetails {
 		return
 	}
 	base, _ := pageQuery(ref)
@@ -239,13 +244,15 @@ func (a *app) pickedPaper(ws, id, node, path string) {
 	if !ok {
 		return
 	}
-	id = cardNodes(ref)
+	if kind == kindCard {
+		id = cardNodes(ref)
+	}
 	prefix := stopPaper
 	if strings.HasPrefix(node, id+filesSuffix) {
 		prefix = stopFile
 	}
 	b, _ := a.store.board(ws, c.Board)
-	v := a.blocksOf(ws, id, b, c, false, true)
+	v := a.blocksOf(ws, id, b, c, a.acceptDocs(ctx, ws, id, c), false, true)
 	if i := slices.IndexFunc(v.stops, func(stop string) bool { return strings.HasPrefix(stop, prefix) && v.paths[stop] == path }); i >= 0 {
 		a.moveCursor(ws, cursorPage(id), func(string) string { return v.stops[i] })
 	}
@@ -278,10 +285,11 @@ func (s cardStops) next(step int) string {
 	return s.all[len(s.all)-1]
 }
 
-func (a *app) stopsOf(ws, id string, b Board, c Card, q map[string][]string) cardStops {
-	view := a.blocksOf(ws, id, b, c, url.Values(q).Get(queryAll) == allPlaces, true)
+func (a *app) stopsOf(ctx context.Context, ws, id string, b Board, c Card, q map[string][]string) cardStops {
+	view := a.blocksOf(ws, id, b, c, a.acceptDocs(ctx, ws, id, c), url.Values(q).Get(queryAll) == allPlaces, true)
 	out := cardStops{view: view}
-	if op := a.opinionsOf(ws, id, b, c, true); len(op.picks) > 0 {
+	if kind, _ := pageOf(id); kind != kindDetails {
+		op := a.opinionsOf(ws, id, b, c, true)
 		out.all, out.at = op.picks, op.at
 	} else if parts, ok := a.partsNode(ws, id, b, c, q, true); ok {
 		out.all, out.at = parts.picks, parts.at
@@ -296,7 +304,10 @@ func (a *app) stopsOf(ws, id string, b Board, c Card, q map[string][]string) car
 func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string) (out any, handled bool, err error) {
 	ws := ev.WorkspaceID
 	b, _ := a.store.board(ws, c.Board)
-	s := a.stopsOf(ws, id, b, c, q)
+	s := a.stopsOf(ctx, ws, id, b, c, q)
+	if kind, _ := pageOf(id); kind == kindDetails {
+		s.all = openStops(s.all, anyValues(ev.State), url.Values(q).Get(queryOpen))
+	}
 	if len(s.all) == 0 {
 		return nil, false, nil
 	}
@@ -313,8 +324,6 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 		return nil, false, nil
 	}
 	switch {
-	case s.at == stopMoreFiles:
-		a.showMore(ws, id, id+filesSuffix, c, true)
 	case s.at == stopMoreDecided || strings.HasPrefix(s.at, stopDecided):
 		// Return on a local list goes through the same binding as a click.
 		return nil, true, nil

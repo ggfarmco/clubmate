@@ -85,6 +85,9 @@ func moveCard(c *Card, b Board, to string, by Address, why string) (Entry, error
 		c.Loops[key]++
 	}
 	enter(c, b, to)
+	if m.Back {
+		c.Now = nil
+	}
 	c.movedBy(by)
 	return e, nil
 }
@@ -182,6 +185,7 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 		a.dropGates(ws, *c, put, now, markMovedByHand)
 		was := final(*c)
 		enter(c, b, args.Step)
+		c.Now = nil
 		c.movedBy(actorOf(ctx))
 		c.StepEndedRun = movedByHandRun
 		enterFinalByHand(c, b)

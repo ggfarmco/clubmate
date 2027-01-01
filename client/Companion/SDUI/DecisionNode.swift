@@ -132,7 +132,7 @@ struct DecisionPage: View {
 
     private var pad: Bool { PadLayout.on(sizeClass) }
     /// A page of the iPad takes the whole width; a request that comes over the work keeps its column.
-    private var wide: Bool { pad && decision.page }
+    private var wide: Bool { pad && decision.page && context.layout != .card }
     private var takes: Bool { desk?.takes != false }
     private var typing: Bool { desk?.typingIn != nil }
     private var commands: [String] {

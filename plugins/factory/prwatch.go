@@ -514,6 +514,9 @@ func (a *app) updatePR(ctx context.Context, ws string, c Card, set func(*Card, *
 		set(cur, cur.PR)
 		return nil
 	})
+	if err == nil {
+		a.keepFiles(ws, c.ID)
+	}
 	return ignoreNoChange(err)
 }
 

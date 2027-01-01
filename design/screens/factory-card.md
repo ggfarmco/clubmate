@@ -1,32 +1,54 @@
-# Factory card, its gate and Timeline, iPhone and iPad
+# Factory card, its Details and Timeline, iPhone and iPad
 
-Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/factory.md` § Screen.
+Source: `plugins/factory/{view_card_page,view_card_accept,view_card_details,view_card_menu}.go`, `view_attach.go`, `changes.go`; `client/Companion/SDUI/{CardNodes,DecisionNode,DecisionFoot,PageFoot,PageFrame}.swift`; `docs/factory.md` § Screen, `docs/shortcuts.md`. Design: `design/features/factory-card-simple/`.
 
 | Today | Place |
 |---|---|
-| Number, state, title, board | header and scrolling title. The tab bar stays hidden on the card and gate |
-| Description: its first paragraph, at most 3 lines, with an arrow; a tap opens the full text with Accept when. Only Accept when is there: the row says "Accept when". No text and no conditions: no row | under the title; under the question or the reason while the card needs you or is stuck |
-| Review changes: opens the page Review changes (`factory.changes`) on the device, while the folder of the card's own worktree is on the disk. Never "Open ‹editor›" for such a card | ••• |
-| **A landed part or card whose folder is gone**: no "Review changes" on iPhone and iPad; on the Mac the button opens the editor, as R does | ••• |
-| Open in Agents, Timeline | ••• |
+| "#‹n›", "Epic #‹n›" (a link), under it the state and the name of the board; ••• | bar, at the left. The tab bar stays hidden on the card |
+| Title, whole. Under it What, Why and How, each at most 160 characters. A card without them: the first paragraph of its text, at most 3 lines, with an arrow; a tap opens the full text with Accept when. Only Accept when is there: the row says "Accept when". No text and no conditions: no row | page |
+| Stages: one for each column of the board with a step, without Done: passed, skipped, now, ahead, "Round ‹n›" under the stage of now after a way back. At most as many in a row as fit; nine stages take two rows on iPhone | page |
+| One sentence of now | page |
+| The agent with "Open session ↗": the whole row opens the session, also a closed one that can be read. Plain text with no session or with no right | page |
+| Documents: the newest ones of the card; a tap opens the copy of Clubmate | page |
+| Question: "‹agent› asks" with Open session, options, Other, Next, Send, Ask in a doc | one card at the top of the page, with its buttons. Typing in Other enables Send. The answer goes to the question shown when typing started |
+| Doc states: Undo and Send now for 5 s, Ask again, Answer here | the same card |
+| Stuck: the reason, Try again, Take it by hand, To the Analyst, Move; with a branch that is gone also Another branch or Branches | one card at the top of the page |
+| An acceptance: the question, until when and who decides after that, then title, What, Why, How, What changed, Not done, After the merge, the pictures, Documents | page |
+| Discuss or Open discussion, Review, and the button that approves | bottom, Liquid Glass; the page goes on under it. At the largest text one under the other, the main one first. On iPad Discuss and Review stand at the left and the main one at the right, in the width of the page |
+| An open form (Discuss, Send back, Ask in thread) takes the place of these buttons. Send back shows all return steps. Picking one keeps the reason. The discussion note fills the field only for the revision that opened the form | bottom |
+| Review at an acceptance: the document that the gate asks about, or the page Review changes for the code. No button with neither | bottom |
+| "‹n› files · +‹a› −‹b›" opens the list in its place: 8 files, then "Show ‹n› more files"; name, folder, lines, New, Deleted or Renamed. At an acceptance a tap opens the page Review changes at that file | beside What changed |
+| "‹n› cards wait here", oldest first; a row opens that card | last on the page of an acceptance, only when more than one waits |
+| The approval that a model made: who, when, Take it back or Revert | page |
+| Done: "Merged into ‹branch›" with time and commit, What changed with the count of files, Not done, After the merge | in place of What, Why and How; a card whose last step told no result keeps them, or the first paragraph, above |
+| Opinions, votes, the pull request, what the card waits for and who waits for it | page, only when there is one |
+| Question to a person, Take back, "Waits for ‹name›", the list after @ and the line over the field: as on the Mac, `factory-card-mac.md` | page, thread field |
+| Move on a part: only while its step waits for you ("The ‹step› step is yours…") and no agent asks. The form has the steps of the part without Done; the landing is there only when an agent can land the part | question block; key S |
+| Attach (search wiki pages, cards and tasks), Copy link (not on a part) | ••• |
+| Details, Send back, Ask in thread, Open session, Review changes | ••• |
+| Review changes: opens the page Review changes (`factory.changes`), while the folder of the card's own worktree is on the disk. **A landed part or card whose folder is gone** has none on iPhone and iPad; on the Mac the entry opens the editor, as R does | ••• |
 | Move, Edit, Priority, Wait for a card | ••• |
 | Move → Why (optional) | The focused field and caret stay above the keyboard when the connection notice appears, changes height or disappears. Offline, Move is disabled. Reconnecting keeps the draft until the user presses Move. |
 | Save refuses an old edit or wait list and leaves the draft on the device | Edit and Change |
-| Attach (search wiki pages, cards and tasks), Copy link (not on a part) | ••• |
 | Revert, Won't do; Leave out on a part (a part has no Priority or Won't do, and no Move here); Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
-| Move on a part: only while its step waits for you ("The ‹step› step is yours…") and no agent asks. The form has the steps of the part without Done; the landing is there only when an agent can land the part | question block; key S |
-| Question: options, Other, Next, Send, Ask in a doc | body. Typing in Other enables Send. The answer goes to the question shown when typing started. |
-| Open card or Cancel in Send back | The gate handles both links. Cancel returns to the same gate. |
-| Gate: Open to approve, Discuss / Open discussion, Send back | body and gate page |
-| Send back shows all return steps. Picking one keeps the reason. The discussion note fills the field only for the revision that opened the form | gate page |
-| Doc states: Undo and Send now for 5 s, Ask again, Answer here | body |
-| Documents, Decisions, Description, route and time (All steps), thread field | At 1116 pt of page width, the steps, Timeline, Documents, Decisions and Description scroll separately in a 320 pt column on the right. Smaller windows and accessibility text keep one column. A row that opens a page has an arrow. The thread field stays at the bottom. For an open question, iPhone replaces the field with answer controls. iPad keeps both. The arrow sends only the thread comment |
-| One row Timeline, under the row of the steps | body |
-| About this card: the facts of a part; not there without facts | bottom |
-| Thread on the card: Show all on a long post; Documents: Show N more files / Show all files and versions | body |
-| Opinions, Parts, Attached to (a tap opens the place, its menu has Detach), the pull request block | body, only when there is one |
-| Questions to people, Take back, "Waits for ‹name›", the list after @ and the line over the field: as on the Mac, `factory-card-mac.md` | body, thread field |
-| Timeline: All entries / Moves only, Show earlier / Show later, Ask / Ask again / Ask someone else | page |
+| Review changes page: the count of files and lines, then the whole diff as one text; "No changes"; the diff could not be read; only the beginning is shown | page |
+| iPad keys of an acceptance: A, B, C, Q, V, R; the keys of the card as on the Mac. No key is printed | card |
+
+## Details
+
+One card of rows that open in place. Each device keeps which ones are open. A group with nothing in it is not there.
+
+| Today | Place |
+|---|---|
+| "Details", "#‹n›", state, Epic; the title of the card | bar, top of the page |
+| Parts; on a part About this card with Lines, Builds on, Needed by, Files | first |
+| Decisions: a row opens the question, the answer, the reason, what was rejected | row with the count |
+| Thread: the field Write to thread and the newest posts; Show all on a long post; Ask, Ask again, Ask someone else | row with the count |
+| Timeline: the newest entries; All entries / Moves only, Show earlier / Show later open the page Timeline | row with the count |
+| All steps: times, spend, the sessions of each step; Make this gate apply; On the board | row with the count of steps and the time |
+| Description with Accept when | row |
+| Attached to (a tap opens the place, its menu has Detach) | row with the count |
+| All files and versions: each document with its versions, and what came of it | row with the count |
 
 ## Reading decisions offline
 
@@ -39,9 +61,9 @@ On iPhone and iPad a restored comment in Write to thread keeps that card in fron
 
 ## For a person who is not the owner
 
-The same as on the Mac: `factory-card-mac.md` § For a person who is not the owner. The decision page of another person's gate has no buttons at the bottom; Ask in thread stays in the page.
+The same as on the Mac: `factory-card-mac.md` § For a person who is not the owner. The card at another person's gate has no buttons at the bottom; Ask in thread stays in •••.
 
 - Write to thread: @ opens the list of people and agents; the lines under it say who gets a notification.
 - "Make this gate apply" has the usual margin of the page on iPhone and iPad.
-- Attach and Detach are only there for the owner; Open to approve only for a person who may decide that gate.
+- Attach and Detach are only there for the owner; the button that approves only for a person who may decide that gate.
 - A card that a person took by hand: "‹name› took this card by hand and moves it when it is done."

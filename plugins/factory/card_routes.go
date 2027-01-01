@@ -24,16 +24,15 @@ var errGateChanged = errors.New("This decision has changed. Read it again before
 // Only the client keeps these selections. Each read and press starts from
 // its own params. Text fields travel on submit, never in the address.
 type cardVisit struct {
-	Forms       map[string]pageForm `json:"forms,omitempty"`
-	Folds       map[string]bool     `json:"folds,omitempty"`
-	Cursors     map[string]string   `json:"cursors,omitempty"`
-	Answered    []string            `json:"answered,omitempty"`
-	First       string              `json:"-"`
-	nav         *sdui.Nav
-	state       map[string]sdui.StateDef
-	seen, end   string
-	docRevision string
-	rev         int
+	Forms     map[string]pageForm `json:"forms,omitempty"`
+	Folds     map[string]bool     `json:"folds,omitempty"`
+	Cursors   map[string]string   `json:"cursors,omitempty"`
+	Answered  []string            `json:"answered,omitempty"`
+	Decides   string              `json:"decides,omitempty"`
+	nav       *sdui.Nav
+	state     map[string]sdui.StateDef
+	seen, end string
+	rev       int
 }
 
 func (v *cardVisit) openStepDoc(card, path string) {
@@ -69,6 +68,7 @@ func (a *app) addCardRoutes(h *pluginsdk.Host) {
 	h.Route(screenChanges, a.changesScreen)
 	for _, r := range []string{screenCard, screenGate} {
 		h.On(r, actionChanges, a.changesPress)
+		h.On(r, actionReviewFile, a.changesPress)
 	}
 	h.On(screenDoc, "comment", a.cardPress)
 	h.On(screenDoc, "note", a.cardPress)
@@ -140,22 +140,8 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params, pe
 		}
 		s.id = factoryapi.WithSession(s.id, p["session"])
 	case screenGate:
-		r, ok := s.store.request(ws, p["request"])
-		if !ok || r.Card != card || r.Kind != requestGate {
-			return cardScene{}, pluginsdk.ErrGone
-		}
-		b, ok := s.store.board(ws, c.Board)
-		if !ok {
-			return cardScene{}, pluginsdk.ErrGone
-		}
-		if live, ok := s.openGateOf(ws, c); ok && live.Step == r.Step && live.ID != r.ID {
-			return cardScene{}, pluginsdk.ErrGone
-		}
-		s.id = gatePage(b.ID, r.Step, card)
-		end := s.endOf(ws, b, c)
-		v.end, v.rev = end.mark(), r.noteRev()
-		v.First = p["first"]
-		v.seen = gateStamp(b, s.asStored(ws, c), r, v.end)
+		// An old link names a request. The card shows what is open now, and a press carries the stamp of that.
+		s.id = cardPage(card)
 	case screenDoc:
 		if isPaper(p["doc"]) {
 			if s.me == nil {
@@ -175,7 +161,20 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params, pe
 	default:
 		return cardScene{}, errNoPage
 	}
+	s.stamp(c)
 	return s, nil
+}
+
+// stamp keeps what this page shows of the open gate. A press that carries another stamp is refused, so an old page never answers a new round.
+func (s cardScene) stamp(c Card) {
+	r, ok := s.acceptOf(s.ws, c)
+	b, found := s.store.board(s.ws, c.Board)
+	if !ok || !found {
+		return
+	}
+	v, end := s.visit, s.endOf(s.ws, b, c)
+	v.end, v.rev = end.mark(), r.noteRev()
+	v.seen = gateStamp(b, s.asStored(s.ws, c), r, v.end)
 }
 
 func gateStamp(b Board, c Card, r Request, end string) string {
@@ -202,15 +201,15 @@ func (a *app) cardScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		page := func() sdui.Node {
 			switch kind {
 			case kindCard:
-				return s.cardView(s.ws, ref, mac)
+				return s.cardView(ctx, s.ws, ref, mac)
 			case kindTimeline:
 				return s.timelineView(s.ws, s.id, ref, mac)
 			case kindSteps:
 				return s.stepsView(s.ws, s.id, ref, mac)
 			case kindText:
 				return s.cardTextView(s.ws, s.id, ref, mac)
-			case kindGate:
-				return s.gateView(ctx, s.ws, ref, mac)
+			case kindDetails:
+				return s.detailsView(s.ws, s.id, ref, mac)
 			case kindDoc:
 				return s.docView(s.ws, s.id, mac)
 			case pageNeeds:
@@ -386,7 +385,7 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	if tail, ok := strings.CutPrefix(node, seenPrefix); ok {
 		seen, id, ok := strings.Cut(tail, "/")
 		if !ok || seen != s.visit.seen || ev.Seen != "" && ev.Seen != seen {
-			return sdui.Result{}, errGateChanged
+			return sdui.Result{}, s.gateMoved(s.ws, node)
 		}
 		ev.Seen, node = seen, id
 	}
@@ -469,8 +468,8 @@ func (s cardScene) press(ctx context.Context, ev pluginsdk.UIEvent, kind, ref st
 		return s.stepsAct(ctx, ev, s.id, ref, mac)
 	case kindText:
 		return s.cardTextAct(ctx, ev, s.id, ref, mac)
-	case kindGate:
-		return s.gateAct(ctx, ev, s.id, ref, mac)
+	case kindDetails:
+		return s.detailsAct(ctx, ev, s.id, ref, mac)
 	case kindDoc:
 		return s.docAct(ctx, ev, s.id, mac)
 	case pageNeeds:
@@ -501,6 +500,7 @@ var cardEvents = []string{
 	actionBackOpen,
 	actionBranchesOpen,
 	actionBringBack,
+	actionCardSession,
 	actionChooseBranch,
 	actionClose,
 	actionCloseForm,
@@ -513,12 +513,12 @@ var cardEvents = []string{
 	actionDocReopen,
 	actionDocSendNow,
 	actionDocUndo,
+	actionDetailsOpen,
 	actionDocWhy,
 	actionEachBoard,
 	actionEditOpen,
 	actionEntry,
 	actionGateApply,
-	actionGateCard,
 	actionGiveBack,
 	actionKeep,
 	actionKey,
@@ -565,6 +565,7 @@ var cardEvents = []string{
 	actionTalkChat,
 	actionTalkOpen,
 	actionTimelineMoves,
+	actionThreadOpen,
 	actionTimelineOpen,
 	actionToGate,
 	actionTryAgain,
@@ -606,6 +607,8 @@ func (v *cardVisit) follow(a *app, ws string, out any) (err error) {
 		case map[string]any:
 			if page, _ := open["page"].(string); page != "" {
 				err = v.open(a, ws, page, true)
+			} else if run, _ := open["session"].(string); run != "" {
+				v.nav = navTo(place{screenSession, sdui.Params{"session": run}})
 			}
 		}
 	}

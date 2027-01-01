@@ -89,7 +89,7 @@ func TestCardWaitsForItsQuestionDoc(t *testing.T) {
 
 	e.askEv(c, run, execAsks, agentsapi.AskWaitWaits, since)
 	state(stateAsksYou)
-	args := stepDoneArgs{Card: c.ID, Next: "qa", Notes: "Built it."}
+	args := stepDoneArgs{Card: c.ID, Next: "qa", Notes: "Built it.", briefArgs: briefArgs{Now: "The step is done."}}
 	cmd := agentCmd(args)
 	cmd.Caller = "agt_" + run
 	_, err = stepDoneCommand(e.a, t.Context(), cmd, args)

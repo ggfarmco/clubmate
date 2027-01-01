@@ -54,7 +54,7 @@ func TestABigCardIsBuiltInPartsAndLandsOnce(t *testing.T) {
 	cut := func(key string, lines int, after ...string) map[string]any {
 		return map[string]any{"key": key, "title": "Part " + key, "text": "Build " + key + ".", "files": []string{key + ".go"}, "after": after, "lines": lines}
 	}
-	require.NoError(t, f.as(architect.ID, "factory.step-done", map[string]any{"card": card, "next": "dev", "notes": "Four parts.", "parts": []map[string]any{
+	require.NoError(t, f.as(architect.ID, "factory.step-done", map[string]any{"card": card, "next": "dev", "now": "The plan is ready.", "notes": "Four parts.", "parts": []map[string]any{
 		cut("a", 900), cut("b", 1200, "a"), cut("c", 1400, "a"), cut("d", 800, "b"),
 	}}, nil))
 

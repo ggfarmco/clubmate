@@ -80,6 +80,8 @@ type decidedRow struct {
 
 type documentRow struct {
 	Version dossier.Version
+	Kind    string
+	Title   string
 	Label   string
 	Caption string
 	Came    string
@@ -87,12 +89,6 @@ type documentRow struct {
 	Words   string
 	Loose   bool
 	Newest  bool
-}
-
-type documentRows struct {
-	Short []documentRow
-	All   []documentRow
-	More  string
 }
 
 type versionFate struct {
@@ -724,7 +720,7 @@ func (f decidedFacts) paper(s versionSpot, fate versionFate) documentRow {
 		timed += " " + f.when(fate.At)
 	}
 	return documentRow{
-		Version: v, Label: versionName(s), Caption: joinRow(f.folderOf(s.doc), made, f.when(v.At)), Came: came, Fate: timed, Words: fate.Words, Loose: !s.doc.Named(),
+		Version: v, Kind: s.doc.Kind, Title: cmp.Or(v.Title, s.doc.Name), Label: versionName(s), Caption: joinRow(f.folderOf(s.doc), made, f.when(v.At)), Came: came, Fate: timed, Words: fate.Words, Loose: !s.doc.Named(),
 	}
 }
 
@@ -759,7 +755,7 @@ func versionName(s versionSpot) string {
 	return joinRow(label, s.doc.Name)
 }
 
-func documentRowsOf(f decidedFacts) documentRows {
+func documentRowsOf(f decidedFacts) []documentRow {
 	docs := slices.DeleteFunc(slices.Clone(f.Dossier.Documents), func(d dossier.Document) bool { return len(d.Versions) == 0 })
 	slices.SortStableFunc(docs, func(x, y dossier.Document) int {
 		mine, _ := x.Newest()
@@ -781,27 +777,13 @@ func documentRowsOf(f decidedFacts) documentRows {
 		}
 	}
 	fates := f.fates()
-	var out documentRows
-	old := 0
-	for i, d := range slices.Concat(named, loose) {
+	var out []documentRow
+	for _, d := range slices.Concat(named, loose) {
 		for n := len(d.Versions) - 1; n >= 0; n-- {
 			row := f.paper(versionSpot{doc: d, n: n}, fates[d.Versions[n].ID])
 			row.Newest = n == len(d.Versions)-1
-			out.All = append(out.All, row)
-			if row.Newest && i < mostDocuments {
-				out.Short = append(out.Short, row)
-			}
+			out = append(out, row)
 		}
-		old += len(d.Versions) - 1
-	}
-	hidden := len(named) + len(loose) - len(out.Short)
-	switch {
-	case hidden > 0 && old > 0:
-		out.More = "Show all files and versions"
-	case hidden > 0:
-		out.More = "Show " + countNoun(hidden, "more file")
-	case old > 0:
-		out.More = "Show " + countNoun(old, "earlier version")
 	}
 	return out
 }

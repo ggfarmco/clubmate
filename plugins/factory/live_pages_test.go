@@ -95,16 +95,16 @@ func TestTwoCardClientsPostToTheirOwnRoute(t *testing.T) {
 	open := func(client *testutil.ScreenClient, title string) *testutil.OpenScreen {
 		var c cardView
 		require.NoError(t, f.user("factory.card-add", map[string]any{"board": board.ID, "title": title}, &c))
-		sc, err := client.Open(t.Context(), f.ws, "factory.card", sdui.Params{"card": c.ID})
+		sc, err := client.Open(t.Context(), f.ws, "factory.card", sdui.Params{"card": c.ID, "view": "details"})
 		require.NoError(t, err)
-		require.Contains(t, string(sc.Tree()), title)
+		require.Contains(t, string(sc.Tree()), c.ID)
 		return sc
 	}
 	mac, phone := f.h.ScreenClient(t), f.h.ScreenClient(t)
 	mac.Env = sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}
 	a, b := open(mac, "First card"), open(phone, "Second card")
 	post := func(client *testutil.ScreenClient, page *testutil.OpenScreen, prefix, request, word string) {
-		id := prefix + "card:" + page.Asked.Params["card"] + "/post"
+		id := prefix + "details:" + page.Asked.Params["card"] + "/post"
 		raw, err := json.Marshal(map[string]string{id + "/text": word})
 		require.NoError(t, err)
 		act := contract.ScreenAct{Workspace: f.ws, Route: "factory.card", Params: page.Asked.Params, Node: id + "/send", Action: "post", RequestID: request, Value: raw}

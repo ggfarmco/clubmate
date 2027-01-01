@@ -187,7 +187,7 @@ func pageOf(id string) (kind, ref string) {
 		return kindDay, ref
 	}
 	switch kind {
-	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindDay, kindDayTalk, kindDayTopic, kindDayTidy, kindTimeline, kindText, kindSteps, kindSpend:
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindDay, kindDayTalk, kindDayTopic, kindDayTidy, kindTimeline, kindText, kindSteps, kindDetails, kindSpend:
 		return kind, ref
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")
@@ -231,39 +231,8 @@ func blockedPage(board string) string {
 	return boardPage(board) + "?" + atParam + "=" + columnBlocked
 }
 
-func gatePage(board, step, card string) string {
-	id := kindGate + ":" + board + ":" + step
-	if card != "" {
-		id += "?card=" + card
-	}
-	return id
-}
-
 func pageActivity(id string) string {
 	return factorySection + ":" + pageLocal + id
-}
-
-// pageActivity is the address that a client opens by itself. A client knows a gate by its request, and only the plugin finds the request of a step.
-func (a *app) pageActivity(ws, id string) string {
-	if kind, _ := pageOf(id); kind != kindGate {
-		return pageActivity(id)
-	}
-	at, ok := a.routeOf(ws, id)
-	switch {
-	case !ok:
-		return pageActivity(id)
-	case at.Route == screenCard:
-		return pageActivity(cardPage(at.Params[paramCard]))
-	case at.Route != screenGate:
-		return pageActivity(id)
-	}
-	q := url.Values{}
-	for k, v := range at.Params {
-		if k != "request" {
-			q.Set(k, v)
-		}
-	}
-	return pageActivity(kindGate + ":" + at.Params["request"] + "?" + q.Encode())
 }
 
 func viewSlot(id string) string {
@@ -276,37 +245,6 @@ func openPage(id string) map[string]any {
 
 func replacePage(id string) map[string]any {
 	return map[string]any{"open": map[string]any{"page": id, "replace": true}}
-}
-
-func (a *app) pageTree(ctx context.Context, ws, id string) sdui.Node {
-	return a.pageTreeFor(ctx, ws, id, false)
-}
-
-// oldPage is a page that still lives on a slot: its id, and whether the Mac or a phone draws it.
-type oldPage struct {
-	ws, id, ref string
-	mac         bool
-}
-
-// family is one kind of old page. Its entry stands in the file that draws it and goes when the kind gets its route.
-type family struct {
-	view func(a *app, ctx context.Context, p oldPage) sdui.Node
-	act  func(a *app, ctx context.Context, ev pluginsdk.UIEvent, p oldPage) (any, error)
-}
-
-var families = map[string]family{}
-
-func familyOf(ws, id string, mac bool) (family, oldPage) {
-	kind, ref := pageOf(id)
-	return families[kind], oldPage{ws: ws, id: id, ref: ref, mac: mac}
-}
-
-func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Node {
-	f, p := familyOf(ws, id, mac)
-	if f.view == nil {
-		return sdui.Empty(textGone)
-	}
-	return f.view(a, ctx, p)
 }
 
 func pageKeys(id string, actions []pageAction, child sdui.Node) sdui.Node {
@@ -503,7 +441,7 @@ func (a *app) flush(ctx context.Context, ws string) {
 	a.publishPages(ctx, ws)
 }
 
-func (s scope) ofAny(oldPage) bool { return len(s.cards) > 0 || len(s.boards) > 0 }
+func (s scope) ofAny() bool { return len(s.cards) > 0 || len(s.boards) > 0 }
 
 func (a *app) renderHome(ctx context.Context, ws string) {
 	raw, err := json.Marshal(a.homeTree(ws))
@@ -617,7 +555,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 			return out, err
 		}
 		if mac {
-			a.pickedPaper(ev.WorkspaceID, id, ev.NodeID, path)
+			a.pickedPaper(ctx, ev.WorkspaceID, id, ev.NodeID, path)
 		}
 		return nil, a.openDoc(ctx, ev, cmp.Or(ev.Params[paramCard], a.pickedNeedCard(ev.WorkspaceID, id)), path, mac)
 	case actionOpenCard:
@@ -625,7 +563,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		if err != nil {
 			return nil, err
 		}
-		return a.show(ctx, ev.WorkspaceID, a.cardTarget(ev.WorkspaceID, card), mac)
+		return a.show(ctx, ev.WorkspaceID, cardPage(card), mac)
 	}
 	board := viewBoard(id)
 	switch {
@@ -640,9 +578,6 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 			}
 		}
 	}
-	if f, p := familyOf(ev.WorkspaceID, id, mac); f.act != nil {
-		return f.act(a, ctx, ev, p)
-	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }
 
@@ -654,7 +589,7 @@ func (a *app) openSession(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (
 	if err != nil {
 		return nil, err
 	}
-	return a.exec.OpenSession(ctx, run, !mac || ev.Action == actionOpenSession)
+	return a.exec.OpenSession(ctx, run, !mac || ev.Action == actionOpenSession || ev.By.RemoteApp())
 }
 
 func (a *app) openTimes(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
@@ -669,7 +604,7 @@ func (a *app) openTimes(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 	if !ok || session == "" {
 		return nil, errUnknownRun
 	}
-	return a.exec.OpenTimes(ctx, ev.WorkspaceID, session, !mac)
+	return a.exec.OpenTimes(ctx, ev.WorkspaceID, session, !mac || ev.By.RemoteApp())
 }
 
 func (a *app) openStep(ctx context.Context, ev pluginsdk.UIEvent, page string, mac bool) (any, error) {

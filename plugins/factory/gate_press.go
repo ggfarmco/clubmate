@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"clubmate/pkg/cmdid"
@@ -14,108 +13,77 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
-// gatePress is one press on the page of an open gate. gateAct makes it only after the page still shows this card and this request.
+// gatePress is one press on the open gate of a card. gateAct makes it only for the request that is open now.
 type gatePress struct {
 	*app
-	ev      pluginsdk.UIEvent
-	ws, id  string
-	request string
-	b       Board
-	s       Step
-	c       Card
-	mac     bool
+	ev  pluginsdk.UIEvent
+	ws  string
+	id  string
+	r   Request
+	b   Board
+	s   Step
+	c   Card
+	mac bool
 }
 
 type gateHandler func(p gatePress, ctx context.Context) (any, error)
 
 func gateHandlers() map[string]gateHandler {
 	return map[string]gateHandler{
-		actionApprove:     gatePress.approve,
-		actionAsk:         gatePress.ask,
-		actionSendBack:    gatePress.sendBack,
-		actionDiscussOpen: gatePress.discuss,
-		actionDiscuss:     gatePress.discuss,
-		actionTalkOpen:    gatePress.discuss,
-		actionAskAgain:    gatePress.askRun,
-		actionAskOther:    gatePress.askRun,
-		actionAskRun:      gatePress.askRun,
-		actionAllTalk:     gatePress.allTalk,
-		actionAskOpen:     gatePress.openAsk,
-		actionBackOpen:    gatePress.openBack,
-		actionMoreRows:    gatePress.moreRows,
-		actionCloseForm:   gatePress.closeForm,
-		actionEntry:       gatePress.entry,
-		actionGateCard:    gatePress.openCard,
-		actionPersonBack:  gatePress.backFromPerson,
-		actionStepDoc:     gatePress.stepDoc,
-		actionSeatOpen:    gatePress.seat,
-		actionSeatAct:     gatePress.seat,
-		actionWithout:     gatePress.without,
-		actionReview:      gatePress.review,
-		actionReviewPick:  gatePress.reviewPick,
+		actionApprove:  gatePress.approve,
+		actionAsk:      gatePress.ask,
+		actionSendBack: gatePress.sendBack,
+		actionAskOpen:  gatePress.openAsk,
+		actionBackOpen: gatePress.openBack,
+		actionStepDoc:  gatePress.stepDoc,
 	}
 }
 
-func gateKeyHandlers() map[gateMove]gateHandler {
-	return map[gateMove]gateHandler{
-		gateMoveAskPost: gatePress.askPost,
-		gateMoveShut:    gatePress.closeForm,
-		gateMoveLeave:   gatePress.leave,
-		gateMoveRow:     gatePress.moveRow,
-	}
-}
-
-func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
+// gateAct answers the open gate of the card. The request comes from the store, never from the address of the page.
+func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, do gateHandler, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	b, s, _, picked, ok := a.gateOf(ws, ref)
+	r, ok := a.acceptOf(ws, c)
+	named, names := a.requestOfNode(ws, ev.NodeID)
+	if !ok || names && named.ID != r.ID {
+		return nil, a.gateMoved(ws, ev.NodeID)
+	}
+	b, _ := a.store.board(ws, c.Board)
+	s, _ := stepOf(b, r.Step)
+	return do(gatePress{app: a, ev: ev, ws: ws, id: id, r: r, b: b, s: s, c: c, mac: mac}, ctx)
+}
+
+// gateKey takes the keys that only an open gate of the card has. The others go on to the card.
+func (a *app) gateKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, combo string, mac bool) (out any, handled bool, err error) {
+	ws, form := ev.WorkspaceID, a.form(ev.WorkspaceID, id).Kind
+	r, ok := a.acceptOf(ws, c)
 	if !ok {
-		return nil, errNoOpenGate
+		return nil, false, nil
 	}
-	want, request := ev.Params[paramCard], ev.Params["request"]
-	if want == "" || request == "" || a.visit == nil {
-		return nil, pluginsdk.ErrGone
-	}
-	current, ok := a.openGateOf(ws, picked)
-	if picked.ID != want || !ok || current.ID != request {
-		if ev.Action == actionGateCard {
-			return a.show(ctx, ws, a.cardTarget(ws, want), mac)
+	b, _ := a.store.board(ws, c.Board)
+	if do := gateHandlers()[gateKeyOf(combo, form)]; do != nil {
+		if a.mayAnswerHere(ws, b, r) != nil && combo != keyOpenDoc {
+			return nil, true, nil
 		}
-		return nil, pluginsdk.ErrGone
+		out, err = a.gateAct(ctx, ev, id, c, do, mac)
+		return out, true, err
 	}
-	if named, ok := a.requestOfNode(ws, ev.NodeID); ok && named.ID != request {
-		return nil, pluginsdk.ErrGone
+	if combo == reviewKey && form == "" && !a.subject(ws, b, c, r, nil).Code && len(a.stepDocs(ctx, ws, c, r.Step)) > 0 {
+		return nil, true, a.openStepDoc(ctx, ev, c, r)
 	}
-	p := gatePress{app: a, ev: ev, ws: ws, id: id, request: request, b: b, s: s, c: picked, mac: mac}
-	if ev.Action == actionKey {
-		return p.key(ctx)
-	}
-	return p.act(ctx, ev.Action)
+	return nil, false, nil
 }
 
-func (p gatePress) key(ctx context.Context) (any, error) {
-	combo, err := stringValue(p.ev.Value)
-	if err != nil {
-		return nil, err
+// gateMoved says why a page that is out of date can't answer: the request of its button is decided, or the card asks something else now.
+func (a *app) gateMoved(ws, node string) error {
+	if r, ok := a.requestOfNode(ws, node); ok && r.Verdict != nil {
+		return a.decidedWords(ws, r.Card, r.ID)
 	}
-	k := gateKeyOf(combo, p.form(p.ws, p.id).Kind, p.mac)
-	if k.Action != "" {
-		return p.act(ctx, k.Action)
-	}
-	if do := gateKeyHandlers()[k.Move]; do != nil {
-		return do(p, ctx)
-	}
-	return nil, nil
+	return errGateChanged
 }
 
-func (p gatePress) act(ctx context.Context, action string) (any, error) {
-	if answersGate(action) && (p.ev.Seen == "" || p.ev.Seen != p.visit.seen) {
-		return nil, errGateChanged
-	}
-	do := gateHandlers()[action]
-	if do == nil {
-		return nil, errors.New("unknown action " + action)
-	}
-	return do(p, ctx)
+// stale says that the press does not carry the stamp of the page as it is now, so it can't decide.
+func (p gatePress) stale() bool {
+	return p.ev.Seen == "" || p.visit == nil || p.ev.Seen != p.visit.seen
 }
 
 func (p gatePress) approve(ctx context.Context) (any, error) {
@@ -128,9 +96,8 @@ func (p gatePress) ask(ctx context.Context) (any, error) {
 
 func (p gatePress) sendBack(ctx context.Context) (any, error) {
 	list := p.returnList(p.ws, p.id, p.b, p.c, p.s.ID)
-	r, _ := p.store.request(p.ws, p.request)
-	if p.staleNote(p.ws, p.id, r.noteRev(), p.visit.rev) {
-		return nil, r.Discuss.moved()
+	if !p.stale() && p.staleNote(p.ws, p.id, p.r.noteRev(), p.visit.rev) {
+		return nil, p.r.Discuss.moved()
 	}
 	if p.mac {
 		var state struct {
@@ -149,8 +116,11 @@ func (p gatePress) sendBack(ctx context.Context) (any, error) {
 
 // answer sends args, which name the verdict and its step, with what this page showed.
 func (p gatePress) answer(ctx context.Context, args gateAnswerArgs) (any, error) {
+	if p.stale() {
+		return nil, errGateChanged
+	}
 	fields := fieldsValue(p.ev.Value)
-	args.Seen, args.Card, args.Request, args.Notes = p.ev.Seen, p.c.ID, p.request, fields[p.id+notesNode]
+	args.Seen, args.Card, args.Request, args.Notes = p.ev.Seen, p.c.ID, p.r.ID, fields[p.id+notesNode]
 	if args.Verdict == answerAsk {
 		args.Run = fields[p.id+runsNode]
 	} else {
@@ -161,7 +131,7 @@ func (p gatePress) answer(ctx context.Context, args gateAnswerArgs) (any, error)
 	}
 	_, err := p.run(ctx, p.ev, cmdid.FactoryGateAnswer, args)
 	if errors.Is(err, errRequestDecided) {
-		err = p.decidedWords(p.ws, p.c.ID, p.request)
+		err = p.decidedWords(p.ws, p.c.ID, p.r.ID)
 	}
 	if err == nil {
 		err = p.closeAnswered(ctx, args.Verdict)
@@ -169,7 +139,7 @@ func (p gatePress) answer(ctx context.Context, args gateAnswerArgs) (any, error)
 	if err != nil || p.mac {
 		return nil, err
 	}
-	return gateAnswered(p.request, Verdict{Kind: args.Verdict, To: args.Step}.ownStep(p.b, p.s.ID), p.b), nil
+	return gateAnswered(p.r.ID, Verdict{Kind: args.Verdict, To: args.Step}.ownStep(p.b, p.s.ID), p.b), nil
 }
 
 func (p gatePress) closeAnswered(ctx context.Context, verdict string) error {
@@ -180,26 +150,6 @@ func (p gatePress) closeAnswered(ctx context.Context, verdict string) error {
 		return p.endDialog(ctx, p.ws, p.id, formBack, p.mac)
 	}
 	return p.shutForm(ctx)
-}
-
-func (p gatePress) discuss(ctx context.Context) (any, error) {
-	action := p.ev.Action
-	if action == actionKey {
-		action = actionDiscussOpen
-	}
-	return p.discussAct(ctx, p.ev, p.id, p.c, action, p.mac)
-}
-
-func (p gatePress) askRun(ctx context.Context) (any, error) {
-	if r, _ := p.store.request(p.ws, p.request); r.Verdict != nil {
-		return nil, p.decidedWords(p.ws, p.c.ID, p.request)
-	}
-	return p.askAct(ctx, p.ev, p.id, p.b, p.c, p.request)
-}
-
-func (p gatePress) allTalk(context.Context) (any, error) {
-	p.setForm(p.ws, p.id+entryKey+actionAllTalk, pageForm{Kind: formPick, Step: p.request})
-	return nil, nil
 }
 
 func (p gatePress) openAsk(ctx context.Context) (any, error) {
@@ -217,95 +167,12 @@ func (p gatePress) openBack(ctx context.Context) (any, error) {
 	if !goesBack(p.b, p.s) {
 		return nil, nil
 	}
-	p.setForm(p.ws, p.id, p.backForm(p.ws, p.b, p.c, p.request))
+	p.setForm(p.ws, p.id, p.backForm(p.ws, p.b, p.c, p.r.ID))
 	return nil, p.focusNotes(ctx)
 }
 
-func (p gatePress) moreRows(context.Context) (any, error) {
-	row, err := stringValue(p.ev.Value)
-	if err != nil {
-		return nil, err
-	}
-	if card, _, ok := strings.Cut(row, "/"); ok && card == p.c.ID {
-		p.fold(summaryFold(p.id, row, p.mac))
-	}
-	return nil, nil
-}
-
-func (p gatePress) closeForm(context.Context) (any, error) {
-	p.setForm(p.ws, p.id, pageForm{})
-	return nil, nil
-}
-
-func (p gatePress) entry(ctx context.Context) (any, error) {
-	entry, err := stringValue(p.ev.Value)
-	if err != nil {
-		return nil, err
-	}
-	entries := p.tl.list(p.ws, p.c.ID, 0, p.tl.count(p.ws, p.c.ID))
-	i := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == entry })
-	if i < 0 {
-		return nil, nil
-	}
-	switch e := entries[i]; {
-	case e.Kind == entryPost:
-		p.toggleEntry(p.ws, p.id, entry)
-	case e.Kind == entryRetro && e.Run != "":
-		return p.openEntry(ctx, p.ev, p.c, entry, p.mac)
-	}
-	return nil, nil
-}
-
-func (p gatePress) openCard(ctx context.Context) (any, error) {
-	return p.show(ctx, p.ws, cardPage(p.c.ID), p.mac)
-}
-
-func (p gatePress) backFromPerson(ctx context.Context) (any, error) {
-	return nil, p.personBack(ctx, p.ws, p.id, p.ev.NodeID, p.c)
-}
-
 func (p gatePress) stepDoc(ctx context.Context) (any, error) {
-	return nil, p.openStepDoc(ctx, p.ev, p.c, p.s.ID)
-}
-
-func (p gatePress) seat(ctx context.Context) (any, error) {
-	return p.opinionsAct(ctx, p.ev, p.id, p.c, p.mac)
-}
-
-func (p gatePress) without(ctx context.Context) (any, error) {
-	return nil, p.withoutNow(ctx, p.ev, p.id, p.c)
-}
-
-func (p gatePress) review(ctx context.Context) (any, error) {
-	return nil, p.toggleReview(ctx, p.ev, p.id, p.c, p.mac)
-}
-
-func (p gatePress) reviewPick(ctx context.Context) (any, error) {
-	return nil, p.pickReview(ctx, p.ev, p.id, p.c)
-}
-
-func (p gatePress) askPost(ctx context.Context) (any, error) {
-	return p.askKey(ctx, p.ev, p.id, p.b, p.c, p.request)
-}
-
-func (p gatePress) leave(ctx context.Context) (any, error) {
-	return p.goBack(ctx, p.ws, p.id)
-}
-
-// moveRow gives a key to the open list of reviews first, then to the votes of the experts.
-func (p gatePress) moveRow(ctx context.Context) (any, error) {
-	combo, err := stringValue(p.ev.Value)
-	if err != nil {
-		return nil, err
-	}
-	if handled, err := p.reviewListKey(ctx, p.ev, p.id, p.c, combo, p.mac); handled {
-		return nil, err
-	}
-	if p.gateVoters(p.ws, p.id, p.b, p.c, p.mac).k == nil {
-		return nil, nil
-	}
-	out, _, err := p.opinionsKey(ctx, p.ev, p.id, p.c, combo, p.mac)
-	return out, err
+	return nil, p.openStepDoc(ctx, p.ev, p.c, p.r)
 }
 
 func (p gatePress) focusNotes(ctx context.Context) error {

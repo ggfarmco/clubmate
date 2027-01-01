@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -244,7 +245,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Answered: answered,
 		Reply:    titleCase(reply),
 
-		Page:     a.cardTarget(ws, c.ID),
+		Page:     cardPage(c.ID),
 		Question: a.needQuestion(ws, b, c, reqs, kind, what),
 	}
 	switch {
@@ -267,7 +268,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, what string) string {
 	switch kind {
 	case agentsapi.DecideGate:
-		return a.gateQuestion(ws, b, c)
+		if r, ok := a.waitingGate(ws, c); ok {
+			return a.gateQuestion(ws, b, c, r)
+		}
 	case agentsapi.DecideGivenBack:
 		r, _ := givenBack(b, reqs)
 		return a.givenBackQuestion(b, r)
@@ -282,15 +285,37 @@ func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, wha
 	return cmp.Or(texts.Headline(strings.TrimPrefix(what, onTheMac), "", 0), cardTitle(c))
 }
 
-func (a *app) gateQuestion(ws string, b Board, c Card) string {
-	if s, _ := stepOf(b, c.Step); isFinal(s) {
-		return cmp.Or(a.endHeading(ws, b, c), gateHeading(b, c))
+// subject is what the gate of r asks about. The page of the card, its tile and the list Needs you all take the words from it.
+func (a *app) subject(ws string, b Board, c Card, r Request, docs []subjectDoc) gateSubject {
+	s, _ := stepOf(b, r.Step)
+	f := subjectFacts{Step: cmp.Or(s.Title, s.ID), Docs: docs, Code: isFinal(s)}
+	if f.Code {
+		f.End = cmp.Or(a.endHeading(ws, b, c), "Merge into "+landsIn(c, b)+"?")
 	}
-	next, ok := mainNext(b, c.Step)
-	if !ok {
-		return gateHeading(b, c)
+	out := subjectOf(f)
+	if r.GivenBack {
+		out.Question = a.givenBackQuestion(b, r)
 	}
-	return "Move to " + titleOfStep(b, next) + "?"
+	return out
+}
+
+// namedDocs are the documents that the agents named for a step, from memory: a list of cards has no time for the disk.
+func (a *app) namedDocs(ws string, c Card, entries []Entry, step string) []dossier.NamedVersion {
+	have := a.dossiers.Of(ws, c.ID)
+	named := have.NamedSince(step, arrivedAt(entries, step))
+	if from, _ := docsFrom(entries, step); from != step {
+		named = append(named, have.NamedSince(from, arrivedAt(entries, from))...)
+	}
+	return named
+}
+
+func (a *app) gateQuestion(ws string, b Board, c Card, r Request) string {
+	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
+	var docs []subjectDoc
+	for _, v := range a.namedDocs(ws, c, entries, r.Step) {
+		docs = append(docs, subjectDoc{Kind: v.Kind, At: v.At})
+	}
+	return a.subject(ws, b, c, r, docs).Question
 }
 
 func (a *app) givenBackQuestion(b Board, r Request) string {

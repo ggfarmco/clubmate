@@ -111,12 +111,18 @@ func (d Dossier) with(ch Change, ids newID) (Dossier, Recorded) {
 	return d, done
 }
 
-func (d Dossier) NamedSince(step string, since time.Time) []Version {
-	var out []Version
+// NamedVersion is a version with the kind of its document.
+type NamedVersion struct {
+	Version
+	Kind string
+}
+
+func (d Dossier) NamedSince(step string, since time.Time) []NamedVersion {
+	var out []NamedVersion
 	for _, doc := range d.Documents {
 		for _, v := range slices.Backward(doc.Versions) {
 			if v.Named && (v.Step == step && !v.At.Before(since) || v.Again.Step == step && !v.Again.At.Before(since)) {
-				out = append(out, v)
+				out = append(out, NamedVersion{Version: v, Kind: doc.Kind})
 				break
 			}
 		}

@@ -21,7 +21,7 @@ func TestDiscussThroughTheRegisteredGate(t *testing.T) {
 	p := sdui.Params{"card": card, "request": f.openGate(card)}
 	inbox, err := client.Open(t.Context(), "", "agents.inbox", nil)
 	require.NoError(t, err)
-	target := "gate:" + p["request"] + "?card=" + card
+	target := "card:" + card
 	inbox.Wait(t, func(w *testutil.ScreenWindow) bool { return strings.Contains(string(w.Tree()), target) })
 	phone := f.h.ScreenClient(t)
 	phone.Env = sdui.Env{Idiom: "phone", Width: "compact", Input: "touch"}

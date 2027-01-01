@@ -6,6 +6,7 @@ struct CardNodeView: View {
     let node: SDUINode
 
     @Environment(\.theme) private var theme
+    @Environment(\.sduiSheet) private var sheet
     @Environment(\.sheetInset) private var sheetInset
     @Environment(\.inTranscript) private var inTranscript
     @Environment(\.formHeader) private var header
@@ -50,7 +51,7 @@ struct CardNodeView: View {
 
     private var plain: some View {
         let tone = theme.tone(node.string("tone"))
-        let fill = tone.map(theme.toneBg) ?? theme.surface2
+        let fill = sheet ? theme.surface2 : tone.map(theme.toneBg) ?? theme.surface2
         return HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
             if let icon = node.string("icon") {
                 Image(systemName: icon)
@@ -81,6 +82,7 @@ private struct CardFrame: ViewModifier {
     let node: SDUINode
 
     @Environment(\.theme) private var theme
+    @Environment(\.sduiSheet) private var sheet
 
     private var tone: Color? { node.bool("rows") == true && !node.quiet ? nil : theme.tone(node.string("tone")) }
 
@@ -94,10 +96,21 @@ private struct CardFrame: ViewModifier {
         return tone.map(theme.toneBorder) ?? theme.border
     }
 
-    func body(content: Content) -> some View {
-        content
-            .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(stroke, lineWidth: 1))
+    @ViewBuilder func body(content: Content) -> some View {
+        if sheet, let tone {
+            content
+                .background {
+                    HStack(spacing: 0) {
+                        tone.frame(width: 3)
+                        theme.surface2
+                    }
+                    .clipShape(.rect(cornerRadius: theme.radius.l))
+                }
+        } else {
+            content
+                .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(fill))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(stroke, lineWidth: 1))
+        }
     }
 }
 

@@ -96,24 +96,6 @@ func (a *app) reviewLabel(ws string, c Card, mac bool) (label, hint string, ok b
 	return label, st.ReviewHint(), true
 }
 
-func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, mac bool) []sdui.Node {
-	if a.watches() || !a.seesWork() || !mac && !a.hasFolder(c.ID) || mac && !a.reviewable(ws, c) && !a.hasWorktree(c.ID) {
-		return nil
-	}
-	diff := a.diffLine(ctx, b, c)
-	label, hint, ok := a.reviewLabel(ws, c, mac)
-	if !ok {
-		return []sdui.Node{sdui.MutedText("Changes" + keySeparator + diff)}
-	}
-	list, open := a.reviewShown(ws, id, c)
-	open = open && mac
-	nodes := []sdui.Node{sdui.WithDetail(sdui.WithFill(a.reviewButton(id, label, hint, open)), diff)}
-	if open {
-		nodes = append(nodes, list.node(id))
-	}
-	return []sdui.Node{section(nodes...)}
-}
-
 func (a *app) reviewKeyed(ws, id string, c Card, mac bool) reviewKeyFacts {
 	label, _, ok := a.reviewLabel(ws, c, mac)
 	if !ok {
@@ -142,11 +124,12 @@ func (a *app) toggleReview(ctx context.Context, ev pluginsdk.UIEvent, id string,
 		a.readReviews(ws, c.ID)
 		return a.focusKeys(ctx, ws, id)
 	}
-	return a.openReview(ctx, ev, c, "")
+	return a.openReview(ctx, ev, c, reviewOpenArgs{})
 }
 
-func (a *app) openReview(ctx context.Context, ev pluginsdk.UIEvent, c Card, view string) error {
-	return discard(a.run(ctx, ev, cmdid.FactoryReviewOpen, reviewOpenArgs{Card: c.ID, View: view}))
+func (a *app) openReview(ctx context.Context, ev pluginsdk.UIEvent, c Card, at reviewOpenArgs) error {
+	at.Card = c.ID
+	return discard(a.run(ctx, ev, cmdid.FactoryReviewOpen, at))
 }
 
 func (a *app) pickReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card) error {
@@ -163,7 +146,7 @@ func (a *app) pickReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 		return errNoView
 	}
 	a.moveReview(ev.WorkspaceID, id, func(string) string { return row })
-	return a.openReview(ctx, ev, c, s.list.Rows[i].View)
+	return a.openReview(ctx, ev, c, reviewOpenArgs{View: s.list.Rows[i].View})
 }
 
 func (a *app) reviewListKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, combo string, mac bool) (bool, error) {
@@ -178,7 +161,7 @@ func (a *app) reviewListKey(ctx context.Context, ev pluginsdk.UIEvent, id string
 	switch combo {
 	case "return":
 		a.moveReview(ev.WorkspaceID, id, func(string) string { return reviewRowID(rows[s.at]) })
-		return true, a.openReview(ctx, ev, c, rows[s.at].View)
+		return true, a.openReview(ctx, ev, c, reviewOpenArgs{View: rows[s.at].View})
 	case "k", "up":
 		step = -1
 	}

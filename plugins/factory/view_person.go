@@ -96,6 +96,8 @@ type postField struct {
 	List   []sdui.Mention
 	People []contract.Member
 	Board  string
+	// Open shows the field open with the cursor in it.
+	Open bool
 }
 
 func (a *app) postField(ws string, b Board, c Card) postField {

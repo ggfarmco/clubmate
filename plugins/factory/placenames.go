@@ -249,7 +249,7 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 		if kind != kindDay {
 			at.Params[paramView] = kind
 		}
-	case kindCard, kindTimeline, kindText, kindSteps:
+	case kindCard, kindTimeline, kindText, kindSteps, kindDetails:
 		_, session := factoryapi.CardOf(page)
 		at = place{screenCard, sdui.Params{paramCard: base, "session": session}}
 		if kind != kindCard {
@@ -270,7 +270,7 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 	return at.trim(), true
 }
 
-// gatePlace names the request that waits at a gate. With no card in the address it is the first card there.
+// gatePlace is the card of an old address of a gate. With no card in the address it is the first card there.
 func (a *app) gatePlace(ws, gate, card string) place {
 	board, step, _ := strings.Cut(gate, ":")
 	if card == "" {
@@ -279,18 +279,8 @@ func (a *app) gatePlace(ws, gate, card string) place {
 			card = cards[0].ID
 		}
 	}
-	c, ok := a.store.card(ws, card)
-	switch {
-	case card == "":
+	if card == "" {
 		return place{screenBoard, sdui.Params{paramBoard: board}}
-	case !ok:
-		return place{screenCard, sdui.Params{paramCard: card}}
-	}
-	for _, find := range []func(string, Card) (Request, bool){a.waitingGate, a.givenBackGate} {
-		if r, ok := find(ws, c); ok && r.Step == step {
-			b, _ := a.store.board(ws, c.Board)
-			return place{screenGate, sdui.Params{paramCard: card, "request": r.ID, "first": endsOf(b, c)}}
-		}
 	}
 	return place{screenCard, sdui.Params{paramCard: card}}
 }

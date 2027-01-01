@@ -579,6 +579,8 @@ const (
 	InsetPage    = "page"
 	InsetHang    = "hang"
 	InsetReading = "reading"
+	InsetSheet   = "sheet"
+	InsetFolds   = "folds"
 	InsetColumn  = "column"
 	InsetEvent   = "event"
 )
@@ -1289,6 +1291,26 @@ type BoardCard struct {
 	Rule     string         `json:"rule,omitempty"`
 	Act      string         `json:"act,omitempty"`
 	Stuck    string         `json:"stuck,omitempty"`
+	Waits    string         `json:"waits,omitempty"`
+	Stage    string         `json:"stage,omitempty"`
+	Agent    *BoardAgent    `json:"agent,omitempty"`
+	Epic     *EpicLink      `json:"epic,omitempty"`
+	Into     string         `json:"into,omitempty"`
+}
+
+// BoardAgent is who works on a card. A press on the name opens the session of Run only with Opens.
+type BoardAgent struct {
+	Name  string `json:"name"`
+	Opens bool   `json:"opens,omitempty"`
+	Run   string `json:"run,omitempty"`
+}
+
+// EpicLink is the epic of a card. The client opens Activity.
+type EpicLink struct {
+	ID       string `json:"id"`
+	Number   int    `json:"number"`
+	Title    string `json:"title,omitempty"`
+	Activity string `json:"activity"`
 }
 
 type BoardGroup struct {
@@ -1504,6 +1526,8 @@ type FormFold struct {
 	Title string `json:"title,omitempty"`
 	Note  string `json:"note,omitempty"`
 	Close string `json:"close,omitempty"`
+	// Open shows the form open, with the cursor in its first field, when it comes on the screen.
+	Open bool `json:"open,omitempty"`
 }
 
 func WithFolded(form Node, f FormFold) Node {
@@ -1710,6 +1734,7 @@ type HeaderProps struct {
 	Number         string
 	Menu           []MenuEntry
 	Materials      *HeaderMaterials
+	Epic           *EpicLink
 }
 
 type HeaderMaterials struct {
@@ -1767,6 +1792,7 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 		props["menu"] = p.Menu
 	}
 	withSet(props, "materials", p.Materials)
+	withSet(props, "epic", p.Epic)
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
 	props = withOptional(props, "sessionsNew", p.SessionsNew)
@@ -1865,6 +1891,11 @@ func Card(tone, icon string, children ...Node) Node {
 	return Node{Type: "card", Props: withOptional(props, "icon", icon), Children: children}
 }
 
+// WithTitleBelow says that the page draws the title of the header by itself, below something that comes first. The client then leaves it out at the top.
+func WithTitleBelow(header Node) Node {
+	return withProp(header, "titleBelow", true)
+}
+
 func WithQuiet(n Node) Node {
 	return withProp(n, "quiet", true)
 }
@@ -1874,6 +1905,60 @@ const (
 	DiffAdded   = "+"
 	DiffSame    = ""
 )
+
+const (
+	StagePassed  = "passed"
+	StageSkipped = "skipped"
+	StageNow     = "now"
+	StageAhead   = "ahead"
+)
+
+// Stage is a part of the way of a card. Round is the number of the pass through a stage that the card came back to, from 2 on.
+type Stage struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state"`
+	Round int    `json:"round,omitempty"`
+}
+
+// Stages draws the way of a card in the fewest even rows that fit. A client that does not know it shows older.
+func Stages(id string, items []Stage, older Node) Node {
+	return Node{Type: "stages", ID: id, Props: map[string]any{"items": items}, Fallback: &older}
+}
+
+type FileRow struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Folder  string `json:"folder,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Help    string `json:"help,omitempty"`
+	Added   int    `json:"added,omitempty"`
+	Removed int    `json:"removed,omitempty"`
+}
+
+// FileListProps is a heading whose count of files opens the list in place. More is how many files MoreAction brings, Rest how many no list has. Without Action a row only reads.
+type FileListProps struct {
+	Title      string
+	Files      int
+	Added      int
+	Removed    int
+	Rows       []FileRow
+	More       int
+	MoreAction string
+	Rest       int
+	Action     string
+}
+
+func FileList(id string, p FileListProps, older Node) Node {
+	props := map[string]any{"files": p.Files, "added": p.Added, "removed": p.Removed, "rows": lists.NonNil(p.Rows)}
+	for key, n := range map[string]int{"more": p.More, "rest": p.Rest} {
+		if n > 0 {
+			props[key] = n
+		}
+	}
+	props = withOptional(withOptional(withOptional(props, "title", p.Title), "moreAction", p.MoreAction), "action", p.Action)
+	return Node{Type: "fileList", ID: id, Props: props, Fallback: &older}
+}
 
 type DiffLine struct {
 	Sign string `json:"sign"`

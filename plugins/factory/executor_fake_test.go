@@ -10,8 +10,8 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
 	"clubmate/plugins/factory/internal/dayretro"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -29,7 +29,7 @@ type fakeExecutor struct {
 	Lands      []string
 	LandMore   []string
 	Needs      map[string][]Need
-	ResultPage *sdui.Node
+	Said       *StepResult
 	NeedSets   int
 	StartErr   error
 	Stops      []string
@@ -40,6 +40,7 @@ type fakeExecutor struct {
 	Opens      []string
 	Links      map[string]Link
 	Diffs      map[string]DiffStat
+	Lists      map[dossier.Span]dossier.FileList
 	Callers    map[string]string
 	Tells      []string
 	Questions  map[string]agentsapi.Question
@@ -322,6 +323,20 @@ func (f *fakeExecutor) ReadDiff(ctx context.Context, card, base string) (DiffSta
 	return f.Diff(ctx, card, base)
 }
 
+func (f *fakeExecutor) FileDiff(_ context.Context, _ string, d DiffStat, r dossier.FileRow) (DiffStat, error) {
+	return DiffStat{ResolvedBase: d.ResolvedBase, Tip: d.Tip, Files: 1, Added: r.Added, Removed: r.Removed, Patch: d.Patch}, nil
+}
+
+func (f *fakeExecutor) CommitFiles(_ context.Context, _ PRPlace, span dossier.Span) (dossier.FileList, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	l, ok := f.Lists[span]
+	if !ok {
+		return dossier.FileList{}, ErrNotReady
+	}
+	return l, nil
+}
+
 func (f *fakeExecutor) ReviewBases(context.Context, string, string, []string) (ReviewBases, error) {
 	return ReviewBases{}, ErrNotReady
 }
@@ -492,13 +507,13 @@ func (f *fakeExecutor) SetStops(context.Context, string, []agentsapi.CardStop) e
 
 func (f *fakeExecutor) PutResult(context.Context, string, ResultWords) error { return nil }
 
-func (f *fakeExecutor) Result(context.Context, string) (sdui.Node, error) {
+func (f *fakeExecutor) Result(context.Context, string) (StepResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.ResultPage == nil {
-		return sdui.Node{}, ErrNotReady
+	if f.Said == nil {
+		return StepResult{}, ErrNotReady
 	}
-	return *f.ResultPage, nil
+	return *f.Said, nil
 }
 
 func (f *fakeExecutor) AskPR(_ context.Context, run, text string) error {

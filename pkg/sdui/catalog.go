@@ -109,7 +109,7 @@ var (
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing", "top"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot", "page", "hang", "reading", InsetColumn, InsetEvent, InsetQuote, InsetIcon, InsetRule}
+	insets            = []string{"bar", "foot", "page", "hang", "reading", InsetSheet, InsetFolds, InsetColumn, InsetEvent, InsetQuote, InsetIcon, InsetRule}
 	settingsSections  = []string{SectionMain, SectionGroup}
 	buttonSides       = []string{"end"}
 	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice", ClientDocReject, ClientDocSkipRest, ClientDocAside}
@@ -326,16 +326,21 @@ var (
 	boardDots  = []string{"done", "here", "ahead", "skipped"}
 	boardGroup = objectCheck([]string{"id", "title"}, map[string]propCheck{"id": uniqueItemID, "title": isString, "count": countNumber, "queued": countNumber})
 	boardChip  = objectCheck([]string{"who"}, map[string]propCheck{"who": isString, "deadline": timeString, "paused": isBool, "left": countNumber, "waitsForLimit": timeString})
+	epicCheck  = objectCheck([]string{"id", "number", "activity"}, map[string]propCheck{"id": nonEmptyString, "number": countNumber, "title": isString, "activity": nonEmptyString})
 	boardCard  = objectCheck([]string{"id", "title", "state"}, map[string]propCheck{
 		"id": uniqueItemID, "number": countNumber, "title": nonEmptyString, "state": isString, "tone": oneOf(boardTones), "fallback": boardChip,
 		"who": isString, "doing": isString, "place": isString, "help": isString,
 		"marks": arrayOf(isString), "dots": arrayOf(oneOf(boardDots)), "group": isString, "activity": isString, "note": isString, "live": isBool,
 		"ask": isString, "by": isString, "rule": isString, "act": isString, "stuck": isString,
+		"waits": isString, "stage": isString, "agent": objectCheck([]string{"name"}, map[string]propCheck{"name": nonEmptyString, "opens": isBool, "run": nonEmptyString}), "epic": epicCheck, "into": isString,
 	})
-	keyEntry   = objectCheck([]string{"keys", "label"}, map[string]propCheck{"keys": listOf(nonEmptyString), "label": nonEmptyString})
-	menuWords  = objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "detail": isString, "checked": isBool, "group": isString})
-	pausedSpan = objectCheck([]string{"from"}, map[string]propCheck{"from": timeString, "to": timeString})
-	graphMove  = objectCheck([]string{"node", "cause", "tooltip"}, map[string]propCheck{
+	stageStates  = []string{StagePassed, StageSkipped, StageNow, StageAhead}
+	stageCheck   = objectCheck([]string{"id", "title", "state"}, map[string]propCheck{"id": uniqueItemID, "title": nonEmptyString, "state": oneOf(stageStates), "round": countNumber})
+	fileRowCheck = objectCheck([]string{"id", "name"}, map[string]propCheck{"id": uniqueItemID, "name": nonEmptyString, "folder": isString, "status": isString, "help": isString, "added": countNumber, "removed": countNumber})
+	keyEntry     = objectCheck([]string{"keys", "label"}, map[string]propCheck{"keys": listOf(nonEmptyString), "label": nonEmptyString})
+	menuWords    = objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "detail": isString, "checked": isBool, "group": isString})
+	pausedSpan   = objectCheck([]string{"from"}, map[string]propCheck{"from": timeString, "to": timeString})
+	graphMove    = objectCheck([]string{"node", "cause", "tooltip"}, map[string]propCheck{
 		"node": nonEmptyString, "cause": causeNumber, "label": isString, "tooltip": isString, "out": isString,
 		"current": isBool, "user": isBool, "last": isBool, "end": nonEmptyString,
 		"bar": nonEmptyString, "tone": oneOf(badgeTones), "round": countNumber, "pending": isBool,
@@ -446,7 +451,7 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"form":     {props: map[string]propCheck{"returned": returnedCheck, "action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "needsEdit": isBool, "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "frame": objectCheck([]string{"name"}, map[string]propCheck{"name": arrayOf(isString)}), "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
+		"form":     {props: map[string]propCheck{"returned": returnedCheck, "action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "needsEdit": isBool, "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "frame": objectCheck([]string{"name"}, map[string]propCheck{"name": arrayOf(isString)}), "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString, "open": isBool})}, children: anyChildren, interactive: true},
 		"decision": decisionSpec,
 		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString, "entries": arrayOf(keyEntry), "quiet": isBool, "dock": isBool}, children: childRule{min: 1, max: 1}, interactive: true},
 		"ask":      {props: map[string]propCheck{"action": actionCheck, "needsAny": arrayOf(isString)}, children: anyChildren, interactive: true, check: askCheck},
@@ -464,7 +469,7 @@ var (
 		"header": {
 			required: []string{"title"},
 			props: map[string]propCheck{
-				"title": isString, "number": isString, "icon": isString, "meta": isString, "time": isString, "facts": isString, "badges": listOf(headerBadgeCheck),
+				"title": isString, "number": isString, "epic": epicCheck, "icon": isString, "meta": isString, "titleBelow": isBool, "time": isString, "facts": isString, "badges": listOf(headerBadgeCheck),
 				"status": oneOf(sessionStatuses), "statusTone": oneOf(badgeTones), "segments": listOf(isString),
 				"field": nonEmptyString, "error": isString, "inline": isBool,
 				"details":  listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),
@@ -520,7 +525,17 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"crumb": {required: []string{"parts", "leaf"}, props: map[string]propCheck{"parts": listOf(isString), "leaf": isString, "icon": isString, "note": isString}, children: childRule{max: 2, only: []string{"button"}}},
+		"crumb":  {required: []string{"parts", "leaf"}, props: map[string]propCheck{"parts": listOf(isString), "leaf": isString, "icon": isString, "note": isString}, children: childRule{max: 2, only: []string{"button"}}},
+		"stages": {required: []string{"items"}, props: map[string]propCheck{"items": listOf(stageCheck)}, children: noChildren},
+		"fileList": {
+			required: []string{"files", "added", "removed", "rows"},
+			props: map[string]propCheck{
+				"title": isString, "files": countNumber, "added": countNumber, "removed": countNumber, "rows": listOf(fileRowCheck),
+				"more": countNumber, "moreAction": actionCheck, "rest": countNumber, "action": actionCheck,
+			},
+			children:    noChildren,
+			interactive: true,
+		},
 		"diffLines": {
 			required: []string{"lines"},
 			props:    map[string]propCheck{"lines": arrayOf(objectCheck([]string{"sign", "text"}, map[string]propCheck{"sign": oneOf(diffSigns), "text": isString})), "fold": isBool},
@@ -685,7 +700,7 @@ var (
 			interactive: true,
 		},
 		"board": {
-			props:       map[string]propCheck{"selected": isString, "focusColumn": isString, "action": actionCheck},
+			props:       map[string]propCheck{"selected": isString, "focusColumn": isString, "action": actionCheck, "agentAction": actionCheck},
 			children:    childRule{min: 0, max: maxBoardColumns, only: []string{"boardColumn"}},
 			interactive: true,
 		},

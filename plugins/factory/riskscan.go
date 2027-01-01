@@ -157,7 +157,8 @@ func (a *app) keepForUser(ctx context.Context, ws, card string) error {
 
 func (a *app) askUser(ws string, c *Card, old Request, now time.Time, put func(Request) Request) Request {
 	r := openGate(*c, Gate{Decider: userLocal}, old.From, now)
-	r.Past = old.decided()
+	b, _ := a.store.board(ws, c.Board)
+	r.Past, r.Ends = old.decided(), new(endsOf(b, *c))
 	c.Marks.DecidedForYou = a.decidedElsewhere(ws, c.ID, old.ID)
 	c.Landing, c.State, c.Ask, c.Why = nil, stateWaitsForApproval, "", ""
 	return put(r)

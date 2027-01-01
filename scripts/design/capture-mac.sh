@@ -341,7 +341,7 @@ EOF
   cm command run factory.board-on board="$FACTORY" >/dev/null || return 1
   for _ in $(seq 1 30); do
     session="$(cm --json command run agents.sessions | jq -r --arg card "$FACTORY_CARD" '[.. | objects | select(.card?.id? == $card and .card.step == "security") | .id] | first // empty')"
-    [[ -n "$session" ]] && cm_as "$session" command run factory.step-done card="$FACTORY_CARD" next=merge notes="Five wrong passwords lock the login for ten minutes. The tests cover the lock and the reset." >/dev/null 2>&1 && break
+    [[ -n "$session" ]] && cm_as "$session" command run factory.step-done card="$FACTORY_CARD" next=merge notes="Five wrong passwords lock the login for ten minutes. The tests cover the lock and the reset." now="The login is checked and waits for the merge." >/dev/null 2>&1 && break
     sleep 1
   done
   sleep 3
