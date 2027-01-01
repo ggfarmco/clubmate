@@ -216,9 +216,9 @@ func objectMenu(f objectFacts) []sdui.MenuEntry {
 	}
 	switch noReplyWay(f.Rec) {
 	case noReplyClear:
-		group(sdui.MenuEntry{Action: actNoReply, Label: noReplyLabel, Swipe: &sdui.Swipe{Edge: sdui.SwipeTrailing, Icon: noReplyIcon, Tone: toneAccent, Tap: true}})
+		group(sdui.MenuEntry{Action: actNoReply, Label: noReplyLabel})
 	case noReplyBack:
-		group(sdui.MenuEntry{Action: actNoReplyBack, Label: needBackLabel, Swipe: &sdui.Swipe{Edge: sdui.SwipeTrailing, Icon: needBackIcon, Tone: toneAccent, Tap: true}})
+		group(sdui.MenuEntry{Action: actNoReplyBack, Label: needBackLabel})
 	}
 	group(f.workEntries()...)
 	if len(f.Folder) > 0 {
@@ -324,7 +324,7 @@ func (f objectFacts) relatedEntries() []sdui.MenuEntry {
 func (f objectFacts) endEntries() []sdui.MenuEntry {
 	var out []sdui.MenuEntry
 	if !f.Rec.closed() {
-		out = append(out, sdui.MenuEntry{Action: actClose, Label: "Close Session", Confirm: f.CloseAsk, Plain: f.CloseAsk != ""})
+		out = append(out, sdui.MenuEntry{Action: actClose, Label: "Close Session", Confirm: f.CloseAsk, Plain: f.CloseAsk != "", Swipe: &sdui.Swipe{Edge: sdui.SwipeTrailing, Icon: menuIcons[actClose]}})
 	}
 	if f.CanArchive {
 		out = append(out, sdui.MenuEntry{Action: actArchive, Label: archiveMenu})

@@ -21,7 +21,7 @@ With two or more Macs paired each Mac has a colour, a name tag and never a role.
 - Space and radius: 16pt margins, 22pt above a section; list groups radius 22, cards 20, code 16.
 - Navigation: header = back · title · up to two actions · •••; the header only navigates (it amends C2's "one ••• menu", see § Device UX language). Root is a `TabView`, one stack per workspace × tab (§ Device UX language).
 - Reach: everything that answers lives in the bottom 40% (docked request card + composer).
-- Gestures: swipe only for harmless actions (mark read); never swipe to allow, reject or stop.
+- Gestures: swipe only for harmless actions (mark read); never swipe to allow, reject or stop. A session row in Agents has one swipe action, Close Session, which asks first when work would stop (the user, 1 Jan 2027).
 - Keys on iPad / Fold hardware keyboards: ⌥1 ⌥2 ⌥3 answer, ⌘⏎ send.
 - Width breakpoints, not devices: compact < 600pt one stack; regular 600–1000pt two columns (sessions · session; Macs in a toolbar menu); wide > 1000pt three columns (Macs · sessions · session). Folding keeps the open session. A request arriving for another session shows as a banner (replaced by the amber count in the session bar once the device UX lands, § Device UX language) pinned under the session header that pushes the transcript down (never over it, never a modal): neutral surface-1 card with an outline amber glyph (the filled amber glyph is for this session's own request), title, then "● ‹Mac› · ‹workspace› · wants to run …" (Mac part with 2+ Macs), "N more ›"; no dismiss, it leaves when the request is answered. A subagent session shows "Started by · ‹parent›" above its transcript, linking to the parent.
 

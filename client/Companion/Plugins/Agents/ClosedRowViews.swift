@@ -418,7 +418,7 @@ struct PhoneAgentList: View {
                     .accessibilityLabel(unfolded ? "Collapse \(item.item.label)" : "Expand \(item.item.label)")
                 }
             }
-            .itemMenu(menu) { context.choose($0, item: key, in: node, confirm: &choice) }
+            .itemMenu(menu, namedSwipes: true) { context.choose($0, item: key, in: node, confirm: &choice) }
             .phoneListRow(unfolded: child && unfolded, selected: navigation.layout != .compact && navigation.path(.agents).first?.destination == PhoneSessions.destination(key) && PhoneSessions.destination(key) != nil)
             .accessibilityIdentifier("agents.row." + item.id)
             if let source = node.props["continues"]?[key], let id = source["id"]?.stringValue {

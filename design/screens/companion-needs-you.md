@@ -50,7 +50,7 @@ A wait with no known start has no age.
 | Header with the count; the user folds it, the device keeps it. Not there at zero | list |
 | Oldest first. A request stands only here while it waits | list |
 | Child sessions of a request unfold in its card | arrow of the card |
-| Hold: menu of the session. Swipe left: No Reply Needed or Put Back in Needs You, when it applies | card |
+| Hold: menu of the session, with No Reply Needed or Put Back in Needs You when it applies. Swipe left: Close Session, nothing else | card |
 | Tap: the session, the run, the gate, or the card in Factory. iPad: the picked card is tinted | card |
 | New requests wait behind the pill "‹n› new" while the user scrolls | top |
 | A Mac with an older version sends no words for the cards: the rows are as in the other groups | list |

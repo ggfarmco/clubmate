@@ -263,12 +263,13 @@ struct MenuChoice: Identifiable {
 
 private struct ItemMenu: ViewModifier {
     let entries: [SDUIMenuEntry]
+    let namedSwipes: Bool
     let choose: (SDUIMenuEntry) -> Void
 
     func body(content: Content) -> some View {
         if entries.isEmpty {
             content
-        } else if entries.contains(where: { $0.swipe != nil }) {
+        } else if namedSwipes || entries.contains(where: { $0.swipe != nil }) {
             content
                 .contextMenu { MenuEntries(entries: entries, choose: choose) }
                 .swipeActions(edge: .leading, allowsFullSwipe: full(leading: true)) { swipes(leading: true) }
@@ -341,8 +342,9 @@ private struct MenuConfirm: ViewModifier {
 }
 
 extension View {
-    func itemMenu(_ entries: [SDUIMenuEntry], choose: @escaping (SDUIMenuEntry) -> Void) -> some View {
-        modifier(ItemMenu(entries: entries, choose: choose))
+    /// With `namedSwipes` only an entry that has a `swipe` is a swipe action. Without it the first two entries stand in when no entry has one.
+    func itemMenu(_ entries: [SDUIMenuEntry], namedSwipes: Bool = false, choose: @escaping (SDUIMenuEntry) -> Void) -> some View {
+        modifier(ItemMenu(entries: entries, namedSwipes: namedSwipes, choose: choose))
     }
 
     func menuConfirm(_ choice: Binding<MenuChoice?>, node: SDUINode, context: SDUIContext) -> some View {
