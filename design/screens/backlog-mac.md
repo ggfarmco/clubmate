@@ -62,7 +62,7 @@ When you switch tasks, the previous task keeps its own address and fields until 
 | Status: menu Todo, Idea, Not now, Done (and Won't do on a Won't do task); S opens it; plain text "In progress" while somebody has the task. This menu is also the way to open a closed task again | property row |
 | Priority: "!! High", "Normal", "↓ Low"; P opens it | property row |
 | Tags: one field, hint "Tags — comma-separated words"; errors "A tag must be one word of letters, digits, - _ . or /", "A tag must be at most 32 characters", "A task takes at most 10 tags" | property row |
-| Note: "Add a note" while it is empty, then a field "Note — progress or result, from you or an agent" | separate form after the description |
+| Note: "Add a note" while it is empty, then a field "Note — progress or result, from you or an agent"; the label stands on the first line of the text | separate form after the description |
 | Description, drawn from Markdown (tables, code, diagrams); web links open the browser; `#n` opens the task; `card #n` opens the card | body |
 | "Edit" (E) changes the description into a text field with the cursor at the end; "Done editing" (E) goes back; both only when there is a description | right of the word Description |
 | Empty description: the field "Description — markdown" stands open. One Description heading stays above it. The first autosave keeps the caret in the field. Typing d continues the description and leaves the task status unchanged | body |

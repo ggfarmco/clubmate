@@ -201,7 +201,7 @@ func TestATextAsksOnePersonOnTheBoard(t *testing.T) {
 	e.a.folks = fakePeople{}
 	require.NoError(t, say("@vasya again"))
 	assert.Len(t, e.a.store.personAsks(testWS, c.ID), 2)
-	assert.NotContains(t, e.page(c), `"mentions"`)
+	assert.NotContains(t, e.page(c), `"kind":"person"`, "only the agents are left in the list")
 
 	many := fakePeople{}
 	for i := range 40 {

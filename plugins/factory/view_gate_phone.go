@@ -158,7 +158,7 @@ func (a *app) gateButtons(ws, id string, b Board, c Card, r Request, d agentsapi
 	f := a.form(ws, id)
 	switch {
 	case f.Kind == formAsk:
-		return form(true, append(d.Ask.Rows(id+runsNode, ""), notes(d.Ask.Hint), send("ask", "Ask", actionAsk))...)
+		return form(true, append(d.Ask.Rows(id+runsNode, ""), sdui.WithMentions(notes(d.Ask.Hint), d.Ask.Mentions), send("ask", "Ask", actionAsk))...)
 	case f.Kind == formAskRun && len(d.AskRuns) > 0:
 		return form(false, append(a.askRunHead(ws, b, c, f.Step), agentsapi.RunChoice(id+runsNode, d.AskRuns), send("askRun", "Ask", actionAskRun))...)
 	case f.Kind == formBack && len(d.BackSteps) > 0:

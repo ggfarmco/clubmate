@@ -54,13 +54,16 @@ struct LoadedImage {
     }
 
     @MainActor
-    var missing: Bool {
+    var absence: String? {
         switch state {
-        case .missing: true
-        case .loaded: decoded == nil
-        case .loading, nil: false
+        case .missing: Self.notFound
+        case .unread: "Image not loaded"
+        case .loaded: decoded == nil ? Self.notFound : nil
+        case .loading, nil: nil
         }
     }
+
+    private static let notFound = "Image not found"
 
     func load() async {
         await store.loadImage(ref.path, entry: entry, in: session, side: side)
@@ -69,9 +72,7 @@ struct LoadedImage {
     @MainActor
     func show(_ shown: Bool) {
         store.showImage(ref.path, entry: entry, in: session, side: side, shown: shown)
-        if shown, state == nil || state == .missing {
-            Task { await load() }
-        }
+        if shown { Task { await load() } }
     }
 }
 
@@ -203,8 +204,8 @@ struct ImageTile: View {
                     .resizable()
                     .scaledToFill()
             }
-        } else if image.missing {
-            ImageMissing()
+        } else if let absence = image.absence {
+            ImageAbsence(words: absence)
         } else {
             ProgressView()
         }
@@ -218,12 +219,14 @@ struct ImageTilePressStyle: ButtonStyle {
     }
 }
 
-struct ImageMissing: View {
+struct ImageAbsence: View {
+    let words: String
+
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "photo")
                 .font(.title3)
-            Text("Image not found")
+            Text(words)
                 .font(.footnote)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -246,8 +249,8 @@ struct ImageScreen: View {
         ZoomScreen(title: ref.name) {
             if let decoded = image.decoded, let cg = decoded.cgImage {
                 ZoomableImage(image: cg, scale: decoded.scale)
-            } else if image.missing {
-                ImageMissing()
+            } else if let absence = image.absence {
+                ImageAbsence(words: absence)
             } else if let preview = thumb.decoded {
                 Image(uiImage: preview)
                     .resizable()
@@ -257,7 +260,8 @@ struct ImageScreen: View {
                 ProgressView()
             }
         }
-        .task(id: image.key) { await image.load() }
+        .onAppear { image.show(true) }
+        .onDisappear { image.show(false) }
     }
 }
 

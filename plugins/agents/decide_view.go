@@ -1108,7 +1108,7 @@ func flowAskedAgain(talk []agentsapi.DecisionTalk) string {
 
 func (v *flowView) ask(d agentsapi.Decision) {
 	v.typing, v.needs = true, []string{v.lead + flowTextNode}
-	v.actions = []sdui.Node{flowForm(append(d.Ask.Rows(v.lead+flowRunsNode, ""), v.field(d.Ask.Hint), flowSends(v.formButton("ask", flowAskWord, flowSendKey, sdui.VariantPrimary), v.cancel()))...)}
+	v.actions = []sdui.Node{flowForm(append(d.Ask.Rows(v.lead+flowRunsNode, ""), sdui.WithMentions(v.field(d.Ask.Hint), d.Ask.Mentions), flowSends(v.formButton("ask", flowAskWord, flowSendKey, sdui.VariantPrimary), v.cancel()))...)}
 }
 
 func (v *flowView) sendBack(d agentsapi.Decision) {

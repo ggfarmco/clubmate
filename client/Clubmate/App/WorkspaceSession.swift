@@ -521,7 +521,12 @@ final class WorkspaceSession {
         guard let store else { return }
         guard startsHere(target, commands: commands) else { return }
         switch target {
-        case .plugin(FactorySection.id): return store.show(FactorySection.newCard(on: store.activity))
+        case .plugin(FactorySection.id):
+            let page = store.activity.flatMap(PageAddress.route(of:))
+            guard page?.params["board"] == nil, store.slot(FactorySection.sidebarSlot)?.tree.node(type: "button", id: FactorySection.newCardNode) != nil else {
+                return store.show(FactorySection.newCard(on: store.activity))
+            }
+            return send("tap", to: FactorySection.sidebarSlot, node: FactorySection.newCardNode)
         case .plugin(RoutedSlots.wiki): return send("newPage", to: "wiki.sidebar", node: "new")
         case .plugin(let plugin): return run(.new(target, commands: commands) ?? CommandInvocation(id: "\(plugin).new"))
         case .session: break

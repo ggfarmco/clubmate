@@ -40,6 +40,8 @@ const (
 
 var errUserOnlyOpen = errors.New("only the user opens a session from the Factory")
 
+const newCardNode = "new/pointer"
+
 func (a *app) homeTree(ws string) sdui.Node {
 	needs, stuck, boards := a.needList(ws), a.stuckForMe(ws), a.store.boards(ws)
 	var out []sdui.Node
@@ -47,7 +49,11 @@ func (a *app) homeTree(ws string) sdui.Node {
 		boards = a.offeredBoards(ws)
 	}
 	if len(boards) > 0 {
-		out = append(out, forInput(onTap(sdui.Button("new", nameNewCard, "plus"), a.ideaPlace(boards).act(sdui.DoPresent)), "touch"))
+		draw := func(id string) sdui.Node {
+			return onTap(sdui.Button(id, nameNewCard, "plus"), a.ideaPlace(boards).act(sdui.DoPresent))
+		}
+		// The Mac has its own + and presses the hidden one on a page with no board.
+		out = append(out, forInput(draw("new"), "touch"), forInput(sdui.WithHiddenButton(draw(newCardNode)), "pointer"))
 	}
 	out = append(out, homeRows("needs", goes(sdui.DoPush, screenNeeds, nil), sdui.Item{ID: pageNeeds, Label: nameNeeds, Detail: countText(len(needs)), Icon: iconNeeds, Tone: needsTone(len(needs)), Activity: pageActivity(pageNeeds)}))
 	if len(stuck) > 0 {

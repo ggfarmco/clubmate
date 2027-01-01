@@ -193,7 +193,7 @@ struct StackNodeView: View {
             twoRows
         } else if node.string("direction") == "horizontal" {
             let edge = edgeButton
-            HStack(alignment: node.string("align") == "top" ? .top : .center, spacing: gap) {
+            HStack(alignment: node.labelsLines ? .firstTextBaseline : node.string("align") == "top" ? .top : .center, spacing: gap) {
                 ForEach(node.identifiedChildren) { child in
                     if child.node.type == "spacer" {
                         Spacer(minLength: 0)

@@ -26,6 +26,7 @@ const (
 	wordsOnlyAtAny   = "Use @ to ask a person or an agent."
 	agentAtWords     = "the agent you @"
 	anyAtWords       = "the person or agent you @"
+	personAtWords    = "the person you @"
 )
 
 // askFoot says how a question to a person stands. Only its author can take it back, and the owner for an agent.
@@ -80,11 +81,11 @@ func (a *app) mentionList(ws string, b Board, people []contract.Member) []sdui.M
 		if r.Title == "" || taken || isHuman(r.Filler) {
 			continue
 		}
-		about := ""
-		if r.Filler != "" {
-			about = a.whoName(ws, r.Filler)
+		names := make([]string, 0, 1)
+		for _, who := range a.workers(ws, r) {
+			names = append(names, a.whoName(ws, who))
 		}
-		out = append(out, sdui.Mention{Name: r.Title, Handle: r.Title, About: about, Kind: kindRole})
+		out = append(out, sdui.Mention{Name: r.Title, Handle: r.Title, About: strings.Join(names, ", "), Kind: kindRole})
 	}
 	return out
 }
@@ -100,7 +101,7 @@ type postField struct {
 func (a *app) postField(ws string, b Board, c Card) postField {
 	f := postField{Note: a.postNote(ws, b, c), People: a.boardPeople(ws, b), Board: b.Title}
 	if len(f.People) == 0 {
-		return f
+		return a.agentsField(ws, b, c, f)
 	}
 	f.List = a.mentionList(ws, b, f.People)
 	if !a.wakes() {
@@ -108,7 +109,39 @@ func (a *app) postField(ws string, b Board, c Card) postField {
 		f.Note = strings.Replace(f.Note, key, wordsAtPerson+key, 1)
 		return f
 	}
+	agents := a.agentMentions(ws, b, c, f.People)
+	f.List = append(slices.DeleteFunc(f.List, func(m sdui.Mention) bool { return m.Kind != kindPerson }), agents...)
+	if len(agents) == 0 {
+		f.Note = strings.NewReplacer(wordsNextGets, strings.TrimSpace(wordsNextNoKey+wordsAtPerson), wordsOnlyAt, strings.TrimSpace(wordsAtPerson), agentAtWords, personAtWords).Replace(f.Note)
+		return f
+	}
 	f.Note = strings.NewReplacer(wordsNextGets, wordsNextGetsAny, wordsOnlyAt, wordsOnlyAtAny, agentAtWords, anyAtWords).Replace(f.Note)
+	return f
+}
+
+// agentMentions are the roles whose agent a post on this card wakes. At a gate the one who gets the post anyway is not among them.
+func (a *app) agentMentions(ws string, b Board, c Card, people []contract.Member) []sdui.Mention {
+	if !a.wakes() || closed(c.State) {
+		return nil
+	}
+	var to wakeTarget
+	r, atGate := a.userGate(ws, c)
+	if atGate {
+		to, _ = a.senderOf(ws, c, r)
+	}
+	return slices.DeleteFunc(a.mentionList(ws, b, people), func(m sdui.Mention) bool {
+		return m.Kind == kindPerson || m.About == "" || !slices.ContainsFunc(a.mentions(ws, c, b, "@"+m.Handle, a.myAddress()), func(t wakeTarget) bool {
+			return !atGate || t.run != "" && t.run != to.run
+		})
+	})
+}
+
+// agentsField is the field on a board with nobody to ask. With no agent to call it says nothing of @.
+func (a *app) agentsField(ws string, b Board, c Card, f postField) postField {
+	f.List = a.agentMentions(ws, b, c, nil)
+	if len(f.List) == 0 {
+		f.Note = strings.TrimSpace(strings.NewReplacer(wordsNextGets, wordsNextNoKey, wordsOnlyAt, "", wordsOrAgent, "").Replace(f.Note))
+	}
 	return f
 }
 
@@ -119,7 +152,10 @@ func (f postField) notes(field string) []sdui.Node {
 	for _, m := range f.People {
 		named = append(named, "contains(field('"+field+"'), '@"+m.Handle+" ')")
 	}
-	out := []sdui.Node{unless(sdui.MutedText(f.Note), named)}
+	var out []sdui.Node
+	if f.Note != "" {
+		out = append(out, unless(sdui.MutedText(f.Note), named))
+	}
 	pairs := len(f.People) <= pairedPeople
 	for i, m := range f.People {
 		line := sdui.MutedText("Only " + m.Name + " gets a notification. Everyone on " + f.Board + " can read the question and reply.")

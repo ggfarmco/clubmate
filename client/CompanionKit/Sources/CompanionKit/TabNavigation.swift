@@ -344,13 +344,14 @@ public enum BackControl: Hashable, Sendable {
             self = .chevron
             return
         }
-        // A cut title does not name a card or a task; its number does.
-        let number = origin.title.prefix { $0 != " " }
-        guard origin.title.count <= Self.maxLabel || !number.hasPrefix("#") || number.count > Self.maxLabel else {
-            self = .chip(String(number))
-            return
-        }
-        self = .chip(origin.title.count > Self.maxLabel ? String(origin.title.prefix(Self.maxLabel - 1)) + "…" : origin.title)
+        let title = Self.short(origin.title)
+        self = .chip(title.count > Self.maxLabel ? String(title.prefix(Self.maxLabel - 1)) + "…" : title)
+    }
+
+    /// A cut title does not name a card or a task; its number does.
+    public static func short(_ title: String) -> String {
+        let number = title.prefix { $0 != " " }
+        return title.count <= maxLabel || !number.hasPrefix("#") || number.count > maxLabel ? title : String(number)
     }
 }
 

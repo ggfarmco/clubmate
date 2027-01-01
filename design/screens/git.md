@@ -26,9 +26,9 @@ Source: `plugins/editors/internal/reviews/sheet_view.go`; `plugins/git/` (`main.
 |---|---|
 | git has no screen. All its actions are in menus, the palette and Settings › Folders | – |
 | Menu of a worktree or folder: "Open in editor", "Open terminal", "Terminals" (when one lives), "New session in worktree" | right click on the group in Agents |
-| Same menu, own folder of a repo: "Switch branch", "New worktree" | right click |
+| Same menu, own folder of a repo: "Switch branch", "New worktree", only for the owner at this Mac | right click |
 | Same menu, repo: "Clean up worktrees"; a folder that is not a repo: "Add repos" | right click |
-| Same menu: "Remove from ‹workspace›", "Manage folders", "Reveal in Finder" | right click |
+| Same menu: "Remove from ‹workspace›", "Manage folders", "Reveal in Finder", only for the owner at this Mac | right click |
 | "Switch branch", "New worktree", "Remove worktree" (only when a second worktree exists), "Clean up worktrees", "Add repos" | palette |
 | Result of an operation that runs in the background | banner or note |
 

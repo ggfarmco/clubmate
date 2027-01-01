@@ -368,6 +368,7 @@ final class ClientHost {
         }
         screens.onLeave = { [weak connection = model.connection(id)] in connection?.disconnected(revoked: $0) }
         screens.onJoin = { [model] in model.joined(id) }
+        screens.onPluginChange = { [model] in model.reloadImages(of: id) }
         screens.onEvent = { [weak self, model] event in
             // In the background the Mac pushes: a notice from the line would come a second time.
             if event.topic != Topic.notifyPosted || self?.isFront == true { model.heard(event, from: id) }
@@ -587,6 +588,7 @@ final class ComputerScreens {
     @ObservationIgnored fileprivate var onLeave: ((Bool) -> Void)?
     @ObservationIgnored fileprivate var onJoin: (() -> Void)?
     @ObservationIgnored fileprivate var onEvent: ((BusEvent) -> Void)?
+    @ObservationIgnored fileprivate var onPluginChange: (() -> Void)?
     /// The place of the last notice while the app stayed in front: after a cut it asks for those that it missed.
     @ObservationIgnored fileprivate var lastNotice: Int?
 
@@ -756,7 +758,10 @@ final class ComputerScreens {
         self.line = line
         self.channel = channel
         wait()
-        line.onPluginChange = { [weak self] in self?.reloadCatalog() }
+        line.onPluginChange = { [weak self] in
+            self?.reloadCatalog()
+            self?.onPluginChange?()
+        }
         Task { [weak self, lastNotice] in
             for topic in Self.workspaceTopics { await line.listen(to: topic) }
             guard self?.line === line else { return }

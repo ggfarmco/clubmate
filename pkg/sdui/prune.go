@@ -277,6 +277,10 @@ func (p *pruner) tidyOptions(n KeyedNode, set *Op) {
 	if len(kept) < len(options) {
 		set.Props = ensure(set.Props)
 		set.Props["options"], _ = json.Marshal(kept)
+		if len(kept) == 0 && len(n.Props["note"]) > 0 {
+			// The note speaks to the one who answers.
+			set.Props["note"] = json.RawMessage("null")
+		}
 	}
 }
 

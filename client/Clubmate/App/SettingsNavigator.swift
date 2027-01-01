@@ -429,6 +429,7 @@ private struct SettingsControl: ViewModifier {
 private struct SettingsRowAnchor: ViewModifier {
     let anchor: String
     let title: String
+    let fills: Bool
 
     @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
@@ -438,7 +439,7 @@ private struct SettingsRowAnchor: ViewModifier {
         let landed = focus != nil && focus?.control == nil
         content
             .environment(\.settingsRow, anchor)
-            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(focus == nil ? .clear : landed ? theme.selected : theme.selectedIdle))
+            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(focus == nil || !fills ? .clear : landed ? theme.selected : theme.selectedIdle))
             .overlay(alignment: .leading) {
                 if landed {
                     RoundedRectangle(cornerRadius: 1).fill(theme.accent).frame(width: 2).padding(.vertical, theme.spacing.l)
@@ -455,7 +456,8 @@ extension View {
         modifier(SettingsControl(name: name, safe: safe, radius: radius, run: run, adjust: adjust))
     }
 
-    func settingsRowAnchor(_ anchor: String, title: String) -> some View {
-        modifier(SettingsRowAnchor(anchor: anchor, title: title))
+    /// A card with its own edge does not fill: the fill would show around it as a second edge.
+    func settingsRowAnchor(_ anchor: String, title: String, fills: Bool = true) -> some View {
+        modifier(SettingsRowAnchor(anchor: anchor, title: title, fills: fills))
     }
 }

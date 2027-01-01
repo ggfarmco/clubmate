@@ -79,6 +79,12 @@ public enum ScreenRules {
         return same(root, terminal.works)
     }
 
+    /// The section to show in place of one that the computer does not list for this person. A question to them stays: they answer it with no access to its section.
+    static func leaves(_ screens: Screens, sections: Set<String>, home: String) -> String? {
+        guard !sections.contains(screens.front), screens.activity.flatMap(PageAddress.route(of:))?.route != QuestionEntry.route else { return nil }
+        return screens.back.flatMap { sections.contains($0) ? $0 : nil } ?? home
+    }
+
     public static func gone(_ screens: Screens, _ activity: String) -> Screens {
         let plugin = ActivityID.plugin(of: activity)
         return screens.map { screens in
