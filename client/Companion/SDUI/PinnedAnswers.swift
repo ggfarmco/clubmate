@@ -7,19 +7,25 @@ import CompanionKit
 struct DockRoom: Equatable {
     /// The card takes no more than this when its text does not need it.
     var wish: CGFloat
-    /// All that is free, so that the answers stay in view over the keyboard.
+    /// All that is free beside the other rows, so that the answers stay in view over the keyboard.
     var most: CGFloat
+    /// All that is free when the other rows go out of view: the answers come before a queued message.
+    var whole: CGFloat
 
+    /// The space between the text and the answers.
+    static let gap: CGFloat = 12
     /// Under this height the text shows no whole line at the largest size.
     private static let floor: CGFloat = 64
 
     /// The height for the text of a card, or nil when so little is left that the whole card scrolls. `least` is wanted
     /// before the chat over the card shows.
     func text(foot: CGFloat, around: CGFloat, least: CGFloat) -> CGFloat? {
-        let own = most - foot - around
-        guard own >= min(least, Self.floor) else { return nil }
-        return min(own, max(wish - foot - around, least))
+        guard let free = [most, whole].first(where: { $0 - foot - around >= min(least, Self.floor) }) else { return nil }
+        return min(free - foot - around, max(wish - foot - around, least))
     }
+
+    /// If this foot leaves a line of text and the other rows in view.
+    func fits(foot: CGFloat, around: CGFloat) -> Bool { most - foot - around >= Self.floor }
 }
 
 extension EnvironmentValues {
@@ -33,7 +39,7 @@ extension EnvironmentValues {
 
 /// The text of a request card scrolls, and the row with the answers under it stays in view.
 struct PinnedAnswers<Text: View, Foot: View>: View {
-    private let gap: CGFloat = 12
+    private let gap = DockRoom.gap
     private let edge: CGFloat = 24
 
     /// The padding of the card around both parts.

@@ -86,6 +86,9 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	form := sdui.WithAction(sdui.Form(id, askingCard(cardTone, askAskingIcon, askingTitle(fmt.Sprintf(askingHead, who)), children...)), actElicitation)
 	if el.NeedsAnswer {
 		form = sdui.WithNeedsAny(form, fieldIDs(id, el.Fields))
+		if ids := questionIDs(id, el.Fields); len(ids) > 1 {
+			form = sdui.WithCounter(form, sdui.FormCounter{Fields: ids, Send: agentsapi.AskSendSome})
+		}
 	}
 	if ad, rec := el.AskDoc, sc.View.Session; ad != nil && rec.Night == "" && rec.ParentSession == "" {
 		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
@@ -232,6 +235,16 @@ func fieldIDs(id string, fields []elicitField) []string {
 	ids := make([]string, 0, len(fields))
 	for i := range fields {
 		ids = append(ids, fieldNode(id, i))
+	}
+	return ids
+}
+
+func questionIDs(id string, fields []elicitField) []string {
+	var ids []string
+	for i, f := range fields {
+		if !isCustom(fields, f) {
+			ids = append(ids, fieldNode(id, i))
+		}
 	}
 	return ids
 }

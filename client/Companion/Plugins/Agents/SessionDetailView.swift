@@ -377,9 +377,9 @@ struct ChatBody: View {
     }
 
     private var room: DockRoom {
-        guard let chatHeight, let dockFree else { return DockRoom(wish: .infinity, most: .infinity) }
+        guard let chatHeight, let dockFree else { return DockRoom(wish: .infinity, most: .infinity, whole: .infinity) }
         let taken = beside + Self.dockEdge
-        return DockRoom(wish: chatHeight * Self.requestShare - taken, most: dockFree - taken)
+        return DockRoom(wish: chatHeight * Self.requestShare - taken, most: dockFree - taken, whole: dockFree - Self.dockEdge)
     }
 
     private var dockMost: CGFloat? {

@@ -704,6 +704,10 @@ struct PermissionCardNode: View {
     let context: SDUIContext
     @Environment(\.chatSeat) private var seat
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.horizontalSizeClass) private var size
+    @Environment(\.dockRoom) private var room
+    /// The height of the foot with Allow once on a row of its own.
+    @State private var tallFoot: CGFloat = 0
     @State private var always: Option?
     @Environment(\.chatKeyboard) private var keyboard
     private var requestKey: String? {
@@ -737,12 +741,24 @@ struct PermissionCardNode: View {
         node.string("outcome").flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    private static let around: CGFloat = 32
+
+    private var cut: CardCommand? {
+        guard node.string("title") != nil, let command = node.string("command"), !command.isEmpty else { return nil }
+        return CardCommand(command)
+    }
+
+    /// A phone on its side has height for one row only, and an iPad on its side has no more over the keyboard.
+    private var oneRow: Bool {
+        height == .compact || PadLayout.on(size) && room?.fits(foot: tallFoot, around: Self.around + DockRoom.gap) == false
+    }
+
     var body: some View {
         let options = options
-        let buttons = options.filter { !$0.menu }
+        let cut = cut
         let menu = options.filter(\.menu)
         DockCard {
-            PinnedAnswers(around: 32) {
+            PinnedAnswers(around: Self.around) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         DockBadge(symbol: "hand.raised.fill")
@@ -766,12 +782,8 @@ struct PermissionCardNode: View {
                             .accessibilityLabel("More Answers")
                         }
                     }
-                    if node.string("title") != nil, let command = node.string("command"), !command.isEmpty {
-                        let cut = CardCommand(command)
+                    if let cut {
                         CodeBlock(text: cut.shown, wraps: true)
-                        if let hidden = cut.hidden {
-                            ShowHiddenButton(hidden: hidden) { showingAll = true }
-                        }
                     } else if let title = node.string("title"), let text = node.string("text"), !text.isEmpty, text != title {
                         Text(text).fixedSize(horizontal: false, vertical: true)
                     }
@@ -790,31 +802,16 @@ struct PermissionCardNode: View {
                     }
                 }
             } foot: {
-                if outcome == nil {
-                    let first = ForEach(buttons.prefix(1)) { option in
-                        Button { tap(option) } label: {
-                            Text(option.label)
-                                .font(.headline)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, minHeight: 50)
-                                .foregroundStyle(Color.onAccent)
-                                .background(Color.accentColor, in: .capsule)
-                                .contentShape(.capsule)
+                if outcome == nil || cut?.hidden != nil {
+                    foot(options.filter { !$0.menu }, hidden: cut?.hidden, oneRow: oneRow)
+                        .background {
+                            // Measured also while it is not on the screen, so the choice does not depend on what it shows.
+                            if outcome == nil, room != nil, PadLayout.on(size) {
+                                foot(options.filter { !$0.menu }, hidden: cut?.hidden, oneRow: false)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tallFoot = $0 }
+                                    .hidden()
+                            }
                         }
-                        .buttonStyle(.plain)
-                    }
-                    let others = ForEach(buttons.dropFirst()) { option in
-                        PlainCapsule(title: option.label, tint: option.kind.rejects ? Color.danger : .primary) { tap(option) }
-                    }
-                    ViewThatFits(in: .horizontal) {
-                        // A phone on its side has height for one row only.
-                        if height == .compact { HStack(spacing: 10) { first; others } }
-                        VStack(spacing: 10) {
-                            first
-                            HStack(spacing: 10) { others }
-                        }
-                        VStack(spacing: 10) { first; others }
-                    }
                 }
             }
         }
@@ -854,6 +851,41 @@ struct PermissionCardNode: View {
         if outcome == nil, let seat, seat.screens.computer.line == nil {
             Text("Connect to answer.").font(.footnote).foregroundStyle(Color.captionInk)
         }
+    }
+
+    /// What the card does not show of the command stands over the answers, so nobody allows it unseen.
+    private func foot(_ buttons: [Option], hidden: String?, oneRow: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let hidden {
+                ShowHiddenButton(hidden: hidden) { showingAll = true }
+            }
+            if outcome == nil {
+                let first = ForEach(buttons.prefix(1)) { option in
+                    Button { tap(option) } label: {
+                        Text(option.label)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .foregroundStyle(Color.onAccent)
+                            .background(Color.accentColor, in: .capsule)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                }
+                let others = ForEach(buttons.dropFirst()) { option in
+                    PlainCapsule(title: option.label, tint: option.kind.rejects ? Color.danger : .primary) { tap(option) }
+                }
+                ViewThatFits(in: .horizontal) {
+                    if oneRow { HStack(spacing: 10) { first; others } }
+                    VStack(spacing: 10) {
+                        first
+                        HStack(spacing: 10) { others }
+                    }
+                    VStack(spacing: 10) { first; others }
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func tap(_ option: Option) {
