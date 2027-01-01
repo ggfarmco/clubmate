@@ -105,7 +105,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), count of unread in the other workspaces (at most "99+"), amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
+| Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), a chevron, amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
 | Its menu: "Home", "Start"; the open workspaces with a check and "‹n› need you" or "‹n› run"; "All workspaces" (⌃⌘W); "New workspace"; "Workspace settings"; "More" | menu |
 | "More" submenu: sections that are not in the dock, with "needs you" and keys; "Show in dock" | submenu |
 | Icons of the sections; default order Agents, Factory, Wiki, Backlog, Terminals; keys ⌘1 to ⌘9 | dock |

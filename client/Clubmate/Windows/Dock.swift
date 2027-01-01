@@ -142,7 +142,6 @@ struct DockWorkspace: Equatable {
     var name: String
     /// The name says the computer too, so it needs more room.
     var remote = false
-    var unread = 0
     var dot: String?
     var open: [Open] = []
 }
@@ -167,20 +166,8 @@ struct DockSwitcher<Items: View>: View {
     private var help: String {
         var lines = [workspace.name]
         if waiting { lines.append("A section in More needs you") }
-        if workspace.unread > 0 { lines.append("\(workspace.unread) unread in other workspaces") }
         lines.append("All workspaces \(ShortcutOverrides.shared.label(AppShortcuts.workspaceSwitcher) ?? "⌃⌘W")")
         return lines.joined(separator: "\n")
-    }
-
-    private var badge: some View {
-        Text(workspace.unread > 99 ? "99+" : "\(workspace.unread)")
-            .font(theme.count.monospacedDigit())
-            .foregroundStyle(theme.text2)
-            .padding(.horizontal, workspace.unread > 9 ? theme.spacing.xs : theme.spacing.s)
-            .frame(minWidth: 16, minHeight: 16)
-            .background(Capsule().fill(theme.pressed))
-            .fixedSize()
-            .testNode("dock.unread", role: "text", label: "\(workspace.unread)")
     }
 
     var body: some View {
@@ -198,9 +185,7 @@ struct DockSwitcher<Items: View>: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(theme.muted)
-                    .opacity(workspace.unread > 0 ? 0 : 1)
                     .frame(width: DockText.chevron)
-                    .overlay { if workspace.unread > 0 { badge.offset(x: 1) } }
             }
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
@@ -215,7 +200,7 @@ struct DockSwitcher<Items: View>: View {
         .fixedSize()
         .onHover { hovering = $0 }
         .help(help)
-        .accessibilityLabel((["Workspace", workspace.name] + (waiting ? ["a section in More needs you"] : []) + (workspace.unread > 0 ? ["\(workspace.unread) unread"] : [])).joined(separator: ", "))
+        .accessibilityLabel((["Workspace", workspace.name] + (waiting ? ["a section in More needs you"] : [])).joined(separator: ", "))
     }
 }
 

@@ -11,7 +11,7 @@ Claude Design, round 1, 21 Dec 2026 (canvas page r1). The user picked direction 
 5. **Short of room** (`StatusRoom`): usage loses its reset time, Pair iPhone becomes an icon, Awake becomes an icon, usage goes, Pair iPhone goes, "⌘/ keys" becomes "⌘/", the name is cut at its end down to 96 pt, "N need you" becomes icon and number, the name goes. The dock icons, bell, Awake and ⌘K never go.
 6. **A dock click** does what the plugin's key does: it opens no hidden sidebar; an open drawer stays and changes its tree; a click on the picked plugin closes an open drawer.
 7. **Sidebar on the right:** the band is mirrored, the dock is at the right end. Full screen: the same row.
-8. **Unread in other workspaces:** the count takes the place of the switcher's chevron and no width of the dock, so it never moves an icon or sends one into More. "99+" above 99. A long workspace name still moves the icons by one slot, as before.
+8. **Other workspaces:** the switcher shows no count of them (the user, 1 Jan 2027: beside the name it read as the count of the open workspace). The bell counts all workspaces, ⌃⌘W has the count of each one, and the switcher's menu says which ones have sessions that need you. A long workspace name still moves the icons by one slot, as before.
 9. **The slide:** only the tree and the panes animate, not the band.
 10. Service, Land gates and Graphs belong to the Agents tree and go with the sidebar.
 

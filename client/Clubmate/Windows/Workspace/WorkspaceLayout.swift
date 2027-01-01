@@ -316,12 +316,10 @@ private struct DockBand: View {
 
     private var dockWorkspace: DockWorkspace {
         let open = windows.window(holding: store.workspaceID).flatMap { windows.window($0)?.workspaces } ?? []
-        let others = open.filter { $0 != store.workspaceID }
         let remote = app.remoteDevices.status
         return DockWorkspace(
             name: app.placeName(store.workspaceID) ?? "",
             remote: !WorkspaceKey(store.workspaceID).isLocal,
-            unread: others.reduce(0) { $0 + app.notifications.count($1) },
             dot: WorkspaceKey(store.workspaceID).isLocal && remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
             open: open.filter { app.workspace($0)?.home != true }.map { id in
                 let tally = app.notifications.agents[id]
