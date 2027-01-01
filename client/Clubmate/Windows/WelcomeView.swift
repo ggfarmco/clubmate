@@ -177,14 +177,6 @@ struct WelcomeView: View {
         .padding(.top, picked == nil ? height * 0.25 : 0)
         .frame(maxWidth: picked == nil ? .infinity : nil, maxHeight: picked == nil ? .infinity : nil, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .overlay(alignment: .bottom) {
-            if picked == nil {
-                Text("↑↓ choose · ⏎ open · ⇧⌘N new terminal")
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .padding(.bottom, theme.gutter * 1.5)
-            }
-        }
     }
 
     private func choose(_ entry: WelcomeEntry) {

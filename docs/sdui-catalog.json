@@ -1345,7 +1345,6 @@
       "version": 1,
       "props": [
         "days",
-        "hints",
         "lines",
         "month",
         "more",

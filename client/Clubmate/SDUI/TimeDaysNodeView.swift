@@ -36,19 +36,7 @@ struct TimeDaysNodeView: View {
     }
 
     private func head(_ days: SDUITimeDays) -> some View {
-        let title = Text(days.title).font(theme.strong).foregroundStyle(theme.foreground)
-        let hints = Text(days.hints.joined(separator: "  ·  ")).font(theme.uiSmall).foregroundStyle(theme.muted)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
-                title.fixedSize()
-                Spacer(minLength: theme.spacing.l)
-                hints.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                title.wholeText()
-                hints.wholeText()
-            }
-        }
+        Text(days.title).font(theme.strong).foregroundStyle(theme.foreground).wholeText()
     }
 
     private func chart(_ days: SDUITimeDays, shown: Int) -> some View {

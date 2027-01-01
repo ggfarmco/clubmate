@@ -194,14 +194,6 @@ private struct ConversationPanel: View {
         voice.conversationListening
     }
 
-    private var hint: String? {
-        switch conversation.phase {
-        case .speaking: conversation.barge ? "⌥Space or Esc to skip" : "⌥Space to interrupt"
-        case .waiting, .asleep: "⌥Space to talk"
-        default: nil
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             header
@@ -256,12 +248,6 @@ private struct ConversationPanel: View {
                 LevelMeter(levels: voice.levels)
             }
             Spacer(minLength: theme.spacing.m)
-            if let hint {
-                Text(hint)
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
             VoiceMuteButton(voice: voice)
             VoiceQuietButton(voice: voice)
             Button {
@@ -297,11 +283,9 @@ private struct ConversationPanel: View {
             }
         case .listening:
             heard(voice.partial.isEmpty ? voice.heard : voice.partial, empty: voice.active ? "Speak" : "Opening the mic")
-            if voice.active { sendKeys }
         case .sending where conversation.undoWindow:
             heard(voice.heard, empty: "Sending")
             VoiceCountdownBar { voice.undoRemaining(at: $0) }
-            if voice.active { sendKeys }
         case .sending:
             heard(voice.heard, empty: "Sending")
         case .waiting where conversation.working:
@@ -315,13 +299,6 @@ private struct ConversationPanel: View {
                 .truncationMode(.tail)
                 .help("Waiting for \(title)")
         }
-    }
-
-    private var sendKeys: some View {
-        Text("⌥Space sends now · Esc cancels")
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            .lineLimit(1)
     }
 
     @ViewBuilder

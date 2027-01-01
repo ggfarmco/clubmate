@@ -11,7 +11,7 @@ struct EventRow: View {
     let selected: Bool
     let active: Bool
     let cursor: Bool
-    let keyCap: Bool
+    let takes: Bool
     let action: () -> Void
 
     @State private var hovering = false
@@ -55,7 +55,7 @@ struct EventRow: View {
         .padding(.horizontal, inset)
         .padding(.vertical, theme.spacing.s)
         .modifier(RowChrome(selected: selected, active: active, cursor: cursor, hovering: $hovering, action: action))
-        .testRow(item.id, label: item.label, selected: selected, focused: cursor, keyCap: keyCap, hovered: hovering)
+        .testRow(item.id, label: item.label, selected: selected, focused: cursor || takes, hovered: hovering)
     }
 
     private var line: Text {
@@ -115,7 +115,7 @@ struct CellsRow: View {
     let selected: Bool
     let active: Bool
     let cursor: Bool
-    let keyCap: Bool
+    let takes: Bool
     let action: () -> Void
 
     @State private var hovering = false
@@ -149,7 +149,7 @@ struct CellsRow: View {
         .overlay(alignment: .top) {
             if ruled { theme.border.frame(height: 1).padding(.horizontal, inset) }
         }
-        .testRow(item.id, label: item.label, selected: selected, focused: cursor, keyCap: keyCap, hovered: hovering)
+        .testRow(item.id, label: item.label, selected: selected, focused: cursor || takes, hovered: hovering)
     }
 }
 

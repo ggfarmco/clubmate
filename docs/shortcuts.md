@@ -457,7 +457,7 @@ Focus moving to the Agents main pane (switching to the section, Esc or ⌃L/⌃H
 | ↑ ↓, ⌃J ⌃N / ⌃K ⌃P, ↩ / ⇥ | Move in the command list, insert the command |
 | ⌃K | Agents, no command list open: leave the prompt for the transcript, as ⌥⌘↑ (when the session has no messages, for the queue above the prompt; with no queue the prompt keeps the focus; see § App and windows) |
 | ⌃H, ⌃L | Agents: one column left, right, straight from the prompt (main prompt ⌃H → sessions tree; see § App and windows) |
-| ⇥ | In an empty field that shows a suggested prompt ('Try "…" · ⇥ to use', the first session on a Mac, [First run hints](agents.md#first-run-hints)): put the prompt in the field |
+| ⇥ | In an empty field that shows a suggested prompt ('Try "…"', the first session on a Mac, [First run hints](agents.md#first-run-hints)): put the prompt in the field |
 
 While an input method is composing (marked text), ↩ and Esc go to it. Defined in `ClubmateKit/Composer.swift` (`ComposerKey`, `takePastedImages`) and `SDUI/ComposerPaste.swift`.
 

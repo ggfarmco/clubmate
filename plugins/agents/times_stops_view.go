@@ -95,7 +95,7 @@ func (sc timesScreen) stops() []sdui.Node {
 
 	}
 	p := sdui.TimeDaysProps{
-		Label: agentsapi.LimitWaited, Lines: sc.stopLines(), Hints: sc.stopHints(), WorkLabel: sc.workLabel(),
+		Label: agentsapi.LimitWaited, Lines: sc.stopLines(), WorkLabel: sc.workLabel(),
 		Live: slices.ContainsFunc(r.List, func(s turntimes.StopItem) bool { return s.Open }),
 		More: more, Open: actTimesStop, Table: sc.stopTable(list, more, limit),
 	}
@@ -160,22 +160,6 @@ func (sc timesScreen) stopLines() []string {
 		lines = append(lines, "“Others worked” includes all agents and models in this workspace")
 	}
 	return lines
-}
-
-func (sc timesScreen) stopHints() []string {
-	all := stopUnits(sc.Report.Stops.List...)
-	many, one := []string{}, []string{}
-	if all.Sessions > 0 {
-		many, one = append(many, "sessions"), append(one, "session")
-	}
-	if all.Cards > 0 {
-		many, one = append(many, "cards"), append(one, "card")
-	}
-	hints := []string{"→ opens the row’s " + strings.Join(many, " and ")}
-	if !slices.ContainsFunc(sc.Report.Stops.List, func(s turntimes.StopItem) bool { return slices.ContainsFunc(s.Members, sc.stopOpens) }) {
-		return hints
-	}
-	return append(hints, "↩ opens the "+strings.Join(one, " or "))
 }
 
 func stopUnits(stops ...turntimes.StopItem) (all turntimes.StopUnits) {

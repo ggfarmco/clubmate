@@ -152,7 +152,7 @@ private struct VoiceStage: View {
             if face == .loading, let loading = conversation.loading {
                 VoiceBar(fraction: loading.fraction)
             }
-            keys(face)
+            hints(face)
             if voice.ownsConversation, !voice.asleep || voice.muted {
                 HStack(spacing: theme.spacing.s) {
                     VoiceMuteButton(voice: voice)
@@ -220,49 +220,25 @@ private struct VoiceStage: View {
     }
 
     @ViewBuilder
-    private func keys(_ face: VoiceFace) -> some View {
-        let items = Self.keys(face, confirming: conversation.confirmsCancel, barge: conversation.barge)
-        if !items.isEmpty {
-            FlowLayout(spacing: theme.spacing.m) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HStack(spacing: theme.spacing.s) {
-                        if index > 0 {
-                            Text("·")
-                                .font(theme.uiSmall)
-                                .foregroundStyle(theme.faint)
-                                .padding(.trailing, theme.spacing.xs)
-                        }
-                        if let key = item.key { KeyCap(text: key) }
-                        Text(item.text)
-                            .font(theme.uiSmall)
-                            .foregroundStyle(theme.muted)
-                            .lineLimit(1)
-                    }
-                    .fixedSize()
-                }
-            }
+    private func hints(_ face: VoiceFace) -> some View {
+        let text = Self.hints(face, confirming: conversation.confirmsCancel)
+        if !text.isEmpty {
+            Text(text.joined(separator: " · "))
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    struct KeyHint {
-        let key: String?
-        let text: String
-    }
-
-    static func keys(_ face: VoiceFace, confirming: Bool, barge: Bool = true) -> [KeyHint] {
-        if confirming { return [KeyHint(key: nil, text: "“yes” stops it, silence cancels")] }
-        switch face {
-        case .asleep: return [KeyHint(key: "⌥Space", text: "wake"), KeyHint(key: nil, text: "or the microphone in the status bar")]
-        case .listening: return [KeyHint(key: "⌥⇧Space", text: "turn voice off")]
-        case .hearing: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop")]
-        case .undo: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop"), KeyHint(key: nil, text: "keep talking to add")]
-        case .working: return [KeyHint(key: nil, text: "Speak to add"), KeyHint(key: nil, text: "“stop”"), KeyHint(key: nil, text: "“cancel”")]
-        case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "stop")] : [KeyHint(key: "⌥Space", text: "interrupt")]
-        case .paused: return [KeyHint(key: nil, text: "Come back to Clubmate to continue")]
-        case .interrupted: return [KeyHint(key: nil, text: "A cough or “uh-huh”: speech continues")]
-        case .onPhone: return [KeyHint(key: "⌥⇧Space", text: "take it back to this Mac")]
-        case .muted: return [KeyHint(key: "⌥⇧Space", text: "turn voice off")]
-        case .off, .loading, .sending, .error: return []
+    private static func hints(_ face: VoiceFace, confirming: Bool) -> [String] {
+        if confirming { return ["“yes” stops it, silence cancels"] }
+        return switch face {
+        case .asleep: ["The microphone in the status bar wakes it"]
+        case .undo: ["Keep talking to add"]
+        case .working: ["Speak to add", "“stop”", "“cancel”"]
+        case .paused: ["Come back to Clubmate to continue"]
+        case .interrupted: ["A cough or “uh-huh”: speech continues"]
+        case .off, .loading, .listening, .hearing, .sending, .speaking, .onPhone, .muted, .error: []
         }
     }
 }
@@ -310,20 +286,6 @@ private struct UndoLine: View {
                 .truncationMode(.head)
                 .help(voice.heard)
         }
-    }
-}
-
-private struct KeyCap: View {
-    let text: String
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Text(text)
-            .font(theme.monoSmall)
-            .foregroundStyle(theme.text2)
-            .padding(theme.spacing.badge)
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.borderStrong))
     }
 }
 

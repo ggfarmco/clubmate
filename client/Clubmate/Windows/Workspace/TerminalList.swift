@@ -46,11 +46,9 @@ struct TerminalList: View {
             if let menu {
                 title(menu.title)
                 actions(menu)
-                footer("j k move · ↩ run · ⎋ close")
             } else {
                 title("Terminals · " + store.worktreeName(root))
                 list
-                footer("↩ show · m menu")
             }
         }
         .frame(width: Self.width)
@@ -71,17 +69,6 @@ struct TerminalList: View {
             .help(text)
             .padding(.horizontal, theme.gutter)
             .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-    }
-
-    private func footer(_ text: String) -> some View {
-        VStack(spacing: 0) {
-            theme.border.frame(height: 1)
-            Text(text)
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.faint)
-                .padding(.horizontal, theme.gutter)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-        }
     }
 
     private var list: some View {

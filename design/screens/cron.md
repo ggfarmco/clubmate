@@ -93,7 +93,7 @@ Source: `plugins/cron/{view,edit,flow,help,main,commands,fire,news,reminders,act
 | **Help page "How cron works"** | | |
 | "Ask an agent to add one" (primary): starts a session with the title "New cron job" | header | all |
 | Sample diagram | under the header | Mac; nothing in its place on iPhone and iPad |
-| Caption "Can run on · ↩ asks an agent for a job on the selected schedule"; table Schedule, Example, Yours, with "Ask an agent" in each row: "on a calendar", "on an interval", "once" | page | all |
+| Caption "Can run on"; table Schedule, Example, Yours, with "Ask an agent" in each row: "on a calendar", "on an interval", "once" | page | all |
 | "Sort" menu above that table; a choice does nothing | page | iPhone, iPad |
 | Facts: Can do, Missed runs, Owner, Worktree, Overlap, Failures | page | all |
 | **Keys** | | |

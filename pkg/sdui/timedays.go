@@ -52,7 +52,6 @@ type TimeDaysProps struct {
 	Value     string
 	Live      bool
 	Lines     []string
-	Hints     []string
 	Month     string
 	WorkLabel string
 	Days      []TimeDay
@@ -73,9 +72,6 @@ func TimeDays(id string, p TimeDaysProps) Node {
 	}
 	if len(p.Lines) > 0 {
 		props["lines"] = p.Lines
-	}
-	if len(p.Hints) > 0 {
-		props["hints"] = p.Hints
 	}
 	if p.Month != "" {
 		props["month"] = p.Month

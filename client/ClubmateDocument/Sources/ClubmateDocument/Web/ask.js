@@ -81,8 +81,7 @@
 
   const kbd = (text) => (native() ? null : h('kbd', 'k', text));
   const tip = (label, key) => (native() || !key ? null : `${label} ${key}`);
-  // A key stands in the tooltip and in a menu, never on a button. A device without a pointer gets no hint of a key.
-  const keyHint = (...text) => (native() ? null : h('span', 'hint', ...text));
+  // A key stands in the tooltip and in a menu; only an answer option prints one.
   const optionKey = (text) => (native() ? null : h('span', 'num', text));
   const spacer = () => h('span', 'ask-spacer');
   const keep = (event) => event.preventDefault();
@@ -444,7 +443,7 @@
     const key = `n:${q.id}`;
     if (ui.open.has(key)) {
       return h('div', 'cq-noteblock',
-        h('div', 'cq-notehead', icon('note'), L('noteHead'), keyHint('↩ ', L('save', 'Save').toLowerCase(), ' · ⎋')),
+        h('div', 'cq-notehead', icon('note'), L('noteHead')),
         editor(key, L('notePlaceholder'), 1));
     }
     if (q.note) {
@@ -533,7 +532,6 @@
     const [who, rest] = headParts(head);
     const kids = [h('div', 'cm-ch', h('b', null, who), rest.replace(/^ · /, '')), null];
     if (editing) {
-      kids[0].append(keyHint('↩ ', L('save', 'Save').toLowerCase(), ' · ⇧↩ ', '⎋') ?? '');
       kids[1] = [editor(key, '', 2), buttons(key, L('save', 'Save'), L('cancel', 'Cancel'))];
     } else {
       kids[1] = h('div', 'cm-ct', comment.text);

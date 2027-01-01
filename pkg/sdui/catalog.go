@@ -607,8 +607,8 @@ var (
 			required: []string{"title", "stopLabel", "workLabel", "days", "stops"},
 			props: map[string]propCheck{
 				"title": nonEmptyString, "stopLabel": nonEmptyString, "workLabel": nonEmptyString, "month": isString,
-				"lines": maxLen(maxTimeRows, arrayOf(isString)), "hints": maxLen(maxTimeRows, arrayOf(isString)),
-				"days": maxLen(maxTimeDays, arrayOf(timeDay)), "stops": maxLen(maxStops, listOf(timeStop)), "more": stopMore, "open": actionCheck,
+				"lines": maxLen(maxTimeRows, arrayOf(isString)),
+				"days":  maxLen(maxTimeDays, arrayOf(timeDay)), "stops": maxLen(maxStops, listOf(timeStop)), "more": stopMore, "open": actionCheck,
 			},
 			children:    childRule{min: 0, max: 1, only: []string{"table"}},
 			interactive: true,

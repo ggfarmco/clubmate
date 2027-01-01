@@ -279,6 +279,7 @@ struct ComposerNodeView: View {
                         .autocorrectionDisabled(false)
                         .focused($focused)
                         .disabled(disabled)
+                        .help(model.text.isEmpty && suggestion != nil && !disabled ? KeyEntryLabel.tooltip("Use this prompt", key: "⇥") : "")
                 }
                 .overlay(alignment: .topLeading) {
                     if model.text.isEmpty {
@@ -311,23 +312,8 @@ struct ComposerNodeView: View {
 
     @ViewBuilder private var placeholder: some View {
         if let suggestion, !disabled {
-            let text = Text("Try \"\(suggestion)\"")
-            let accept = HStack(spacing: theme.spacing.s) {
-                KeyCapLabel(label: "⇥")
-                Text("to use")
-            }
-            .fixedSize()
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: theme.spacing.s) {
-                    text.fixedSize()
-                    Text("·")
-                    accept
-                }
-                VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                    text.wholeText()
-                    accept
-                }
-            }
+            Text("Try \"\(suggestion)\"")
+                .wholeText()
         } else {
             Text(node.string("placeholder") ?? "")
                 .wholeText()

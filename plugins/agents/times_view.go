@@ -63,7 +63,6 @@ const (
 	timesNone        = "—"
 	timesNotMeasured = "Not measured"
 	timesGuess       = "≈ "
-	timesHintGap     = "  ·  "
 	timesMuted       = "muted"
 
 	timesNoteEstimated = "≈ Estimated: can include unrecorded waits. Parallel calls can look shorter."
@@ -71,7 +70,6 @@ const (
 	timesNoteExtra     = "Subagents and Advisor are not in the first three rows."
 	timesNoteDeleted   = "The numbers stay for 90 days. With no log, the longest call is not a link."
 	timesHintFull      = "Parallel calls count in full here and once in the time above"
-	timesHintLongest   = "↩ opens the row’s longest call"
 )
 
 var timesParts = []timesPart{
@@ -577,9 +575,9 @@ func (sc timesScreen) tools() []sdui.Node {
 	}
 	columns := sc.columns()
 	rows := sc.rows(columns)
-	var hints []string
+	note := ""
 	if r.Exact > 0 && !r.Estimated {
-		hints = append(hints, timesHintFull)
+		note = timesHintFull
 	}
 	table := sdui.WithColumnLayout(sdui.Table(sc.node(timesToolsNode), columns, rows, "", sc.sort(columns)))
 	if sc.prev() != nil {
@@ -589,19 +587,11 @@ func (sc timesScreen) tools() []sdui.Node {
 	var out []sdui.Node
 	if sc.Phone {
 		out = append(out, title)
-		if len(hints) > 0 {
-			out = append(out, sdui.MutedText(hints[0]))
+		if note != "" {
+			out = append(out, sdui.MutedText(note))
 		}
 	} else {
-		if slices.ContainsFunc(rows, func(row sdui.TableRow) bool { return len(row.Was) > 0 }) {
-			hints = append(hints, "→ opens the row’s "+strings.ToLower(previousDays(sc.State.Filter.Days)))
-		}
-		if slices.ContainsFunc(rows, func(row sdui.TableRow) bool {
-			return slices.ContainsFunc(row.Cells, func(c sdui.Cell) bool { return c.Link })
-		}) {
-			hints = append(hints, timesHintLongest)
-		}
-		out = append(out, sdui.HStack(title, sdui.Spacer(), sdui.MutedText(strings.Join(hints, timesHintGap))))
+		out = append(out, sdui.HStack(title, sdui.Spacer(), sdui.MutedText(note)))
 	}
 	out = append(out, table)
 	if deleted {

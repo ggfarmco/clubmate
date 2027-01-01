@@ -431,7 +431,6 @@ a.wm-row:hover { color: var(--text); text-decoration: none; background: var(--ho
 .wm-card .wm-label { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 div.wm-card { color: var(--muted); }
 .wm-all { color: var(--muted); }
-.wm-all kbd { font-size: 0.85em; line-height: 1.4; color: var(--muted); }
 
 .wiki-fold { color: var(--text-2); font-size: 0.92em; padding-bottom: 8px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
 .wiki-fold > summary { cursor: pointer; color: var(--muted); }

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func (in *instance) pickerRows() (top, keyCap string) {
+func (in *instance) pickerRows() (top, cursor string) {
 	in.t.Helper()
 	var rows []element
 	for _, e := range in.snapshot().main().elements {
@@ -23,17 +23,17 @@ func (in *instance) pickerRows() (top, keyCap string) {
 	}
 	slices.SortFunc(rows, func(a, b element) int { return cmp.Compare(a.Frame.Y, b.Frame.Y) })
 	for _, e := range rows {
-		if slices.Contains(strings.Fields(e.Role), "keycap") {
-			keyCap = e.ID
+		if slices.Contains(strings.Fields(e.Role), "focused") {
+			cursor = e.ID
 		}
 	}
-	return rows[0].ID, keyCap
+	return rows[0].ID, cursor
 }
 
 func (in *instance) suggestionFocused() bool {
 	in.t.Helper()
-	top, keyCap := in.pickerRows()
-	return top != "" && keyCap == top && in.selected(top)
+	top, cursor := in.pickerRows()
+	return top != "" && cursor == top && in.selected(top)
 }
 
 func TestChatPickerTakesFocusOnOpen(t *testing.T) {
@@ -48,8 +48,8 @@ func TestChatPickerTakesFocusOnOpen(t *testing.T) {
 	moves := func(in *instance) {
 		in.key("j")
 		in.eventually("j moves the cursor off the suggestion", func() bool {
-			top, keyCap := in.pickerRows()
-			return keyCap != "" && keyCap != top
+			top, cursor := in.pickerRows()
+			return cursor != "" && cursor != top
 		})
 	}
 

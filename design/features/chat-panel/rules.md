@@ -14,7 +14,7 @@ Boards (`.dc.html` here, the four R1 and five R2 boards in `boards.html`; the iP
 2. **Opening.** The panel toggle opens the panel on what it showed last for this context: the session last picked (focus in its composer), or the picker when All sessions (⌘[) went back to it (focus on the suggestion). User ruling 30 Nov 2026; it was the picker every time.
 3. **Picker A · one list.** Section label "Suggested" with one row: the suggestion. Then the section label "Open in ‹workspace›" with a count: every other open session of the workspace, newest activity first. Closed sessions are not listed (they stay in Agents).
 4. **Row.** Status icon · title · caption. The caption is the worktree (only when it is not the current one) · age. On the suggested row the caption is the reason · age: "opened this review", "gets this review's comments", "last used here", "newest". Needs you: amber status icon and one `needs you` badge; no other badges. The suggestion keeps its label when focus moves off it.
-5. **Accent** marks only the focused row (and its ↩ key cap).
+5. **Accent** marks only the focused row.
 6. **New session** is a full-width secondary button at the foot of the list, with a boxed key cap `N` at the right and a muted caption that says what it will see (copy: R2 Q4). Label: "New session for this review" while a review tab is current in Code (caption "Starts on ‹branch› with this review", R2 Q4), else "New session". With a review current it starts a session bound to the review (base, head, worktree) and makes it the review's opener.
 7. **Long lists.** More than 9 open sessions: a filter field shows above the list ("2 of 23"); `/` focuses it at any count. It matches title and worktree; ↩ in the field takes the first match; ↩ on an empty result starts a new session with the filter text as its title.
 8. **Empty** (no open sessions): the `empty` node, one sentence ("No open sessions in ‹workspace›" + "A new session " + the foot caption with a lower-case s + ".", e.g. "A new session starts on ‹branch› with this review." / "…and sees the page ‹title›.", R2 Q4), New session as the only primary (↩ takes it, N too), and the hint "Closed sessions stay in Agents" after the button as muted text (R2 Q3).
@@ -91,7 +91,7 @@ Tags as in Handoff: (a) client, (b) SDUI node or prop, (c) plugin.
 
 - **E2 Names over ids.** The review chip reads "Review ‹head branch›", never a commit; base, head and worktree stay in the Context ⌘I detail. (c)
 - **E3 Ages.** Short form as on every other list: 1m, 10m, 2h, 3d, not "1 min ago". (c)
-- **E4 Focus.** The panel opens focused: the suggestion is the selected row (accent bar + fill, ↩ cap). With focus elsewhere it keeps a neutral fill and loses the cap. (a)
+- **E4 Focus.** The panel opens focused: the suggestion is the selected row (accent bar + fill). With focus elsewhere it keeps a neutral fill. (a)
 - **E5 File chip.** File icon + base name (`send.go`), path in the tooltip; no "@", no paperclip. (b)(c)
 - **E7 Overflow.** Chips wrap to a second line inside the composer; one long chip truncates its label (middle for paths). Never past the card's edge. (b)
 - **iPad rows.** Picker rows use the Companion status glyphs (one shape per status), not filled dots; the suggestion keeps its accent-tinted fill. (a)

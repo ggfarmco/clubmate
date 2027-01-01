@@ -190,7 +190,6 @@ struct ListNodeView: View {
     @Environment(\.sduiPopover) private var popover
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.keysRefocus) private var keysRefocus
-    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
     private var routedSlot: String? {
@@ -401,7 +400,7 @@ struct ListNodeView: View {
     private func listRow(_ item: SDUIItem, leadWidth: CGFloat?, ruled: Bool) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected || item.id == marked
         let outlined = starting && focused && item.id == cursor
-        let cap: String? = !quietKeys && picking && active && item.id == cursor && !item.disabled ? "↩" : nil
+        let takes = picking && active && item.id == cursor && !item.disabled
         let press = {
             guard !pageCursor else {
                 keysRefocus?.take()
@@ -414,11 +413,11 @@ struct ListNodeView: View {
         }
         return Group {
             if !item.cells.isEmpty {
-                CellsRow(item: item, ruled: ruled, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
+                CellsRow(item: item, ruled: ruled, selected: current, active: active, cursor: outlined, takes: takes, action: press)
             } else if item.isEvent {
-                EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
+                EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, takes: takes, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, keyCap: cap, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, takes: takes, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
                     EmptyView()
                 }
             }
@@ -1332,6 +1331,7 @@ struct ItemRow<Leading: View>: View {
     var reserveTrailing: CGFloat = 0
     var iconWidth: CGFloat = 14
     var keyCap: String?
+    var takes = false
     var badgeTone: String?
     var wordEms: CGFloat = 6
     var wrap = RowWrap()
@@ -1346,7 +1346,7 @@ struct ItemRow<Leading: View>: View {
 
     var body: some View {
         row
-            .testRow(item.id, label: item.label, selected: selected, focused: cursor, keyCap: keyCap != nil, hovered: hovering)
+            .testRow(item.id, label: item.label, selected: selected, focused: cursor || takes, hovered: hovering)
     }
 
     @ViewBuilder private var labelText: some View {

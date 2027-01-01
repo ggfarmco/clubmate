@@ -84,7 +84,6 @@ public struct SDUITimeDays: Sendable, Equatable {
 
     public let title: String
     public let lines: [String]
-    public let hints: [String]
     public let month: String?
     public let workLabel: String
     public let stopLabel: String
@@ -96,7 +95,6 @@ public struct SDUITimeDays: Sendable, Equatable {
     init(_ props: [String: JSONValue]) {
         title = props["title"]?.stringValue ?? ""
         lines = props["lines"]?.arrayValue?.compactMap(\.stringValue) ?? []
-        hints = props["hints"]?.arrayValue?.compactMap(\.stringValue) ?? []
         month = props.text("month")
         workLabel = props["workLabel"]?.stringValue ?? ""
         stopLabel = props["stopLabel"]?.stringValue ?? ""

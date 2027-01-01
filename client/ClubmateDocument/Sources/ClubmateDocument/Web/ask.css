@@ -308,7 +308,6 @@ li > .cm-comment { margin-left: -1.6em; }
 .cm-comment.edit { border-left-color: var(--accent); }
 .cm-ch { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; font-size: 0.82em; color: var(--muted); }
 .cm-ch b { color: var(--text); font-weight: 600; }
-.cm-ch .hint { margin-left: auto; font-size: 0.95em; }
 .cm-ct { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cm-comment:not(.edit):not(.ro) .cm-ct { cursor: text; }
 
@@ -429,7 +428,6 @@ html.native-chrome .cq-opt .num { display: none; }
 .cq-addnote { display: flex; align-items: center; gap: 6px; padding: 5px 6px !important; color: var(--muted); font-size: 0.88em; }
 .cq-addnote:hover { color: var(--text); }
 .cq-notehead { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--muted); font-size: 0.82em; }
-.cq-notehead .hint { margin-left: auto; }
 .cq-note { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px !important; color: var(--text-2); font-size: 0.92em; }
 .cq-noteblock { margin-top: 4px; padding: 0 6px; }
 

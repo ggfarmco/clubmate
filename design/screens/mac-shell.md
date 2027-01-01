@@ -53,7 +53,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Home row "Home · agents across all projects" (⇧⌘H), with "open" when a window has it | page |
 | "Recent": name, folders, "open"; on hover a trash button "Remove workspace" | list |
 | **Starting**: placeholder rows | list |
-| Hints "↑↓ choose · ⏎ open · ⇧⌘N new terminal"; keys ↑ ↓ j k ⌃J ⌃N ⌃K ⌃P ↩ | footer |
+| ↑ ↓ j k ⌃J ⌃N ⌃K ⌃P choose, ↩ opens, ⇧⌘N new terminal | keys |
 
 ## Header
 
@@ -203,7 +203,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Question: "Yes" (↩), "No" (⎋) | panel |
 | **Failed**: the reason; "Open Privacy Settings" when macOS blocks the microphone | panel |
 | Voice mode panel: "Voice mode ·" and the session title (a click shows the session), mute, "Text only" / "Speak", × "Turn voice mode off (⌥⇧Space)" | bottom, over the page |
-| Its states: "Loading the voice", "Opening the mic", "Speaking", "Sending", "Agent is working", "Waiting for ‹title›", "⌥Space sends now · Esc cancels" | panel |
+| Its states: "Loading the voice", "Opening the mic", "Speaking", "Sending", "Agent is working", "Waiting for ‹title›" | panel |
 | Voice column: "Voice · ‹title›", × "Turn voice off (⌥⇧Space)", log of both sides, "Turn on voice interrupt", the state: "Voice is off", "Hearing you", "Sending to the session", "Speech paused · deciding" and others | right column |
 | **Clubmate is not in front**: "Clubmate is not active · microphone closed" | voice column |
 | **Voice is on the phone**: "Voice is on your phone · this Mac neither listens nor speaks" | voice column |

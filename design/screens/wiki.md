@@ -151,7 +151,6 @@ On the iPhone and the iPad each device has its own: the open page and its Back l
 - Find in Page is missing in History and Cards.
 - "+‹N› −‹N›" on a change row, the time on a page row and the page count are missing. On the iPad also the stale badge, the hit text and "who · time" in the tree.
 - Backlog tasks in Linked from are missing.
-- The hints ⌘Y and C show in the margin, also on an iPhone with no keyboard.
 - ⌘N does nothing on Wiki.
 - Chat is missing on the iPhone.
 - Scroll place is not kept.

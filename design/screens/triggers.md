@@ -62,7 +62,7 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | **Help page "How triggers work"** | | |
 | Shown first when there are no triggers | page | iPhone, iPad |
 | "Ask an agent to add one" (primary): starts a session with the title "New trigger" | header | iPhone, iPad |
-| Caption "Can wait for · ↩ asks an agent for a trigger on the selected event" | page | iPhone, iPad |
+| Caption "Can wait for" | page | iPhone, iPad |
 | Table Event, Filter by, Yours, with "Ask an agent" in each row; 18 events in the groups Agents, Notifications, Your events, Graphs, Git, Secrets, Projects, Backlog, Docs, Review | page | iPhone, iPad |
 | "Sort" menu above that table; a choice does nothing | page | iPhone, iPad |
 | Facts: Can do, Only from now, Owner, Loops, Overlap | page | iPhone, iPad |

@@ -14,7 +14,7 @@ const (
 	partsID   = "parts"
 	askTitle  = "New graph"
 	helpMeta  = "a graph chains agent sessions: when one ends its turn, the next is prompted · every edge is a trigger · a step runs a command and its exit code decides where the run goes"
-	helpParts = "Parts of a graph · ↩ asks an agent for a graph that uses the selected part"
+	helpParts = "Parts of a graph"
 	askBase   = "Help me write an agent graph for this workspace."
 	askPart   = "Help me write an agent graph for this workspace that uses %s (%s)."
 	askRest   = " Ask me what roles and hand-offs I want, then write it to ~/.clubmate/graphs/<name>.json (it shows and runs in every workspace; only if I want it shared with this repo, write it to .clubmate/graphs/<name>.json in the repo instead) and check with agents_graph_list that it shows without an error. Don't run it. Tell me it shows under Graphs and, if it has steps, that I must Trust it there first." +

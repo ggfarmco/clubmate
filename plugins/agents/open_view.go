@@ -336,16 +336,13 @@ func openQueueView(q openQueueScreen) sdui.Node {
 	if items, _ := q.counts(); items > 0 {
 		send = append(send, sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(openQueueNode+"/send", "Send answers", ""), actOpenSendAll), "primary"), "cmd+return"))
 	}
-	cards := make([]sdui.Node, 0, len(q.Cards)+1)
+	cards := make([]sdui.Node, 0, len(q.Cards))
 	for _, c := range q.Cards {
 		cards = append(cards, queueCard(c, q.Now))
 	}
-	hints := sdui.MutedText(queueHints)
-	hints.When = &sdui.When{Input: "pointer"}
-	cards = append(cards, hints)
 	body := sdui.VStack(sdui.WithInline(sdui.Header(q.title(), sdui.HeaderProps{}, send...)), sdui.Scroll(sdui.VStack(cards...)))
 	keys := openQueueKeys
-	n := sdui.WithAction(sdui.Keys(openQueueNode, keys, body), actOpenKey)
+	n := sdui.WithHints(sdui.WithAction(sdui.Keys(openQueueNode, keys, body), actOpenKey), queueHints)
 	return sdui.WithPaneFocus(n)
 }
 

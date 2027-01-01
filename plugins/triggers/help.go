@@ -23,7 +23,7 @@ const (
 	helpTitle  = "How triggers work"
 	emitAny    = emitPrefix + "*"
 	helpMeta   = "when something happens in this workspace, a trigger does something · cron starts things on a clock, triggers on events · every edge of a graph is a trigger"
-	helpEvents = "Can wait for · ↩ asks an agent for a trigger on the selected event"
+	helpEvents = "Can wait for"
 	askBase    = "Help me add a trigger in this workspace."
 	askEvent   = "Help me add a trigger in this workspace that fires when %s (on: %s)."
 	askRest    = " Ask me what should happen and anything you need to know (which session, filter), then add it with triggers_add and owner none so it outlives this session, and tell me its When and Does in one line each."

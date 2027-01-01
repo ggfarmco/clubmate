@@ -14,7 +14,7 @@ const (
 	kindsID   = "kinds"
 	askTitle  = "New cron job"
 	helpMeta  = "a cron job does something on a clock · triggers react to events · a job can start an agent, prompt a session, run a graph or emit an event a trigger listens to"
-	helpKinds = "Can run on · ↩ asks an agent for a job on the selected schedule"
+	helpKinds = "Can run on"
 	askBase   = "Help me add a cron job in this workspace."
 	askKind   = "Help me add a cron job in this workspace that runs %s (%s)."
 	askRest   = " Ask me what it should do and when, and anything else you need to know (which session, worktree), then add it with cron_add and owner none so it outlives this session, and tell me its schedule and what it does in one line each."

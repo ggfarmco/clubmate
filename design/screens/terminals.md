@@ -64,7 +64,6 @@ Source: `plugins/terminals/{main,screens,view,instances}.go`, `plugin.json`; `cl
 | Row: name, "on screen", "by agent", then the running program, "idle" or "exited" | popover |
 | "Rename", "Restart", "Close" | icons on the row |
 | ↩ shows it; m opens the menu "Show", "Rename", "Restart", "Close" (j k ↩ ⎋) | popover, keys |
-| Hints "↩ show · m menu", then "j k move · ↩ run · ⎋ close" | footer |
 | **Empty**: "No terminals here" | popover |
 
 ## Ways in

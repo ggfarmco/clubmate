@@ -167,7 +167,7 @@ func margin(d marginData) string {
 			b.WriteString(`<div class="wm-row" title="` + html.EscapeString(c.Summary+" · "+c.By+" · "+c.At.Local().Format(timeLayout)) + `"><span class="wm-label">` + html.EscapeString(c.Summary) + `</span><span class="wm-detail">` + shortTime(c.At, d.Now) + `</span></div>`)
 		}
 		if d.Total > marginChanges {
-			b.WriteString(`<a class="wm-row wm-all" href="` + html.EscapeString(docHref(d.Path, historyAnchor)) + `"><span class="wm-label">All ` + plural.N(d.Total, "change") + `</span><kbd>⌘Y</kbd></a>`)
+			b.WriteString(`<a class="wm-row wm-all" href="` + html.EscapeString(docHref(d.Path, historyAnchor)) + `" title="Show history ⌘Y"><span class="wm-label">All ` + plural.N(d.Total, "change") + `</span></a>`)
 		}
 		b.WriteString(`</div>`)
 		sections = append(sections, b.String())
@@ -210,7 +210,7 @@ func cardsSection(path string, cards []factoryapi.CardRef) string {
 		b.WriteString(`<` + tag + ` class="wm-row wm-card"` + attrs + `><span class="wm-label">` + html.EscapeString(c.Label()) + `</span><span class="wm-detail">` + html.EscapeString(under) + `</span></` + tag + `>`)
 	}
 	if len(cards) > marginCards {
-		b.WriteString(`<a class="wm-row wm-all" href="` + html.EscapeString(docHref(path, cardsAnchor)) + `"><span class="wm-label">All ` + plural.N(len(cards), "card") + `</span><kbd>C</kbd></a>`)
+		b.WriteString(`<a class="wm-row wm-all" href="` + html.EscapeString(docHref(path, cardsAnchor)) + `" title="Show cards C"><span class="wm-label">All ` + plural.N(len(cards), "card") + `</span></a>`)
 	}
 	b.WriteString(`</div>`)
 	return b.String()
