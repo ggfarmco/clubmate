@@ -582,12 +582,7 @@ func sessionItem(row sessionRow, now time.Time) sdui.TreeItem {
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
 	}
-	var aside *sdui.TreeAdd
-	if noReplyWay(rec) == noReplyClear {
-		aside = &sdui.TreeAdd{Action: actNoReply, Label: noReplyLabel, Help: noReplyHelp, Icon: noReplyIcon}
-	}
 	return sdui.TreeItem{
-		Add:        aside,
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
 		Detail:     word,

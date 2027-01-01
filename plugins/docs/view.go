@@ -34,12 +34,20 @@ func (v docView) tree() sdui.Node {
 		return sdui.VStack(header, sdui.EmptyState(goneText, sdui.EmptyProps{Icon: "doc.questionmark", Hint: hint}))
 	}
 	rev := int(crc32.ChecksumIEEE([]byte(v.html)) & 0x7fffffff)
-	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind})
+	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind, Column: columnOf(v.kind)})
 	if v.asks {
 		doc = sdui.WithAskPerson(doc, "", v.path)
 	}
 	doc.On = map[string]sdui.Action{sdui.OnSelect: sdui.Event(actionOpenDoc), sdui.OnMenu: sdui.Event(actionOpenFile)}
 	return sdui.VStack(header, doc)
+}
+
+// columnOf is the text column of a document: an artifact lays itself out.
+func columnOf(kind string) int {
+	if kind == sdui.DocumentArtifact {
+		return 0
+	}
+	return sdui.PageColumn
 }
 
 func recentView(docs []listItem) sdui.Node {

@@ -1078,7 +1078,6 @@ private struct RowAdd: ViewModifier {
     func body(content: Content) -> some View {
         if let add {
             content
-                .onHover { hovering = $0 }
                 .overlay(alignment: .trailing) {
                     if hovering || cursor {
                         Button(action: fire) {
@@ -1095,6 +1094,7 @@ private struct RowAdd: ViewModifier {
                         .padding(.trailing, inset - theme.spacing.s + (folds ? theme.rowHeight : 0))
                     }
                 }
+                .onHover { hovering = $0 }
         } else {
             content
         }

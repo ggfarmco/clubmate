@@ -31,6 +31,7 @@ const (
 	minLaneMoves     = 2
 	sectionGap       = 12
 	rowGap           = 2
+	noteGap          = 8
 	titleGap         = 4
 	rowLines         = 2
 	lifecycleGap     = 12

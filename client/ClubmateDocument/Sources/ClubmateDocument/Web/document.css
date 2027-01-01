@@ -84,6 +84,9 @@ html.column #doc img { max-width: min(100%, var(--prose)); }
 html.column #doc :is(pre, table, .mermaid-diagram, .mermaid-error) { max-width: min(var(--wide), 100%); }
 html.column pre.more::after { width: 56px; }
 
+html.column.sheet { --prose: min(var(--column), var(--sheet)); --wide: var(--sheet); }
+html.column.sheet #doc { padding-inline: round(down, calc((100vw - var(--sheet)) / 2), 1px) 0; }
+
 html.fit #doc { padding: 0; }
 html.fit #doc > :is(p, ul, ol, dl, blockquote, details, h1, h2, h3, h4, h5, h6, .footnotes) { max-width: none; }
 

@@ -100,17 +100,15 @@ struct StackNodeView: View {
                 .environment(\.theme, theme.withoutGutter())
                 .font(theme.ui)
                 .frame(maxWidth: CGFloat(FactorySection.readingMax), alignment: .leading)
-                .padding(.horizontal, theme.spacing.section)
-                .frame(maxWidth: .infinity)
+                .modifier(OnChatSheet())
         case "column":
             stack
                 .environment(\.sduiGutter, false)
                 .environment(\.theme, theme.withoutGutter())
                 .environment(\.sduiFlush, true)
                 .frame(maxWidth: theme.pageColumn, alignment: .leading)
-                .padding(.horizontal, theme.spacing.section)
                 .padding(.vertical, theme.spacing.l)
-                .frame(maxWidth: .infinity)
+                .modifier(OnChatSheet())
         case "foot":
             stack
                 .environment(\.sduiGutter, false)
