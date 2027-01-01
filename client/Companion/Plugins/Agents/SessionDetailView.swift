@@ -47,6 +47,11 @@ struct ChatBody: View {
     @State private var cardHeight: CGFloat = 0
     /// The rows beside the card of a request, by their ids. Measured apart from the card, whose height follows from them.
     @State private var rowHeights: [String: CGFloat] = [:]
+    /// The rows under the card of a request, and if one of them is open.
+    @State private var besideHeight: CGFloat = 0
+    @State private var besideOpen = false
+    /// The end of the rows over the field stays in view until the user scrolls them.
+    @State private var showsQueued = false
     @State private var fieldHeight: CGFloat = 0
     /// What the draft adds to the height of a field with one line.
     @State private var fieldGrowth: CGFloat = 0
@@ -273,7 +278,9 @@ struct ChatBody: View {
         }
     }
 
-    private var hidesHeader: Bool { navigation.typing && (height == .compact || !queue.isEmpty) }
+    private var hidesHeader: Bool {
+        height == .compact && dockedQuestion != nil || navigation.typing && (height == .compact || !queue.isEmpty)
+    }
 
     private func head(_ rows: ArraySlice<SDUIChild>) -> some View {
         VStack(spacing: 0) {
@@ -289,12 +296,13 @@ struct ChatBody: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
         // The title and the rows stand on the text of the chat.
-        .background { Self.shade(.top) }
+        // On the iPad the title stands over the start of the lines, so the chat is dim from the end of the title up.
+        .background { PadLayout.on(size) ? Self.shade(.top, dim: 0.94, at: 0.2) : Self.shade(.top) }
     }
 
     /// The chat grows dim under a bar, to the end of the screen.
-    private static func shade(_ edge: VerticalEdge) -> some View {
-        LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(0.8), location: 0.5)],
+    private static func shade(_ edge: VerticalEdge, dim: Double = 0.8, at place: Double = 0.5) -> some View {
+        LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(dim), location: place)],
                        startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom)
             .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
             .allowsHitTesting(false)
@@ -328,10 +336,19 @@ struct ChatBody: View {
         VStack(spacing: 0) {
             if end > index + 1 || !queue.isEmpty {
                 // Keep the same field mounted when validation or the keyboard changes the available height.
-                ScrollView {
-                    dock(children[(index + 1)..<end])
-                        .environment(\.chatDockLimit, dockLimit)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        dock(children[(index + 1)..<end])
+                            .environment(\.chatDockLimit, dockLimit)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                            .id(Self.queueRow)
+                    }
+                    // A message that the user just queued stands last, with its Undo.
+                    .onChange(of: QueuePlace(count: queue.count, rows: dockHeight, room: dockMost), initial: true) { old, new in
+                        if new.count > old.count || old == new { showsQueued = new.count > 0 }
+                        if showsQueued, dockedQuestion == nil { proxy.scrollTo(Self.queueRow, anchor: .bottom) }
+                    }
+                    .onScrollPhaseChange { _, phase in if phase == .interacting { showsQueued = false } }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
@@ -383,8 +400,10 @@ struct ChatBody: View {
     private var beside: CGFloat {
         let shown = Set(tree.children.compactMap(\.id) + (queue.isEmpty ? [] : [Self.queueRow]))
         let rows = rowHeights.filter { shown.contains($0.key) && $0.value > 0 }.values
-        return min(rows.reduce(0) { $0 + $1 + Self.dockGap }, (navigation.typing ? 44 : 76) + Self.dockGap)
+        return min(rows.reduce(0) { $0 + $1 + Self.dockGap }, besideMost + Self.dockGap)
     }
+
+    private var besideMost: CGFloat { navigation.typing ? 44 : 88 }
 
     private var room: DockRoom {
         guard let chatHeight, let dockFree else { return DockRoom(wish: .infinity, most: .infinity, whole: .infinity) }
@@ -407,32 +426,74 @@ struct ChatBody: View {
     private static let headFade: CGFloat = 14
 
     private func dock(_ children: ArraySlice<SDUIChild>) -> some View {
-        let pad = PadLayout.on(size)
-        let request = dockedQuestion
+        let request = children.firstIndex { $0.id == dockedQuestion }
+        let rows = request.map { children[($0 + 1)...] } ?? children
         return VStack(spacing: Self.dockGap) {
-            ForEach(children) { child in
-                if child.id == request {
-                    VStack(spacing: 8) { SDUINodeView(node: child.node, context: context) }
-                        .environment(\.dockRoom, room)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                } else {
-                    SDUINodeView(node: child.node, context: context)
-                        // The queue has 16 pt of its own at each side.
-                        .padding(.horizontal, pad && child.node.type == "waiting" ? PadLayout.margin - 16 : 0)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[child.id] = $0 }
-                }
+            if let request {
+                dockRows(children[..<request])
+                // The next request is a new card: it opens from its start, with no scroll place or alert of the one before.
+                VStack(spacing: 8) { SDUINodeView(node: children[request].node, context: context) }
+                    .id(children[request].id)
+                    .environment(\.dockRoom, room)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
             }
-            if !queue.isEmpty {
-                VStack(spacing: Self.dockGap) { QueueRows(entries: queue) }
-                    .environment(\.alignQueueUndoAtTop, true)
-                    .padding(.horizontal, pad ? PadLayout.margin : 0)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[Self.queueRow] = $0 }
+            if request != nil, !rows.isEmpty || !queue.isEmpty {
+                // The card keeps its place, and the last row shows from its start: it is the message that the user queued last.
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: Self.dockGap) { dockRows(rows); queued }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { besideHeight = $0 }
+                            .onPreferenceChange(WaitingRowOpen.self) { [$besideOpen] in $besideOpen.wrappedValue = $0 }
+                    }
+                    .onChange(of: RowPlace(row: lastRow(rows), rows: besideHeight, room: besideMost), initial: true) { _, place in
+                        if let row = place.row { proxy.scrollTo(row, anchor: .top) }
+                    }
+                }
+                .scrollDisabled(besideOpen || besideHeight <= besideMost)
+                .frame(height: besideOpen ? besideHeight : min(besideHeight, besideMost))
+            } else {
+                dockRows(rows)
+                queued
             }
         }
         .chatColumn()
         .environment(\.sduiInScroll, true)
         .padding(.vertical, Self.dockEdge / 2)
     }
+
+    private func lastRow(_ rows: ArraySlice<SDUIChild>) -> String? {
+        queue.last?.id ?? rows.last { $0.node.type == "waiting" }?.node.identifiedChildren.last?.id
+    }
+
+    private func dockRows(_ rows: ArraySlice<SDUIChild>) -> some View {
+        ForEach(rows) { child in
+            SDUINodeView(node: child.node, context: context)
+                // The queue has 16 pt of its own at each side.
+                .padding(.horizontal, PadLayout.on(size) && child.node.type == "waiting" ? PadLayout.margin - 16 : 0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[child.id] = $0 }
+        }
+    }
+
+    @ViewBuilder private var queued: some View {
+        if !queue.isEmpty {
+            VStack(spacing: Self.dockGap) { QueueRows(entries: queue) }
+                .environment(\.alignQueueUndoAtTop, true)
+                .padding(.horizontal, PadLayout.on(size) ? PadLayout.margin : 0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[Self.queueRow] = $0 }
+        }
+    }
+}
+
+private struct QueuePlace: Equatable {
+    let count: Int
+    let rows: CGFloat?
+    let room: CGFloat?
+}
+
+private struct RowPlace: Equatable {
+    let row: String?
+    let rows: CGFloat
+    let room: CGFloat
 }
 
 /// A row with words of its own over the chat, such as why the session stopped. With no ground it would stand on the text of the chat.
@@ -461,9 +522,13 @@ private struct ChatMenu: View {
         Menu {
             if let stop {
                 Section {
-                    Button("Stop", systemImage: "stop.fill", action: stop.ask)
-                        .disabled(stop.offline)
-                        .accessibilityIdentifier("chat.stop")
+                    Button(action: stop.ask) {
+                        Image(systemName: "stop.fill")
+                        Text("Stop")
+                        if stop.offline, let reason = seat?.screens.computer.status.blockedSince("stop") { Text(reason) }
+                    }
+                    .disabled(stop.offline)
+                    .accessibilityIdentifier("chat.stop")
                 }
             }
             if header.headerMaterials != nil {

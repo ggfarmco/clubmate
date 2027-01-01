@@ -322,4 +322,6 @@ type Need struct {
 	DeadlineBy string
 
 	Talk *agentsapi.NeedTalk
+	// Closing: a step asks to close the card.
+	Closing bool
 }

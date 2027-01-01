@@ -19,8 +19,11 @@ const (
 	sectionID   = "agents.graphs"
 	sidebarSlot = "agents.graphs.sidebar"
 	mainSlot    = "agents.graphs.main"
+	helpLabel   = "How graphs work"
 	listID      = "runs"
+	historyID   = "history"
 	graphRunsID = "graphRuns"
+	onTouch     = "/touch"
 	graphPrefix = "graph:"
 	groupPrefix = "group:"
 	groupGraphs = groupPrefix + "graphs"
@@ -44,7 +47,7 @@ const (
 var liveOrder = []string{"waiting", "running", "error"}
 
 func sidebarView(graphs []graphFile, untrusted map[string]bool, runs []*Run, selected string, sessions map[string]agentsapi.Session, expanded map[string]bool) sdui.Node {
-	groups := []sdui.TreeItem{automation.HelpItem("How graphs work")}
+	groups := []sdui.TreeItem{automation.HelpItem(helpLabel)}
 	if len(graphs) > 0 {
 		items := make([]sdui.TreeItem, 0, len(graphs))
 		for _, g := range graphs {
@@ -55,23 +58,42 @@ func sidebarView(graphs []graphFile, untrusted map[string]bool, runs []*Run, sel
 	if len(runs) > 0 {
 		items := make([]sdui.TreeItem, 0, len(runs))
 		for _, r := range runs {
-			live, detail := runLive(r, sessions), runDetail(r)
-			if n := r.need(); n != nil {
-				live, detail = stepWaiting, needDetail(r, n)
-			}
-			icon, tone := runIcon(r, live)
-			items = append(items, sdui.TreeItem{
-				ID:     r.ID,
-				Label:  r.Title,
-				Detail: detail,
-				Icon:   icon,
-				Tone:   tone,
-				Menu:   runMenu(r),
-			})
+			items = append(items, runItem(r, sessions))
 		}
 		groups = append(groups, group(groupRuns, "Runs", items, slices.ContainsFunc(runs, func(r *Run) bool { return r.ID == selected }), expanded))
 	}
 	return sdui.Tree(listID, groups, selected)
+}
+
+func runItem(r *Run, sessions map[string]agentsapi.Session) sdui.TreeItem {
+	live, detail := runLive(r, sessions), runDetail(r)
+	if n := r.need(); n != nil {
+		live, detail = stepWaiting, needDetail(r, n)
+	}
+	icon, tone := runIcon(r, live)
+	return sdui.TreeItem{ID: r.ID, Label: r.Title, Detail: detail, Icon: icon, Tone: tone, Menu: runMenu(r)}
+}
+
+// touchLists is the page of a phone and an iPad: one scroll, each group a list with its count.
+func touchLists(graphs []graphFile, untrusted map[string]bool, runs []*Run, sessions map[string]agentsapi.Session) (sdui.Node, sdui.Node) {
+	row := func(t sdui.TreeItem) sdui.Item {
+		return sdui.Item{ID: t.ID, Label: t.Label, Detail: t.Detail, Icon: t.Icon, Tone: t.Tone, Menu: t.Menu}
+	}
+	title := func(id, label string, n int) sdui.Item {
+		return sdui.Item{ID: id, Label: label, Detail: strconv.Itoa(n), Section: true}
+	}
+	files := []sdui.Item{row(automation.HelpItem(helpLabel))}
+	if len(graphs) > 0 {
+		files = append(files, title(groupGraphs, "Graphs", len(graphs)))
+	}
+	for _, g := range graphs {
+		files = append(files, row(graphItem(g, untrusted[g.Name])))
+	}
+	history := []sdui.Item{title(groupRuns, "Runs", len(runs))}
+	for _, r := range runs {
+		history = append(history, row(runItem(r, sessions)))
+	}
+	return sdui.List(listID+onTouch, files, ""), sdui.List(historyID+onTouch, history, "")
 }
 
 func group(id, label string, items []sdui.TreeItem, open bool, expanded map[string]bool) sdui.TreeItem {
@@ -182,7 +204,11 @@ func runsOfGraph(name string, runs []*Run) sdui.Node {
 	if len(items) == 0 {
 		return sdui.VStack(sdui.MutedText("Runs of this graph"), sdui.MutedText("No runs yet."))
 	}
-	return sdui.VStack(sdui.MutedText("Runs of this graph"), sdui.WithAction(sdui.List(graphRunsID, items, ""), "select"))
+	draw := func(id string) sdui.Node {
+		return sdui.VStack(sdui.MutedText("Runs of this graph"), sdui.WithAction(sdui.List(id, items, ""), "select"))
+	}
+	// A list outside a scroll is a page of its own on a phone: it has the system's space above it and a share of the height.
+	return sdui.VStack(automation.ForInput(draw(graphRunsID), "pointer"), automation.ForInput(sdui.Scroll(draw(graphRunsID+onTouch)), "touch"))
 }
 
 func definitionDiagram(id string, r *Run, changed []string, cat agentpick.Catalog) sdui.Node {

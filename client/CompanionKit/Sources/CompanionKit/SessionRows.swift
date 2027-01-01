@@ -341,6 +341,10 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
 
     public var id: String { Self.id(computer: computer, session: session.id) }
 
+    public static func id(computer: String, session: String) -> String {
+        computer + "|" + session
+    }
+
     public var command: String? {
         guard let summary = session.pendingSummary, summary.isCommand, !summary.text.isEmpty else { return nil }
         return summary.text
@@ -377,10 +381,6 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
         if let summary = session.pendingSummary, let lead = summary.lead, let subject = summary.subject { return lead.lowercased() + " " + subject }
         guard let text = session.pendingText, !text.isEmpty else { return "needs you" }
         return session.isCardEntry ? text : "wants: \(text)"
-    }
-
-    public var bannerDetail: String {
-        [workspace.name, wants].joined(separator: " · ")
     }
 
     public var at: Date {

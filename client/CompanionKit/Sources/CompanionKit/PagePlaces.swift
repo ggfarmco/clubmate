@@ -18,6 +18,7 @@ extension ScreenRoute {
     public static let away = "agents.away.page"
     public static let factoryHome = "factory.home"
     public static let factoryPage = "factory.page"
+    public static let factoryGate = "factory.gate"
     public static let card = "factory.card"
     public static let needs = "factory.needs"
     public static let audit = "secrets.audit.list"
@@ -42,7 +43,7 @@ extension ScreenRoute {
             let parts = URLComponents(string: String(item.dropFirst("gate:".count)).replacingOccurrences(of: ":", with: "%3A"))
             let params = Dictionary((parts?.queryItems ?? []).map { ($0.name, $0.value) }) { $1 }
             if let request = parts?.path, !request.isEmpty, !request.contains(":"), params["card"]??.isEmpty == false {
-                return place("factory.gate", params.merging(["request": request]) { $1 })
+                return place(factoryGate, params.merging(["request": request]) { $1 })
             }
         }
         return switch (section, item) {
@@ -129,6 +130,12 @@ extension Destination {
         case .askDoc(let session, let request): ScreenPlace(route: ScreenRoute.askDoc, params: ["session": session, "doc": request])
         case .decide: ScreenPlace(route: ScreenRoute.decide, params: ["client": "phone"])
         }
+    }
+
+    /// An open form is a part of the address, and the plugin gives the address of a page that the app knows by another name.
+    public func isSamePage(as other: Destination) -> Bool {
+        let (one, two) = (place, other.place)
+        return one.route == two.route && one.params.filter { $0.key != "form" } == two.params.filter { $0.key != "form" }
     }
 }
 

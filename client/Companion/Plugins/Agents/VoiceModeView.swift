@@ -114,7 +114,7 @@ struct VoiceModeView: View {
             }
             if let action = screen.action {
                 if request == nil {
-                    Button(action == .unmute ? "Unmute" : "Wake") { mode.wake() }
+                    Button { mode.wake() } label: { Text(action == .unmute ? "Unmute" : "Wake").prominentInk() }
                         .buttonStyle(.glassProminent)
                         .accessibilityIdentifier("voice.wake")
                 } else {
@@ -123,7 +123,7 @@ struct VoiceModeView: View {
                         .accessibilityIdentifier("voice.wake")
                 }
             } else if mode.status == .linkLost {
-                Button("Continue") { mode.continueAfterLoss() }
+                Button { mode.continueAfterLoss() } label: { Text("Continue").prominentInk() }
                     .buttonStyle(.glassProminent)
                     .accessibilityIdentifier("voice.continue")
             }

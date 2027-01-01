@@ -251,7 +251,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	case talk != nil:
 		n.Talk, n.Question = talk, what
 	case suggested && !expert:
-		n.Question = askClose
+		n.Question, n.Closing = askClose, true
 	}
 	if doc != nil {
 		n.Doc, n.Held = doc.State, doc.held()

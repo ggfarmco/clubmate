@@ -440,7 +440,7 @@ struct CardNode: View {
             if let answers {
                 PinnedAnswers(around: 32) {
                     parts(children[..<answers])
-                } foot: {
+                } foot: { _ in
                     ForEach(children[answers...]) { QuestionFoot(row: $0.node, context: context) }
                 }
             } else {

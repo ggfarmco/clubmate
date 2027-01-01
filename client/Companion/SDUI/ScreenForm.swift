@@ -256,6 +256,9 @@ extension SDUINode {
         return form
     }
 
+    /// The page has its own button that closes its sheet.
+    var closesItself: Bool { FormParts.dismisses(self) || children.contains(where: \.closesItself) }
+
     var askedForm: SDUINode? { children.first { $0.type == "form" } }
 }
 

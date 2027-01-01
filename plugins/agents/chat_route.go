@@ -21,6 +21,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/agents/internal/imaging"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/claudecli"
 )
 
@@ -680,7 +681,15 @@ func (c *chatRoutes) send(ctx context.Context, ev chatAct) (sdui.Result, error) 
 	if len(m.Attachments) == 0 && strings.TrimSpace(v.Text) == "" {
 		return sdui.Result{}, errOpenEmpty
 	}
-	return sdui.Result{}, c.core.send(ctx, ev.WorkspaceID, ev.s, m)
+	asked := ev.s.snapshot().askedID()
+	if err := c.core.send(ctx, ev.WorkspaceID, ev.s, m); err != nil {
+		return sdui.Result{}, err
+	}
+	// A message that only stands in the queue leaves the question open.
+	if now := ev.s.snapshot(); asked != "" && now.askedID() != asked {
+		return sdui.Result{Value: agentsapi.Answered(askedKey(now.ID, asked), "")}, nil
+	}
+	return sdui.Result{}, nil
 }
 
 func (c *chatRoutes) messageAttachment(ctx context.Context, ev chatAct, a chatAttachment) (attachment, error) {

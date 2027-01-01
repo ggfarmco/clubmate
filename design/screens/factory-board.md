@@ -4,7 +4,7 @@ Source: `plugins/factory/view_board.go`, `view_boardmenu.go`, `docs/factory.md` 
 
 | Today | Place |
 |---|---|
-| Search (Filter cards) | pages list |
+| Search (Filter boards) | pages list |
 | Needs you, Daily retro, boards with "N working", New board | pages list |
 | New Card (+) | top of the list, or the Board header when the list is hidden. Add card closes the sheet and pushes the result. Back returns to the source |
 | Board · Team · Workflow · Journal | under the header. Each tab replaces the current view locally and opens its saved copy offline |

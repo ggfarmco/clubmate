@@ -33,8 +33,6 @@ const (
 	flowBrowserPart = "browser/"
 	flowTrustLead   = "trust/"
 	flowRunLead     = "run/"
-	flowCapLead     = "cap/"
-	flowEntryLead   = "entry/"
 	flowOpenLead    = "open/"
 )
 
@@ -154,6 +152,11 @@ func sessionSteps(info sessionInfo, current string) []flowStep {
 	return out
 }
 
+// askedKey is the key of a question that stands in the text of a session.
+func askedKey(session, id string) string {
+	return session + "/" + flowAskPart + id
+}
+
 func flowRequests(info sessionInfo) []string {
 	ids := slices.DeleteFunc(slices.Clone(info.Pending), func(id string) bool { return info.AsksParent && asksInTurn(id) })
 	slices.SortStableFunc(ids, func(x, y string) int { return cmp.Compare(turnNumber(x), turnNumber(y)) })
@@ -203,27 +206,24 @@ func runStep(info sessionInfo) flowStep {
 func cardStep(info sessionInfo, asked map[string]bool) (flowStep, bool) {
 	e := info.entry
 	st := flowStep{Kind: flowEntry, Request: e.FactoryRequest, Session: e.Session, Since: needSince(info), Home: info.Home, Entry: e, Row: info}
-	st.Key = flowEntryLead + info.Home + "/" + e.ID
+	st.Key = agentsapi.NeedKey(info.Home, *e)
 	if info.Home != factoryPlugin {
 		return st, true
 	}
 	switch e.Kind {
 	case agentsapi.DecideGate, agentsapi.DecideGivenBack:
 		if e.FactoryRequest != "" {
-			st.Kind, st.Key = flowGate, agentsapi.CardNeedKey(e.FactoryRequest)
+			st.Kind = flowGate
 		}
 	case agentsapi.DecideCap:
 		if e.FactoryRequest != "" {
-			st.Kind, st.Key = flowCap, flowCapLead+e.ID+"/"+e.FactoryRequest
+			st.Kind = flowCap
 		}
 	case agentsapi.DecideQuestion:
 		if asked[e.Session+"/"+e.Request] || e.Request == "" && asked[e.Session] {
 			return flowStep{}, false
 		}
 		st.Kind = flowCard
-		if e.FactoryRequest != "" {
-			st.Key = agentsapi.CardNeedKey(e.FactoryRequest)
-		}
 	}
 	return st, true
 }

@@ -206,7 +206,7 @@ struct TabRootChrome<Create: ToolbarContent>: ViewModifier {
 
     func body(content: Content) -> some View {
         let bar = content
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
             .navigationTitle(title)
             .toolbar {
                 CapsuleSlot(context: context, compactLabel: context.navigation.layout == .compact && textSize.isAccessibilitySize)

@@ -78,14 +78,12 @@ struct SessionRows: View {
     let header: SDUINode
     let context: SDUIContext
     @Environment(\.sduiInset) private var inset
-    @Environment(\.sectionLine) private var sectionLine
     @Environment(\.chatStop) private var stop
 
     static let glass: Glass = .regular.tint(Color.surface1.opacity(0.85))
 
-    private var facts: String {
-        [sectionLine, header.string("facts") ?? header.string("meta")].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    /// The bar has the section and the workspace of a session that stands in another tab.
+    private var facts: String { header.string("facts") ?? header.string("meta") ?? "" }
 
     private var buttons: [SDUIChild] {
         header.headerOverflow().shown.filter { $0.id != header.headerHandoff?.id } + [header.headerStop, header.headerCorner].compactMap(\.self)

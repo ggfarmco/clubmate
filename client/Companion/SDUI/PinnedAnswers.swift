@@ -46,14 +46,20 @@ struct PinnedAnswers<Text: View, Foot: View>: View {
     let around: CGFloat
     /// At the accessibility sizes this much of the text shows over the answers, or the whole card scrolls.
     var start: CGFloat?
+    /// This much of the text must be read before an answer. When it does not fit over the answers, the foot says so.
+    var whole: CGFloat?
     @ViewBuilder let text: Text
-    @ViewBuilder let foot: Foot
+    /// The argument: a part of `whole` is out of view.
+    @ViewBuilder let foot: (Bool) -> Foot
 
     @Environment(\.dockRoom) private var room
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var least: CGFloat = 96
     @State private var textHeight: CGFloat?
     @State private var footHeight: CGFloat = 0
+    /// The height of the foot with and without the words about the part out of view. Both are measured while they are not
+    /// on the screen: a choice by the height of the foot that shows would change that height, and the app would hang.
+    @State private var footHeights: [Bool: CGFloat] = [:]
     @State private var continues = false
     @State private var field: String?
 
@@ -69,10 +75,20 @@ struct PinnedAnswers<Text: View, Foot: View>: View {
         return min(start + edge, textHeight ?? .infinity)
     }
 
+    private func cap(_ room: DockRoom, foot: CGFloat) -> CGFloat? {
+        room.text(foot: foot, around: around + gap, least: max(min(least, textHeight ?? least), needed ?? 0), start: needed)
+    }
+
+    private func isCut(_ room: DockRoom) -> Bool {
+        guard let whole, let textHeight, let bare = footHeights[false], let worded = footHeights[true],
+              let free = cap(room, foot: bare), cap(room, foot: worded) != nil else { return false }
+        return whole > free - (textHeight > free + 1 ? edge : 0) + 1
+    }
+
     var body: some View {
         if let room {
-            let needed = needed
-            let cap = room.text(foot: footHeight, around: around + gap, least: max(min(least, textHeight ?? least), needed ?? 0), start: needed)
+            let isCut = isCut(room)
+            let cap = cap(room, foot: footHeight)
             VStack(alignment: .leading, spacing: gap) {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -98,13 +114,24 @@ struct PinnedAnswers<Text: View, Foot: View>: View {
                             .frame(height: edge)
                     }
                 }
-                foot
+                foot(isCut)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+                    .background(alignment: .top) {
+                        if whole != nil {
+                            ForEach([false, true], id: \.self) { words in
+                                foot(words)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeights[words] = $0 }
+                            }
+                            .hidden()
+                            .accessibilityHidden(true)
+                        }
+                    }
             }
         } else {
             VStack(alignment: .leading, spacing: gap) {
                 text
-                foot
+                foot(false)
             }
         }
     }

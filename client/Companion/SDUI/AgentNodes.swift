@@ -46,6 +46,26 @@ struct TranscriptNode: View {
         let rev: Int
     }
 
+    /// The room that the chat has: its own height and what the bars and the field take of it.
+    private struct Room: Equatable {
+        let height: CGFloat
+        let top: CGFloat
+        let bottom: CGFloat
+        let end: CGFloat
+
+        func isSame(_ other: Room) -> Bool {
+            abs(height - other.height) < 0.5 && abs(top - other.top) < 0.5 && abs(bottom - other.bottom) < 0.5
+        }
+    }
+
+    /// Not observed: no view draws it.
+    private final class Reading {
+        var atEnd = true
+        var scrolls = false
+    }
+
+    private static let end = "transcript.end"
+    @State private var reading = Reading()
     @State private var scrolled: Anchor?
     @State private var position: String?
     @Environment(\.chatSeat) var seat
@@ -97,6 +117,16 @@ struct TranscriptNode: View {
                     .chatColumn()
                     .padding(.vertical, Self.margin)
                     .background { TranscriptViewport(page: page) }
+                    Color.clear.frame(height: 0).id(Self.end)
+                }
+                .onScrollPhaseChange { _, phase in reading.scrolls = phase == .interacting || phase == .decelerating }
+                .onScrollGeometryChange(for: Room.self) { chat in
+                    Room(height: chat.containerSize.height, top: chat.contentInsets.top, bottom: chat.contentInsets.bottom,
+                         end: (chat.contentSize.height + chat.contentInsets.bottom - chat.contentOffset.y - chat.containerSize.height).rounded())
+                } action: { old, new in
+                    // A row over the field or the keyboard takes room from below: who reads the end keeps it in view.
+                    if old.isSame(new) || reading.scrolls { return reading.atEnd = new.end <= Self.margin }
+                    if reading.atEnd, node.bool("top") != true { proxy.scrollTo(Self.end, anchor: .bottom) }
                 }
                 .background {
                     KeyCatcher(listens: active, settled: true, commands: []) { key($0, proxy: proxy) }
@@ -710,6 +740,7 @@ struct PermissionCardNode: View {
     @State private var tallFoot: CGFloat = 0
     @State private var titleHeight: CGFloat = 0
     @State private var lineHeight: CGFloat = 0
+    @State private var codeHeight: CGFloat = 0
     @State private var always: Option?
     @Environment(\.chatKeyboard) private var keyboard
     private var requestKey: String? {
@@ -761,7 +792,8 @@ struct PermissionCardNode: View {
         let cut = cut
         let menu = options.filter(\.menu)
         DockCard {
-            PinnedAnswers(around: Self.around, start: cut == nil ? nil : titleHeight + Self.spacing + lineHeight) {
+            PinnedAnswers(around: Self.around, start: cut == nil ? nil : titleHeight + Self.spacing + lineHeight,
+                          whole: cut == nil || cut?.hidden != nil || outcome != nil || codeHeight == 0 ? nil : titleHeight + Self.spacing + codeHeight) {
                 VStack(alignment: .leading, spacing: Self.spacing) {
                     HStack(spacing: 12) {
                         DockBadge(symbol: "hand.raised.fill")
@@ -788,6 +820,7 @@ struct PermissionCardNode: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
                     if let cut {
                         CodeBlock(text: cut.shown, wraps: true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { codeHeight = $0 }
                             .background {
                                 CodeBlock.firstLine
                                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
@@ -810,9 +843,9 @@ struct PermissionCardNode: View {
                         PermissionNote(text: note)
                     }
                 }
-            } foot: {
+            } foot: { isCut in
                 if outcome == nil || cut?.hidden != nil {
-                    foot(options.filter { !$0.menu }, hidden: cut?.hidden, oneRow: oneRow)
+                    foot(options.filter { !$0.menu }, hidden: cut?.hidden ?? (isCut ? "part of the command" : nil), oneRow: oneRow)
                         .background {
                             // Measured also while it is not on the screen, so the choice does not depend on what it shows.
                             if outcome == nil, room != nil, PadLayout.on(size) {

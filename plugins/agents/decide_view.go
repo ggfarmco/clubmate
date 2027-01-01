@@ -1192,7 +1192,7 @@ func (v *flowView) elsewhereOnly() {
 		v.head.Heading = st.Row.PendingSummary.Text
 	}
 	if st.Entry != nil {
-		v.head.Icon, text = flowIconAsk, cardWords(st.Entry.Text)
+		v.head.Icon, text = entryIcon(st.Entry), cardWords(st.Entry.Text)
 		if v.opens == flowJoin {
 			v.head.Heading, v.head.Crumb = v.head.Crumb, ""
 		} else if short := shortOr(text, ""); short != "" {

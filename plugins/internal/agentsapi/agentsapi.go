@@ -257,6 +257,8 @@ type NeedEntry struct {
 	DeadlineBy string     `json:"deadlineBy,omitempty"`
 
 	Talk *NeedTalk `json:"talk,omitempty"`
+	// Closing: a step of the card asks to close it. Kind stays DecideYours.
+	Closing bool `json:"closing,omitempty"`
 }
 
 const (
@@ -269,6 +271,28 @@ const (
 
 func CardNeedKey(request string) string {
 	return "card/" + request
+}
+
+// NeedKey is the key of an entry that a plugin lists: needsKey of its waiting row.
+func NeedKey(home string, e NeedEntry) string {
+	if home == HomeFactory && e.FactoryRequest != "" {
+		switch e.Kind {
+		case DecideGate, DecideGivenBack, DecideQuestion:
+			return CardNeedKey(e.FactoryRequest)
+		case DecideCap:
+			return "cap/" + e.ID + "/" + e.FactoryRequest
+		}
+	}
+	return "entry/" + home + "/" + e.ID
+}
+
+// Answered is the reply of a press that answered a waiting thing. The iPhone and the iPad open the next one on it.
+func Answered(key, word string) map[string]any {
+	said := map[string]string{"key": key}
+	if word != "" {
+		said["word"] = word
+	}
+	return map[string]any{"answered": said}
 }
 
 type Decision struct {

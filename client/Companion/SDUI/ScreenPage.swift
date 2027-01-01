@@ -292,10 +292,11 @@ struct ScreenPage: View {
         return navigation.factoryPages.position(entry, in: StackKey(workspace, tab: ownerTab))
     }
 
-    /// A form has its own Cancel. While it loads, or when the page has no form, the sheet gives one.
+    /// A sheet has one button that closes it. A page that draws no such button gets Cancel in the bar.
     private var barCancels: Bool {
         guard isSheet, form == nil else { return false }
-        return captures || seat.drawn?.tree == nil || seat.drawn?.tree?.closing != nil
+        guard !captures, let tree = seat.drawn?.tree else { return true }
+        return tree.closing != nil || !tree.closesItself
     }
 
     private var behaves: ScreenBehaviour { screens.routes.behaviour(of: ref.route) }
@@ -618,7 +619,7 @@ struct ScreenPage: View {
             } description: {
                 if let detail = stop.detail() { Text(detail) }
             } actions: {
-                if stop.canRestart { restart(stop).buttonStyle(.glassProminent) }
+                if stop.canRestart { restart(stop, prominent: true).buttonStyle(.glassProminent) }
             }
             .accessibilityIdentifier("screen.stopped")
         case .missing where status.state == .connecting || !connection.isCut:
@@ -644,8 +645,8 @@ struct ScreenPage: View {
 
     private var refusedTitle: String { reads ? "Can't Open Document" : "Can't Load \(title)" }
 
-    private func restart(_ stop: PluginStop) -> some View {
-        Button("Restart") {
+    private func restart(_ stop: PluginStop, prominent: Bool = false) -> some View {
+        Button {
             restarting = true
             Task {
                 do {
@@ -655,6 +656,8 @@ struct ScreenPage: View {
                 }
                 restarting = false
             }
+        } label: {
+            if prominent { Text("Restart").prominentInk() } else { Text("Restart") }
         }
         .disabled(restarting)
     }

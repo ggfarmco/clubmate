@@ -8,7 +8,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 |---|---|
 | Mac board and New card | Open the board from its row. The plus button opens the form over that board. Esc returns there. Changing sections and coming back keeps the cancelled form closed. |
 | Mac sidebar with no boards | Needs you, the Boards heading, and New board keep their order and keyboard controls. The board filter stays with the list of boards. |
-| Filter cards: it filters the boards on the client while you type | at the list of boards |
+| Filter boards: it filters the boards on the client while you type. With no match the iPhone and the iPad show "No Results for “‹word›”" in place of all rows | at the list of boards |
 | Factory title after scrolling | On a narrow iPhone with large text the workspace name can shorten to keep Factory visible. The menu shows the full name. |
 | New card (+), only when the workspace has a board | iPhone and iPad at the top. Add card closes the sheet. Back from the new card returns to the previous page, including a board open beside the iPad list |
 | New card (+, no key; ⌘N starts an agent session in home) opens a sheet for the board on screen; on a page with no board (Needs you) for an open board. No + when no board takes a card. Esc closes it and leaves the same page open | Mac sidebar header |
@@ -18,7 +18,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 | "Boards" | section title |
 | One row for each board of this Mac, by title; it opens the Board view. It stays marked on Team, Workflow, Journal and a card opened from that board | under Boards |
 | "‹n› working" beside a board that has cards at work | iPhone, iPad |
-| New board opens a sheet on the Mac | after the boards |
+| New board opens a sheet; on the iPhone and the iPad with Cancel at the top left | after the boards |
 | The mark of the open page: Team, Workflow, Journal and a page opened from them mark the row of the board. The client marks it from the page it has open | Mac, iPad |
 | Activity ring and dot of a page that asks the user | row |
 | With no board: Needs you, Boards (empty), New board; on the iPhone the plain list, without the phone order | list |

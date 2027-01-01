@@ -223,7 +223,8 @@ struct ComposerView: View {
     @ViewBuilder
     private func openNextButton(_ id: String, plain: Bool, wide: Bool) -> some View {
         let button = Button { openNext(id) } label: {
-            Label("Open new session", systemImage: "arrow.turn.down.right")
+            let label = Label("Open new session", systemImage: "arrow.turn.down.right")
+            Group { if plain { label } else { label.prominentInk() } }
                 .lineLimit(wide ? nil : 1)
                 .frame(maxWidth: wide ? .infinity : nil, minHeight: 30)
         }
@@ -420,6 +421,7 @@ struct ComposerView: View {
                     Image(systemName: "arrow.up").font(.body.weight(.bold))
                 }
             }
+            .prominentInk()
             .frame(width: 30, height: 30)
         }
         .buttonStyle(.glassProminent)

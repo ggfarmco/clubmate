@@ -399,6 +399,10 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	}
 	before := s.visit.encoded()
 	ctx = context.WithValue(ctx, originKey{}, s.id)
+	waits := ""
+	if kind == kindCard && touch {
+		waits = s.waitingKey(ref)
+	}
 	var out any
 	switch ev.Action {
 	case actionOpen, actionOpenCard, actionOpenDoc, actionStepOpen, actionStepTimes, actionOpenSession, actionRevealSession:
@@ -408,6 +412,9 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	}
 	if err != nil {
 		return sdui.Result{}, err
+	}
+	if out == nil && waits != "" && s.settled(ev.Action, ref, waits) {
+		out = agentsapi.Answered(waits, "")
 	}
 	v := s.visit
 	err = v.follow(s.app, s.ws, out)
@@ -424,6 +431,32 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	}
 	out, err = forAsker(ctx, out)
 	return sdui.Result{Value: out, Nav: v.nav}, err
+}
+
+// waitingKey is the key of what the card waits for, as its row in the Inbox has it.
+func (s cardScene) waitingKey(ref string) string {
+	id, _ := pageQuery(ref)
+	c, ok := s.store.card(s.ws, id)
+	if !ok {
+		return ""
+	}
+	b, _ := s.store.board(s.ws, c.Board)
+	n, ok := s.needFor(s.ws, b, c)
+	if !ok {
+		return ""
+	}
+	return agentsapi.NeedKey(factoryHome, agentsapi.NeedEntry{ID: n.ID, Kind: n.Kind, FactoryRequest: n.Waits})
+}
+
+// settled reports whether a press ended what the card waited for. The store learns of an answer to a session later than this.
+func (s cardScene) settled(action, ref, waited string) bool {
+	switch action {
+	case actionAnswer, actionAnswerPick, actionClose, actionKeep:
+		return true
+	case actionMove, actionWontDo, actionStopClose, actionPRBack, actionPRClose:
+		return s.waitingKey(ref) != waited
+	}
+	return false
 }
 
 func (s cardScene) press(ctx context.Context, ev pluginsdk.UIEvent, kind, ref string, mac bool) (any, error) {

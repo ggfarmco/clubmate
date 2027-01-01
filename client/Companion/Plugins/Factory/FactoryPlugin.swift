@@ -55,6 +55,14 @@ struct FactoryHome: View {
         }
     }
 
+    private func rows(_ list: SDUINode) -> [SDUIItem] {
+        list.items().filter { !$0.section && (query.isEmpty || SDUIListFilter.matches($0, query)) }
+    }
+
+    private var noMatch: Bool {
+        !query.isEmpty && node.identifiedChildren.allSatisfy { $0.node.type != "list" || rows($0.node).isEmpty }
+    }
+
     var body: some View {
         List {
             if let connection { OfflineRow(connection: connection) }
@@ -62,8 +70,7 @@ struct FactoryHome: View {
                 ForEach(node.identifiedChildren) { child in
                     let list = child.node
                     if list.type == "list" {
-                        let items = list.items()
-                        let rows = items.filter { !$0.section && (query.isEmpty || SDUIListFilter.matches($0, query)) }
+                        let rows = rows(list)
                         if !rows.isEmpty {
                             Section {
                                 ForEach(rows, id: \.id) { item in
@@ -91,7 +98,7 @@ struct FactoryHome: View {
                                     .accessibilityIdentifier("factory.row." + item.id)
                                 }
                             } header: {
-                                if let header = items.first(where: \.section) { Text(header.label) }
+                                if let header = list.items().first(where: \.section) { Text(header.label) }
                             }
                         }
                     } else if list.id != "new" {
@@ -102,7 +109,8 @@ struct FactoryHome: View {
             .dimmed(connection)
         }
         .columnList()
-        .tabSearch(.factory, text: $query, prompt: node.children.compactMap { $0.listFilter()?.placeholder }.first ?? "Filter cards")
+        .overlay { if noMatch { ContentUnavailableView.search(text: query) } }
+        .tabSearch(.factory, text: $query, prompt: node.children.compactMap { $0.listFilter()?.placeholder }.first ?? "Filter boards")
         .toolbar {
             if let add = node.children.first(where: { $0.id == "new" }) {
                 ToolbarItem(placement: .topBarTrailing) {

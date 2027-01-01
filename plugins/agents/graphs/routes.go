@@ -29,7 +29,7 @@ func (e *Engine) Routes(h *pluginsdk.Host, list, page string, root func(string) 
 	h.Route(page, screen)
 	for _, name := range []string{actStop, actRemove} {
 		h.On(list, name, func(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
-			if e.NodeID != "history" || e.Item == "" {
+			if e.NodeID != historyID && e.NodeID != historyID+onTouch || e.Item == "" {
 				return sdui.Result{}, pluginsdk.ErrGone
 			}
 			e.Params = sdui.Params{"run": e.Item}
@@ -95,16 +95,23 @@ func (p routes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Scr
 	runs := a.workspaceRuns(ws, true)
 	if r.Route == p.list {
 		files = plainGraphs(files)
-		tree := sidebarView(files, a.untrustedGraphs(ctx, ws, dirs, files), nil, "", nil, nil)
-		tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"graph": sdui.X("item.id")}, sdui.X("item.label"))}
+		untrusted, sessions := a.untrustedGraphs(ctx, ws, dirs, files), a.sessionMap(ctx, ws)
+		openGraph := map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"graph": sdui.X("item.id")}, sdui.X("item.label"))}
+		openRun := map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"run": sdui.X("item.id")}, sdui.X("item.label"))}
+		tree := sidebarView(files, untrusted, nil, "", nil, nil)
+		tree.On = openGraph
+		touchFiles, touchRuns := touchLists(files, untrusted, runs, sessions)
+		touchFiles.On, touchRuns.On = openGraph, openRun
+		touch := sdui.VStack(touchFiles)
 		if len(runs) > 0 {
-			history := sidebarView(nil, nil, runs, "", a.sessionMap(ctx, ws), map[string]bool{groupRuns: true})
-			history.ID = "history"
+			history := sidebarView(nil, nil, runs, "", sessions, map[string]bool{groupRuns: true})
+			history.ID = historyID
 			history.Props["items"] = history.Props["items"].([]sdui.TreeItem)[1:]
-			history.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"run": sdui.X("item.id")}, sdui.X("item.label"))}
+			history.On = openRun
 			tree = sdui.VStack(tree, history)
+			touch = sdui.VStack(touchFiles, touchRuns)
 		}
-		return sdui.Screen{Tree: tree}, nil
+		return sdui.Screen{Tree: sdui.VStack(automation.ForInput(tree, "pointer"), automation.ForInput(sdui.Scroll(touch), "touch"))}, nil
 	}
 	if name == automation.HelpID {
 		return sdui.Screen{Tree: helpView(yourGraphs(plainGraphs(files)))}, nil
@@ -151,7 +158,7 @@ func wire(n *sdui.Node, graph, run, hash, page string) {
 			n.On[sdui.OnChange] = sdui.Event(actOpenEdge)
 			n.On[sdui.OnMenu] = sdui.Event(actOutput)
 		}
-	case n.ID == graphRunsID:
+	case n.ID == graphRunsID, n.ID == graphRunsID+onTouch:
 		event = sdui.OnSelect
 		a = sdui.Push(page, map[string]any{"graph": graph, "run": sdui.X("item.id")}, nil)
 	case n.Type == "sheet":

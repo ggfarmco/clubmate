@@ -82,7 +82,7 @@ struct ConnectionUnavailableView: View {
             } description: {
                 Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: \(connection.computer.pairingStep) For a workspace of another person, ask them for a new invitation.")
             } actions: {
-                Button("Pair Again") { navigation.showingAddComputer = true }
+                Button { navigation.showingAddComputer = true } label: { Text("Pair Again").prominentInk() }
                     .buttonStyle(.glassProminent)
             }
         case .offline(let reason) where connection.isCut:

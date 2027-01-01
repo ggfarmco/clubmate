@@ -23,7 +23,7 @@ const (
 
 	formStop = "stop"
 
-	iconClose   = "nosign"
+	iconClose   = agentsapi.CloseIcon
 	iconRestart = "arrow.uturn.forward"
 	askClose    = "Close this card?"
 	labelDecide = "Decide"

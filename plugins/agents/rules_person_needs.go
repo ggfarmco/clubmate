@@ -71,7 +71,7 @@ func personRows(workspace, person string, asks []personAsk, gates []homeNeed) []
 		}
 		row := waitingRowOf(cardInfo(workspace, h))
 		// A session needs a right that the person may not have.
-		row.NeedSession, row.Talk = "", nil
+		row.NeedSession, row.Talk, row.OwnPage = "", nil, true
 		out = append(out, row)
 	}
 	sortWaiting(out)
@@ -100,6 +100,7 @@ func askedRow(q personAsk) waitingRow {
 		NeedsKey:       askedKeyPrefix + q.ID,
 		NeedWords:      text,
 		NeedCard:       &needCard{Question: text, Icon: flowIconAsk, Since: knownTime(since)},
+		OwnPage:        true,
 		Place:          &contract.Place{Workspace: q.Workspace, Route: routeQuestion, Params: sdui.Params{"question": q.ID}},
 	}
 }

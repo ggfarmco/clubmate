@@ -85,7 +85,7 @@ func (a *app) boardLists(ws string) []sdui.Node {
 				rows[i].Detail = a.workingText(ws, rows[i].ID)
 			}
 		}
-		return homeRows(id, goes(sdui.DoPush, screenBoard, map[string]any{paramBoard: sdui.X("item.id")}), rows...).WithFilter("Filter cards", 0)
+		return homeRows(id, goes(sdui.DoPush, screenBoard, map[string]any{paramBoard: sdui.X("item.id")}), rows...).WithFilter("Filter boards", 0)
 	})
 	if !a.makesBoards() {
 		return out

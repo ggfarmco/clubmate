@@ -8,6 +8,12 @@ extension EnvironmentValues {
     @Entry var chatDockLimit: CGFloat?
 }
 
+/// An open row shows its text, so it needs more room than the one line of a closed row.
+struct WaitingRowOpen: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct WaitingNode: View {
     let node: SDUINode
     let context: SDUIContext
@@ -101,6 +107,7 @@ private struct WaitingRowView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .preference(key: WaitingRowOpen.self, value: open)
     }
 
     private func small(_ words: String) -> some View {

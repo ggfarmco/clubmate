@@ -140,6 +140,7 @@ struct AddComputerView: View {
                 if pairing.isWorking { ProgressView() }
                 Text(title)
             }
+            .prominentInk()
             .frame(maxWidth: .infinity, minHeight: 32)
         }
         .buttonStyle(.glassProminent)

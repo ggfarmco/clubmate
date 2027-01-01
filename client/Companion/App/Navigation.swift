@@ -233,7 +233,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
-        if let route = path.last?.destination.place.route, route == ScreenRoute.card || route == "factory.gate" { return true }
+        if let route = path.last?.destination.place.route, route == ScreenRoute.card { return true }
         return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == answeringEntry || $0.destination.isGatePage || $0.destination.isAskDoc } == true
     }
 
@@ -584,9 +584,6 @@ final class AppNavigation {
         switch destination {
         case .inbox:
             reach(.inbox)
-        case .section where shownWorkspace != key:
-            switchWorkspace(computer: key.computer, workspace: key.workspace)
-            reset(.agents, destination)
         case .section:
             push(destination, from: origin(), in: key)
         default:

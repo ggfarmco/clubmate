@@ -1,4 +1,3 @@
-import GameController
 import SwiftUI
 
 import CompanionKit
@@ -22,7 +21,7 @@ struct CardNoteCard: View {
     @State private var picked: String?
     @State private var busy = false
     @State private var failure: String?
-    @State private var keys = GCKeyboard.coalesced != nil
+    private var keys: Bool { HardwareKeys.shared.connected }
 
     private var step: CardDiscussion.Step? {
         talk.step(picked ?? talk.next)
@@ -58,8 +57,6 @@ struct CardNoteCard: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("talk.card")
-        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in keys = true }
-        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in keys = GCKeyboard.coalesced != nil }
         .onChange(of: talk.rev) { failure = nil }
         .sheet(item: $page) { page in
             switch page {
@@ -200,7 +197,7 @@ struct CardNoteCard: View {
                     .fontWeight(.semibold)
                 hint(1)
             }
-            .foregroundStyle(off ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.onAccent))
+            .prominentInk()
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 36)
         }

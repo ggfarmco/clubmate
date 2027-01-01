@@ -21,6 +21,7 @@ final class DecisionLaunch: LaunchStage {
         let path: [StackEntry]
         let place: WorkspaceKey?
         let answered: Bool
+        let free: Bool
     }
 
     @ObservationIgnored private let model: CompanionModel
@@ -35,6 +36,11 @@ final class DecisionLaunch: LaunchStage {
     private var checkingDraft = false
     private var page: (any LaunchLoad)?
     private var decided: NeedsYouItem?
+    private var answersBefore = 0
+    /// What stands under the page of a question to a person: the computer closes that page after the answer.
+    @ObservationIgnored private var below: [StackEntry]?
+    /// The workspace whose decision page came here by itself after an answer.
+    private var passing: WorkspaceKey?
     @ObservationIgnored private var top: (entry: StackEntry, since: Date)?
 
     private let host: ClientHost
@@ -132,7 +138,7 @@ final class DecisionLaunch: LaunchStage {
 
     var front: String? {
         guard let top = navigation.path.last, let place = top.workspace ?? navigation.workspaceKey else { return nil }
-        return model.needsYou().first { $0.place == place && $0.destination == top.destination }?.id
+        return model.needsYou().first { $0.place == place && $0.destination.isSamePage(as: top.destination) }?.id
     }
 
     var beside: Bool { navigation.besideList(navigation.listTab) }
@@ -197,18 +203,32 @@ final class DecisionLaunch: LaunchStage {
     }
 
     private var lookAround: Look {
-        let answered = decided.map { item in model.connection(item.computer)?.answers[item.key] != nil } ?? false
-        return Look(waiting: model.needsYou(), path: navigation.path, place: navigation.workspaceKey, answered: answered)
+        let answered = decided.map { answers($0) > answersBefore } ?? false
+        let online = passing.map { model.connection($0.computer)?.state == .online } ?? false
+        return Look(waiting: model.needsYou(), path: navigation.path, place: navigation.workspaceKey, answered: answered, free: online && navigation.holds.isEmpty)
+    }
+
+    private func answers(_ item: NeedsYouItem) -> Int {
+        model.connection(item.computer)?.answerCounts[item.key] ?? 0
     }
 
     private func moved(_ look: Look) {
+        if let place = passing {
+            if look.path.last?.destination != .decide {
+                passing = nil
+            } else if look.free, !look.waiting.contains(where: { $0.place == place && $0.row?.ownPage != true }) {
+                passing = nil
+                return next(in: place)
+            }
+        }
         if look.answered, let item = decided {
             decided = nil
             tracked[item.key] = nil
-            if look.path.last?.destination == item.destination { return next(after: item) }
+            if look.path.last?.destination.isSamePage(as: item.destination) == true { return next(in: item.place) }
+            if look.path == below { return next(in: item.place, closed: true) }
         }
         let shown = look.path.compactMap { entry in
-            look.waiting.first { $0.destination == entry.destination && $0.place == entry.workspace ?? look.place }
+            look.waiting.first { $0.destination.isSamePage(as: entry.destination) && $0.place == entry.workspace ?? look.place }
         }
         let keys = Set(shown.map(\.key))
         let waiting = Set(look.waiting.map(\.key))
@@ -216,11 +236,19 @@ final class DecisionLaunch: LaunchStage {
             watch?.leftUnanswered(key)
         }
         tracked = Dictionary(shown.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        if top?.entry != look.path.last { top = look.path.last.map { ($0, .now) } }
-        let asked = shown.last { $0.destination == look.path.last?.destination && Self.movesOn(look.path, from: $0, since: top?.since) }
+        if let last = look.path.last, let (entry, since) = top, (entry.workspace ?? look.place) == (last.workspace ?? look.place), entry.destination.isSamePage(as: last.destination) {
+            top = (last, since)
+        } else {
+            top = look.path.last.map { ($0, .now) }
+        }
+        let asked = shown.last { look.path.last?.destination.isSamePage(as: $0.destination) == true && Self.movesOn(look.path, from: $0, since: top?.since) }
         if let asked {
-            if decided?.key != asked.key { decided = asked }
-        } else if let item = decided, look.path.last?.destination != item.destination {
+            if decided?.key != asked.key {
+                answersBefore = answers(asked)
+                decided = asked
+                below = if case .screen(QuestionEntry.route, _) = asked.destination { look.path.dropLast() } else { nil }
+            }
+        } else if let item = decided, look.path.last?.destination.isSamePage(as: item.destination) != true {
             decided = nil
         }
     }
@@ -232,11 +260,14 @@ final class DecisionLaunch: LaunchStage {
         return top.origin?.kind == .notification || path.dropLast().last?.destination == .inbox
     }
 
-    private func next(after item: NeedsYouItem) {
-        let more = model.waitingCount(computer: item.computer, workspace: item.workspace.id) > 0
-        if more, navigation.canDecide(model, in: item.place) {
-            navigation.replaceTop(.decide, in: item.place)
-        } else {
+    /// `closed`: the computer closed the answered page, so the next one goes over the page from before.
+    private func next(in place: WorkspaceKey, closed: Bool = false) {
+        let left = model.needsYou().filter { $0.place == place }
+        let flows = left.contains { $0.row?.ownPage != true } && navigation.canDecide(model, in: place)
+        if let to = flows ? .decide : left.first(where: { $0.row?.ownPage == true })?.destination {
+            if closed { navigation.push(to, in: place) } else { navigation.replaceTop(to, in: place) }
+            if flows { passing = place }
+        } else if !closed {
             navigation.pop()
         }
     }

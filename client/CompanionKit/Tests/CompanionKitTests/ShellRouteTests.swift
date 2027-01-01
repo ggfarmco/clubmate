@@ -8,6 +8,12 @@ final class ShellRouteTests: XCTestCase {
                        ScreenPlace(route: "factory.gate", params: ["request": "fr_1", "card": "fc_1"]))
     }
 
+    func testSendBackFormKeepsTheGatePage() {
+        let gate = PhoneSections.page("factory", "gate:fr_1?card=fc_1")
+        XCTAssertTrue(gate.isSamePage(as: Destination(route: "factory.gate", params: ["request": "fr_1", "card": "fc_1", "form": "back"])))
+        XCTAssertFalse(gate.isSamePage(as: Destination(route: "factory.gate", params: ["request": "fr_2", "card": "fc_1"])))
+    }
+
     func testDecisionOpensPhoneDocument() {
         XCTAssertEqual(Destination.decide.place, ScreenPlace(route: "agents.decide", params: ["client": "phone"]))
         XCTAssertEqual(Destination.askDoc(session: "s", request: "ask-1").place,

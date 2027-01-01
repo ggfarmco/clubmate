@@ -91,7 +91,6 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Back button of the app when the page came from another tab, the Inbox or a notification: only the arrow on iPhone and a narrow iPad, with a name (at most 12 characters) on a wide one. VoiceOver and the menu always say the name | top left |
 | Long press on back: the list of the pages below | menu |
 | Line under the title: "‹tab› · ‹workspace›", "Wiki · ‹page›" or "File · ‹file name›"; its menu has "Show in ‹tab›" | page header |
-| Banner over a session when another request waits: title, Mac, "‹n› more"; a tap opens it | top of a session |
 | Banner after a screenshot of the app, when a workspace has a folder `clubmate`: the picture, "Send to a new session", "Screenshot · ‹workspace›", ×; a tap opens the New Session sheet with the picture attached; it goes away after 12 s (`docs/agents.md` § Screenshot to a new session) | top of the screen, also over a sheet |
 | **Unknown page**: "Not Found" | page |
 | **Nothing picked**: a text for each tab | iPad, page |
@@ -122,7 +121,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | It stays where it was when: you touched the screen, there is unsent text, a sheet is open, voice is on, it is the demo, a link or a notification opened the app, or the list came later than 1 s | app start |
 | Before opening a question or Inbox, check the draft of the restored page in its workspace. A message, attachment, answer or card comment keeps that page open. A cleared field or a draft on another page does not block automatic opening. | iPhone and iPad, even if the request list arrives before the field appears |
 | A request opens by itself only once; the phone keeps the last 200 | app start |
-| After an answer the next request comes, then the page from before | request page |
+| After an answer the next request of the same workspace comes, also after an answer on a card, a typed reply in a session and a question to a person. Where the person has no decision page, it comes on its own page. After the last one the page closes, and the page from before is back (the Inbox). A request that comes while a session is open never takes the user out of it | request page |
 | Tap on a notification opens the specified route in its workspace. Back returns to the previous workspace. Route parameters survive a restart. While the app is in front, a push does not show | system |
 
 ## More tab

@@ -336,7 +336,7 @@ func gateAnswered(request string, v Verdict, b Board) any {
 	default:
 		return nil
 	}
-	return map[string]any{"answered": map[string]string{"key": agentsapi.CardNeedKey(request), "word": word}}
+	return agentsapi.Answered(agentsapi.CardNeedKey(request), word)
 }
 
 func titleOfStep(b Board, step string) string {

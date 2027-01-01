@@ -1,4 +1,3 @@
-import GameController
 import SwiftUI
 import UIKit
 
@@ -435,7 +434,7 @@ struct DecisionPage: View {
     /// A field that takes the focus while the page still moves in stays under the keyboard.
     private func focusStep() {
         guard takes, settled, let desk else { return }
-        if decision.typing, let field = decision.field, decision.cancel != nil || GCKeyboard.coalesced != nil {
+        if decision.typing, let field = decision.field, decision.cancel != nil || HardwareKeys.shared.connected {
             desk.focus(field, true)
         }
     }

@@ -503,10 +503,6 @@ public final class CompanionModel {
         connections[place.computer]?.workspaces.first { $0.id == place.workspace }?.activity?.waiting?.first { $0.session.id == entry }?.target
     }
 
-    public func nextWaiting(after session: String, computer: String, workspace: String) -> NeedsYouItem? {
-        NeedsYouItem.next(needsYou(), after: session, computer: computer, workspace: workspace)
-    }
-
     public func waitingCount(computer: String, workspace: String, excluding session: String? = nil) -> Int {
         guard let connection = connections[computer] else { return 0 }
         return connection.workspaces.first { $0.id == workspace }.map { connection.waiting($0).count { $0.session.id != session } } ?? 0

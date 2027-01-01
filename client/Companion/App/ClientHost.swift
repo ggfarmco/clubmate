@@ -56,7 +56,15 @@ final class ClientHost {
     typealias Dial = @MainActor (Computer) -> any PhoneLink
 
     private(set) var computers: [String: ComputerScreens] = [:]
-    private(set) var outbox: Outbox?
+    private(set) var outbox: Outbox? {
+        didSet {
+            // A message goes through the queue, and its answer comes here also when its page has closed.
+            outbox?.onSettled = { [weak self] action, answer in
+                guard answer.ok, let key = answer.answeredKey else { return }
+                self?.model.connection(action.computer)?.acceptedAnswer(key: key, workspace: action.act.workspace)
+            }
+        }
+    }
     private(set) var before: BeforeUpdate?
     /// Why no computer has its line yet: what this device keeps cannot be read.
     private(set) var unread: String?
@@ -904,15 +912,21 @@ final class WorkspaceScreens {
 
     private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {
         // A successful reply can arrive after the chat seat has closed.
-        if case .acted(let press, _) = effect, let target = ScreenPress.chatAnswer(press.node, press.action) ?? (press.action == "send" ? press.node : nil) {
-            computer.connection?.acceptedAnswer(target, workspace: ref.workspace)
-        } else if case .acted(let press, _) = effect, model.ref.route == QuestionEntry.route, press.action == "send", let question = model.ref.params[QuestionEntry.param] {
-            computer.connection?.acceptedAnswer(question: question, workspace: ref.workspace)
+        if case .acted(_, let answer) = effect, let key = answer.answeredKey {
+            computer.connection?.acceptedAnswer(key: key, workspace: ref.workspace)
+        } else if case .acted(let press, _) = effect, let target = ScreenPress.chatAnswer(press.node, press.action) {
+            // Ask in a doc ends the question in the chat, but the person still has to answer.
+            computer.connection?.acceptedAnswer(target, workspace: ref.workspace, done: press.action != "elicitationOpen")
         } else if case .acted(let press, _) = effect, press.action == "delete", let page = Destination(model.ref).wikiPage {
             deletedPages.insert(page)
         }
         seats.values.filter { $0.seat?.shows(model) == true }.max { $0.used < $1.used }?.seat?.follow(effect)
     }
+}
+
+private extension ScreenActed {
+    /// What the action answered: the key of its row in the Inbox.
+    var answeredKey: String? { current?["answered"]?["key"]?.stringValue }
 }
 
 @MainActor

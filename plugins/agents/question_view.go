@@ -123,7 +123,7 @@ func (r personQuestionRoutes) answer(_ context.Context, ev pluginsdk.UIEvent, q 
 	if err != nil {
 		return sdui.Result{}, err
 	}
-	return r.after(q, ev.By.Person, true), nil
+	return r.done(q, ev.By.Person), nil
 }
 
 func (r personQuestionRoutes) takeBack(_ context.Context, ev pluginsdk.UIEvent, q agentsapi.Question) (sdui.Result, error) {
@@ -135,7 +135,14 @@ func (r personQuestionRoutes) next(_ context.Context, ev pluginsdk.UIEvent, q ag
 	if err := r.Read(q.ID, ev.By.Person); err != nil {
 		return sdui.Result{}, err
 	}
-	return r.after(q, ev.By.Person, true), nil
+	return r.done(q, ev.By.Person), nil
+}
+
+// done leaves a question that waits no more, and names it: something other than a question can wait for the person too.
+func (r personQuestionRoutes) done(q agentsapi.Question, person string) sdui.Result {
+	to := r.after(q, person, true)
+	to.Value = agentsapi.Answered(askedKeyPrefix+q.ID, "")
+	return to
 }
 
 // open goes to the place of the question. The page there checks the rights of the person again.

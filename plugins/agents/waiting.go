@@ -38,6 +38,8 @@ type waitingRow struct {
 	NeedDeadline   *waitingDeadline           `json:"needDeadline,omitempty"`
 	NeedCard       *needCard                  `json:"needCard,omitempty"`
 	Talk           *agentsapi.NeedTalk        `json:"talk,omitempty"`
+	// OwnPage: the decision flow does not show this row, so a client opens its own page.
+	OwnPage bool `json:"ownPage,omitempty"`
 	// Place is the page of a question to a person.
 	Place *contract.Place `json:"place,omitempty"`
 }

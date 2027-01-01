@@ -24,6 +24,7 @@ const (
 
 	TalkRowWord  = "Chat"
 	TalkIcon     = "text.bubble"
+	CloseIcon    = "nosign"
 	LabelDiscuss = "Discuss"
 	LabelTalk    = "Open discussion"
 	LabelAsk     = "Ask in thread"

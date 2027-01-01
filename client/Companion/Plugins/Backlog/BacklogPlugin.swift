@@ -89,7 +89,7 @@ private struct BacklogEmptyDetail: View {
             }
         } actions: {
             if context.offers(BacklogCommand.add) {
-                Button("New task") { BacklogPlugin.startNew(context) }
+                Button { BacklogPlugin.startNew(context) } label: { Text("New task").prominentInk() }
                     .buttonStyle(.glassProminent)
                     .disabled(workspace == nil || !context.connection.canWrite)
             }

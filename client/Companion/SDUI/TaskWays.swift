@@ -173,7 +173,7 @@ struct TaskWays: View {
         Button { press(way) } label: {
             Label(title(way), systemImage: icon(way))
                 .fontWeight(.semibold)
-                .foregroundStyle(off(way) ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.onAccent))
+                .prominentInk()
                 .lineLimit(1)
                 .frame(maxWidth: whole ? .infinity : nil, minHeight: whole ? 36 : 34)
         }

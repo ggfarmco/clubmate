@@ -49,6 +49,8 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
     public let card: Card?
     public let branch: String?
     public let asker: String?
+    /// The decision flow does not show this request: it opens on its own page.
+    public let ownPage: Bool
     private let raw: JSONValue
 
     public init(from decoder: any Decoder) throws {
@@ -63,6 +65,7 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
         card = Card(raw["needCard"])
         branch = raw["needBranch"]?.stringValue
         asker = raw["needSession"]?.stringValue
+        ownPage = raw["ownPage"]?.boolValue ?? false
         self.raw = raw
     }
 
@@ -70,6 +73,11 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
         let lead = session.title + ": "
         return words.hasPrefix(lead) ? String(words.dropFirst(lead.count)) : words
     }
+
+    public static let closeSymbol = "nosign"
+
+    /// The Mac marks a request to close a card with this icon.
+    public var closes: Bool { card?.icon == Self.closeSymbol }
 
     public var kind: NotificationKind {
         switch session.pendingSummary?.kind {

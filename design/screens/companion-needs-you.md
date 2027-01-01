@@ -10,7 +10,7 @@ Source: `client/Companion/App/RequestLabel.swift` (the card of all three places)
 
 | Line | What |
 |---|---|
-| Icon | amber circle with a dark sign, by the kind of the request; red for Stuck |
+| Icon | amber circle with a dark sign, by the kind of the request (a crossed circle for a card that an agent suggests closing); red for Stuck |
 | First, strong | the question, whole, any length. A command of `Run ‹command›?` is in mono |
 | Second | `#N title` of a Factory card, or the name of the session, whole |
 | Third, small | the facts that are known, with dots between them. A dot never starts or ends a line, and an age never breaks |

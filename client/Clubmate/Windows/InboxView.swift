@@ -153,7 +153,7 @@ struct InboxView: View {
         let item = need.item
         return row(
             id: item.id,
-            icon: need.word != nil ? "checkmark" : item.row.session.talk != nil ? "text.bubble" : item.row.titleFirst ? "checkmark.seal" : item.row.kind.askSymbol,
+            icon: need.word != nil ? "checkmark" : item.row.session.talk != nil ? "text.bubble" : item.row.titleFirst ? "checkmark.seal" : item.row.closes ? WaitingRow.closeSymbol : item.row.kind.askSymbol,
             ink: need.word != nil ? theme.muted : theme.warningInk,
             title: item.name,
             point: item.row.point,

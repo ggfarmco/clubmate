@@ -424,7 +424,7 @@ struct DestinationView: View {
 extension Destination {
     var isGatePage: Bool {
         if case .section(FactoryPluginInfo.id, let page?) = self { return page.hasPrefix("gate:") }
-        return false
+        return place.route == CompanionKit.ScreenRoute.factoryGate
     }
 
     var isAskDoc: Bool {
@@ -465,9 +465,11 @@ struct WelcomeView: View {
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
         } actions: {
-            Button("Scan code", systemImage: "qrcode.viewfinder") {
+            Button {
                 navigation.scanOnPair = true
                 navigation.showingAddComputer = true
+            } label: {
+                Label("Scan code", systemImage: "qrcode.viewfinder").prominentInk()
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)

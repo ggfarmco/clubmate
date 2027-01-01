@@ -66,7 +66,8 @@ struct ApprovalView: View {
 
     private func button(_ title: LocalizedStringKey, allow: Bool) -> some View {
         Button { answer(allow) } label: {
-            Text(title).frame(maxWidth: .infinity, minHeight: 32)
+            Group { if allow { Text(title).prominentInk() } else { Text(title) } }
+                .frame(maxWidth: .infinity, minHeight: 32)
         }
         .accessibilityIdentifier(allow ? "approval.allow" : "approval.deny")
     }

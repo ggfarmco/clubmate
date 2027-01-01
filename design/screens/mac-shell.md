@@ -181,7 +181,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Today | Place |
 |---|---|
 | "Notifications"; filter "All" and the kinds "Needs input", "Permission needed", "Question", "Done", "Stuck", "Info" | popover |
-| "Needs you" with a count: first 4, then "‹n› more" / "Show 4"; "newest ‹age›" when folded | popover |
+| "Needs you" with a count: first 4, then "‹n› more" / "Show 4"; "newest ‹age›" when folded; the icon says the kind of the request, a crossed circle for "Close this card?" | popover |
 | "Stuck" with "Mark read" | popover |
 | Earlier ones by day; a day folds; "×‹n›" for the same one repeated; a click opens the place | popover |
 | **Empty**: "No notifications" | popover |

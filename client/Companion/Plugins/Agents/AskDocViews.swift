@@ -107,6 +107,7 @@ struct AskDocCardView: View {
                     .wholeText()
                 Button(action: open) {
                     Label(card.open, systemImage: "doc.text")
+                        .prominentInk()
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -360,8 +361,9 @@ struct AskDockView: View {
             if wide, dock.kind == .held {
                 Text(target.label)
             } else {
-                Label("Next", systemImage: "arrow.right")
+                let label = Label("Next", systemImage: "arrow.right")
                     .labelStyle(TrailingIcon())
+                if dock.kind == .sent { label.prominentInk() } else { label }
             }
         }
         .lineLimit(1)
@@ -426,6 +428,7 @@ struct AskDocBarView: View {
                 Spacer(minLength: 8)
                 Button(action: open) {
                     Text(bar.open)
+                        .prominentInk()
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .fixedSize()
@@ -499,6 +502,7 @@ struct AskAnswerBar: View {
                     Button(action: nextSession) {
                         Label("Next", systemImage: "arrow.right")
                             .labelStyle(TrailingIcon())
+                            .prominentInk()
                     }
                     .buttonStyle(.glassProminent)
                     .fixedSize()
@@ -541,9 +545,12 @@ struct AskAnswerBar: View {
                 }
                 if let button = footer.send {
                     Button(action: send) {
-                        if separate {
-                            Text(button.label).lineLimit(2).minimumScaleFactor(0.75)
-                        } else { Text(button.label) }
+                        Group {
+                            if separate {
+                                Text(button.label).lineLimit(2).minimumScaleFactor(0.75)
+                            } else { Text(button.label) }
+                        }
+                        .prominentInk()
                     }
                         .buttonStyle(.glassProminent)
                         .fixedSize(horizontal: !separate, vertical: true)

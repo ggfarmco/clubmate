@@ -536,15 +536,7 @@ func needIcon(info sessionInfo) string {
 		}
 		return needIconOther
 	case kindCard:
-		switch e := info.entry; {
-		case e.Talk != nil:
-			return agentsapi.TalkIcon
-		case agentsapi.NeedTitleFirst(e.Kind):
-			return flowIconGate
-		case e.Kind == agentsapi.DecideCap:
-			return needIconOther
-		}
-		return flowIconAsk
+		return entryIcon(info.entry)
 	}
 	switch {
 	case p == nil && info.browserWaits():
@@ -555,6 +547,20 @@ func needIcon(info sessionInfo) string {
 		return flowIconRepo
 	}
 	return needIconAllow
+}
+
+func entryIcon(e *needEntry) string {
+	switch {
+	case e.Talk != nil:
+		return agentsapi.TalkIcon
+	case agentsapi.NeedTitleFirst(e.Kind):
+		return flowIconGate
+	case e.Kind == agentsapi.DecideCap:
+		return needIconOther
+	case e.Closing:
+		return agentsapi.CloseIcon
+	}
+	return flowIconAsk
 }
 
 func knownTime(at time.Time) *time.Time {

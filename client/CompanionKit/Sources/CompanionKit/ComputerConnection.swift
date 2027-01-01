@@ -103,6 +103,8 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var awake: AwakeState?
     public private(set) var usage: UsageReport?
     public private(set) var answers = WaitingAnswers()
+    /// How many times each key was answered here. A new list drops `answers`, never this.
+    public private(set) var answerCounts: [String: Int] = [:]
     public private(set) var listedAt: ContinuousClock.Instant?
     public private(set) var listedDate: Date?
     var onTunnel: (@MainActor (RelayRoute) -> Void)?
@@ -448,39 +450,39 @@ public final class ComputerConnection: CommandRunner {
 
     public func answered(_ key: String, word: String = WaitingAnswer.here) {
         answers.add(key, word: word, at: now())
+        answerCounts[key, default: 0] += 1
         refreshWorkspacesSoon()
-    }
-
-    public func answered(session: String, request: String?, workspace: String) {
-        let rows = workspaces.first { $0.id == workspace }?.activity?.waiting ?? []
-        guard let row = rows.first(where: { $0.session.id == session }) else { return }
-        guard let request else {
-            if row.key.hasPrefix(session + "/ask/") || row.key.hasPrefix("run/" + session + "/") { answered(row.key) }
-            return
-        }
-        if [session, CardEntry.kind].contains(where: { row.key == $0 + "/" + request }) { answered(row.key) }
     }
 
     public func holds(session: String, workspace: String) -> Bool {
         hold?.holds(session: session, in: WorkspaceKey(computer: computer.id, workspace: workspace)) ?? false
     }
 
-    /// The chat node includes the kind. Inbox keys are session/request.
-    public func acceptedAnswer(_ target: String, workspace: String) {
+    /// The chat node includes the kind. Inbox keys are session/request. `done`: nothing of it waits for the person now.
+    public func acceptedAnswer(_ target: String, workspace: String, done: Bool = true) {
         let parts = target.split(separator: "/", maxSplits: 2)
-        if let id = parts.first, QuestionEntry.matches(String(id)) { accepted[workspace, default: []].insert(String(id)) }
         guard parts.count == 3, parts[1] == "elicitation" || parts[1] == "permission" else { return }
-        accepted[workspace, default: []].insert(String(parts[0]) + "/" + parts[2])
+        let key = String(parts[0]) + "/" + parts[2]
+        accepted[workspace, default: []].insert(key)
+        if done { answered(key, in: workspace) }
     }
 
-    /// A question to a person is answered on its own page. Its row has the key question/id.
-    public func acceptedAnswer(question: String, workspace: String) {
-        accepted[workspace, default: []].insert(QuestionEntry.param + "/" + question)
+    /// The reply of the press names what it answered.
+    public func acceptedAnswer(key: String, workspace: String) {
+        accepted[workspace, default: []].insert(key)
+        answered(key, in: workspace)
+    }
+
+    /// The list can come before this reply and have no such row any more: the page waits for the count to move on.
+    private func answered(_ key: String, in workspace: String) {
+        if workspaces.first(where: { $0.id == workspace })?.activity?.waiting?.contains(where: { $0.key == key }) == true { return answered(key) }
+        answerCounts[key, default: 0] += 1
+        refreshWorkspacesSoon()
     }
 
     public func word(for row: WaitingRow, workspace: String) -> String {
         if let answer = answers[row.key] { return answer.word }
-        return accepted[workspace].map { $0.contains(row.key) || $0.contains(row.session.id) } == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
+        return accepted[workspace]?.contains(row.key) == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
     }
 
     public func refreshWorkspacesSoon() {
@@ -909,6 +911,7 @@ public final class ComputerConnection: CommandRunner {
         awake = nil
         workspaces = []
         answers.clear()
+        answerCounts.removeAll()
         accepted.removeAll()
         endRun()
         refreshTask?.cancel()

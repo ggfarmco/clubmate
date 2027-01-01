@@ -122,6 +122,21 @@ extension EnvironmentValues {
     @Entry var compactActions = false
 }
 
+extension View {
+    /// The ink of the words and the glyph on a `.glassProminent` button. The system draws them white on the accent.
+    func prominentInk() -> some View { modifier(ProminentInk()) }
+}
+
+private struct ProminentInk: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(enabled ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(.secondary))
+            .tint(enabled ? Color.onAccent : Color.captionInk)
+    }
+}
+
 struct SDUIButtonLabel: View {
     @Environment(\.compactActions) private var compact
     @Environment(\.glassButtons) private var glass

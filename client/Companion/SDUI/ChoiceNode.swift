@@ -184,7 +184,7 @@ struct ChoiceNode: View {
     }
 
     private func key(_ combo: String?) -> String? {
-        guard !quiet, PadLayout.on(sizeClass), let combo else { return nil }
+        guard !quiet, PadLayout.on(sizeClass), HardwareKeys.shared.connected, let combo else { return nil }
         return KeyCombo(combo)?.label ?? combo
     }
 
