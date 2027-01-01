@@ -5,6 +5,7 @@
 The boards show the first round. The user picked, and the build follows this, not the boards, where they differ:
 
 - The action is rare, so it is small and quiet: a dim bell on the Mac row under the pointer or the keyboard cursor, and "No Reply Needed" in the menus. There is no green pill and no bar above the composer.
+- Changed on 1 Jan 2027: the bell on the Mac row is gone. The user finds the right-click menu enough, and the bell blinked under the pointer.
 - On the iPhone and the iPad it is a swipe on the row, and an entry in the ••• menu of the session.
 - The last sentence of an unopened result is in.
 - In place of the Undo of five seconds, "Put Back in Needs You" stays in the same menus and the same swipe until the next turn.

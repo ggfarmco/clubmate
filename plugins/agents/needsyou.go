@@ -28,7 +28,6 @@ const (
 	noReplyIcon    = "bell.slash"
 	needBackIcon   = "bell"
 	noReplyLabel   = "No Reply Needed"
-	noReplyHelp    = "No reply needed: take it out of Needs you"
 	needBackLabel  = "Put Back in Needs You"
 )
 
