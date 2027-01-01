@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	pageColumn   = 680
 	rowLines     = 2
 	toolTimeout  = 5 * time.Second
 	toolWait     = time.Second

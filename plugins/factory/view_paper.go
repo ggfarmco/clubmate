@@ -112,6 +112,7 @@ func readPaper(path string) (docrender.Doc, sdui.DocumentProps, error) {
 	dir := gitrepo.Canonical(filepath.Dir(path))
 	doc := docrender.Render(src, docrender.Options{Path: path, Allowed: func(abs string) bool { return gitrepo.Within(abs, dir) }})
 	props.HTML, props.Kind, props.Path = localLink.ReplaceAllString(doc.HTML, ""), sdui.DocumentMarkdown, filepath.Base(path)
+	props.Column = sdui.PageColumn
 	return doc, props, nil
 }
 

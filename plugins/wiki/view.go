@@ -477,7 +477,7 @@ func pageDocuments(d pageScreenData) []sdui.Node {
 		return []sdui.Node{doc(docNode, d.HTML)}
 	}
 	desk := doc(deskDocNode, d.DeskHTML)
-	desk.When, desk.Props["column"] = &sdui.When{Input: "pointer"}, pageColumn
+	desk.When, desk.Props["column"] = &sdui.When{Input: "pointer"}, sdui.PageColumn
 	return append([]sdui.Node{desk}, onTouch(doc(docNode, d.HTML))...)
 }
 

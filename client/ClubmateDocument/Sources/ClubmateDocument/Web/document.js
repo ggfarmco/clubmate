@@ -103,6 +103,7 @@
     const root = document.documentElement;
     const style = getComputedStyle(root);
     root.classList.toggle('column', style.getPropertyValue('--column').trim() !== '');
+    root.classList.toggle('sheet', style.getPropertyValue('--sheet').trim() !== '');
     root.classList.toggle('aside', style.getPropertyValue('--aside').trim() !== '');
     root.classList.toggle('chat', style.getPropertyValue('--chat').trim() !== '');
     root.classList.toggle('dock', style.getPropertyValue('--dock').trim() !== '');

@@ -84,6 +84,6 @@ func (v askedView) screen() sdui.Screen {
 		return sdui.Screen{Tree: sdui.EmptyState(askedClosed, sdui.EmptyProps{Icon: "doc.questionmark"}), Meta: sdui.ScreenMeta{Title: "Document"}}
 	}
 	header := sdui.Header(v.doc.Title, sdui.HeaderProps{Meta: "From " + v.asker, Badges: []sdui.HeaderBadge{{Text: v.access}}})
-	page := sdui.Document("doc", sdui.DocumentProps{HTML: v.doc.HTML, Rev: int(crc32.ChecksumIEEE([]byte(v.doc.HTML)) & 0x7fffffff), Size: sdui.SizeFill, Kind: v.kind})
+	page := sdui.Document("doc", sdui.DocumentProps{HTML: v.doc.HTML, Rev: int(crc32.ChecksumIEEE([]byte(v.doc.HTML)) & 0x7fffffff), Size: sdui.SizeFill, Kind: v.kind, Column: columnOf(v.kind)})
 	return sdui.Screen{Tree: sdui.VStack(header, page), Meta: sdui.ScreenMeta{Title: v.doc.Title}}
 }

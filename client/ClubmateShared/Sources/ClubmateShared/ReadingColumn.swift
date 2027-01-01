@@ -14,6 +14,12 @@ public enum ReadingColumn {
         return max(0, min(pane - inset * 2, max(sheetLeast * scale, min(sheetShare * pane, sheetMost * scale)))).rounded(.down)
     }
 
+    /// `sheet` for a web page that fills the pane, so that its text starts where the chat's does.
+    public static func sheetCSS(column: CGFloat, inset: CGFloat) -> String {
+        let scale = column / sheetColumn
+        return "round(down, min(100vw - \(inset * 2)px, max(\(sheetLeast * scale)px, min(\(sheetShare * 100)vw, \(sheetMost * scale)px))), 1px)"
+    }
+
     static let sample = "Широкая электрификация южных губерний даст мощный толчок подъёму сельского хозяйства. The quick brown fox jumps over the lazy dog."
 
     public static func width(_ font: CTFont) -> CGFloat {

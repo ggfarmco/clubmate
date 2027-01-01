@@ -48,6 +48,7 @@ struct DocumentNodeView: View {
         document.chat = chatShown
         document.dock = asks
         document.column = node.props["column"]?.numberValue
+        document.sheet = document.column == nil ? nil : ChatSheet.css(theme)
         return document
     }
 

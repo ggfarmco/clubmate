@@ -916,6 +916,9 @@ const (
 	DocumentAsk      = "ask"
 )
 
+// PageColumn is the width of the text of a document that is read as a page (DocumentProps.Column).
+const PageColumn = 680
+
 type DocumentProps struct {
 	HTML      string
 	Path      string

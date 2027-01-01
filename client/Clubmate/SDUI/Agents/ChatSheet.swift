@@ -23,6 +23,10 @@ struct ChatSheet: Layout {
         ReadingColumn.sheet(pane: pane, column: theme.readingColumn, inset: inset(theme))
     }
 
+    static func css(_ theme: Theme) -> String {
+        ReadingColumn.sheetCSS(column: theme.readingColumn, inset: inset(theme))
+    }
+
     private func inner(_ pane: CGFloat) -> CGFloat {
         (full ? max(0, pane - inset * 2) : ReadingColumn.sheet(pane: pane, column: column, inset: inset)) + bleed * 2
     }
@@ -42,6 +46,15 @@ struct ChatSheet: Layout {
         for child in subviews {
             child.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
         }
+    }
+}
+
+/// A column of a page starts where the text of a chat starts.
+struct OnChatSheet: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        ChatSheet(theme) { content.frame(maxWidth: .infinity, alignment: .leading) }
     }
 }
 

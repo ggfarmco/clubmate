@@ -154,7 +154,7 @@ func taskNote(t *Task) sdui.Node {
 		shown := stateNoting + " || !empty(field('" + noteField + "'))"
 		notes = []sdui.Node{sdui.MutedText("Note"), showIf(add, "!("+shown+")"), showIf(note, shown)}
 	}
-	return sdui.HStack(notes...)
+	return sdui.WithGap(sdui.HStack(notes...), noteGap)
 }
 
 func description(t *Task, d detail) []sdui.Node {
