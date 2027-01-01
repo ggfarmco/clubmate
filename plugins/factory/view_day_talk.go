@@ -242,7 +242,8 @@ func (s talkScene) byProblem(t dayretro.Topic) []sdui.Node {
 		add(roundTitle(s.day, talk, round, last), entries)
 	}
 	if t.Listed {
-		return append(out, sdui.MutedText(fmt.Sprintf("Not discussed: the limit is %d problems a night, most cards first.", dayretro.MostDiscussed)))
+		agreed, split, _ := topicGroups(s.day)
+		return append(out, sdui.MutedText("Not discussed: the retro took "+countNoun(len(agreed)+len(split), "problem")+", most cards first."))
 	}
 	silent := 0
 	for _, seat := range daySeats(s.day) {

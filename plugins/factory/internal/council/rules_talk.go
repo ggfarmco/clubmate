@@ -13,9 +13,9 @@ import (
 
 const (
 	MostRounds = 3
+	MostSays   = 60
 
 	mostPoints   = 5
-	mostSays     = 20
 	mostTitle    = 60
 	mostText     = 1000
 	mostSay      = 600
@@ -123,8 +123,8 @@ func (c *Council) checkSays(out *faults, a *Answer) {
 	switch n := len(a.Says); {
 	case n == 0:
 		out.add("says: give at least one, with stand pass when you have nothing to add")
-	case n > mostSays:
-		out.add("says: there are %d, the limit is %d", n, mostSays)
+	case n > MostSays:
+		out.add("says: there are %d, the limit is %d", n, MostSays)
 	}
 	a.Says = slices.Clone(a.Says)
 	seen := map[string]bool{}

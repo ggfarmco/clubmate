@@ -14,7 +14,7 @@ import (
 
 const (
 	MostTopics    = 60
-	MostDiscussed = 8
+	MostDiscussed = 25
 
 	mostTitle = 60
 	mostCause = 600

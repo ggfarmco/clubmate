@@ -440,7 +440,7 @@ func (s dayScene) topics() []sdui.Node {
 		for _, t := range listed {
 			items = append(items, sdui.Item{ID: rowTopic + t.ID, Label: t.Title, Detail: s.cardTags(t.Cards)})
 		}
-		note := fmt.Sprintf("%d · the limit is %d a night, most cards first", len(listed), dayretro.MostDiscussed)
+		note := fmt.Sprintf("%d · the retro took %d, most cards first", len(listed), len(agreed)+len(split))
 		out = append(out, section(headingNote("Not discussed", note), s.rows(s.id+"/listed", items)))
 	}
 	return out

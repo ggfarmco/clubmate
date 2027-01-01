@@ -512,7 +512,7 @@ The text of an answer is stored under `talk/…` before the seat becomes `in`. A
 
 `LimitRule {After, Cap, Need}` says how long a council waits for seats at their usage limit once `Need` answers are in. With no `Cap` (experts) all limited seats are missing `After` the last other answer. With a `Cap` a seat waits until its reset plus `After`, with no known reset until the `Cap`, and a seat whose reset comes after the `Cap` is missing at once.
 
-`factory_council_answer {council, round, points?, none?, says?}` is the tool of a seat. The discussion is found by the run of the caller (`talkOfRun` in `council_answer.go`). Limits in characters: title 60, point and proposal 1000, say 600; at most 20 says in a call.
+`factory_council_answer {council, round, points?, none?, says?}` is the tool of a seat. The discussion is found by the run of the caller (`talkOfRun` in `council_answer.go`). Limits in characters: title 60, point and proposal 1000, say 600; at most 60 says in a call (`council.MostSays`).
 
 ### The run of a day
 
@@ -523,7 +523,7 @@ The text of an answer is stored under `talk/…` before the seat becomes `in`. A
 | Stage | What runs | It ends when |
 |---|---|---|
 | `alone` | a seat for each agent that worked on a card of the day (`NewCouncil`) | each seat has answered or is missing. With no point and no signal the day goes to `tidy` |
-| `list` | one session (`dayListPrompt`) that puts the same problems together | its `factory_day`; when it fails twice, each point is a topic, and each card whose history shows something that no point names is one more, which is not discussed |
+| `list` | one session (`dayListPrompt`) that puts the same problems together | its `factory_day`; when it fails twice, each point is a topic, and each card whose history shows something that no point names is one more, which is not discussed. The 25 topics with the most cards, then with the highest cost, are discussed (`MostDiscussed`); the others stand under `Not discussed`, whose heading counts how many this retro took |
 | `talk` | the seats that are in, at most 3 rounds | the discussion is `done` |
 | `write` | code only: lessons to the memory, ideas to the backlog | both are stored |
 | `tidy` | see The cleanup | |

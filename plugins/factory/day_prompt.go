@@ -44,7 +44,7 @@ Say something on each open problem where you know something. Give it once with f
 - agree: the number of the proposal, a text (what in your own work shows that it helps) and a fact
 - object: the number of the proposal, a text (what is wrong or missing in it) and a fact. A problem with no proposal takes an object without a number
 %s- pass: you have nothing to add to this problem
-A fact is the number of a card, or the id of a point or of a signal, from this prompt. to is the name of the agent that you answer. A text has at most 600 characters, a proposal 1000; 20 says at most, one for each proposal.
+A fact is the number of a card, or the id of a point or of a signal, from this prompt. to is the name of the agent that you answer. A text has at most 600 characters, a proposal 1000; %d says at most, one for each proposal.
 
 A problem is settled when at least two agents agree with one proposal, nobody's last word on it is an objection, and one agent of each role in its acts agrees. So a proposal that changes your role needs your own word.
 Check before you agree: read the thread of the card, and ask if the lesson would have changed what happened there. Do not agree to be polite. When you see another cause, object and name it: your role often knows why another role had the problem.`
@@ -91,7 +91,7 @@ func (a *app) dayVoicePrompt(ctx context.Context, ws string, d dayretro.Day, s s
 	if c.Talk.Round == c.Talk.Rounds {
 		propose = ""
 	}
-	parts = append(parts, a.dayRoundText(ws, d, s, facts, said), fmt.Sprintf(dayRules, c.ID, c.Talk.Round, propose))
+	parts = append(parts, a.dayRoundText(ws, d, s, facts, said), fmt.Sprintf(dayRules, c.ID, c.Talk.Round, propose, councils.MostSays))
 	switch c.Talk.Round {
 	case c.Talk.Rounds:
 		return sections(append(parts, dayLastRound, "Then end your turn with one line.")...), nil
