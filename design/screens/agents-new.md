@@ -21,7 +21,8 @@ Source: `plugins/agents/picker.go`, `firststart.go`, `firstrun.go`, `client/Comp
 | Close (×), and Card, Task or Session. A start from a report has neither: a swipe closes it | top |
 | "New session with ‹agent› ⌄" over "in ⑂ ‹worktree or branch› · ‹Mac›". A long branch is cut in its middle. A tap opens the settings; it is off while a message goes out. At accessibility text sizes on an upright iPhone or iPad the title stands above the field and wraps; in landscape it stays in the bar, one line for the agent and one for the place | title |
 | Queued starts with Undo, a refused start with its reason, Copy and Dismiss; the name of the source report; the note of the agent ("Codex installs when you send"); an upload error | above the field |
-| Photos, videos and files with remove, dictation, the field with the keyboard open, Send | bottom |
+| One row: mic (absent when Voice input is off), "+" with Photos or Videos and Files, the field with the keyboard open, Send; 12 pt to the edge of the screen. On a wide iPad the photo glyph "Attach" stands in place of "+". No voice mode here, since there is no session yet | bottom |
+| Attached photos, videos and files, each with remove | above the row |
 | One line: why Send is off (the folder is gone, the agent cannot run here, no connection for an upload), "Message not sent. Send the updated draft.", or "The new session includes this report." | under the field |
 | Settings: Worktree; Agent, then Model, Mode and Effort when the agent has them; Done | sheet on the iPhone, popover under the title on the iPad |
 | Worktree: search, worktrees of each repo ("home", "missing"; a missing one is off), New branch “‹text›”, branches with no worktree ("+ worktree"). A pick closes the settings | page of the settings |

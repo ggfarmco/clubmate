@@ -34,13 +34,14 @@ struct VoiceOverlay: View {
 
 struct ComposerMic: View {
     var into: String?
+    var still = false
 
     @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
 
     var body: some View {
         if let target = into == nil ? navigation.assistantTarget(model) : navigation.voiceTarget(model) {
-            VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.link.state == .online, into: into)
+            VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.link.state == .online, into: into, still: still)
                 .environment(\.computerWord, model.connection(target.computer)?.computer.word ?? "computer")
         }
     }
@@ -56,6 +57,8 @@ struct VoiceButton: View {
     let online: Bool
     var into: String?
     var bar = false
+    /// Glass that does not follow the finger. On a real iPhone an entry of a menu that opens over interactive glass does not take a tap.
+    var still = false
 
     @Environment(VoiceSession.self) private var voice
     @State private var hint = 0
@@ -77,7 +80,7 @@ struct VoiceButton: View {
                             .animation(.easeOut(duration: 0.2), value: voice.level)
                     }
                 }
-                .glassEffect(voice.active || bar ? .identity : .regular.interactive(), in: .circle)
+                .glassEffect(voice.active || bar ? .identity : still ? .regular : .regular.interactive(), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(VoicePressStyle(

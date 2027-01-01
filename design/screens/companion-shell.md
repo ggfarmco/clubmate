@@ -206,8 +206,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task, a graph run, the queue of open items and each other page with no mic of its own | pages, top right |
 | Dictation mic: the first button of the message field of a session and of New Session. These pages have no mic in the bar | message field |
 | **Mac offline**: the mic is crossed out; a tap shows "Mac offline" for 2 s | each mic |
-| **Voice input off on that Mac**: no mic and no wave button on any page. A change on the Mac shows at once, with no restart | all pages |
-| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no wave button. A change on the Mac shows at once and ends a call and the assistant | all pages |
+| **Voice input off on that Mac**: no mic and no way to start voice mode on any page. A change on the Mac shows at once, with no restart | all pages |
+| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no way to start voice mode. A change on the Mac shows at once and ends a call and the assistant | all pages |
 | Voice panel: status, what it heard, "Yes" / "No", countdown before it sends, "Open Voice session", "Cancel" / "Close", "Open Settings"; it goes away after 4 s | over the page, above the tab bar |
 | Voice mode: a full screen like a call: mute, "Unmute", "Wake", "Continue", "Minimise", end | full screen |
 

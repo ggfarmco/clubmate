@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 
+import CompanionKit
+
 enum PadLayout {
     static let measure: CGFloat = 780
     static let margin: CGFloat = 28
@@ -12,6 +14,12 @@ enum PadLayout {
 
     static func on(_ sizeClass: UserInterfaceSizeClass?) -> Bool {
         UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular
+    }
+
+    /// The message field has the row of the iPhone: on each iPhone, and in a narrow window of the iPad.
+    /// The size class of a sheet is compact also in a wide window, so the layout of the window decides.
+    static func phoneRow(_ layout: CompanionLayout) -> Bool {
+        UIDevice.current.userInterfaceIdiom != .pad || layout == .compact
     }
 
     static func prose(_ detail: CGFloat) -> CGFloat {

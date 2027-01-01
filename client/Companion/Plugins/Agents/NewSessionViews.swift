@@ -15,6 +15,7 @@ struct SessionStartForm: View {
     @Environment(CompanionModel.self) private var companion
     @State private var attachments: [ComposerAttachment] = []
     @State private var focused = false
+    @State private var caret = ComposerCaret()
     @State private var choosing = false
     @State private var uploading = false
     @State private var upload: Task<Void, Never>?
@@ -117,7 +118,7 @@ struct SessionStartForm: View {
         .safeAreaInset(edge: .bottom, spacing: height == .compact ? 0 : nil) {
             // The field stays enabled during an upload: a value that changes there hangs the app while the keyboard is open.
             ComposerView(draft: Binding(get: { live.string("text") ?? "" }, set: { model.set(node.id ?? "start", .string($0)) }),
-                         dictation: AgentsPluginInfo.newSession, attachments: $attachments, focused: $focused,
+                         dictation: AgentsPluginInfo.newSession, attachments: $attachments, focused: $focused, caret: caret,
                          session: nil, enabled: true, blocked: blocked,
                          note: changed ? "Message not sent. Send the updated draft." : node.string("note"), canSend: blocked == nil,
                          sending: sending, maxHeight: fieldHeight, send: submit)

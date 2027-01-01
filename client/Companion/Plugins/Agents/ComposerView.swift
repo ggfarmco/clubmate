@@ -26,11 +26,53 @@ private struct HeightCap: Layout {
     }
 }
 
+/// The menu left of the field. On the iPhone it also starts voice mode, so that the text gets the room of a second button.
+private struct ComposerAttach: View {
+    let session: String?
+    let phone: Bool
+    let photos: () -> Void
+    let files: () -> Void
+
+    @Environment(CompanionModel.self) private var model
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(VoiceMode.self) private var mode
+
+    private var call: (target: VoiceTarget, session: String)? {
+        guard phone, let session, let target = navigation.voiceModeTarget(model, mode) else { return nil }
+        return (target, session)
+    }
+
+    var body: some View {
+        let call = call
+        let label = call == nil ? "Attach" : "Attach, Start voice mode"
+        Menu {
+            Button("Photos or Videos", systemImage: "photo.on.rectangle", action: photos)
+            Button("Files", systemImage: "folder", action: files)
+            if let call {
+                Divider()
+                Button("Start voice mode", systemImage: "waveform") { navigation.startVoiceMode(mode, at: call.target, session: call.session) }
+                    .accessibilityIdentifier("voice.mode.start")
+            }
+        } label: {
+            Label(label, systemImage: phone ? "plus" : "photo")
+                .labelStyle(.iconOnly)
+                .font(.body.weight(.semibold))
+                .frame(width: 30, height: 30)
+        }
+        // iOS turns the entries around when the menu opens upwards.
+        .menuOrder(phone ? .fixed : .automatic)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .accessibilityLabel(label)
+    }
+}
+
 struct ComposerView: View {
     @Binding var draft: String
     let dictation: String
     @Binding var attachments: [ComposerAttachment]
     @Binding var focused: Bool
+    let caret: ComposerCaret
     let session: AgentSession?
     var liveSession: String?
     var sendTitle: String?
@@ -42,6 +84,8 @@ struct ComposerView: View {
     var canSend = true
     let sending: Bool
     var wide = false
+    /// The space beside the row on a narrow screen, when the view around it has none.
+    var edge: CGFloat = 12
     /// The height that the whole composer may take before its text scrolls.
     var maxHeight: CGFloat?
     var hint: String?
@@ -63,7 +107,6 @@ struct ComposerView: View {
     @State private var unreadable: [String] = []
     @State private var wholeHeight: CGFloat = 0
     @State private var textHeight: CGFloat = 0
-    @State private var caret = ComposerCaret()
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.chatSeat) private var seat
     @Environment(\.ownerTab) private var tab
@@ -80,9 +123,13 @@ struct ComposerView: View {
 
     @Environment(\.objectQueue) private var queue
     @Environment(\.chatFieldGrowth) private var growth
+    @Environment(\.chatFieldRoom) private var chatRoom
     private var compactInput: Bool {
         height == .compact || (maxHeight == nil && horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
     }
+
+    private var phone: Bool { PadLayout.phoneRow(navigation.layout) }
+    private var sessionID: String? { liveSession ?? session?.id }
 
     private var attachedBytes: Int {
         attachments.reduce(0) { $0 + $1.bytes }
@@ -193,23 +240,31 @@ struct ComposerView: View {
         hint ?? session?.composerPlaceholder ?? "What should the agent do?"
     }
 
-    /// The height left for the text and the hint under `maxHeight`.
-    private var room: CGFloat? { maxHeight.map { $0 - (wholeHeight - textHeight) } }
+    private var limited: Bool { maxHeight != nil || chatRoom != nil }
+
+    /// The height left for the text and the hint under `maxHeight`, or in the chat.
+    private var room: CGFloat? {
+        if let chatRoom { return chatRoom.most - (chatRoom.taken - textHeight) }
+        return maxHeight.map { $0 - (wholeHeight - textHeight) }
+    }
+
+    /// The circles do not grow with the text, so at the largest text their glyphs stop too.
+    private var glyphs: ClosedRange<DynamicTypeSize> { .xSmall ... (phone ? .xxxLarge : .accessibility5) }
 
     /// "with your answers" stays together, so a narrow field breaks the hint before "with".
     private var hintWords: String {
         placeholder.replacingOccurrences(of: "with your answers", with: "with\u{a0}your\u{a0}answers")
     }
 
-    /// A hint sizes the empty field, so under `maxHeight` one that is too tall gives its place to shorter words.
+    /// A hint sizes the empty field, so under a limit one that is too tall gives its place to shorter words.
     @ViewBuilder private var emptyHint: some View {
-        if maxHeight == nil {
+        if !limited {
             Text(hintWords).wholeText()
         } else {
             HeightCap(height: ComposerTextView.limit(line: UIFont.preferredFont(forTextStyle: .body).lineHeight, singleLine: compactInput, room: room) + 1) {
                 ViewThatFits(in: .vertical) {
                     Text(hintWords).wholeText()
-                    Text("Describe the task").wholeText()
+                    Text(hint == nil ? "Describe the task" : "Message").wholeText()
                 }
             }
         }
@@ -236,25 +291,15 @@ struct ComposerView: View {
                             .disabled(!enabled || sending)
                     }
                     HStack(alignment: compactInput ? .center : .bottom, spacing: 10) {
-                        ComposerMic(into: dictation)
-                        if let id = liveSession ?? session?.id { VoiceModeEntry(session: id) }
-                        Menu {
-                            Button("Photos or Videos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
-                            Button("Files", systemImage: "folder") { choosingFiles = true }
-                        } label: {
-                            Label("Attach", systemImage: "photo")
-                                .labelStyle(.iconOnly)
-                                .font(.body.weight(.semibold))
-                                .frame(width: 30, height: 30)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Attach")
-                        .disabled(!enabled)
-                        .photosPicker(isPresented: $choosingPhotos, selection: $picked, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
-                        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                            if case .success(let urls) = result { addFiles(urls) }
-                        }
+                        ComposerMic(into: dictation, still: phone).dynamicTypeSize(glyphs)
+                        if !phone, let sessionID { VoiceModeEntry(session: sessionID) }
+                        ComposerAttach(session: sessionID, phone: phone, photos: { choosingPhotos = true }, files: { choosingFiles = true })
+                            .dynamicTypeSize(glyphs)
+                            .disabled(!enabled)
+                            .photosPicker(isPresented: $choosingPhotos, selection: $picked, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
+                            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                                if case .success(let urls) = result { addFiles(urls) }
+                            }
                         VStack(alignment: .leading, spacing: 6) {
                             if let ask, let chip = ask.chip {
                                 AskComposerChip(text: chip) { askChipClose(ask.request) }
@@ -271,7 +316,7 @@ struct ComposerView: View {
                                     .accessibilityHidden(true)
                                 }
                             }
-                            .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { textHeight = $0 }
+                            .onGeometryChange(for: CGFloat.self) { [limited] in limited ? $0.size.height : 0 } action: { textHeight = $0 }
                             .onGeometryChange(for: CGFloat.self) { [growth] in growth == nil ? 0 : $0.size.height } action: {
                                 growth?.wrappedValue = max(0, $0 - ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight))
                             }
@@ -291,6 +336,7 @@ struct ComposerView: View {
                             .disabled(!enabled)
                         if !(wide && empty && !sending) {
                             sendButton
+                                .dynamicTypeSize(glyphs)
                                 .disabled(!enabled)
                         }
                     }
@@ -341,7 +387,7 @@ struct ComposerView: View {
             }
             .onChange(of: voice.dictated, initial: true) { old, new in insertDictation(shown: old == new) }
             // The field and its buttons have 4 pt of their own.
-            .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? PadLayout.margin - 4 : 12)
+            .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? PadLayout.margin - 4 : edge)
             .padding(.bottom, 8)
             .chatColumn()
             .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { wholeHeight = $0 }

@@ -8,6 +8,7 @@ extension EnvironmentValues {
     @Entry var chatEditorFocus: Binding<Bool>?
     @Entry var hideChatHeader = false
     @Entry var chatFieldGrowth: Binding<CGFloat>?
+    @Entry var chatFieldRoom: ChatFieldRoom?
     @Entry var chatSeat: ScreenSeat?
     @Entry var chatAsideAction: String?
     /// The transcript that offers Ask a person, without its rows.
@@ -15,6 +16,12 @@ extension EnvironmentValues {
     @Entry var materialTarget: Binding<String?>?
     /// Only for the header of a chat with no session menu: Stop stands there.
     @Entry var chatStop: ChatStop?
+}
+
+/// The height that the field and its rows may take, and the height that they have.
+struct ChatFieldRoom: Equatable {
+    let most: CGFloat
+    let taken: CGFloat
 }
 
 /// Asks before it stops the turn, and then stops it.
@@ -253,6 +260,8 @@ struct ChatBody: View {
                     .safeAreaBar(edge: .bottom, spacing: 0) { footEdge }
                     .safeAreaInset(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
             }
+            // Without the frame a tall field makes the chat taller, and the field would never get its limit.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteChatHeight($0) }
             .environment(\.chatKeyboard, keyboard)
             .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.chatSession ?? "", panes: panes,
@@ -325,6 +334,7 @@ struct ChatBody: View {
                 SDUINodeView(node: children[end].node, context: context)
                     .environment(\.chatEditorFocus, $editorFocused)
                     .environment(\.chatFieldGrowth, $fieldGrowth)
+                    .environment(\.chatFieldRoom, fieldRoom)
                     .environment(\.chatPanes, panes)
                     .voiceDock()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
@@ -348,6 +358,12 @@ struct ChatBody: View {
         guard let chatHeight, let dockFree else { return nil }
         let reading = line * 2 + TranscriptNode.margin + Self.headFade / 2
         return min(chatHeight * SDUIWaiting.share, max(Self.dockRow, dockFree + fieldGrowth - reading))
+    }
+
+    /// At the largest text six lines are taller than the chat over the keyboard. With a queue the field has one line there.
+    private var fieldRoom: ChatFieldRoom? {
+        guard typeSize.isAccessibilitySize, height != .compact, queue.isEmpty, PadLayout.phoneRow(navigation.layout), let chatHeight else { return nil }
+        return ChatFieldRoom(most: chatHeight - headHeight - 8, taken: fieldHeight)
     }
 
     /// All that is free for the rows over the field.

@@ -65,6 +65,8 @@ struct ComposerTextView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
+        // The caret of the page can come from the field of another session.
+        (caret.offset, caret.selection) = (nil, nil)
         let view = ImagePastingTextView()
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
@@ -92,7 +94,7 @@ struct ComposerTextView: UIViewRepresentable {
             caret.requested = nil
             if Range(requested, in: view.text) != nil { view.selectedRange = requested }
         }
-        if replaced { caret.offset = Self.caret(of: view) }
+        if replaced { (caret.offset, caret.selection) = (Self.caret(of: view), view.selectedRange) }
         if view.isEditable != enabled {
             if view.isFirstResponder {
                 // A focused field resigns when it stops being editable. Inside a SwiftUI update that re-enters the graph and hangs the app.
@@ -177,7 +179,7 @@ struct ComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ view: UITextView) {
-            parent.caret.offset = ComposerTextView.caret(of: view)
+            (parent.caret.offset, parent.caret.selection) = (ComposerTextView.caret(of: view), view.selectedRange)
         }
 
         func textViewDidBeginEditing(_ view: UITextView) {
@@ -208,6 +210,7 @@ struct ComposerTextView: UIViewRepresentable {
 @MainActor
 final class ComposerCaret {
     var offset: Int?
+    var selection: NSRange?
     var requested: NSRange?
 }
 

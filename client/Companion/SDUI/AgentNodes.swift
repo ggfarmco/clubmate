@@ -876,6 +876,7 @@ struct ComposerNode: View {
     @Environment(\.chatPanes) private var panes
     @Environment(AppNavigation.self) private var navigation
     @State private var focused = false
+    @State private var caret = ComposerCaret()
     @State private var uploading = false
     @State private var failure: String?
     @State private var failures = AttachmentFailures()
@@ -920,10 +921,11 @@ struct ComposerNode: View {
             if node.string("continue") == nil, let suggestion = node.string("suggestion"), !suggestion.isEmpty, draft.wrappedValue.isEmpty {
                 SuggestedPrompt(text: suggestion) { draft.wrappedValue = suggestion }
             }
-            ComposerView(draft: draft, dictation: session ?? id, attachments: $attachments, focused: editorFocus ?? $focused,
+            ComposerView(draft: draft, dictation: session ?? id, attachments: $attachments, focused: editorFocus ?? $focused, caret: caret,
                          session: nil, liveSession: session, sendTitle: node.string("sendLabel") ?? (running && node.bool("steers") != true ? "Queue" : "Send"),
                          hasFiles: !files.isEmpty, enabled: true, blocked: failure ?? failures.text, note: node.string("caption") ?? (running && node.bool("steers") != true ? "Sends after the current turn" : nil),
-                         canSend: node.bool("disabled") != true, sending: sending, hint: node.string("placeholder"), offline: offline,
+                         canSend: node.bool("disabled") != true, sending: sending,
+                         edge: PadLayout.phoneRow(navigation.layout) ? 0 : 12, hint: node.string("placeholder"), offline: offline,
                          escape: stepOut, go: panes?.go) {
                 guard !sending else { return }
                 if !attachments.isEmpty { upload(model, id); return }
@@ -961,7 +963,11 @@ struct ComposerNode: View {
             if !added.isEmpty { model.set(ScreenModel.composerFiles(id), .array(previous + added)) }
             let text = current?.string("text") ?? ""
             let annotated = ComposerAttachment.promptText(text, upload.sent.map(\.item))
-            if text != annotated { model.set(id, .string(annotated)) }
+            if text != annotated {
+                // The note of a video goes after the text, and the user goes on at the same place.
+                if !text.isEmpty { caret.requested = caret.selection }
+                model.set(id, .string(annotated))
+            }
             let new = attachments.dropFirst(min(items.count, attachments.count))
             failures = upload.failures
             attachments = upload.failures.items + new
