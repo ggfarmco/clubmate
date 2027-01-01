@@ -21,13 +21,13 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | My sessions with children, paused time, waits and links back to source reports | Second group |
 | Active runs, including live graphs | Runs |
 | Fold a group with a header (Needs you, My sessions, Runs): `‹name› · ‹count›`, the arrow at the end | header, the whole line |
-| Open Closed, Scheduled, Board cards, Other runs, Service or Older in place: icon, name, one grey text (the count, or the words of the Mac: "2 working", "1 failed" in danger ink), arrow | rows of one card after Runs, the whole row |
+| Open Closed or Background in place, and in Background Scheduled, Board cards, Other runs or Service, in Closed Older: icon, name, one grey text (the count, or the words of the Mac: "2 working", "1 failed" in danger ink; Background has no count and sums the failed of its groups), arrow | rows of one card after Runs, the whole row; the inner groups stand one level in, Older under the rows of Closed |
 | Recently closed sessions | Closed |
 | Menu of a row: the menu of the session (`agents-session-mac.md` § Session menu); Hand Off to New Session opens the sheet | long press |
-| Scheduled jobs, time of each run, failed runs, ten runs and Show more | Scheduled |
-| Boards, cards and their sessions | Board cards |
-| Graphs and triggers by source with their previous runs | Other runs |
-| Service sessions and older history | Service and Older |
+| Scheduled jobs, time of each run, failed runs, ten runs and Show more | Scheduled, in Background |
+| Boards, cards and their sessions | Board cards, in Background |
+| Graphs and triggers by source with their previous runs | Other runs, in Background |
+| Service sessions and older history | Service in Background, Older in Closed |
 | Queued first messages, cancel and retry | Shared queue in More |
 | New session in a folder, choose the agent and folder | New Session |
 | New Session from a closed report and link to the current continuation | Report |
@@ -45,7 +45,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 
 ## Alignment
 
-One card holds the six folded groups, so they have no space between them. When My sessions or Runs is folded, its header stands directly on the card. Every row has a 28 pt place for its icon, also when the Mac sends none, so the titles of one level start on one line. Children stand 24 pt further in for each level. "Show 10 more", "Not loaded. Try again", the spinner and the lines under a session start on the title line of their level. The arrow is one symbol that turns by 90° in 0.2 s; with Reduce Motion it does not move. At accessibility text sizes the count of a group stands under its name.
+One card holds the two folded groups, Closed and Background, so they have no space between them. When My sessions or Runs is folded, its header stands directly on the card. Every row has a 28 pt place for its icon, also when the Mac sends none, so the titles of one level start on one line. Children stand 24 pt further in for each level. "Show 10 more", "Not loaded. Try again", the spinner and the lines under a session start on the title line of their level. The arrow is one symbol that turns by 90° in 0.2 s; with Reduce Motion it does not move. At accessibility text sizes the count of a group stands under its name.
 
 The sessions tree supplies the groups and their counts. Each device saves folds and page sizes for this computer and workspace on each change, including before the app goes to the background. The first list contains the sessions with work, and the counts of all groups. A group, a card or a source loads its rows when it is opened. While they load it shows a spinner. With no saved rows, a failed load shows "Not loaded. Try again". Previously loaded rows open from the device copy while offline. Search asks the computer and covers all sessions. Each press of Show 10 more reveals up to ten more rows. After 1,000 rows the last line says how many are left and names search. At most 12 groups, cards and sources are open at once: one more folds the one that was opened first. A run opens its own page. Its session rows open the corresponding conversations.
 

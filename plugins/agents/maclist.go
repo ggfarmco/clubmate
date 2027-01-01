@@ -35,6 +35,7 @@ var (
 		macLanding: "Landing",
 		macService: "Service",
 		macOlder:   olderTitle,
+		macBack:    "Background",
 	}
 	macIcons = map[macGroup]string{
 		macCards:   boardIcon,
@@ -316,33 +317,75 @@ func (d macDraw) needsGroup(needs []sdui.TreeItem) []sdui.TreeItem {
 }
 
 func (d macDraw) lists(needs []sdui.TreeItem) []sdui.TreeItem {
-	lists := d.index.mac.listsOf(d.pick)
+	lists := slices.Insert(d.index.mac.listsOf(d.pick), 2, macList{Key: macBack})
 	var landing []sdui.TreeItem
 	if d.pick.part.base() {
 		landing = d.landing(needs)
-		at := slices.IndexFunc(lists, func(l macList) bool { return l.Key == macService })
-		lists = slices.Insert(lists, at, macList{Key: macLanding, Count: len(landing)})
+		lists = append(lists, macList{Key: macLanding, Count: len(landing)})
 	}
 	waiting := d.waiting()
-	var out []sdui.TreeItem
-	for _, l := range lists {
+	// From the last to the first: a group comes after the lists that stand in it.
+	inside := map[macGroup][]sdui.TreeItem{}
+	for _, l := range slices.Backward(lists) {
 		children := landing
 		if l.Key != macLanding {
 			children = d.listRows(l)
 		}
-		if l.Count == 0 && l.Failed == 0 || !d.pick.part.base() && len(children) == 0 {
+		item, ok := d.listItem(l, children, inside[l.Key])
+		if !ok {
 			continue
 		}
-		item := l.group(string(l.Key), macTitles[l.Key], macIcons[l.Key], children)
-		item.Detail = thousands(l.Count)
-		if slices.Contains(macLists, l.Key) {
-			item.OpensList, item.Count = true, l.Count
-			d.summary(&item, l)
+		item = withWaits(item, waiting[l.Key], d.kids)
+		if l.Key == macBack {
+			item.Detail, item.DetailTone = backWords(failedIn(lists), item.Children)
 		}
-		item.Expanded = l.Key == macMine
-		out = append(out, withWaits(item, waiting[l.Key], d.kids))
+		in := macInside[l.Key]
+		inside[in] = slices.Insert(inside[in], 0, item)
 	}
-	return out
+	return inside[""]
+}
+
+// listItem draws one group with its own rows, and below them the lists that stand in it. It is false when there is nothing to draw.
+func (d macDraw) listItem(l macList, rows, below []sdui.TreeItem) (sdui.TreeItem, bool) {
+	own := l.Count > 0 || l.Failed > 0
+	if len(below) == 0 && (!own || !d.pick.part.base() && len(rows) == 0) {
+		return sdui.TreeItem{}, false
+	}
+	item := l.group(string(l.Key), macTitles[l.Key], macIcons[l.Key], slices.Concat(rows, below))
+	if own {
+		item.Detail = thousands(l.Count)
+	}
+	if slices.Contains(macLists, l.Key) {
+		item.OpensList, item.Count = true, l.Count
+		d.summary(&item, l)
+	}
+	item.Expanded = l.Key == macMine
+	return item, true
+}
+
+func failedIn(lists []macList) int {
+	n := 0
+	for _, l := range lists {
+		n += l.Failed
+	}
+	return n
+}
+
+// backWords: the folded group of the background speaks only when something in it waits for you or broke.
+func backWords(failed int, lists []sdui.TreeItem) (words, tone string) {
+	waits := 0
+	for _, item := range lists {
+		if item.Waits != nil {
+			waits += item.Waits.Count
+		}
+	}
+	switch {
+	case waits > 0:
+		return needsWords(waits), toneWarning
+	case failed > 0:
+		return fmt.Sprintf(failedCount, failed), toneDanger
+	}
+	return "", ""
 }
 
 func (m listMore) group(key, label, icon string, children []sdui.TreeItem) sdui.TreeItem {

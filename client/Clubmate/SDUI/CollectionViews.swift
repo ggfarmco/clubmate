@@ -658,7 +658,7 @@ struct TreeNodeView: View {
     }
 
     private enum ListPlace {
-        case first, next, open, openTitled
+        case row, open, openTitled
     }
 
     @Environment(\.agentsFocus) private var agentsFocus
@@ -677,8 +677,7 @@ struct TreeNodeView: View {
             for item in items {
                 let section = depth == 0 && item.heading
                 let block = section ? item.block : block
-                let list: ListPlace? = item.opensList ? rows.last.map { $0.list == nil } == true ? .first : .next : nil
-                rows.append(Row(item: item, depth: depth, section: section, first: rows.isEmpty, block: block, list: list))
+                rows.append(Row(item: item, depth: depth, section: section, first: rows.isEmpty, block: block, list: item.opensList ? .row : nil))
                 visit(item.shownChildren, section ? depth : depth + 1, block)
             }
         }
@@ -830,7 +829,6 @@ struct TreeNodeView: View {
     private func height(_ row: Row, columns: Columns) -> Double {
         switch row.list {
         case .openTitled: theme.rowHeight * 2 + theme.spacing.m
-        case .first: theme.rowHeight + ListDivider.height(theme)
         default: pinnedHeight(row, columns: columns) + (row.section && !row.first ? theme.spacing.m : 0)
         }
     }
@@ -934,7 +932,6 @@ struct TreeNodeView: View {
                     }
                 }
             }
-            .modifier(ListDivider(shown: row.list == .first))
             .itemMenu(node.rowMenu(row.item)) { dispatch.choose($0, item: row.item.target, in: node) }
             .modifier(RowAdd(add: row.item.add, cursor: cursor, folds: grouped && row.item.foldable) {
                 if let add = row.item.add { dispatch(node, .named(add.action, .string(row.id))) }
@@ -1097,22 +1094,6 @@ private struct RowAdd: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-private struct ListDivider: ViewModifier {
-    let shown: Bool
-
-    @Environment(\.theme) private var theme
-
-    static func height(_ theme: Theme) -> CGFloat { theme.spacing.m * 2 + 1 }
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.top, shown ? Self.height(theme) : 0)
-            .overlay(alignment: .top) {
-                if shown { theme.border.frame(height: 1).padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.m) }
-            }
     }
 }
 

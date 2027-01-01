@@ -80,9 +80,15 @@ struct PhoneAgentList: View {
                             }
                         }
                         Section {
-                            ForEach(data.groups.filter { $0.icon != nil }) { group in
+                            ForEach(data.groups(in: nil)) { group in
                                 groupRow(group)
-                                if expanded.contains(group.key) { groupRows(group, data, depth: 1) }
+                                if expanded.contains(group.key) {
+                                    groupRows(group, data, depth: 1)
+                                    ForEach(data.groups(in: group.key)) { inner in
+                                        groupRow(inner, depth: 1)
+                                        if expanded.contains(inner.key) { groupRows(inner, data, depth: 2) }
+                                    }
+                                }
                             }
                         }
                         Section {
@@ -195,14 +201,14 @@ struct PhoneAgentList: View {
     }
 
     /// A group that is mostly folded: a row like Time and tokens. It opens in place.
-    private func groupRow(_ group: PhoneSessions.Group) -> some View {
+    private func groupRow(_ group: PhoneSessions.Group, depth: Int = 0) -> some View {
         let unfolded = expanded.contains(group.key)
         return Button { toggle(group.key) } label: {
             let count = Text(words(group)).monospacedDigit().foregroundStyle(ink(group) ?? Color.captionInk)
             Group {
                 if typeSize.isAccessibilitySize {
                     // Side by side, the name and the count would break inside a word.
-                    PhoneListRow(title: group.label, line: count) {
+                    PhoneListRow(title: group.label, line: words(group).isEmpty ? nil : count, depth: depth) {
                         RowIcon(systemImage: group.icon ?? "")
                     } trailing: {
                         FoldChevron(expanded: unfolded)
@@ -215,6 +221,7 @@ struct PhoneAgentList: View {
                         count
                         FoldChevron(expanded: unfolded)
                     }
+                    .padding(.leading, CGFloat(depth) * PhoneListInset.step)
                 }
             }
             .frame(minHeight: 44)
@@ -226,7 +233,8 @@ struct PhoneAgentList: View {
         .accessibilityIdentifier("agents.group." + group.key)
     }
 
-    private func words(_ group: PhoneSessions.Group) -> String { group.words ?? String(group.count) }
+    /// A group with only other groups in it has no count of its own.
+    private func words(_ group: PhoneSessions.Group) -> String { group.words ?? (group.count > 0 ? String(group.count) : "") }
     private func ink(_ group: PhoneSessions.Group) -> Color? { group.tone == "danger" ? Color.dangerInk : nil }
 
     @ViewBuilder private func groupRows(_ group: PhoneSessions.Group, _ data: PhoneSessions, depth: Int) -> some View {

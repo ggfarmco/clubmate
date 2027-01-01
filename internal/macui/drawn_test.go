@@ -60,6 +60,8 @@ func TestDrawnGraphRun(t *testing.T) {
 	openRun := func(in *instance) {
 		in.focusPlugin("agents", "agents.sidebar")
 		if !in.snapshot().main().has("sessions#run:" + run.ID) {
+			in.pointer("click", "sessions#wt:mac:background")
+			in.eventually("Background unfolds", func() bool { return in.snapshot().main().has("sessions#wt:mac:runs") })
 			in.pointer("click", "sessions#wt:mac:runs")
 			in.eventually("the list of runs opens", func() bool { return in.snapshot().main().has("sessions#run:" + run.ID) })
 		}

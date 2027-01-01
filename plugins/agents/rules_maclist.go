@@ -23,6 +23,8 @@ const (
 	macLanding macGroup = "mac:landing"
 	macService macGroup = "mac:service"
 	macOlder   macGroup = "mac:older"
+	// macBack holds the lists of what you did not start yourself. It has no rows of its own.
+	macBack macGroup = "mac:background"
 
 	macBoardKey  = "mac:board:"
 	macPastKey   = "mac:past:"
@@ -34,6 +36,8 @@ const (
 
 var (
 	macLists = []macGroup{macCards, macRuns, macLanding, macService, macOlder}
+	// macInside names the group that a list stands in, always folded at first.
+	macInside = map[macGroup]macGroup{macCards: macBack, macRuns: macBack, macService: macBack, macOlder: macClosed}
 )
 
 type macUnit struct {

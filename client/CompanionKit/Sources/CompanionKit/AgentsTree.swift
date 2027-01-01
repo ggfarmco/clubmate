@@ -319,6 +319,8 @@ public struct ListHold: Sendable, Equatable {
 public struct PhoneSessions {
     public struct Group: Decodable, Identifiable {
         public let key, label: String
+        /// The group that this one stands in. An older computer sends none.
+        public let `in`: String?
         public let count: Int
         public let words, tone: String?
         /// The part of the list with the rows, and what is known about it: `loading`, `missing`.
@@ -335,6 +337,7 @@ public struct PhoneSessions {
         public var icon: String? {
             switch key {
             case "closed", "older": "archivebox"
+            case "background": "square.3.layers.3d"
             case "scheduled": "clock"
             case "cards": "square.grid.3x2"
             case "otherRuns": "point.3.connected.trianglepath.dotted"
@@ -378,7 +381,9 @@ public struct PhoneSessions {
     public let menus: [String: [SDUIMenuEntry]]
 
     public init(_ node: SDUINode) {
-        groups = (node.props["phoneGroups"]?.arrayValue ?? []).compactMap { try? $0.decode(Group.self) }.filter { $0.count > 0 }
+        let sent = (node.props["phoneGroups"]?.arrayValue ?? []).compactMap { try? $0.decode(Group.self) }
+        let holders = Set(sent.filter { $0.count > 0 }.compactMap(\.in))
+        groups = sent.filter { $0.count > 0 || holders.contains($0.key) }
         waiting = Set(groups.first { $0.key == "needsYou" }?.rows ?? [])
         // The computer also sends Land gates and Graphs, for older apps. Here they are rows of More and have no destination.
         let links = (node.props["phoneDock"]?.arrayValue ?? []).compactMap { try? $0.decode(AgentDockRow.self) }.filter { Self.destination($0.id) != nil }
@@ -411,6 +416,9 @@ public struct PhoneSessions {
             return [group.key] + roots(group).map(\.id) + (group.sources ?? []).map(\.id)
         }
     }
+
+    /// The groups that are rows at the top, or those inside one group.
+    public func groups(in parent: String?) -> [Group] { groups.filter { $0.icon != nil && $0.in == parent } }
 
     public func roots(_ group: Group) -> [SDUITreeItem] {
         if group.key == "cards" { return (items["wt:mac:cards"]?.children ?? []).filter { SDUITreeMore.key($0.id) == nil } }
@@ -454,11 +462,12 @@ public struct PhoneSessions {
             TreePath.above(session, rows).flatMap { path in path.contains { $0.hasPrefix(Self.pastRuns) } ? nil : path }
         }
         for group in groups {
-            if let above = way(roots(group)) { return ([group.key] + above, [above.first ?? session]) }
+            let outer = [group.in, group.key].compactMap(\.self)
+            if let above = way(roots(group)) { return (outer + above, [above.first ?? session]) }
             for source in group.sources ?? [] {
                 for run in source.runs ?? [] {
                     guard let above = run.id == session ? [] : items[run.id].flatMap({ way([$0]) }) else { continue }
-                    return ([group.key, source.key] + above, [source.key, run.id])
+                    return (outer + [source.key] + above, [source.key, run.id])
                 }
             }
         }
@@ -482,7 +491,7 @@ public struct PhoneSessions {
             }
             for child in row.children { visit(child, above) }
         }
-        for group in groups where expanded.contains(group.key) {
+        for group in groups where expanded.contains(group.key) && group.in.map(expanded.contains) != false {
             var above: [String] = []
             let limit = Self.page(group.key, limits).limit
             // The first hundred open sessions are in the list itself.

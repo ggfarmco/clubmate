@@ -266,18 +266,20 @@ The Agents sidebar on the Mac. Only the Mac draws it; the phone keeps the list o
 |---|---|---|
 | Needs you | what waits for you, oldest first ([Needs you inbox](#session-order)) | the first 4, then "N more" |
 | My sessions | your open sessions | oldest start first |
-| Closed | your closed sessions, last changed not more than 3 days ago | folded at first, newest first |
-| Board cards | sessions of board cards, open and closed | a list: a board, its cards (the highest number first), the sessions of a card |
-| Other runs | graph runs, cron jobs, triggers and the memory tidy | a list: one row per source, the newest first |
+| Closed | your closed sessions, last changed not more than 3 days ago; Older is its last row | folded at first, newest first |
+| Older, in Closed | your closed sessions, last changed more than 3 days ago ([Older sessions](#older-sessions)) | a list |
+| Background | the three lists below | folded at first, no icon and no count |
+| Board cards, in Background | sessions of board cards, open and closed | a list: a board, its cards (the highest number first), the sessions of a card |
+| Other runs, in Background | graph runs, cron jobs, triggers and the memory tidy | a list: one row per source, the newest first |
+| Service, in Background | [service sessions](#service-sessions) | a list |
 | Landing | landing queues, and gates that hold something or have a question | a list ([In the Land gates dock](#in-the-land-gates-dock) has the words) |
-| Service | [service sessions](#service-sessions) | a list |
-| Older | your closed sessions, last changed more than 3 days ago ([Older sessions](#older-sessions)) | a list |
 
 Each of them shows 100 rows at once ([Parts](#parts-of-the-list)).
 
 - **One group for a session.** `macGroupKey` places a top-level session with everything below it. What started it decides first (`closedGroupOf`, the rule of [Closed groups](#closed-groups), for an open session too), then service, older, closed. A pause changes no group: the row says "Paused until 16:00", or "Paused in Cron" when that time has passed and the job is paused.
 - **One row for a session.** While a session needs you, its row is in Needs you with its own id, and its group and its parent leave it out and do not count it. When a session below asks, that session has the row. A gate and a card keep a copy (`mirror:`), since they have no row of their own.
-- **Lists.** The last five are one row each with a count; a row with nothing in it is not shown. A click or ↩ opens its list in place of the whole sidebar (`opensList` with `expanded`), with "All sessions" on top; a click there, h or Esc goes back to the row. One list is open at a time, and it stays open after a restart. Needs you is not on the screen while a list is open.
+- **Background.** It holds what you did not start yourself and seldom open (the user, 1 Jan 2027). It stands directly under Closed and says at the right "N need you" when something in it waits and has no row in Needs you, else "N failed" (the sum of its lists), else nothing. With nothing in it the group is not shown. Closed also stands when only Older has sessions, then with no count.
+- **Lists.** Older, Board cards, Other runs, Service and Landing are one row each with a count; a row with nothing in it is not shown. A click or ↩ opens its list in place of the whole sidebar (`opensList` with `expanded`), with "All sessions" on top; a click there, h or Esc goes back to the row. One list is open at a time, and it stays open after a restart. Needs you is not on the screen while a list is open.
 - **Two lines.** An open session has its title, and below it its state, its child sessions and its worktree. The worktree is named when it is not the home or when another row has the same title. A closed session has one line with the time or the day it closed. A card says "N sessions", or "working" while one of them runs.
 - **What a list row says at the right.** "N need you" when something in it waits and has no row in Needs you (a request below a source or a service session), else Board cards "N working", Other runs "N failed", Landing "N in line", "N held" or "N asking", else the count. Board cards never says "N need you": a card's question has its row in Needs you.
 - **Other runs.** A source is a cron job, a graph, a trigger or a named job (`runSources`); a graph that a cron job starts belongs to that job, with all its runs of that name, also the ones you started by hand. A step's session keeps the job's id (`run.cronJob`), so the run stays there after its own record is gone (7 days). Its row is its newest run; the others are under "Earlier runs". When that run works or is paused and the last result was a failure, the row says both: "Cron · running · failed 01:30".
@@ -329,7 +331,7 @@ What is built. The groups, the order, the counts and the nests come from all ses
 
 What makes an older row change. A delta follows an older session by its own record (a hash that the roster keeps until the record changes) and by whether it can be reopened (`reopen`), in every mode. So a rename, a new notify setting, Restore or a delete puts its id in `removed`. A change of only what the plugin works out from other data does not: the limit share (`limitShare`, `shareLabel`, `shareWords`, `shareDetail`), the group and place in the list (`listGroupKey`, `listGroupLabel`, `numbered`, `rowFolded`, `closedRow`, `closedLabel`, `closedTime`), a parent's or lander's part (`notifyEffective`, `gateRound`, `nestUnder`), the rest of its handoff chain (`continued`, `handoffFrom`, `handoffChain`, `chainId`), `reviewProgress` and what the agent module says (`agentLabel`, `can`). The next load of the row has the new values.
 
-On the Mac. Your older top-level sessions are in the list Older; the older sessions of a board or a source stay in Board cards and Other runs ([The Mac list](#the-mac-list)). A session moves to Older at the next render of the sidebar.
+On the Mac. Your older top-level sessions are in the list Older, the last row of Closed; the older sessions of a board or a source stay in Board cards and Other runs ([The Mac list](#the-mac-list)). A session moves to Older at the next render of the sidebar.
 
 On iPhone and iPad the server supplies the groups, their order, counts and rows, and each group loads when it is opened ([Parts](#parts-of-the-list)). The client restores its own folded groups. Search asks the server and covers all sessions; with no connection it covers the loaded ones.
 

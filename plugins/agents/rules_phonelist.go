@@ -19,6 +19,7 @@ const (
 	phoneOther     = "otherRuns"
 	phoneService   = "service"
 	phoneOlder     = "older"
+	phoneBack      = "background"
 	phoneSourceKey = "src:"
 )
 
@@ -26,8 +27,10 @@ const (
 // renames and across changes to its newest run. A group or a source without
 // its rows names the part that has them.
 type phoneGroup struct {
-	Key     string        `json:"key"`
-	Label   string        `json:"label"`
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// In is the group that this one stands in. An older app does not read it and shows the groups side by side.
+	In      string        `json:"in,omitempty"`
 	Count   int           `json:"count"`
 	Words   string        `json:"words,omitempty"`
 	Tone    string        `json:"tone,omitempty"`
@@ -64,8 +67,12 @@ type phoneRun struct {
 func (x *listIndex) phoneGroups(lifted map[string]bool) []phoneGroup {
 	groups := []phoneGroup{
 		{Key: phoneNeeds, Label: inboxNeedsWord}, {Key: phoneMine, Label: macTitles[macMine]}, {Key: phoneRuns, Label: "Runs"},
-		{Key: phoneClosed, Label: macTitles[macClosed]}, {Key: phoneScheduled, Label: "Scheduled"}, {Key: phoneCards, Label: macTitles[macCards]},
-		{Key: phoneOther, Label: macTitles[macRuns]}, {Key: phoneService, Label: macTitles[macService]}, {Key: phoneOlder, Label: olderTitle},
+		{Key: phoneClosed, Label: macTitles[macClosed]},
+		// It counts nothing of its own, so an older app leaves it out.
+		{Key: phoneBack, Label: macTitles[macBack]},
+		{Key: phoneScheduled, Label: "Scheduled", In: phoneBack}, {Key: phoneCards, Label: macTitles[macCards], In: phoneBack},
+		{Key: phoneOther, Label: macTitles[macRuns], In: phoneBack}, {Key: phoneService, Label: macTitles[macService], In: phoneBack},
+		{Key: phoneOlder, Label: olderTitle, In: phoneClosed},
 	}
 	byKey := map[string]*phoneGroup{}
 	for i := range groups {
@@ -123,12 +130,19 @@ func (x *listIndex) phoneGroups(lifted map[string]bool) []phoneGroup {
 		g.Sources = append(g.Sources, row)
 		g.Count++
 	}
+	failed[byKey[phoneBack]] = failed[byKey[phoneScheduled]] + failed[byKey[phoneOther]]
 	for g, n := range failed {
-		g.Words, g.Tone = fmt.Sprintf(failedCount, n), toneDanger
+		g.failedWords(n)
 	}
 	slices.SortFunc(active.active, macEntry.newer)
 	active.Count = len(active.active)
 	return groups
+}
+
+func (g *phoneGroup) failedWords(n int) {
+	if n > 0 {
+		g.Words, g.Tone = fmt.Sprintf(failedCount, n), toneDanger
+	}
 }
 
 // phoneAt is the group of one row with only the top of the path to it. Needs you is whole in the base, and Cards has its rows in the tree.

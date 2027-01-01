@@ -41,7 +41,10 @@ public enum TreeCursor {
     }
 
     public static func openList(_ items: [SDUITreeItem]) -> SDUITreeItem? {
-        items.first { $0.opensList && $0.expanded }
+        for item in items where item.expanded {
+            if let list = item.opensList ? item : openList(item.shownChildren) { return list }
+        }
+        return nil
     }
 
     private static func listed(_ items: [SDUITreeItem]) -> [TreeRow] {

@@ -363,7 +363,7 @@ A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-age
 | ⌃J, ⌃K | Agents: go to the prompt, the transcript, as ⌥⌘↓, ⌥⌘↑ (see § App and windows); other trees move the cursor as j, k |
 | ? | Agents: show or hide the keys of the focused pane, as ⌘/ |
 | < / > | Backlog: previous / next tag chip of the sidebar. Free in Agents: the sidebar has no filter row |
-| Esc, ⌃[ | Fold the open docked row (also from a row inside it); in an open list of Agents (Board cards, Other runs, Landing, Service, Older) go back to all sessions, with the cursor on the row of that list; elsewhere back to the main pane (in Agents: the prompt you last typed in, see § App and windows) |
+| Esc, ⌃[ | Fold the open docked row (also from a row inside it); in an open list of Agents (Older, Board cards, Other runs, Service, Landing) go back to all sessions, with the cursor on the row of that list; elsewhere back to the main pane (in Agents: the prompt you last typed in, see § App and windows) |
 | ⌃L (sidebar on the left), ⌃H (sidebar on the right) | Back to the main pane |
 
 `g` waits for the next key; a key that is not listed is swallowed. The Agents chords (g1–g9, gl, gn, gN, gt, gi) work only in the Agents sidebar; the tree sends them to the plugin as `jump`, `last` and `needs` events. In other trees a key with ⇧, ⌘, ⌃ or ⌥ after g ends the wait and goes on to the app. Defined in `ClubmateKit/TreeKeys.swift` (`TreeChord`).

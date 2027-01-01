@@ -117,6 +117,9 @@ struct TreeAssembly {
         for reply in ordered {
             for kid in row.kids[reply] ?? [] { if let built = build(kid, &seen) { children.append(built) } }
         }
+        // A list inside the group stands under all its rows, also under those that come later.
+        let lists = children.filter { $0["opensList"]?.boolValue == true }
+        if !lists.isEmpty { children.removeAll { $0["opensList"]?.boolValue == true } }
         if let key {
             let part = own.map { parts[$0] }
             let left = part?.reply == nil ? row.marks.map(\.left).max() ?? 0 : own.flatMap { at in row.marks.first { $0.reply == at + 1 }?.left } ?? 0
@@ -124,6 +127,7 @@ struct TreeAssembly {
             if left > 0 { fields["left"] = .number(Double(left)) }
             if let last = Self.last(key, left: left, part) { children.append(last) }
         }
+        children += lists
         if row.hasChildren || !children.isEmpty { fields["hasChildren"] = .bool(true) }
         if !children.isEmpty { fields["children"] = .array(children) }
         return .object(fields)
