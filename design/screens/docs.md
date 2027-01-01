@@ -35,7 +35,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | "Show in ‹tab›" when there is one; "Find in Page" when a back chip shows | ••• | iPhone, iPad |
 | "Ask a person" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
 | The document of a question: title, "From ‹asker›", "Read only until you answer" ("until they answer" for the one who asked), Find. No ask, no copy of the path, links to other pages are plain text. After the end: "The document is no longer available." | page of its own | all |
-| "Copy Path": copies on the phone | ••• | iPhone, iPad |
+| "Copy Path": copies on the phone; not for a guest | ••• | iPhone, iPad |
 | **Document** | | |
 | Markdown (`.md`, `.markdown`): headings, lists, task boxes (drawn only), tables, code with colours, footnotes | body | all |
 | The first heading is dropped when it equals the title | body | iPhone, iPad |

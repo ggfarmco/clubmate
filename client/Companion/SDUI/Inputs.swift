@@ -274,6 +274,8 @@ struct TextFieldNode: View {
     @Environment(\.firstField) private var firstField
     @Environment(\.dynamicTypeSize) private var fieldSize
 
+    /// The page scrolls the whole row of the field above the keyboard, not only its text.
+    private static let revealMargin = 16.0
     private static let liveDelay = Duration.milliseconds(250)
 
     private var live: Bool { form == nil && node.bool("live") == true }
@@ -291,17 +293,16 @@ struct TextFieldNode: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if focused, let list = mention.list {
-                MentionListView(list: list, cursor: mention.cursor, take: take)
+                MentionListView(list: list, cursor: mention.cursor, take: typing.take)
             }
             field
                 .disabled(node.bool("disabled") == true)
                 .focused($focused)
-                .background { Color.clear.id(anchor) }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
                     if live { liveFocus?.field = frame }
                 }
                 .onSubmit(submit)
-                .onKeyPress(keys: [.upArrow, .downArrow, .escape], phases: [.down, .repeat], action: press)
+                .mentionKeys(typing)
                 .padding(.horizontal, formRow ? 0 : 14)
                 .padding(.vertical, formRow ? 4 : 10)
                 .frame(minHeight: formRow ? 32 : 44)
@@ -315,6 +316,7 @@ struct TextFieldNode: View {
                         RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 1)
                     }
                 }
+                .background { Color.clear.id(anchor).padding(.vertical, -Self.revealMargin) }
             if let error {
                 Text(error)
                     .font(.footnote)
@@ -340,9 +342,6 @@ struct TextFieldNode: View {
                 mention = MentionPick()
             }
             if live { liveFocus?.focused = now }
-        }
-        .onChange(of: selection) { _, now in
-            if mention.list != nil, case .selection(let range)? = now?.indices, range.upperBound <= text.endIndex { mention.moved(to: range.upperBound.utf16Offset(in: text)) }
         }
         .onChange(of: mention.list == nil) { _, closed in
             if !closed { liveFocus?.grew += 1 }
@@ -402,19 +401,20 @@ struct TextFieldNode: View {
         }
     }
 
-    private var typed: Binding<String> {
-        Binding(get: { text }, set: { value in
-            guard value != text else { return }
-            if let picked = mention.picked, MentionPick.isReturn(value, from: text) { return returned(value, picked) }
-            mention.typed(value, from: text, in: mentions)
-            text = value
-            if let id = node.id, let form {
-                form.values[id] = .string(value)
-                context.draft?(id, .string(value))
-            }
-            form?.typed(node.id)
-            if live { schedule(value) }
-        })
+    private var typing: MentionTyping {
+        MentionTyping(mentions: mentions, text: text, pick: $mention, selection: $selection, show: { text = $0 }, write: write, focus: { focused = true })
+    }
+
+    private var typed: Binding<String> { Binding(get: { text }, set: typing.typed) }
+
+    private func write(_ value: String) {
+        text = value
+        if let id = node.id, let form {
+            form.values[id] = .string(value)
+            context.draft?(id, .string(value))
+        }
+        form?.typed(node.id)
+        if live { schedule(value) }
     }
 
     private func schedule(_ value: String) {
@@ -426,40 +426,8 @@ struct TextFieldNode: View {
         }
     }
 
-    private func press(_ key: KeyPress) -> KeyPress.Result {
-        guard mention.list != nil, key.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
-        switch key.key {
-        case .upArrow: mention.step(-1)
-        case .downArrow: mention.step(1)
-        default: mention.close()
-        }
-        return .handled
-    }
-
-    /// Return: the field writes its own text once more after it, so the name goes in after that.
-    private func returned(_ value: String, _ picked: SDUIMention) {
-        let (before, pick) = (text, mention)
-        text = value
-        focused = true
-        Task {
-            (text, mention) = (before, pick)
-            take(picked)
-        }
-    }
-
-    private func take(_ row: SDUIMention) {
-        guard let list = mention.list else { return }
-        mention.close()
-        let (range, name) = list.edit(row, in: text)
-        let start = String.Index(utf16Offset: range.lowerBound, in: text), end = String.Index(utf16Offset: range.upperBound, in: text)
-        let value = text.replacingCharacters(in: start..<end, with: name)
-        typed.wrappedValue = value
-        selection = TextSelection(insertionPoint: String.Index(utf16Offset: range.lowerBound + name.utf16.count, in: value))
-        focused = true
-    }
-
     private func submit() {
-        if let picked = mention.picked { return returned(text, picked) }
+        if let picked = mention.picked { return typing.returned(text, picked) }
         pending?.cancel()
         if let form, node.string("action") == nil { return form.submit() }
         let value = text
@@ -510,6 +478,11 @@ struct ToggleNode: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The form shows the picked values in the accent colour.
+    @Entry var accentValues = false
+}
+
 struct SelectNode: View {
     let node: SDUINode
     let context: SDUIContext
@@ -518,6 +491,7 @@ struct SelectNode: View {
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiFilterRow) private var filterRow
     @Environment(\.sduiChipRow) private var chipRow
+    @Environment(\.accentValues) private var accented
     @Environment(\.sduiInset) private var inset
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -597,7 +571,7 @@ struct SelectNode: View {
                     .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
             }
             .font(filterRow ? .footnote.weight(.semibold) : nil)
-            .foregroundStyle(filterRow ? Color.accent : .text)
+            .foregroundStyle(filterRow || accented ? Color.accent : .text)
             .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
             .padding(.vertical, 8)
             .frame(minHeight: 44)

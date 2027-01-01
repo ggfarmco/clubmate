@@ -60,7 +60,7 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if el.Mode == harness.QuestionURL {
 		open := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/open", "Open in browser", "safari"), actElicitOpen), "primary")
 		decline := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", "Decline", ""), actElicitDecline), "ghost")
-		return sdui.Form(id, askingCard(cardTone, "person.badge.key.fill", askingTitle(fmt.Sprintf(signInHead, who)), sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
+		return forAnswerer(sdui.Form(id, askingCard(cardTone, "person.badge.key.fill", askingTitle(fmt.Sprintf(signInHead, who)), sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline))), askingTitle(fmt.Sprintf(signInHead, who)), sdui.Text(el.Message))
 	}
 	if sc.OnCard == en.ID {
 		return askingCard(cardTone, askAskingIcon, askingTitle(fmt.Sprintf(onCardText, who)))
@@ -90,7 +90,14 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if ad, rec := el.AskDoc, sc.View.Session; ad != nil && rec.Night == "" && rec.ParentSession == "" {
 		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
 	}
-	return sdui.WithDock(sdui.GiveBack(form, returnedFields(sc.View.Session, id)))
+	return forAnswerer(sdui.WithDock(sdui.GiveBack(form, returnedFields(sc.View.Session, id))), askingTitle(fmt.Sprintf(askingHead, who)), sdui.Text(el.asks()))
+}
+
+// forAnswerer gives a person who only reads sessions the words of a request with nothing to press.
+func forAnswerer(form, head sdui.Node, rows ...sdui.Node) sdui.Node {
+	words := askingCard(cardTone, askAskingIcon, head, rows...)
+	form.Fallback = &words
+	return forPrompter(form)
 }
 
 func askingTitle(text string) sdui.Node {

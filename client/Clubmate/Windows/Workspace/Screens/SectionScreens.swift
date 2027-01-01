@@ -20,6 +20,7 @@ struct SectionRoute: Equatable {
     ]
     /// Pages that a surface of this Mac draws: they come to the front also when the user did not ask here.
     static let panes: Set = ["terminals.terminal"]
+    static let ofCard: Set = ["factory.card", "factory.gate", "factory.doc"]
     /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
     /// The parameter is the object of the page, since a form or a view of it is the same page.
     private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
@@ -30,7 +31,6 @@ struct SectionRoute: Equatable {
         if let own = detailViews[ref.route], ref.params["view"] == own.view { return own.param }
         return details[ref.route]
     }
-
     static let lists = Set((all + settings).map(\.sidebar))
     static let terminal = TerminalsSection.id + RoutedSlots.main
 
@@ -80,7 +80,10 @@ struct SectionRoute: Equatable {
 
     /// The row of the list that stands for a page.
     func row(of page: PageRoute) -> String? {
-        page.route == self.page ? page.params[param] : PageAddress.activity(of: page).map { ActivityID.local(of: $0) }
+        if let value = page.params[param] { return value }
+        let local = PageAddress.activity(of: page).map(ActivityID.local(of:))
+        // A run is a row of its own in Agents.
+        return id == AgentsSection.id ? local.map { $0.hasPrefix("page/") ? String($0.dropFirst("page/".count)) : $0 } : local
     }
 }
 
@@ -252,14 +255,23 @@ extension WorkspaceScreens: RoutedSections {
             let shown = store.screens.shown[section.id].flatMap { $0 == ActivityID.main(section.id) ? nil : $0 } ?? first(of: section.id)
             let page = shown.flatMap(PageAddress.route(of:))
             if page != nil || list.drawn?.tree != nil { settle(section, on: page, store) }
-            let picked = page.flatMap(section.row(of:))
-            if page.flatMap({ routes.behaviour(of: $0.route).answers }) == nil, list.picked != picked { list.picked = picked }
+            let picked = page.flatMap { row(of: $0, in: section, now: list.picked) }
+            if page.flatMap({ routes.behaviour(of: $0.route).answers }) == nil {
+                if list.picked != picked { list.picked = picked }
+                list.unfold(jumped: section.id == AgentsSection.id && shown.map(store.takeJump) == true)
+            }
             guard store.screens.front == section.id else { continue }
             wanted[ScreenSlot.sheet] = sheet(over: section.id).flatMap { $0 == foldersSheet ? nil : $0 }
             wanted[section.main] = pages(section).last ?? (section.drawsNone && list.drawn?.tree != nil ? screen(section.page) : nil)
         }
         if let slot = store.columnSlot { wanted[slot] = column }
         return wanted
+    }
+
+    /// A card has no board in its address, so the board that it was opened from keeps its mark.
+    private func row(of page: PageRoute, in section: SectionRoute, now: String?) -> String? {
+        guard section.id == FactorySection.id, SectionRoute.ofCard.contains(page.route) else { return section.row(of: page) }
+        return pages(section).last { $0.params[section.param] != nil }?.params[section.param] ?? now ?? section.row(of: page)
     }
 
     private func list(_ section: SectionRoute) -> ScreenRef {
@@ -384,16 +396,16 @@ extension WorkspaceScreens: RoutedSections {
         } else if isSheet(ref.route) {
             if store.front != section.id { store.pick(section.id) }
         } else if let activity = pages(section).last(where: { $0.address != nil })?.address {
-            show(activity, store, stays: slot == section.sidebar)
+            show(activity, store, stays: slot == section.sidebar, jump: slot == nil || slot == section.main)
             // A past session of a card stands beside it, so the column opens with the page.
             if CardVisit.shown(in: activity) { store.revealChat(store.front) }
         }
     }
 
-    private func show(_ activity: String, _ store: WindowShell, stays: Bool) {
+    private func show(_ activity: String, _ store: WindowShell, stays: Bool, jump: Bool = false) {
         if let terminal = ActivityID.terminalID(of: activity) { return store.showTerminal(terminal) }
         let stays = stays && ActivityID.kind(of: activity) == .page
-        store.change(ScreenRules.show(store.screens, activity: activity, at: stays ? store.place : .main), focus: !stays)
+        store.change(ScreenRules.show(store.screens, activity: activity, at: stays ? store.place : .main), focus: !stays, jump: jump)
     }
 
     func leave(_ ref: ScreenRef, in section: SectionRoute) {

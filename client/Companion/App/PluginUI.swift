@@ -12,6 +12,12 @@ struct PluginContext {
         guard let workspace else { return navigation.workspace(for: connection) }
         return connection.workspaces.first { $0.id == workspace }
     }
+
+    /// False when the computer said that this person may not run the command here. Before it answers, a button stays.
+    @MainActor func offers(_ command: String) -> Bool {
+        guard let workspace = shownWorkspace, connection.hello != nil else { return true }
+        return connection.supports(command, in: workspace.id)
+    }
 }
 
 protocol CompanionPluginUI: CompanionPlugin {

@@ -23,7 +23,10 @@ public enum LinkFailure: Error, Equatable, Sendable {
     case appTooOld
     case computerTooOld
     case coreStopped
+    /// The core of this Mac.
     case coreSilent
+    /// The core of the other computer: its remote plugin answers for it.
+    case farCoreSilent
     case coreTooOld
     case appReplaced
     case silent(Int)
@@ -79,7 +82,7 @@ public enum LinkFailure: Error, Equatable, Sendable {
         case .noAnswer(let seconds):
             Words(title: "No answer", reason: silence, detail: seconds.map { "No answer in \($0) s." } ?? "No answer.", hint: "Wake \(computer) and check that Clubmate is running.", skip: unanswered)
         case .refused(let port):
-            Words(title: "No answer", reason: silence, detail: "Refused port \(port).", hint: "Start Clubmate on \(computer) and check that companion devices are allowed there. If the port was changed, pair again.", skip: unanswered)
+            Words(title: "No answer", reason: silence, detail: "Refused port \(port).", hint: "Start Clubmate on \(computer) and check that connections are allowed there. If the port was changed, pair again.", skip: unanswered)
         case .tailscaleOff:
             Words(title: "Tailscale is off", reason: "Tailscale is off", detail: "Tailscale is off.", hint: "Turn on Tailscale on this \(device.product).", skip: "Tailscale is off")
         case .noAddress:
@@ -118,8 +121,10 @@ public enum LinkFailure: Error, Equatable, Sendable {
             Words(title: "Open Clubmate again", reason: "Clubmate was updated", detail: "Clubmate was updated.", hint: "Quit it and open it again.", skip: "the versions don't match")
         case .coreSilent:
             Words(title: "No answer", reason: "Clubmate isn't answering", detail: "Clubmate isn't answering.", hint: "Use Retry to restart it.", skip: unanswered)
+        case .farCoreSilent:
+            Words(title: "Clubmate isn't answering there", reason: "Clubmate on \(computer) isn't answering", detail: "\(computer) answered, but the core of Clubmate there didn't.", hint: "On \(computer) run “clubmate server stop”, then “clubmate server start”.", skip: unanswered)
         case .silent(let seconds):
-            Words(title: "No updates", reason: silence, detail: "Connected, but no updates arrived in \(seconds) s.", hint: "Check whether a VPN or proxy is interrupting the connection.", skip: unanswered)
+            Words(title: "No updates", reason: silence, detail: "Connected, but no updates arrived in \(seconds) s.", hint: "Clubmate on \(computer) may be stuck, or a VPN or proxy interrupts the connection. Restart Clubmate there, then check the VPN and the proxy.", skip: unanswered)
         case .closed:
             Words(title: "Connection closed", reason: "\(computer) closed the connection", detail: "The connection was closed.", hint: "Run the check again. If it stays like this, check that Clubmate is running on \(computer).", skip: unanswered)
         case .other(let why):

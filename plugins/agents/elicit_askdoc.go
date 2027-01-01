@@ -134,7 +134,7 @@ type askedDocMark struct {
 	Answered   int    `json:"answered"`
 }
 
-func askDocActionOf(el *elicitation) *askDocAction {
+func askDocActionOf(el *elicitation, agent string) *askDocAction {
 	questions := 0
 	for _, f := range el.Fields {
 		if isChoice(f) {
@@ -144,7 +144,7 @@ func askDocActionOf(el *elicitation) *askDocAction {
 	if questions == 0 {
 		return nil
 	}
-	w := agentsapi.AskDocButtonWords(questions)
+	w := agentsapi.AskDocWordsOf(agent, questions)
 	return &askDocAction{
 		ID:           "askdoc",
 		Label:        w.Label,
@@ -466,9 +466,9 @@ func (s *session) askedMarkLocked(en *entry) *askedDocMark {
 	case askedHere:
 		m.Waiting = formLabels.AnsweringHere
 	case askedWriting:
-		m.Waiting, m.Since = formLabels.Writing, p.At.UnixMilli()
+		m.Waiting, m.Since = agentsapi.InAgentName(formLabels.Writing, agentLabel(s.rec.Agent)), p.At.UnixMilli()
 	case askedNone:
-		m.Missing = formLabels.NoDoc
+		m.Missing = agentsapi.InAgentName(formLabels.NoDoc, agentLabel(s.rec.Agent))
 		m.AskAgain = formLabels.AskAgain
 		m.AnswerHere = formLabels.AnswerHere
 	}
@@ -487,10 +487,10 @@ func (t *transcriptState) askedFacts(en *entry, p elicitationPress) askedFacts {
 	}
 }
 
-func askWaitWords(p elicitationPress) agentsapi.AskWaitWords {
+func askWaitWords(p elicitationPress, agent string) agentsapi.AskWaitWords {
 	w := agentsapi.AskWaitWords{
 		Open:       askCardOpen,
-		Missing:    formLabels.NoDoc,
+		Missing:    agentsapi.InAgentName(formLabels.NoDoc, agent),
 		AskAgain:   formLabels.AskAgain,
 		AnswerHere: formLabels.AnswerHere,
 		Line:       askedLine(counted(p.Questions, "question"), len(p.Picks)),

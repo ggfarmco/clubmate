@@ -755,6 +755,7 @@ struct ComposerNode: View {
     @State private var focused = false
     @State private var uploading = false
     @State private var failure: String?
+    @State private var failures = AttachmentFailures()
 
     private var running: Bool { node.bool("running") == true }
     private var files: [JSONValue] { node.props["draftFiles"]?.arrayValue ?? [] }
@@ -798,7 +799,7 @@ struct ComposerNode: View {
             }
             ComposerView(draft: draft, dictation: session ?? id, attachments: $attachments, focused: editorFocus ?? $focused,
                          session: nil, liveSession: session, sendTitle: node.string("sendLabel") ?? (running && node.bool("steers") != true ? "Queue" : "Send"),
-                         hasFiles: !files.isEmpty, enabled: true, blocked: failure, note: node.string("caption") ?? (running && node.bool("steers") != true ? "Sends after the current turn" : nil),
+                         hasFiles: !files.isEmpty, enabled: true, blocked: failure ?? failures.text, note: node.string("caption") ?? (running && node.bool("steers") != true ? "Sends after the current turn" : nil),
                          canSend: node.bool("disabled") != true, sending: sending, hint: node.string("placeholder"), offline: offline,
                          escape: stepOut, go: panes?.go) {
                 guard !sending else { return }
@@ -815,41 +816,33 @@ struct ComposerNode: View {
         }
         .onChange(of: attachments) { old, items in
             if items.isEmpty { failure = nil }
+            failures.keep(items)
             if items.count > old.count && !uploading { upload(model, id) }
         }
 
     }
 
     private func upload(_ model: ScreenModel, _ id: String) {
-        guard let line = seat?.screens.computer.line else { failure = "Connect to upload attachments."; return }
+        guard seat?.screens.computer.line != nil else { failure = "Connect to upload attachments."; return }
         let items = attachments
-        failure = nil
+        (failure, failures) = (nil, AttachmentFailures())
         uploading = true
         Task {
             defer { uploading = false }
-            do {
-                var added: [JSONValue] = []
-                for item in items {
-                    let parts: [Data]
-                    if case .file(_, let data) = item { parts = [data] } else { parts = item.images }
-                    for data in parts {
-                        let ref = try await Upload.send(data, on: line)
-                        added.append(.object(["ref": .string(ref), "name": .string(item.fileName ?? "Photo.jpg"),
-                                              "kind": .string(item.fileName == nil ? "image" : "file")]))
-                    }
-                }
-                guard seat?.drawn === model else { return }
-                let current = model.tree?.node(id)
-                let previous = current?.props["draftFiles"]?.arrayValue ?? []
-                model.set(ScreenModel.composerFiles(id), .array(previous + added))
-                let text = current?.string("text") ?? ""
-                let annotated = ComposerAttachment.promptText(text, items)
-                if text != annotated { model.set(id, .string(annotated)) }
-                attachments.removeFirst(min(items.count, attachments.count))
-                if !attachments.isEmpty {
-                    Task { upload(model, id) }
-                }
-            } catch { failure = error.localizedDescription }
+            guard let upload = try? await AttachmentUpload.send(items, on: { seat?.screens.computer.line }), seat?.drawn === model else { return }
+            let current = model.tree?.node(id)
+            let previous = current?.props["draftFiles"]?.arrayValue ?? []
+            let added = upload.sent.flatMap { item, refs in
+                refs.map { JSONValue.object(["ref": .string($0), "name": .string(item.fileName ?? "Photo.jpg"), "kind": .string(item.fileName == nil ? "image" : "file")]) }
+            }
+            if !added.isEmpty { model.set(ScreenModel.composerFiles(id), .array(previous + added)) }
+            let text = current?.string("text") ?? ""
+            let annotated = ComposerAttachment.promptText(text, upload.sent.map(\.item))
+            if text != annotated { model.set(id, .string(annotated)) }
+            let new = attachments.dropFirst(min(items.count, attachments.count))
+            failures = upload.failures
+            attachments = upload.failures.items + new
+            if !new.isEmpty { Task { self.upload(model, id) } }
         }
     }
 

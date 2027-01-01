@@ -16,7 +16,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 | Stuck, with the count in red; only while a card is stuck on a board where the reader may act. It opens Needs you at the stuck cards | Mac: under Needs you. iPhone and iPad: no row, the cards are in Needs you |
 | Daily retro, with its news ("asks you", "‹n› notes"…); only while there is news. The day on the iPhone and the iPad: `factory-day-companion.md` | under Needs you |
 | "Boards" | section title |
-| One row for each board of this Mac, by title; it opens the Board view | under Boards |
+| One row for each board of this Mac, by title; it opens the Board view. It stays marked on Team, Workflow, Journal and a card opened from that board | under Boards |
 | "‹n› working" beside a board that has cards at work | iPhone, iPad |
 | New board opens a sheet on the Mac | after the boards |
 | The mark of the open page: Team, Workflow, Journal and a page opened from them mark the row of the board. The client marks it from the page it has open | Mac, iPad |

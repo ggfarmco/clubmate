@@ -71,7 +71,7 @@ func TestAFarDeviceGetsNoButtonForWhatOnlyTheComputerDoes(t *testing.T) {
 		sdui.Node{Type: "button", ID: "graph", Props: map[string]any{"label": "Graph"}, On: map[string]sdui.Action{sdui.OnTap: sdui.Push("test.graph", nil, "Graph")}},
 		sdui.Node{Type: "button", ID: "finder", Props: map[string]any{"label": "Finder"}, On: event("reveal")},
 		sdui.Node{Type: "button", ID: "save", Props: map[string]any{"label": "Save"}, On: event("save")}, page, list,
-		sdui.Node{Type: "tree", ID: "cards", Props: map[string]any{"items": []any{map[string]any{"id": "b", "label": "B", "action": true}}}, On: map[string]sdui.Action{sdui.OnMenu: sdui.Event("menu")}},
+		sdui.Node{Type: "tree", ID: "cards", Props: map[string]any{"items": []any{map[string]any{"id": "b", "label": "B", "action": true}}, "historyMenus": []any{map[string]any{"items": []any{"b"}, "menu": []any{map[string]any{"label": "Shared reveal", "action": "reveal"}, map[string]any{"label": "Close", "action": "close"}}}}}, On: map[string]sdui.Action{sdui.OnMenu: sdui.Event("menu")}},
 		sdui.ToolCard("tool", sdui.ToolCardProps{Kind: "read", Title: "main.go", Actions: []sdui.CardAction{{Action: "reveal", Label: "Open in Editor", Value: map[string]any{"path": "a"}}, {Action: "stop", Label: "Stop"}}}))
 	tree.ID = "root"
 	raw, err := sdui.CompileScreen(sdui.Screen{Tree: tree}, sdui.AnyRoute, sdui.NewParseCache(16))
@@ -80,9 +80,9 @@ func TestAFarDeviceGetsNoButtonForWhatOnlyTheComputerDoes(t *testing.T) {
 	require.NoError(t, err)
 	_, found := sc.Tree.Action("cards", "select")
 	assert.True(t, found, "a press on a row with action: true")
-	got, err := json.Marshal(sc.For(sdui.View{Env: sdui.Env{Idiom: "phone", Width: "compact", Input: "touch"}, Hides: []string{"reveal"}, HiddenRoutes: []string{"test.edit"}}, nil).JSON())
+	got, err := json.Marshal(sc.For(sdui.View{Env: sdui.Env{Idiom: "phone", Width: "compact", Input: "touch"}, Hides: []string{"reveal"}, Lacks: []string{"close"}, HiddenRoutes: []string{"test.edit"}}, nil).JSON())
 	require.NoError(t, err)
-	for _, gone := range []string{`"edit"`, `"finder"`, `"Reveal"`, "Open in Editor"} {
+	for _, gone := range []string{`"edit"`, `"finder"`, `"Reveal"`, "Open in Editor", "Shared reveal", `"Close"`} {
 		assert.NotContains(t, string(got), gone)
 	}
 	for _, stays := range []string{`"graph"`, `"save"`, `"Copy"`, "main.go", `"Stop"`} {

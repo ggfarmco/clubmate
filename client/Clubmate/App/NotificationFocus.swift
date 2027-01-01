@@ -72,7 +72,7 @@ struct NotificationFocus {
             Task { [sessions] in
                 guard let store = await Self.connected(workspace, in: sessions) else { return }
                 store.markUser()
-                store.show(address)
+                store.show(address, jump: true)
             }
             return
         }
@@ -83,7 +83,7 @@ struct NotificationFocus {
             store.markUser()
             switch target {
             case .session(let id):
-                if beside { store.showNeed(id) } else { store.showSession(id) }
+                if beside { store.showNeed(id, jump: true) } else { store.showSession(id, jump: true) }
             case .page(let page): store.showPage(page)
             case .secrets: openSettings(SettingsRequest(argument: "secrets"))
             case .terminal(let id): store.showTerminal(id)

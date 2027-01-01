@@ -13,8 +13,8 @@ public actor TunnelTransport: HTTPTransport {
     public static let ticketHeader = "X-Clubmate-Ticket"
     public static let channelHeader = "X-Clubmate-Channel"
     public static let relayUnreachable = "The Clubmate relay is unreachable."
-    public static let macOffline = "The Mac is not connected to the Clubmate relay."
-    public static let channelLost = "The Clubmate relay lost the channel to the Mac."
+    public static let macOffline = "The computer is not connected to the Clubmate relay."
+    public static let channelLost = "The Clubmate relay lost the channel to the computer."
     static let skipDeflate: Set<String> = ["agents.image", "voice.audio"]
 
     public nonisolated let relay: URL

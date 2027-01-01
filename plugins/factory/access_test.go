@@ -160,6 +160,26 @@ func TestACardThatWentToAHiddenBoardIsGone(t *testing.T) {
 	require.Error(t, e.calls(who, cmdid.FactoryThreadPost, map[string]any{"card": c.ID, "text": "hi"}))
 }
 
+func TestTheSameWordsOfTwoPeopleAreTwoPosts(t *testing.T) {
+	e := newPullEnv(t)
+	people := fakePeople{}
+	act := contract.Boards{All: []string{contract.RightBoardWatch, contract.RightBoardAct}}
+	one, two := people.add("prs_one", act), people.add("prs_two", act)
+	e.a.folks = people
+	c := e.a.testCard(t, e.board(), "analyst", stateWorking)
+	for _, who := range []contract.Member{one, one, two} {
+		_, _, err := e.a.postOnce(e.as(who), testWS, c, Entry{Text: "Looks good", Aside: true}, nil, "", false)
+		require.NoError(t, err)
+	}
+	var by []Address
+	for _, entry := range e.a.tl.list(testWS, c.ID, 0, 20) {
+		if entry.Kind == entryPost {
+			by = append(by, entry.By)
+		}
+	}
+	assert.Equal(t, []Address{personAddress(one.ID), personAddress(two.ID)}, by, "a repeat of one person is one post")
+}
+
 // strictHost refuses a command as the core does: by the right that the manifest of its plugin declares.
 type strictHost struct {
 	handoffHost

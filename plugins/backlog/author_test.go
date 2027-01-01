@@ -46,8 +46,8 @@ func TestATaskAndAPageOfAGuestNameTheGuest(t *testing.T) {
 	testutil.Eventually(t, func() bool { return who(owner) == "Vasya" }, 10*time.Second)
 	require.Equal(t, "you", who(guest))
 
-	wiki, ok := e.h.Sup.Conn("wiki")
-	require.True(t, ok)
+	testutil.Eventually(t, func() bool { _, ok := e.h.Sup.Conn("wiki"); return ok }, 10*time.Second)
+	wiki, _ := e.h.Sup.Conn("wiki")
 	write := map[string]any{"id": "wiki.write", "workspaceId": e.p, "args": map[string]any{"page": "a.md", "content": "# A page\n", "summary": "made"}, "by": guest}
 	require.NoError(t, wiki.Call(t.Context(), "command.run", write, nil))
 	draw := func(by contract.Subject, route string, params sdui.Params) string {

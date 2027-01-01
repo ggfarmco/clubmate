@@ -8,20 +8,12 @@ import (
 	"clubmate/pkg/contract"
 )
 
+// maxActivitiesSize is below the 64 KiB that the bus takes for one event.
+const maxActivitiesSize = 60 << 10
+
+// PublishActivities sends the start of the list that fits in one event, so the caller puts first what must not be lost.
 func PublishActivities(ctx context.Context, h *Host, workspace, plugin string, list []contract.Activity) error {
-	seen := make(map[string]bool, len(list))
-	out := make([]contract.Activity, 0, min(len(list), contract.MaxActivities))
-	for _, a := range list {
-		if a.ID == "" || seen[a.ID] {
-			continue
-		}
-		seen[a.ID] = true
-		out = append(out, a)
-		if len(out) == contract.MaxActivities {
-			break
-		}
-	}
-	raw, err := json.Marshal(contract.Activities{Workspace: workspace, Plugin: plugin, List: out})
+	raw, err := activitiesEvent(workspace, plugin, list)
 	if err != nil {
 		return err
 	}
@@ -31,7 +23,7 @@ func PublishActivities(ctx context.Context, h *Host, workspace, plugin string, l
 	if bytes.Equal(h.activitiesSent[key], raw) {
 		return nil
 	}
-	if _, err := h.Publish(ctx, contract.TopicActivities, json.RawMessage(raw)); err != nil {
+	if _, err := h.Publish(ctx, contract.TopicActivities, raw); err != nil {
 		return err
 	}
 	if h.activitiesSent == nil {
@@ -39,4 +31,30 @@ func PublishActivities(ctx context.Context, h *Host, workspace, plugin string, l
 	}
 	h.activitiesSent[key] = raw
 	return nil
+}
+
+func activitiesEvent(workspace, plugin string, list []contract.Activity) (json.RawMessage, error) {
+	out := contract.Activities{Workspace: workspace, Plugin: plugin, List: make([]contract.Activity, 0, min(len(list), contract.MaxActivities))}
+	empty, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	size := len(empty)
+	seen := make(map[string]bool, len(list))
+	for _, a := range list {
+		if a.ID == "" || seen[a.ID] {
+			continue
+		}
+		seen[a.ID] = true
+		entry, err := json.Marshal(a)
+		if err != nil {
+			return nil, err
+		}
+		size += len(entry) + len(",")
+		if size > maxActivitiesSize || len(out.List) == contract.MaxActivities {
+			break
+		}
+		out.List = append(out.List, a)
+	}
+	return json.Marshal(out)
 }

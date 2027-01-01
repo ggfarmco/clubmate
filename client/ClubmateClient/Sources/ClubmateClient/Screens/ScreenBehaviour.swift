@@ -47,6 +47,7 @@ public struct ScreenBehaviour: Codable, Sendable, Equatable {
     public var answers: String?
     public var answered = false
     public var picks = false
+    public var accents = false
     public var chat: String?
     public var typed: [String] = []
     public var keeps: [String] = []
@@ -79,6 +80,7 @@ public struct ScreenBehaviour: Codable, Sendable, Equatable {
         answers = value(.answers)
         answered = value(.answered) ?? false
         picks = value(.picks) ?? false
+        accents = value(.accents) ?? false
         chat = value(.chat)
         typed = value(.typed) ?? []
         keeps = value(.keeps) ?? []

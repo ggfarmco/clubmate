@@ -40,6 +40,7 @@ struct QuestionCard: View {
 
 struct AnswerOnMacRow: View {
     let text: String
+    @Environment(\.computerWord) private var computer
 
     var body: some View {
         DockCard {
@@ -49,7 +50,7 @@ struct AnswerOnMacRow: View {
                     Text(text)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(2)
-                    Text("Answer on the Mac")
+                    Text("Answer on the \(computer)")
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                 }

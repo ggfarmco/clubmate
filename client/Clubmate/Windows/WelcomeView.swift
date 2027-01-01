@@ -154,7 +154,7 @@ struct WelcomeView: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(recents, id: \.id) { workspace in
-                                    RecentRow(workspace: workspace, computer: app.computer(of: workspace.id), open: open.contains(workspace.id), highlighted: current == .workspace(workspace.id)) {
+                                    RecentRow(workspace: workspace, computer: app.computer(of: workspace.id), showsPaths: app.hosts.host(workspace.id)?.showsPaths == true, open: open.contains(workspace.id), highlighted: current == .workspace(workspace.id)) {
                                         choose(.workspace(workspace.id))
                                     } remove: {
                                         actions.remove(workspace.id)
@@ -350,6 +350,7 @@ private struct RecentRow: View {
     let workspace: Workspace
     /// Nil on this Mac.
     let computer: String?
+    let showsPaths: Bool
     let open: Bool
     var highlighted = false
     let select: () -> Void
@@ -398,6 +399,6 @@ private struct RecentRow: View {
     }
 
     private var folders: String {
-        workspace.folders.map { computer == nil ? ($0.path as NSString).abbreviatingWithTildeInPath : $0.path }.joined(separator: ", ")
+        workspace.folders.map { !showsPaths ? ($0.path as NSString).lastPathComponent : computer == nil ? ($0.path as NSString).abbreviatingWithTildeInPath : $0.path }.joined(separator: ", ")
     }
 }

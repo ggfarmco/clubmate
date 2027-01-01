@@ -166,7 +166,27 @@ struct TreeAssembly {
                 return .object(fields)
             })
         }
+        for part in parts where part.key.hasPrefix(TreePart.path) {
+            if let path = sent(part) { Self.add(path, to: &group) }
+        }
         return .object(group)
+    }
+
+    /// The path to one session gives its group the row that the group does not have yet.
+    private static func add(_ path: JSONValue, to group: inout [String: JSONValue]) {
+        func joined(_ old: JSONValue?, _ new: JSONValue?, _ key: (JSONValue) -> JSONValue?) -> JSONValue? {
+            let old = old?.arrayValue ?? [], known = old.compactMap(key)
+            let all = old + (new?.arrayValue ?? []).filter { one in key(one).map { !known.contains($0) } ?? false }
+            return all.isEmpty ? nil : .array(all)
+        }
+        group["rows"] = joined(group["rows"], path["rows"]) { $0 }
+        let given = path["sources"]?.arrayValue ?? []
+        let sources = group["sources"]?.arrayValue?.map { source -> JSONValue in
+            guard case .object(var fields) = source, let one = given.first(where: { $0["key"] == fields["key"] }) else { return source }
+            fields["runs"] = joined(fields["runs"], one["runs"]) { $0["id"] }
+            return .object(fields)
+        }
+        group["sources"] = joined(sources.map(JSONValue.array), path["sources"]) { $0["key"] }
     }
 
     /// The parts that the unfolded rows need, from the top down, and those that lead to the picked rows.

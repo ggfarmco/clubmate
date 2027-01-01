@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -98,20 +99,35 @@ func deleteAsk(path string) string {
 	return "Delete " + path + "? It stays in the wiki's git history."
 }
 
-func pageMenu() []sdui.MenuEntry {
-	return []sdui.MenuEntry{
-		{Action: actionCopy, Label: "Copy path"},
-		{Action: actionReveal, Label: "Reveal in Finder"},
-		{Action: actionDelete, Label: "Delete", Confirm: deleteAsk("this page")},
-	}
+// reader is what the screens need to know of the person who looks: a reader gets no control that changes a page, and a guest no
+// path of the owner's computer.
+type reader struct {
+	reads bool
+	guest bool
 }
 
-func menuFor(p Page) []sdui.MenuEntry {
-	menu := pageMenu()
-	if p.Report {
-		return menu[:len(menu)-1]
+func readerOf(ctx context.Context) reader {
+	return reader{reads: !pluginsdk.May(ctx, contract.RightAgentPrompt), guest: pluginsdk.AskedBy(ctx) != ""}
+}
+
+func pageMenu(r reader) []sdui.MenuEntry {
+	var menu []sdui.MenuEntry
+	if !r.guest {
+		menu = append(menu, sdui.MenuEntry{Action: actionCopy, Label: "Copy path"})
 	}
-	menu[len(menu)-1].Confirm = deleteAsk(p.Path)
+	menu = append(menu, sdui.MenuEntry{Action: actionReveal, Label: "Reveal in Finder"})
+	if !r.reads {
+		menu = append(menu, sdui.MenuEntry{Action: actionDelete, Label: "Delete", Confirm: deleteAsk("this page")})
+	}
+	return menu
+}
+
+func menuFor(p Page, r reader) []sdui.MenuEntry {
+	r.reads = r.reads || p.Report
+	menu := pageMenu(r)
+	if !r.reads {
+		menu[len(menu)-1].Confirm = deleteAsk(p.Path)
+	}
 	return menu
 }
 

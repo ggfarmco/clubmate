@@ -30,6 +30,7 @@ struct AskNode: View {
 }
 
 struct AgentCardNode: View {
+    @Environment(\.computerWord) private var computer
     let node: SDUINode
     let context: SDUIContext
     @Environment(\.chatSeat) private var seat
@@ -153,7 +154,7 @@ struct AgentCardNode: View {
                     if let text = node.string(key) { Text(text).textSelection(.enabled) }
                 }
                 if node.type == "toolOffer", let label = node.string("button") {
-                    Label(label + " · On the Mac", systemImage: "desktopcomputer").font(.footnote)
+                    Label(label + " · On the \(computer)", systemImage: "desktopcomputer").font(.footnote)
                 }
                 SDUIChildren(node: node, context: context)
             }

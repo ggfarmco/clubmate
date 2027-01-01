@@ -53,6 +53,7 @@ func (d *docs) askedScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui
 	} else {
 		v.kind, v.doc = sdui.DocumentMarkdown, docrender.Render(src, docrender.Options{Path: abs, Closed: true})
 	}
+	v.doc.Title = titleOf(v.doc, abs, d.fileName(r.WorkspaceID, abs))
 	return v.screen(), nil
 }
 

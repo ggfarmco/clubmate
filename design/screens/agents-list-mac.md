@@ -36,3 +36,5 @@ The window keeps the current page and the path back. The dock, palette, tree and
 Search from the sidebar or the command palette sends the same query. The window shows the matching sessions or an empty result. Choosing a hit opens that session and clears the query. A delayed result for a previous query cannot replace the current list. Closed rows use the menu for the displayed row ID, including its keyboard shortcuts.
 
 Search updates as you type. Type zz with only Hello in the list. No matching sessions appears before Return. Esc clears the search.
+
+The search field stands right under the title, with no empty strip above it. A jump to a session (search, ⌘K, ⌃⌘J, a notice or a link) unfolds the rows above it, and they stay open. The tooltip of a row has the path of the folder only for the owner of the computer.

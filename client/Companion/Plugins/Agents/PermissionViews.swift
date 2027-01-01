@@ -234,6 +234,7 @@ struct PermissionCard: View {
 }
 
 struct AlwaysAllowSheet: View {
+    @Environment(\.computerWord) private var computer
     let request: PermissionRequest
     let option: AlwaysConfirm
     let agentName: String
@@ -295,7 +296,7 @@ struct AlwaysAllowSheet: View {
         let what = request.toolCall.kind == .execute ? "run matching commands" : "do this"
         if let workspace = option.workspace {
             let name = workspace.replacingOccurrences(of: "-", with: "-\u{2060}")
-            return Markdown.inline("\(agentName) will \(what) in **\(name)** without asking, on this Mac, until you remove the rule.")
+            return Markdown.inline("\(agentName) will \(what) in **\(name)** without asking, on this \(computer), until you remove the rule.")
         }
         if let scope = option.scope {
             return Markdown.inline("\(agentName) will \(what) without asking, \(scope), until you remove the rule.")
@@ -304,6 +305,6 @@ struct AlwaysAllowSheet: View {
             return Markdown.inline("\(agentName) will \(what) without asking; its option says until this session ends.")
         }
         let place = place.isEmpty ? "this workspace" : "**\(place)**"
-        return Markdown.inline("\(agentName) will \(what) in \(place) without asking, on this Mac, until you remove the rule it stores (usually in `.claude/settings.local.json`).")
+        return Markdown.inline("\(agentName) will \(what) in \(place) without asking, on this \(computer), until you remove the rule it stores (usually in `.claude/settings.local.json`).")
     }
 }

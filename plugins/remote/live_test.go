@@ -596,3 +596,52 @@ func TestConfirmThroughTheRelay(t *testing.T) {
 	require.Equal(t, "Phone", h.g.app().devices()[0].Name)
 	h.stop()
 }
+
+// While the core is silent about one device, the others go on. A revoke that it never took is made after a restart,
+// and the device does not get in before that.
+func TestRevokeWithASilentCore(t *testing.T) {
+	h := newLiveHost(t)
+	var silent atomic.Bool
+	asked := make(chan struct{}, 16)
+	h.fault = func(p contract.AdmissionParams, ask func() (contract.AdmissionResult, error)) (contract.AdmissionResult, error) {
+		if silent.Load() && p.Device != nil {
+			asked <- struct{}{}
+			time.Sleep(pairWait)
+			return contract.AdmissionResult{}, context.DeadlineExceeded
+		}
+		return ask()
+	}
+	h.start()
+	gone, other := newPhone("gone"), newPhone("other")
+	for _, p := range []*phone{gone, other} {
+		require.Equal(t, 200, p.pair(t, h.direct(), h.link("remote.invite")))
+	}
+	silent.Store(true)
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.run("remote.revoke", map[string]string{"device": "gone"})
+		done <- err
+	}()
+	<-asked
+	_, status := other.signIn(t, h.direct(), "")
+	require.Equal(t, 200, status)
+	select {
+	case <-done:
+		t.Fatal("the other device waited for the answer about the first one")
+	default:
+	}
+	require.ErrorIs(t, <-done, errUnsettled)
+	h.stop()
+	h.start()
+	_, status = gone.signIn(t, h.direct(), "")
+	require.Equal(t, 401, status)
+	_, err := h.run("remote.tunnel-rotate", nil)
+	require.ErrorIs(t, err, errChanging)
+	silent.Store(false)
+	testutil.Eventually(t, func() bool { return !h.g.app().srv.changing() }, 3*pairWait)
+	h.stop()
+	h.start()
+	require.Len(t, h.g.app().devices(), 1)
+	_, status = other.signIn(t, h.direct(), "")
+	require.Equal(t, 200, status)
+}

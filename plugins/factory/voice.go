@@ -101,7 +101,18 @@ func (a *app) markWords(text string) string {
 	return text
 }
 
-func (a *app) askWords(ask string) string {
+// cardAsk is the question of the card. A card taken by hand names who took it; a record from before HandBy keeps the old words.
+func (a *app) cardAsk(ws string, c Card) string {
+	if c.Ask != askByHand || c.HandBy == "" || c.HandBy == a.myAddress() {
+		return c.Ask
+	}
+	return a.whoDid(ws, c.HandBy) + " took this card by hand and moves it when it is done."
+}
+
+func (a *app) askWords(ws string, c Card, ask string) string {
+	if ask == askByHand && c.HandBy != "" {
+		return a.cardAsk(ws, c)
+	}
 	if a.forOther() && lowerFirst(ask) == askToStart {
 		return a.voice("", "%s starts the work on this card")
 	}

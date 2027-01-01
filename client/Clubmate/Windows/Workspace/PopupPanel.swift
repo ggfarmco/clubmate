@@ -228,7 +228,8 @@ struct PopupContent: View {
             buttons.append(SDUINode(type: "button", id: PopupAction.resetZoom.rawValue, props: ["label": .string("\(Int((zoom.scale * 100).rounded()))%"), "variant": .string("ghost")]))
         }
         if paged { buttons.append(Self.button(.find, label: "Find", icon: "magnifyingglass", shortcut: "cmd+f")) }
-        if !poppedOut { buttons.append(Self.button(.popOut, label: "Pop out", icon: "rectangle.portrait.on.rectangle.portrait", shortcut: Self.popOutKey)) }
+        // A page that only says that the document is gone needs no window.
+        if !poppedOut, session.popupTree(slot)?.type != "empty" { buttons.append(Self.button(.popOut, label: "Pop out", icon: "rectangle.portrait.on.rectangle.portrait", shortcut: Self.popOutKey)) }
         buttons.append(Self.button(.close, label: "Close", icon: "xmark", shortcut: nil))
         return buttons
     }
@@ -273,6 +274,8 @@ private struct DocPane: View {
 
     private static let back = "docs/back"
 
+    private var showsPaths: Bool { app.hosts.host(screens.key)?.showsPaths == true }
+
     var body: some View {
         let steps = screens.steps("docs")
         let settings = app.settings
@@ -283,7 +286,7 @@ private struct DocPane: View {
             return true
         }) {
             if screens.seat(ScreenSlot.doc).isGone {
-                EmptyNodeView(node: SDUINode(type: "empty", props: ["text": .string("File no longer exists"), "icon": .string("doc.questionmark"), "hint": .string(screens.doc?.params["path"] ?? "")]))
+                EmptyNodeView(node: SDUINode(type: "empty", props: ["text": .string("File no longer exists"), "icon": .string("doc.questionmark"), "hint": .string(showsPaths ? screens.doc?.params["path"] ?? "" : "")]))
             } else {
                 EmptyNodeView(text: "")
             }

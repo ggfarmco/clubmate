@@ -18,7 +18,7 @@ struct SessionStartForm: View {
     @State private var choosing = false
     @State private var uploading = false
     @State private var upload: Task<Void, Never>?
-    @State private var failure: String?
+    @State private var failures = AttachmentFailures()
     @State private var changed = false
     @State private var visibleHeight: CGFloat = 0
     @State private var titleHeight: CGFloat = 0
@@ -92,7 +92,7 @@ struct SessionStartForm: View {
                 if let note = selection.selected(in: agents)?["note"]?.stringValue {
                     Text(note).font(.footnote).foregroundStyle(Color.captionInk)
                 }
-                if let failure { Text(failure).font(.footnote).foregroundStyle(Color.dangerInk).accessibilityIdentifier("newSession.failure") }
+                if let failure = failures.text { Text(failure).font(.footnote).foregroundStyle(Color.dangerInk).accessibilityIdentifier("newSession.failure") }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -108,6 +108,7 @@ struct SessionStartForm: View {
             attachments = (try? value?.decode([ComposerAttachment].self)) ?? []
         }
         .onChange(of: attachments) { _, files in
+            failures.keep(files)
             guard let id = node.id, let value = try? JSONValue.encoding(files), value != node.props["draftFiles"] else { return }
             if files.isEmpty && node.props["draftFiles"] == nil { return }
             model.set(ScreenModel.composerFiles(id), value)
@@ -132,34 +133,31 @@ struct SessionStartForm: View {
         focused = true
         guard blocked(selection.place(in: places, folders: folders)) == nil, !sending else { return }
         let start = draft
-        (failure, changed) = (nil, false)
+        (failures, changed) = (AttachmentFailures(), false)
         guard !start.files.isEmpty else { return send(start, parts: []) }
         uploading = true
         upload = Task {
             defer { uploading = false; upload = nil }
             do {
-                let parts = try await parts(start.files)
+                let upload = try await AttachmentUpload.send(start.files) { host.computers[model.ref.workspace.computer]?.line }
                 guard !Task.isCancelled else { return }
-                if draft == start { send(start, parts: parts) } else { changed = true }
-            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+                guard upload.failures.isEmpty else {
+                    failures = upload.failures
+                    // A file that went away meanwhile has no reason to show.
+                    return failures.keep(attachments)
+                }
+                if draft == start { send(start, parts: parts(upload)) } else { changed = true }
+            } catch {}
         }
     }
 
-    private func parts(_ files: [ComposerAttachment]) async throws -> [JSONValue] {
-        var parts: [JSONValue] = []
-        for file in files {
-            guard let line = host.computers[model.ref.workspace.computer]?.line else { throw ChannelError.lost }
-            if case .file(let name, let data) = file {
-                let ref = try await Upload.send(data, on: line)
-                parts.append(.object(["kind": .string("file"), "name": .string(name), "ref": .string(ref)]))
-            } else {
-                for image in file.images {
-                    let ref = try await Upload.send(image, on: line)
-                    parts.append(.object(["kind": .string("image"), "mimeType": .string("image/jpeg"), "ref": .string(ref)]))
-                }
+    private func parts(_ upload: AttachmentUpload) -> [JSONValue] {
+        upload.sent.flatMap { item, refs in
+            refs.map { ref -> JSONValue in
+                guard let name = item.fileName else { return .object(["kind": .string("image"), "mimeType": .string("image/jpeg"), "ref": .string(ref)]) }
+                return .object(["kind": .string("file"), "name": .string(name), "ref": .string(ref)])
             }
         }
-        return parts
     }
 
     private func send(_ start: Draft, parts: [JSONValue]) {

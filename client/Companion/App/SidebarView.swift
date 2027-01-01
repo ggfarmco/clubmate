@@ -20,7 +20,7 @@ struct NeedsYouRow: View {
             .buttonStyle(.plain)
             .opacity(item.offline ? 0.6 : 1)
             .accessibilityIdentifier("need." + item.session.id)
-            .accessibilityHint(item.offline ? "Read-only until the Mac is back" : "")
+            .accessibilityHint(item.offline ? "Read-only until \(item.mac?.name ?? "the computer") is back" : "")
         }
     }
 

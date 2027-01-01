@@ -467,6 +467,7 @@ public final class ComputerConnection: CommandRunner {
     /// The chat node includes the kind. Inbox keys are session/request.
     public func acceptedAnswer(_ target: String, workspace: String) {
         let parts = target.split(separator: "/", maxSplits: 2)
+        if let id = parts.first, QuestionEntry.matches(String(id)) { accepted[workspace, default: []].insert(String(id)) }
         guard parts.count == 3, parts[1] == "elicitation" || parts[1] == "permission" else { return }
         accepted[workspace, default: []].insert(String(parts[0]) + "/" + parts[2])
     }
@@ -478,7 +479,7 @@ public final class ComputerConnection: CommandRunner {
 
     public func word(for row: WaitingRow, workspace: String) -> String {
         if let answer = answers[row.key] { return answer.word }
-        return accepted[workspace]?.contains(row.key) == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
+        return accepted[workspace].map { $0.contains(row.key) || $0.contains(row.session.id) } == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
     }
 
     public func refreshWorkspacesSoon() {

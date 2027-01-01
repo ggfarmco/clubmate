@@ -2,6 +2,18 @@ import SwiftUI
 
 import CompanionKit
 
+extension ComputerConnection {
+    /// The list is a copy from before: the row Offline stands over it.
+    var isCut: Bool { link.state != .online && (showsBanner || state == .online) }
+}
+
+extension View {
+    /// The rows of the last list, while its computer does not answer. They still open.
+    func dimmed(_ connection: ComputerConnection?) -> some View {
+        opacity(connection?.isCut == true ? 0.55 : 1)
+    }
+}
+
 struct OfflineRow: View {
     let connection: ComputerConnection
     @Environment(AppNavigation.self) private var navigation
@@ -10,7 +22,7 @@ struct OfflineRow: View {
 
     var body: some View {
         let status = connection.link
-        if status.state != .online && (connection.showsBanner || connection.state == .online) {
+        if connection.isCut {
             Section {
                 HStack(spacing: 8) {
                     if let lost = Self.lost(status.state) {

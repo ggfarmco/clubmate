@@ -243,14 +243,20 @@ public struct RemoteDevice: Decodable, Sendable, Equatable, Identifiable {
     public let pairedAt: Date
     public let lastSeen: Date?
     public let connected: Bool
+    /// Whose device it is. Empty: the owner's own.
+    public let person: String
+    /// What that person may do here. An older core says neither.
+    public let role: String
 
-    public init(id: String, name: String, model: String, pairedAt: Date, lastSeen: Date?, connected: Bool) {
+    public init(id: String, name: String, model: String, pairedAt: Date, lastSeen: Date?, connected: Bool, person: String = "", role: String = "") {
         self.id = id
         self.name = name
         self.model = model
         self.pairedAt = pairedAt
         self.lastSeen = lastSeen
         self.connected = connected
+        self.person = person
+        self.role = role
     }
 
     public init(from decoder: any Decoder) throws {
@@ -261,10 +267,19 @@ public struct RemoteDevice: Decodable, Sendable, Equatable, Identifiable {
         pairedAt = try container.decode(Date.self, forKey: .pairedAt)
         lastSeen = try container.decodeIfPresent(Date.self, forKey: .lastSeen).flatMap { $0.timeIntervalSinceReferenceDate > 0 ? $0 : nil }
         connected = try container.decodeIfPresent(Bool.self, forKey: .connected) ?? false
+        person = try container.decodeIfPresent(String.self, forKey: .person) ?? ""
+        role = try container.decodeIfPresent(String.self, forKey: .role) ?? ""
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, model, pairedAt, lastSeen, connected
+        case id, name, model, pairedAt, lastSeen, connected, person, role
+    }
+
+    public var owner: String { person.isEmpty ? "You" : person }
+
+    public func access(to computer: String) -> String {
+        let role = person.isEmpty ? "Owner" : role
+        return "Access to \(computer)" + (role.isEmpty ? "" : " · \(role)")
     }
 
     public var title: String {
@@ -547,10 +562,12 @@ public final class RemoteDevicesModel: BusFollower {
         notice = nil
         await act { self.status = try await self.call("remote.verify") }
         await load()
+        // The card of the access says the reason in words.
+        if let access = status?.access, access.state != .ready, error == access.detail { error = nil }
     }
 
     public func reset() async {
-        let ask = Ask(message: "Set up \(macName) as a new computer?", detail: "Every phone and computer that was paired with it must be paired again. Your workspaces and sessions stay here.", action: "Set up as new", destructive: true)
+        let ask = Ask(message: "Set up \(macName) as a new computer?", detail: "Every phone and computer that was paired with it must be paired again. Its name, colour and port start again. Your workspaces and sessions stay here.", action: "Set up as new", destructive: true)
         guard await confirm(ask) else { return }
         close()
         await act { self.status = try await self.call("remote.reset") }

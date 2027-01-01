@@ -58,7 +58,7 @@ struct SettingsNativeFacts {
         state.values[.usedComputers] = String(computers)
         if computers == 0 { state.hidden.insert(.usedComputers) }
         guard model.pairReady, let status = model.status else {
-            state.hidden.formUnion([.allowDevices, .pairDevice, .pairedDevices, .relay, .relayKey])
+            state.hidden.formUnion([.allowDevices, .pairDevice, .pairedDevices, .push, .relay, .relayKey])
             return
         }
         state.values[.allowDevices] = status.enabled ? "On" : "Off"

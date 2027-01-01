@@ -18,6 +18,7 @@ struct NewSessionOptions: View {
     }
 
     @State private var picker: FuzzyPickerModel?
+    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
@@ -35,6 +36,10 @@ struct NewSessionOptions: View {
     private var worktrees: [Row] { rows(places["worktrees"]) }
     private var worktree: Row? { worktrees.first { $0["path"]?.stringValue == root } }
     private var repo: String { worktree?["repo"]?.stringValue ?? root }
+    private func place(_ path: String) -> String {
+        app?.hosts.host(dispatch.workspaceID)?.showsPaths == true ? path : (path as NSString).lastPathComponent
+    }
+
     private var agents: [Row] { rows(node.props["agents"]?.objectValue?[repo]) }
     private var current: Row? { agents.first { $0["agent"]?.stringValue == agent } }
 
@@ -60,7 +65,7 @@ struct NewSessionOptions: View {
             ChipLabel(text: text, arrow: true)
         }
         .buttonStyle(.plain)
-        .help(choices["branch"].map { "New worktree of \($0) in \(root)" } ?? root)
+        .help(choices["branch"].map { "New worktree of \($0) in \(place(root))" } ?? place(root))
         .accessibilityLabel("Worktree: \(text)")
         .popover(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } }), arrowEdge: .bottom) {
             if let picker {
@@ -127,7 +132,7 @@ struct NewSessionOptions: View {
         let known = Set(worktrees.compactMap { $0["path"]?.stringValue })
         return (node.props["folders"]?.arrayValue?.compactMap(\.stringValue) ?? []).filter { !known.contains($0) }.map { path in
             let name = (path as NSString).lastPathComponent
-            return Place(item: PickerItem(id: "folder:" + path, label: name, detail: (path as NSString).abbreviatingWithTildeInPath, checked: chosen(path), section: "Folders"), root: path)
+            return Place(item: PickerItem(id: "folder:" + path, label: name, detail: place(path) == name ? "" : (path as NSString).abbreviatingWithTildeInPath, checked: chosen(path), section: "Folders"), root: path)
         }
     }
 
@@ -137,7 +142,7 @@ struct NewSessionOptions: View {
             guard let path = row["path"]?.stringValue else { return nil }
             let missing = row["missing"]?.boolValue == true
             let section = repos.first { $0["repo"] == row["repo"] }?["label"]?.stringValue ?? "Worktrees"
-            let item = PickerItem(id: "tree:" + path, label: row["label"]?.stringValue ?? path, detail: row["word"]?.stringValue ?? "", checked: chosen(path), section: section, faint: missing)
+            let item = PickerItem(id: "tree:" + path, label: row["label"]?.stringValue ?? place(path), detail: row["word"]?.stringValue ?? "", checked: chosen(path), section: section, faint: missing)
             return Place(item: item, root: path, refusal: missing ? row["reason"]?.stringValue ?? "The folder is gone." : nil)
         }
     }

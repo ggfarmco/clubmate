@@ -7,9 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -217,8 +221,10 @@ func addPart(part, dir string, p contract.BlobPutParams) (int64, error) {
 	if info.Size() != p.Offset {
 		return info.Size(), nil
 	}
-	if p.Offset == 0 && sizeOf(dir)+p.Size > maxBlobsBytes {
-		return 0, fmt.Errorf("%w: too many files wait; send them first or try again tomorrow", ErrRateLimited)
+	if p.Offset == 0 {
+		if err := room(dir, p.Size, time.Now()); err != nil {
+			return 0, err
+		}
 	}
 	n, err := f.Write(p.Data)
 	if err != nil {
@@ -243,15 +249,33 @@ func finishBlob(path, id string) error {
 	return os.Rename(path+partSuffix, path)
 }
 
-func sizeOf(dir string) int64 {
-	var total int64
+// room refuses a file that does not fit beside those of the last 24 hours, and says when enough of them are too old to count.
+func room(dir string, size int64, now time.Time) error {
 	entries, _ := os.ReadDir(dir)
+	var files []fs.FileInfo
+	left := maxBlobsBytes - size
 	for _, e := range entries {
-		if info, err := e.Info(); err == nil {
-			total += info.Size()
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) < blobLife {
+			files = append(files, info)
+			left -= info.Size()
 		}
 	}
-	return total
+	if left >= 0 {
+		return nil
+	}
+	slices.SortFunc(files, func(a, b fs.FileInfo) int { return a.ModTime().Compare(b.ModTime()) })
+	wait := blobLife
+	for _, f := range files {
+		if left += f.Size(); left >= 0 {
+			wait -= now.Sub(f.ModTime())
+			break
+		}
+	}
+	hours := "1 hour"
+	if n := int(math.Ceil(wait.Hours())); n > 1 {
+		hours = strconv.Itoa(n) + " hours"
+	}
+	return fmt.Errorf("%w: %d MiB of attachments in 24 hours is the limit. Try again in about %s.", ErrRateLimited, maxBlobsBytes>>20, hours)
 }
 
 func (s *Server) tidyBlobsLocked(root string) {

@@ -197,6 +197,12 @@ func (s *server) line(w http.ResponseWriter, r *http.Request) {
 	path := streamPath(r)
 	st, ok := s.hub.openLine(d, path, func() bool { return s.admitted() && s.devices.valid(d) })
 	if !ok {
+		// The machine key can change between prove and here. The pairing then goes on, so the device only tries again.
+		if cur, known := s.devices.byToken(token); !s.admitted() || known && cur.same(d) {
+			logEvent("line", "device", logID(d.ID), "err", codeRekey)
+			writeError(w, http.StatusServiceUnavailable, codeFailed, "the key of this computer changed: try again")
+			return
+		}
 		logEvent("line", "device", logID(d.ID), "err", closeRevoked)
 		refuseToken(w)
 		return

@@ -109,7 +109,8 @@ extension AppNavigation {
 
     func canCreate(_ model: CompanionModel) -> Bool {
         guard [.agents, .factory, .backlog].contains(tab), let computer, let connection = model.connection(computer) else { return false }
-        return connection.canWrite && workspace(for: connection) != nil
+        let command = [.agents: AgentCommand.new, .factory: AgentCommand.new, .backlog: BacklogCommand.add][tab]
+        return connection.canWrite && workspace(for: connection) != nil && command.map(PluginContext(model: model, connection: connection, navigation: self).offers) != false
     }
 
     func create(_ model: CompanionModel) {

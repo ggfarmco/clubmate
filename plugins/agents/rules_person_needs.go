@@ -44,7 +44,7 @@ func (p askPlace) words() string {
 		number = "#" + strconv.Itoa(p.Card.Number)
 	}
 	if p.Doc != "" {
-		doc = strings.TrimSuffix(filepath.Base(p.Doc), filepath.Ext(p.Doc))
+		doc = strings.TrimSuffix(factoryapi.KeptName(p.Doc), filepath.Ext(p.Doc))
 	}
 	return strings.Join(nonEmpty(p.Card.BoardTitle, number, p.Session, doc), placeSeparator)
 }

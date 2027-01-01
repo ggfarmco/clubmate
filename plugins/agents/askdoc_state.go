@@ -71,6 +71,9 @@ func (s *session) applyAskDoc(e envelope) {
 	if !s.askDocs.Add(p, e.TS, e.Turn) {
 		return
 	}
+	if _, d := s.askDocs.Find(p.Request); d != nil {
+		d.Agent = agentLabel(s.rec.Agent)
+	}
 	s.upsert(entryAskDoc, p.Request, e.Turn).AskDoc = &askDocEntry{Request: p.Request}
 	s.syncAskDocs()
 	s.rec.awaitDoc(s.waitingPress())
@@ -173,7 +176,7 @@ func (s *session) askWait() *agentsapi.AskWait {
 	if en == nil || s.rec.AskPress == nil {
 		return nil
 	}
-	w := &agentsapi.AskWait{Request: en.ID, Questions: p.Questions, Answered: len(p.Picks), Since: p.At, Words: askWaitWords(*p)}
+	w := &agentsapi.AskWait{Request: en.ID, Questions: p.Questions, Answered: len(p.Picks), Since: p.At, Words: askWaitWords(*p, agentLabel(s.rec.Agent))}
 	switch {
 	case s.rec.askNoDoc():
 		w.State = agentsapi.AskWaitNone

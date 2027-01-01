@@ -252,6 +252,7 @@ func (b *boot) restore(rec record) {
 	}
 	if text, ok := goesOn(rec, was, asks, loaded); ok {
 		b.cut[s] = text
+		cutTurn{s: s}.check(loaded.cut)
 	}
 }
 

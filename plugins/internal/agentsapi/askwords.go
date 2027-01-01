@@ -17,12 +17,13 @@ const (
 	AskChange   = "change"
 
 	AskInDoc             = "Ask in a doc"
-	AskInDocHelp         = "Claude asks these {n} again in a doc, with the diff and the numbers."
-	AskInDocHelpOne      = "Claude asks this again in a doc, with the diff and the numbers."
+	AskInDocHelp         = "{agent} asks these {n} again in a doc, with the diff and the numbers."
+	AskInDocHelpOne      = "{agent} asks this again in a doc, with the diff and the numbers."
 	AskInDocAnswered     = "Your answer to {title} goes with it"
 	AskInDocAnsweredMany = "Your answers to {title} go with it"
 
 	AskCountToken = "{n}"
+	AskAgentToken = "{agent}"
 
 	// AskSeveral is the message of a card with several questions. The card leaves it out when each question has its own text.
 	AskSeveral = "Please answer the following questions."
@@ -35,14 +36,19 @@ type AskDocWords struct {
 	HelpMany     string
 }
 
-func AskDocButtonWords(questions int) AskDocWords {
+// InAgentName puts the name of the agent of the session in a text of a question or of an ask doc.
+func InAgentName(text, agent string) string {
+	return strings.ReplaceAll(text, AskAgentToken, agent)
+}
+
+func AskDocWordsOf(agent string, questions int) AskDocWords {
 	help := AskInDocHelp
 	if questions == 1 {
 		help = AskInDocHelpOne
 	}
 	return AskDocWords{
 		Label:        AskInDoc,
-		Help:         strings.ReplaceAll(help, AskCountToken, strconv.Itoa(questions)),
+		Help:         strings.ReplaceAll(InAgentName(help, agent), AskCountToken, strconv.Itoa(questions)),
 		HelpAnswered: AskInDocAnswered,
 		HelpMany:     AskInDocAnsweredMany,
 	}

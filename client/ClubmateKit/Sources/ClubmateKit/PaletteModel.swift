@@ -31,13 +31,16 @@ public struct PaletteContext: Sendable {
     public var recents: RecentThings
     public var onScreen: Set<String>
     public var kinds: Set<PaletteKind>
+    /// The person may search the sessions of this workspace.
+    public var searches: Bool
 
-    public init(commands: [PaletteEntry], lastCommands: [String] = [], recents: RecentThings = RecentThings(), onScreen: Set<String> = [], kinds: Set<PaletteKind>) {
+    public init(commands: [PaletteEntry], lastCommands: [String] = [], recents: RecentThings = RecentThings(), onScreen: Set<String> = [], kinds: Set<PaletteKind>, searches: Bool = false) {
         self.commands = commands
         self.lastCommands = lastCommands
         self.recents = recents
         self.onScreen = onScreen
         self.kinds = kinds
+        self.searches = searches
     }
 }
 
@@ -214,7 +217,7 @@ public final class PaletteModel {
             let stays = fresh ? [] : kept(query)
             let ids = Set(stays.map(\.id))
             hits = Array((stays + ranked.filter { !ids.contains($0.id) }).prefix(PaletteRank.rows))
-            search = true
+            search = context.searches
             if hits.isEmpty, !awaits { note = "Nothing with this name" }
         }
         let before = rows.firstIndex { $0.id == selection }

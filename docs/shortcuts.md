@@ -20,7 +20,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | Keys | Action | Where defined |
 |---|---|---|
 | ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, a terminal: the worktree where it works), else in home; the same from the Factory, in home, where the agent adds the card and the + of the screen title opens the New card sheet. In a workspace of another computer it opens the New Session form. Offline, the cached New Session form takes the first message and queues it with the session. On the Wiki and Backlog screens, in the tree and on the page, what the + of the screen makes (a new wiki page (only in a workspace of this Mac), the New task sheet); while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals, as the ＋ of its list) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
-| ⌥⌘N | Quick Session: one field over any screen, also over a terminal; the whole text becomes the first message of a new session (`docs/capture.md`). Again closes it, and gives the keys back when they are elsewhere. It opens also while the core starts and with the Capture plugin off. A menu key | `ClubmateApp.swift`, `Windows/Workspace/QuickFieldView.swift` |
+| ⌥⌘N | Quick Session: one field over any screen, also over a terminal; the whole text becomes the first message of a new session (`docs/capture.md`). Without the right to start a session in a workspace of another computer it only says why. Again closes it, and gives the keys back when they are elsewhere. It opens also while the core starts and with the Capture plugin off. A menu key | `ClubmateApp.swift`, `Windows/Workspace/QuickFieldView.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
 | ⌘O | Open Folder | `ClubmateApp.swift` |
 | ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder) | `ClubmateApp.swift` |
@@ -146,7 +146,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | P | Pause or resume the gate open in Agents | agents |
 | E | Edit the gate open in Agents: which landings it holds (Into) or, for a Done gate, which sessions (Sessions) and what they wrote (Wrote), the graph that decides, its rounds and whether it is paused | agents |
 | ⌘⌫ | Delete the gate open in Agents (confirmed; its verdict history goes too) | agents |
-| ⌥1 / ⌥2 | An agent asks to hand its session off to another agent: Hand off / Don’t hand off (the owner only) | agents |
+| ⌥1 / ⌥2 | An agent asks to hand its session off to another agent: Hand off / Don’t hand off (the owner only; only while no permission or question is docked above it, which has these keys then) | agents |
 | ⌥1 / ⌥2 / ⌥3 | A graph step waiting for approval: Allow once / Always allow (asks first; only when the step's command can be a rule) / Reject | agents |
 | ⌥R | Open review: the land review of this landing. On a lander's page (second header line while its landing is gated) the latest round's reviewer; on a land gate's page the reviewer of the live card or of the selected verdict | agents |
 | ⌘[ | Back from a reviewer's page to where it was opened from (the lander, or the land gate's page) | agents |
@@ -168,7 +168,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | C | Show the cards attached to the wiki page; again (Back to page) shows the page; nothing on a page with no cards | wiki |
 | ⌘Y | Show the wiki page's history; again (Back to page) shows the page | wiki |
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
-| @ | In the empty Attachments field: pick a file to attach | backlog |
+| @ | In the empty Attachments field: pick a file to attach. In a workspace of another computer @ is a letter | backlog |
 | ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the dashed "Context" or "Transcript" chip at the end of the composer's chip row while it has chips, and "Transcript" while the detail shows and there are no chips, with the key in its tooltip; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
 | ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone; also from the prompt | agents, `plugins/agents/result_view.go`, `SDUI/Agents/TranscriptView.swift` |
 | ⌥⌘I | Show the session's time and tokens (the session's menu and the popover of its context ring print it); ⌘[ goes back to the session | agents |
@@ -658,7 +658,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⎋ | On the copy that Change answers opened: Cancel, nothing is sent (the answer bar's "Cancel ⎋" and the page itself); on the iPhone Cancel is also in ••• (`AskDocViews.swift`) |
 | ⌥1 ⌥2 ⌥3 | On a graph run's screen, a step waiting for approval: ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (only when the step's command can be a rule), ⌥3 Reject |
 | ⌘↩ | On a graph run's screen held at a round cap: Continue (Session menu) |
-| ⌘F | On an open wiki or doc page: the system find bar (WebKit's find interaction; also Find in Page in the page's •••) |
+| ⌘F | On an open wiki or doc page: the system find bar (WebKit's find interaction; also Find in Page in the page's •••). It works also when nothing on the page has the focus: right after a launch, a link, Back or the close of the bar. A sheet over the page keeps it off |
 | ⌥↩, Esc | In the voice panel's confirmation of a dangerous action (any screen): Yes, No. ⌥↩ is ignored for the first 0.6 s, like a tap on Yes |
 | Esc | In the voice panel while an utterance waits its 1 s before going to the assistant (any screen): Cancel |
 | ⇧⌘F | Focus the current tab's search field: Agents, Factory, Backlog or Wiki (on the iPhone layout it pops to the tab root first); off on More (Edit menu, Search) |
@@ -689,7 +689,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃⌘J, ⌃⇧⌘J | Next or previous request in this workspace’s Needs you list, oldest first (Go menu) |
 | ⌥⌘J | iPad: Answer What Needs You, the [decision flow](#decision-flow-the-page-of-j) of the workspace with the same keys (Go menu); absent with a Mac that has no flow |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
-| ⌘N | New Session on Agents and Factory (the + of the Factory is New Card), New Task on Backlog; nothing on Wiki and More (File menu) |
+| ⌘N | New Session on Agents and Factory (the + of the Factory is New Card), New Task on Backlog; nothing on Wiki and More (File menu). Off for a person who may not start a session or add a task |
 | ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone (Session menu, Show Transcript / Hide Transcript; `SessionKeys.swift`) |
 | ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`); a docked card hides the bar, so a question card's ⌥Q never meets it |
 | ⌥Q | A session with a question card: fold the card to one line and back (`ElicitationCard` in `QuestionViews.swift`) |

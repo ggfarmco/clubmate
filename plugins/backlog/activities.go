@@ -26,22 +26,25 @@ func listActivityID(status string) string {
 	return contract.ActivityID(sectionID, listLocal+status)
 }
 
+// taskActivities starts with the lists and goes on by status, since a long backlog keeps only the start of what it publishes.
 func taskActivities(tasks []Task) []contract.Activity {
 	out := make([]contract.Activity, 0, len(tasks)+len(activityStatuses))
-	for _, t := range tasks {
-		if t.Status == statusDone || t.Status == statusWontDo {
-			continue
-		}
-		out = append(out, contract.Activity{
-			ID: taskActivityID(t.ID), Kind: contract.ActivityPage, Title: t.Title, Glyph: statusIcons[t.Status],
-			State: contract.StateDone, Word: taskWord,
-		})
-	}
 	for _, s := range activityStatuses {
 		out = append(out, contract.Activity{
 			ID: listActivityID(s), Kind: contract.ActivityPage, Title: statusLabels[s], Glyph: listGlyph,
 			State: contract.StateDone, Word: listWord,
 		})
+	}
+	for _, s := range activityStatuses {
+		for _, t := range tasks {
+			if t.Status != s || closed(s) {
+				continue
+			}
+			out = append(out, contract.Activity{
+				ID: taskActivityID(t.ID), Kind: contract.ActivityPage, Title: t.Title, Glyph: statusIcons[s],
+				State: contract.StateDone, Word: taskWord,
+			})
+		}
 	}
 	return out
 }

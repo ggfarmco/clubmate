@@ -20,10 +20,10 @@ struct WorkspaceCapsule: View {
         let now = Date()
         Menu {
             ControlGroup {
-                Button("Mac Details", systemImage: "info.circle") {
+                Button("\(context.connection.computer.titleWord) Details", systemImage: "info.circle") {
                     navigation.push(.macDetails(computer: context.connection.computer.id))
                 }
-                Button("Pair a Mac", systemImage: "qrcode.viewfinder") { navigation.showingAddComputer = true }
+                Button("Pair a Computer", systemImage: "qrcode.viewfinder") { navigation.showingAddComputer = true }
             }
             if !model.joining.waits.isEmpty {
                 Section("Waiting") {
@@ -36,14 +36,14 @@ struct WorkspaceCapsule: View {
                 }
             }
             if otherMacs.count > 0 {
-                Section("Other Macs") {
+                Section("Other Computers") {
                     ForEach(Array(otherMacs.enumerated()), id: \.element.computer.id) { index, connection in
                         if index > 0 {
                             Divider()
                         }
                         Menu {
                             workspaceRows(connection, now: now)
-                            Button("Mac Details", systemImage: "info.circle") {
+                            Button("\(connection.computer.titleWord) Details", systemImage: "info.circle") {
                                 navigation.push(.macDetails(computer: connection.computer.id))
                             }
                         } label: {
@@ -103,7 +103,13 @@ struct WorkspaceCapsule: View {
         }
     }
 
+    /// A computer that no longer takes this device: its old counts say nothing about now.
+    private func lost(_ connection: ComputerConnection) -> String? {
+        connection.state == .unauthorized ? connection.link.shortPresence : nil
+    }
+
     private func macSubtitle(_ connection: ComputerConnection, now: Date) -> String? {
+        if let lost = lost(connection) { return lost }
         let total = WorkspaceSummary.of(connection.workspaces) {
             context.model.waitingCount(computer: connection.computer.id, workspace: $0.id)
         }
@@ -126,7 +132,7 @@ struct WorkspaceCapsule: View {
             context.navigation.switchWorkspace(computer: key.computer, workspace: key.workspace)
         }) {
             Label(WorkspaceSummary.rowName(workspace.name), systemImage: state.glyph(home: workspace.home == true))
-            if let subtitle = state.subtitle(now: now, asOf: connection.lastSeen, offline: connection.isOffline) {
+            if let subtitle = lost(connection) ?? state.subtitle(now: now, asOf: connection.lastSeen, offline: connection.isOffline) {
                 Text(subtitle)
             }
         }

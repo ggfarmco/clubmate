@@ -43,7 +43,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| **No Mac paired**: "Pair a Mac", "On your Mac, choose Clubmate › Pair iPhone or iPad, then scan the code.", "Works over Tailscale, or through the relay without it." | whole screen |
+| **No computer paired**: "Pair a Computer", "On your computer, choose Clubmate › Pair iPhone or iPad, then scan the code.", "Works over Tailscale, or through the relay without it." | whole screen |
 | "Scan code" (opens AddComputerView) | welcome |
 | "‹workspace› · Waiting for ‹name›" for each request to join; opens its page | welcome |
 | "Try demo", when the build has it | welcome |
@@ -79,9 +79,9 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Row: icon of the state (needs you, failed, running, idle); under the name "‹n› waiting · ‹n› failed · ‹n› running" or "idle · ‹age›" | menu |
 | **Mac offline**: the same line starts with "as of ‹time›" | menu |
 | A long name is cut at 18 characters | menu |
-| "Other Macs": a submenu for each with its workspaces and "Mac Details"; also its last workspace as one row | menu |
+| "Other Computers": a submenu for each with its workspaces and "Mac Details" or "Server Details"; also its last workspace as one row | menu |
 | "Waiting": a row "‹workspace›", "Waiting for ‹name›" for each request to join; opens its page | menu |
-| "Mac Details", "Pair a Mac" | menu |
+| "Mac Details" or "Server Details", "Pair a Computer" | menu |
 
 ## Pages and going back
 
@@ -238,3 +238,7 @@ The phone keeps each stack entry as a route, its parameters, the origin and the 
 | Request page open or closed | agents plugin, slot `agents.decide` |
 
 On the phone only: tab, pages of each tab, list column, known tabs, last workspace of each Mac, folds, the queue, saved lists, unsent text, copies of the read and the loaded screens, drafts of forms, which requests opened by themselves, the paired Macs (keys in the Keychain).
+
+- After pairing the first workspace is one where something waits, then the last active one, then Home. The same choice is made once when the kept workspace is gone; work in other workspaces never moves the person.
+- More, when its sections were never loaded and the computer does not answer: the Offline row over People and This Mac, and nothing drawn over the rows.
+- A back button names the page that it opens: over a page of a card, the card. A long title of a card or a task gives its number (`#4`), not the start of the title.

@@ -12,20 +12,26 @@ const goneText = "File no longer exists"
 
 type docView struct {
 	path   string
+	name   string
 	anchor string
 	kind   string
 	html   string
 	gone   bool
 	// asks offers to put a question about this document to a person.
 	asks bool
+	// guest hides the paths of the owner's computer.
+	guest bool
 }
 
 func (v docView) tree() sdui.Node {
 	copyPath := sdui.WithOverflow(sdui.WithCopy(sdui.Button("copyPath", "Copy path", "doc.on.doc"), v.path))
 	copyPath.When = &sdui.When{Input: "touch"}
-	header := sdui.Header(filepath.Base(v.path), sdui.HeaderProps{}, copyPath)
+	header, hint := sdui.Header(v.name, sdui.HeaderProps{}, copyPath), v.path
+	if v.guest {
+		header, hint = sdui.Header(v.name, sdui.HeaderProps{}), ""
+	}
 	if v.gone {
-		return sdui.VStack(header, sdui.EmptyState(goneText, sdui.EmptyProps{Icon: "doc.questionmark", Hint: v.path}))
+		return sdui.VStack(header, sdui.EmptyState(goneText, sdui.EmptyProps{Icon: "doc.questionmark", Hint: hint}))
 	}
 	rev := int(crc32.ChecksumIEEE([]byte(v.html)) & 0x7fffffff)
 	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind})

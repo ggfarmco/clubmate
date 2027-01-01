@@ -178,6 +178,10 @@ type turnsListParams struct {
 	ItemsView string `json:"itemsView"`
 }
 
+type turnsList struct {
+	Data []turn `json:"data"`
+}
+
 type userInput struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`

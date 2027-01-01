@@ -519,6 +519,7 @@ func (h handovers) resume(ctx context.Context, cut map[*session]string) {
 		}
 		left = append(left, &handover{app: h.app, old: s})
 		delete(cut, s)
+		cutTurn{s: s}.drop()
 		if next := h.app.session(rec.HandoffTo); next != nil {
 			if _, ok := cut[next]; !ok {
 				cut[next] = ""

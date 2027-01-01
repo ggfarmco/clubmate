@@ -150,6 +150,10 @@ type Usage interface{ Usage() }
 // LimitReader is an agent whose Conn is a harness.QuotaReader, also in a process with no session.
 type LimitReader interface{ LimitReader() }
 
+// PromptKeeper is an agent whose Conn is a harness.PromptFinder, also in a process with no session. PromptLost says that an error means
+// that the thread is gone, and its prompts with it.
+type PromptKeeper interface{ PromptLost(err error) bool }
+
 type BackgroundTasks interface{ BackgroundTasks() }
 
 type SteerHold interface{ SteerHold() }

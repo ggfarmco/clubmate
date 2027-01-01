@@ -121,7 +121,7 @@ type enumOption struct {
 
 func (p *agentProc) Ask(ctx context.Context, thread string, q harness.Question) harness.Answer {
 	params := q.Params()
-	if _, err := parseElicitation(params); err != nil {
+	if _, err := parseElicitation(params, ""); err != nil {
 		return harness.Answer{Action: harness.AnswerCancel}
 	}
 	p.mu.Lock()
@@ -190,7 +190,7 @@ func (a *app) elicitationCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 }
 
 func (s *session) requestElicitation(ctx context.Context, request string, params json.RawMessage) harness.Answer {
-	if el, err := parseElicitation(params); err == nil && el.Mode == harness.QuestionForm {
+	if el, err := parseElicitation(params, agentLabel(s.snapshot().Agent)); err == nil && el.Mode == harness.QuestionForm {
 		if s.bounceCard() {
 			if s.bounced != nil {
 				s.bounced()
@@ -358,22 +358,22 @@ func (s *session) applyElicitation(e envelope) {
 	if json.Unmarshal(e.Payload, &p) != nil {
 		return
 	}
-	el, err := replayedElicitation(p.Params)
+	el, err := replayedElicitation(p.Params, agentLabel(s.rec.Agent))
 	if err != nil {
 		return
 	}
 	s.upsert(entryElicitation, p.ID, e.Turn).Elicitation = el
 }
 
-func replayedElicitation(params json.RawMessage) (*elicitation, error) {
+func replayedElicitation(params json.RawMessage, agent string) (*elicitation, error) {
 	var req harness.Question
 	if err := json.Unmarshal(params, &req); err != nil {
 		return nil, err
 	}
 	if req.Mode != removedQuizMode {
-		return parseElicitation(params)
+		return parseElicitation(params, agent)
 	}
-	return &elicitation{Mode: harness.QuestionForm, Message: req.Message, Labels: sentLabels()}, nil
+	return &elicitation{Mode: harness.QuestionForm, Message: req.Message, Labels: sentLabels(agent)}, nil
 }
 
 func (s *session) applyElicitationAnswer(e envelope) {
@@ -399,7 +399,7 @@ func (s *session) applyElicitationComplete(e envelope) {
 	}
 }
 
-func parseElicitation(params json.RawMessage) (*elicitation, error) {
+func parseElicitation(params json.RawMessage, agent string) (*elicitation, error) {
 	var req harness.Question
 	if err := json.Unmarshal(params, &req); err != nil {
 		return nil, err
@@ -421,8 +421,8 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 		if err != nil {
 			return nil, err
 		}
-		el.Fields, el.NeedsAnswer, el.Labels = fields, needsAnswer(fields), sentLabels()
-		el.AskDoc = askDocActionOf(el)
+		el.Fields, el.NeedsAnswer, el.Labels = fields, needsAnswer(fields), sentLabels(agent)
+		el.AskDoc = askDocActionOf(el, agent)
 		return el, nil
 	}
 	return nil, fmt.Errorf("%w: mode %q", errUnsupportedForm, req.Mode)

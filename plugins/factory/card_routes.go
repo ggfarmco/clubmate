@@ -282,8 +282,18 @@ const touchPrefix = "touch/"
 
 var errFormChanged = errors.New("The card has changed. Reopen the form before saving.")
 
+// gateWords are the title and the refusal of a press on a gate. The label of the button wins over the title.
+var gateWords = map[string][2]string{
+	actionApprove:  {"Approve", "approve this gate"},
+	actionSendBack: {"Send back", "send this card back"},
+	actionAsk:      {"Ask", "ask about this gate"},
+}
+
 func withSeen(n sdui.Node, action, seen string) sdui.Node {
-	event := sdui.Event(action)
+	event := titledEvent(action, gateWords[action][0], gateWords[action][1])
+	if label, _ := n.Props["label"].(string); label != "" {
+		event.Title = label
+	}
 	event.Value = map[string]any{"seen": seen}
 	event.Offline = sdui.OfflineRefuse
 	on := sdui.OnTap
@@ -351,7 +361,7 @@ func cardNodesFor(n sdui.Node, touch bool, seen string) sdui.Node {
 		}
 	}
 	if action == actionPost {
-		event := sdui.Event(actionPost)
+		event := titledEvent(actionPost, "Post to thread", "post to the thread")
 		event.Offline = sdui.OfflineQueue
 		on := sdui.OnSubmit
 		if n.Type == "button" {

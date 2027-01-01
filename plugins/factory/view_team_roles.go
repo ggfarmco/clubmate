@@ -2,11 +2,13 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 )
@@ -54,7 +56,7 @@ func (a *app) roleCards(ws string, b Board, r Role) roleCards {
 			out.held[cl.Agent] = append(out.held[cl.Agent], c)
 		case c.State == stateAsksYou && isHuman(r.Filler):
 			out.held[r.Filler] = append(out.held[r.Filler], c)
-		case c.State == stateWaitsForApproval && isPerson(r.Filler) && a.turnOf(ws, c) == r.Filler:
+		case c.State == stateWaitsForApproval && isHuman(r.Filler) && sameHuman(a.turnOf(ws, c), r.Filler):
 			out.held[r.Filler] = append(out.held[r.Filler], c)
 		}
 	}
@@ -178,6 +180,9 @@ func (a *app) teamRows(ws string, b Board, page string) []sdui.Item {
 			now = sdui.ItemCell{Text: gone, Tone: toneWarning}
 		} else if isPerson(workers[0]) {
 			who = joinRow(who, strings.TrimSpace(a.handleOf(ws, workers[0])))
+			if note := a.goneNote(ws, b, workers[0]); note != "" {
+				who, tone = joinRow(who, note), toneWarning
+			}
 			if a.liveHuman(ws, b.ID, workers[0]) == userLocal && len(roleSteps(b, r)) > 0 && len(words) == 0 {
 				now = sdui.ItemCell{Text: "No access, cards wait for " + a.whoName(ws, userLocal), Tone: toneWarning}
 			}
@@ -261,6 +266,9 @@ func (a *app) roleLine(ws string, b Board, r Role) (text, tone string) {
 	case len(who) == 0:
 		return line + "Nobody has this role yet, so its cards wait.", toneWarning
 	case isPerson(who[0]) && a.liveHuman(ws, b.ID, who[0]) == userLocal:
+		if a.goneNote(ws, b, who[0]) != "" {
+			return line + upperFirst(a.whoName(ws, who[0])) + " has no access here any more, so its cards wait for " + a.whoName(ws, userLocal) + ".", toneWarning
+		}
 		return line + upperFirst(a.whoName(ws, who[0])) + " can't act on this board now, so its cards wait for " + a.whoName(ws, userLocal) + ".", toneWarning
 	case isHuman(who[0]):
 		if final, ok := finalStep(b); ok && final.Role == r.ID && final.Gate.Decider != "" && isPerson(who[0]) && a.forGate(ws, b, final).whom() != a.asFor(ws, who[0]).whom() {
@@ -332,7 +340,7 @@ func (a *app) roleSide(ws string, b Board, r Role) []sdui.Item {
 		} else if isHuman(addr) {
 			row.Icon, row.Excerpt = iconUser, joinRow(strings.TrimSpace(a.handleOf(ws, addr)), a.asFor(ws, addr).voice("Cards go to "+nameNeeds, "Cards wait for %s"))
 			if isPerson(addr) && a.liveHuman(ws, b.ID, addr) == userLocal {
-				row.Excerpt, row.ExcerptTone = "No access to act here. Cards wait for "+a.whoName(ws, userLocal), toneWarning
+				row.Excerpt, row.ExcerptTone = cmp.Or(a.goneNote(ws, b, addr), "No access to act here")+". Cards wait for "+a.whoName(ws, userLocal), toneWarning
 			}
 		}
 		out = append(out, row)
@@ -477,4 +485,19 @@ func stepStop(stops []string, cursor string, delta int) string {
 	}
 	i := slices.Index(stops, at) + delta
 	return stops[max(0, min(i, len(stops)-1))]
+}
+
+// goneNote is roleNote for a person whom the owner removed from the workspace, and nothing for everybody else.
+func (a *app) goneNote(ws string, b Board, addr Address) string {
+	if !isPerson(addr) || a.folks == nil {
+		return ""
+	}
+	m, err := a.folks.Named(ws, personOf(addr))
+	if errors.Is(err, pluginsdk.ErrNoPerson) {
+		m.Gone = true
+	}
+	if !m.Gone {
+		return ""
+	}
+	return roleNote(m, b, false)
 }

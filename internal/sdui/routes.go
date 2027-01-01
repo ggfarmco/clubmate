@@ -55,7 +55,7 @@ type ActionDef struct {
 	Offline string   `json:"offline,omitempty"`
 	Secret  bool     `json:"secret,omitempty"`
 
-	// An action with no On acts where its screen is.
+	// An action with no Right or On takes that of its screen: see ScreenRoute.Action.
 	Doing string       `json:"doing,omitempty"`
 	On    *contract.On `json:"on,omitempty"`
 }
@@ -64,6 +64,13 @@ type ScreenRoute struct {
 	ScreenDef
 	Plugin string `json:"plugin"`
 	Scope  string `json:"scope"`
+}
+
+// Action gives an action with the right and the place that it takes from its screen when it names none.
+func (r ScreenRoute) Action(name string) (ActionDef, bool) {
+	act, named := r.Actions[name]
+	act.Right, act.On = cmp.Or(act.Right, r.Right), cmp.Or(act.On, r.On)
+	return act, named
 }
 
 type Routes struct {

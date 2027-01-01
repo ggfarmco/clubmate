@@ -29,7 +29,7 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | Graph trigger: "Open graph" | header | iPhone, iPad; it moves only the Mac |
 | **Trigger page: diagram** | | |
 | Caption "In graph ‹title› — this trigger is one of its edges", "last time · …" or "what it waits for and what it does" | above the diagram | iPhone, iPad |
-| Diagram: event → limits → action → where the runs go | under the caption | drawn on no device; iPhone and iPad show "Drawn on the Mac" |
+| Diagram: event → limits → action → where the runs go | under the caption | drawn on no device; iPhone and iPad show "Drawn on the ‹Mac or server›" |
 | **Trigger page: rows** | | |
 | "When": the event in words and its filters ("status done", "asks a question", "cron job ‹name›", …) | property row | iPhone, iPad |
 | "Limits": "up to N runs a minute"; "runs overlap" when that is on | property row | iPhone, iPad |
@@ -42,7 +42,7 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | **Trigger page: runs** | | |
 | "Runs" and "No runs yet." | in place of the runs | iPhone, iPad |
 | "Runs · N" | runs header | iPhone, iPad |
-| Lanes diagram of the runs | in Runs | drawn on no device; "Drawn on the Mac" |
+| Lanes diagram of the runs | in Runs | drawn on no device; "Drawn on the ‹Mac or server›" |
 | Table When, Event, Status, Result; newest first; equal runs in a row are one line that opens and closes | in Runs | iPhone, iPad |
 | Event words, for example "run now by you", "‹session›'s turn 2 ended · done", "from cron ‹job›" | table | iPhone, iPad |
 | Statuses ok, failed, skipped; results in the words of the Cron page, and the skip reason "emitted by another agent session" | table | iPhone, iPad |
@@ -80,7 +80,7 @@ There are no forms, so there are no drafts.
 
 ## Does nothing or is missing on the phone
 
-- "Drawn on the Mac" is false here: the Mac has no Triggers screen, so nobody can see the diagram and the lanes.
+- "Drawn on the ‹Mac or server›" is false here: the Mac has no Triggers screen, so nobody can see the diagram and the lanes.
 - "Open graph" shows the graph only on the Mac. The phone gets no reply and does not move (`plugins/triggers/main.go:403-417`).
 - The Agent button sends its action with no value and the plugin drops it with no message (`plugins/triggers/main.go:333-336`).
 - "Sort" on the runs table gives an error; "Sort" on the help table does nothing.

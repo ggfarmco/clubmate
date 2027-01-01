@@ -920,9 +920,9 @@
       type: 'button',
       onclick: () => { ctxEl.hidden = true; run(); },
     }, label, key ? kbd(key) : null)));
-    ctxEl.style.left = `${Math.min(x, window.innerWidth - 190)}px`;
-    ctxEl.style.top = `${Math.min(y, window.innerHeight - ctxEl.children.length * 34 - 12)}px`;
     ctxEl.hidden = false;
+    ctxEl.style.left = `${Math.min(x, window.innerWidth - Math.max(ctxEl.offsetWidth, 178) - 12)}px`;
+    ctxEl.style.top = `${Math.max(12, Math.min(y, window.innerHeight - ctxEl.offsetHeight - 12))}px`;
     return true;
   };
 
@@ -965,7 +965,21 @@
     if (contextFor(event.target, event.clientX, event.clientY)) event.preventDefault();
   });
 
+  // Shorter than the long press of the system: it does not start to select text that the page has closed for selection by then.
+  const PRESS = 400;
   let press = null;
+  let holding = 0;
+  // A long press opens this menu, so the system must not select the text under the finger too.
+  const holdText = () => {
+    clearTimeout(holding);
+    document.documentElement.classList.add('held');
+    getSelection().removeAllRanges();
+  };
+  const lift = () => {
+    clearTimeout(holding);
+    if (document.documentElement.classList.contains('held')) holding = setTimeout(() => document.documentElement.classList.remove('held'), 300);
+    setTimeout(() => { press = null; }, 0);
+  };
   doc.addEventListener('touchstart', (event) => {
     if (event.touches.length !== 1 || event.target.closest('textarea')) return;
     const t = event.touches[0];
@@ -974,7 +988,8 @@
     press = { x: t.clientX, y: t.clientY, fired: false };
     press.timer = setTimeout(() => {
       press.fired = contextFor(target, press.x, press.y);
-    }, 500);
+      if (press.fired) holdText();
+    }, PRESS);
   }, { passive: true });
   doc.addEventListener('touchmove', (event) => {
     const t = event.touches[0];
@@ -983,7 +998,15 @@
   doc.addEventListener('touchend', (event) => {
     clearTimeout(press?.timer);
     if (press?.fired) event.preventDefault();
-    setTimeout(() => { press = null; }, 0);
+    lift();
+  });
+  doc.addEventListener('touchcancel', () => {
+    clearTimeout(press?.timer);
+    lift();
+  });
+  document.addEventListener('selectionchange', () => {
+    const s = getSelection();
+    if (document.documentElement.classList.contains('held') && !s.isCollapsed) s.removeAllRanges();
   });
   doc.addEventListener('click', (event) => {
     if (press?.fired) {

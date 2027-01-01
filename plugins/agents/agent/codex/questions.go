@@ -25,6 +25,8 @@ const (
 
 	// What codex-acp makes of the questions of Codex.
 	acpMessage = "Codex needs your input to continue."
+	// acpGoesOn is the message of a question that does not stop the turn.
+	acpGoesOn  = "Codex keeps working while you answer. Your answer continues the conversation."
 	acpNote    = "_note"
 	noneOfThem = "None of the above"
 
@@ -343,7 +345,7 @@ func acpQuestions(q harness.Question) []question {
 	var schema struct {
 		Properties json.RawMessage `json:"properties"`
 	}
-	if q.Mode != harness.QuestionForm || q.Message != acpMessage || json.Unmarshal(q.RequestedSchema, &schema) != nil {
+	if q.Mode != harness.QuestionForm || q.Message != acpMessage && q.Message != acpGoesOn || json.Unmarshal(q.RequestedSchema, &schema) != nil {
 		return nil
 	}
 	var out []question

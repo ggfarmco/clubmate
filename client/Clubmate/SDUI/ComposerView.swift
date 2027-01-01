@@ -654,6 +654,7 @@ struct ComposerNodeView: View {
             dispatch.banner?.show("Wait for the attachments to finish uploading.")
             return
         }
+        dispatch.banner?.clear()
         if let screen, let id = node.id {
             var fields: [String: JSONValue] = ["text": .string(text)]
             if !model.files.isEmpty { fields["attachments"] = .array(model.submittedFiles) }
@@ -781,16 +782,18 @@ struct ComposerNodeView: View {
             let url = URL(fileURLWithPath: path)
             do {
                 let file = try await ComposerUpload.send(url, over: screen.client) {
-                    guard page.draftGeneration == draft else { return }
+                    guard page.draftGeneration == draft, !editor.isDiscarded else { return }
                     dispatch.banner?.show("\(url.lastPathComponent) waits for the connection.")
                 }
-                guard page.draftGeneration == draft else { return }
+                // The message went without this file, or Esc threw the form away with its files.
+                guard page.draftGeneration == draft, !editor.isDiscarded else { return settle(pasted, saved: false, in: editor, node: id, page: page) }
                 page.attach(file, to: editor, node: id)
                 settle(pasted, saved: true, in: editor, node: id, page: page)
             } catch {
-                guard page.draftGeneration == draft else { return }
                 settle(pasted, saved: false, in: editor, node: id, page: page)
-                dispatch.banner?.show("Could not attach \(url.lastPathComponent). \(ComposerUpload.words(error))")
+                guard page.draftGeneration == draft, !editor.isDiscarded else { return }
+                let reason = UploadError.reason(error, lost: "The connection was lost. Attach it again when it is back.")
+                dispatch.banner?.add("Could not attach \(url.lastPathComponent). \(reason)")
             }
         }
     }

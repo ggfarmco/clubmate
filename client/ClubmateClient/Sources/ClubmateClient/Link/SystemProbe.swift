@@ -38,7 +38,7 @@ public struct SystemProbe: NetworkProbe {
         let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
         let queue = DispatchQueue(label: "clubmate.probe")
         let once = Once()
-        return await withCheckedContinuation { continuation in
+        return await withTaskCancellationHandler { await withCheckedContinuation { continuation in
             let finish: @Sendable (ConnectResult) -> Void = { result in
                 guard once.claim() else { return }
                 connection.cancel()
@@ -55,15 +55,17 @@ public struct SystemProbe: NetworkProbe {
                     else { lastError.withLock { $0 = error } }
                 case .failed(let error):
                     finish(Self.result(error))
+                case .cancelled:
+                    finish(.timedOut)
                 default:
                     break
                 }
             }
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout.components.seconds * 1000))) {
+            queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout / .milliseconds(1)))) {
                 finish(lastError.withLock { $0 }.map(Self.result) ?? .timedOut)
             }
-        }
+        } } onCancel: { connection.cancel() }
     }
 
     private static let silent: Set<POSIXErrorCode> = [.ETIMEDOUT, .ENETUNREACH, .EHOSTUNREACH, .EHOSTDOWN, .ENETDOWN]

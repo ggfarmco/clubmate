@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 
+import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
 
@@ -88,10 +89,35 @@ final class WorkspaceSession {
                 fieldShown: { [weak self] in self.map { $0.overlay == .capture || $0.fieldReturn != nil || $0.store?.showsStart == true } ?? false },
                 returned: { [weak self] in self?.returnField(here: $0, reason: $1) },
                 reveal: { [weak self] in self?.revealQuick($0) }
+            ),
+            queue: QuickQueue(
+                refused: { [weak self] in self?.refusedQuick ?? [] },
+                drop: { [weak self] in
+                    guard let screens = self?.screens else { throw CancellationError() }
+                    try await screens.queue.dismiss($0)
+                }
             )
         ),
         voice: voice
     )
+
+    /// The starts from the quick field that this computer refused and the queue still keeps.
+    private var refusedQuick: [QuickRefusal] {
+        guard let screens else { return [] }
+        let computer = screens.status().computer
+        return screens.queue.entries(in: screens.ref).filter { $0.state == .refused }.compactMap { action in
+            QuickRefusal(id: action.id, session: action.object, text: action.typed ?? "", reason: OutboxWords.row(action, computer: computer, online: true, now: Date()).line)
+        }
+    }
+
+    /// The first pass is at launch: a stop of the app can leave a refused text in the queue.
+    private func watchQuick() {
+        Task { [weak self] in
+            for await ids in Observations({ [weak self] in self?.refusedQuick.map(\.id) ?? [] }) where !ids.isEmpty {
+                await self?.capture.prompt.reconcile()
+            }
+        }
+    }
 
     var isLocal: Bool { WorkspaceKey(workspaceID).isLocal }
 
@@ -451,6 +477,7 @@ final class WorkspaceSession {
         if let launchSection { store.show(section: launchSection) }
         self.store = store
         screens?.attach()
+        watchQuick()
         panes.onSlot = { [weak store] slot in store?.rememberFocus(slot) }
         deck.takesKeys = { [weak store] slot in store?.givesKeys(to: slot) ?? true }
         deck.focusSerial = { [weak store] in store?.focusRequest?.serial ?? 0 }
@@ -480,12 +507,19 @@ final class WorkspaceSession {
         isLocal || CommandInvocation.offersNew(target, commands: commands)
     }
 
+    /// False with the reason on the screen.
+    func startsHere(_ target: ShellNew, commands: [Command]) -> Bool {
+        let offers = offersNew(target, commands: commands)
+        if !offers {
+            // A new page opens in the editor of its computer, so no right helps here.
+            banner.show(target == .plugin(RoutedSlots.wiki) ? ClubmateError.onlyHere("New pages").message : "Your access here does not include this. Ask an owner of the workspace.")
+        }
+        return offers
+    }
+
     func new(_ target: ShellNew, commands: [Command]) {
         guard let store else { return }
-        guard offersNew(target, commands: commands) else {
-            // A new page opens in the editor of its computer, so no right helps here.
-            return banner.show(target == .plugin(RoutedSlots.wiki) ? ClubmateError.onlyHere("New pages").message : "Your access here does not include this. Ask an owner of the workspace.")
-        }
+        guard startsHere(target, commands: commands) else { return }
         switch target {
         case .plugin(FactorySection.id): return store.show(FactorySection.newCard(on: store.activity))
         case .plugin(RoutedSlots.wiki): return send("newPage", to: "wiki.sidebar", node: "new")

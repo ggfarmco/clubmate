@@ -103,21 +103,22 @@ func (s *Server) weigh(by contract.Subject, at access.Place) contract.Subject {
 	return by
 }
 
-func (s *Server) placeOf(ctx context.Context, by contract.Subject, at site, on *contract.On) access.Place {
+func (s *Server) placeOf(ctx context.Context, by contract.Subject, at site, on *contract.On) (access.Place, error) {
 	place := access.Place{Workspace: at.workspace, On: on}
 	if at.app {
 		place.Workspace = ""
 	}
 	if by.Person == contract.PersonOwner || on == nil || !on.Named() || !s.seesWorkspace(by.Person, place.Workspace) {
-		return place
+		return place, nil
 	}
-	place.Boards = s.boardsOf(ctx, place.Workspace, on.Kind, at.ids(on.Param))
-	return place
+	var err error
+	place.Boards, err = s.boardsOf(ctx, place.Workspace, on.Kind, at.ids(on.Param))
+	return place, err
 }
 
 // boardsOf asks the Factory about each id on its own: one that it does not know must close the call, also beside known ones.
-// The answer waits on a plugin, so no caller holds a lock.
-func (s *Server) boardsOf(ctx context.Context, workspaceID, kind string, ids []string) []string {
+// The answer waits on a plugin, so no caller holds a lock. No answer is no refusal: the client keeps its page and tries again.
+func (s *Server) boardsOf(ctx context.Context, workspaceID, kind string, ids []string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(withLine(ctx, nil), boardsWait)
 	defer cancel()
 	var boards []string
@@ -126,14 +127,14 @@ func (s *Server) boardsOf(ctx context.Context, workspaceID, kind string, ids []s
 		var got contract.AccessBoardsResult
 		if err := s.pluginCommand(ctx, workspaceID, cmdid.FactoryAccessBoards, contract.AccessBoards{Kind: kind, IDs: []string{id}}, &got); err != nil {
 			s.logger.Warn("ask for the boards of an object", "kind", kind, "err", err)
-			return nil
+			return nil, fmt.Errorf("%w: the plugin that knows the boards did not answer; try again", ErrPluginUnavailable)
 		}
 		if len(got.Boards) == 0 {
-			return nil
+			return nil, nil
 		}
 		boards = append(boards, got.Boards...)
 	}
-	return boards
+	return boards, nil
 }
 
 // mayRun checks a call and gives the subject with its rights at the place: a plugin gets that one.
@@ -163,9 +164,12 @@ func (s *Server) weighCall(ctx context.Context, by contract.Subject, through str
 	if at.workspace != "" && !s.seesWorkspace(by.Person, at.workspace) {
 		return by, noRight(d)
 	}
-	place := s.placeOf(ctx, by, at, d.on)
+	place, err := s.placeOf(ctx, by, at, d.on)
+	if err != nil {
+		return by, err
+	}
 	by = s.weigh(by, place)
-	err := access.Check(by, d.right, needs, place)
+	err = access.Check(by, d.right, needs, place)
 	switch {
 	case errors.Is(err, access.ErrLocal):
 		return by, needsError{computer: s.computer.Get().Name, what: d.what}

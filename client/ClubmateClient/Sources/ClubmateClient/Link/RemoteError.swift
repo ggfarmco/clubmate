@@ -20,8 +20,8 @@ public enum RemoteError: Error, Equatable, Sendable {
         }
     }
 
-    private static let lineLost = "The connection to the Mac was lost."
-    public static let unanswered = "The Mac did not answer. Tap again: it counts once."
+    private static let lineLost = "The connection to the computer was lost."
+    public static let unanswered = "The computer did not answer. Tap again: it counts once."
 
     public static func sendFailure(_ error: any Error) -> String {
         switch error as? RemoteError {
@@ -38,10 +38,10 @@ public enum RemoteError: Error, Equatable, Sendable {
         case .unauthorized: "Access revoked — pair again."
         case .pairingFailed(let message): message.isEmpty ? "Pairing failed. Ask Clubmate for a new code." : message
         case .server(_, let message): message
-        case .http(let status): "The Mac answered with HTTP \(status)."
+        case .http(let status): "The computer answered with HTTP \(status)."
         case .unreachable(let message), .notSent(let message): message
-        case .badResponse: "The Mac sent a response this app doesn't understand."
-        case .hostNotAllowed: "None of this Mac's addresses is on your Tailscale network."
+        case .badResponse: "The computer sent a response this app doesn't understand."
+        case .hostNotAllowed: "None of the computer's addresses is on your Tailscale network."
         case .relayRevoked: RemoteError.relayRevokedMessage
         }
     }

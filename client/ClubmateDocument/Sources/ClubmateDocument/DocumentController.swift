@@ -197,7 +197,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
 
     private func scrolled(_ scrollView: UIScrollView) {
         let top = scrollView.adjustedContentInset.top
-        if !keeping, let lastOffset, let lastTop, top != lastTop, lastOffset > -lastTop + 1, !scrollView.isTracking, !scrollView.isDecelerating, scrollView.contentOffset.y != lastOffset {
+        // Find in Page scrolls to the match itself, and the large title that folds on the way changes the top.
+        let finding = webView.findInteraction?.isFindNavigatorVisible == true
+        if !keeping, !finding, let lastOffset, let lastTop, top != lastTop, lastOffset > -lastTop + 1, !scrollView.isTracking, !scrollView.isDecelerating, scrollView.contentOffset.y != lastOffset {
             keeping = true
             scrollView.contentOffset.y = lastOffset
             keeping = false

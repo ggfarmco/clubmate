@@ -75,9 +75,12 @@ type server struct {
 	pushBudget time.Duration
 	lineWait   time.Duration
 
-	pairMu sync.Mutex
-	// unsettled holds the devices whose last change has no known outcome yet; true means revoke it after that. pairMu guards it.
-	unsettled map[string]bool
+	// changes keeps a change of a device apart from a new machine key. Only the outermost call of a change takes it,
+	// once, and before pairMu; the order goes on with keyMu and mu of the tunnel.
+	changes sync.RWMutex
+	pairMu  sync.Mutex
+	// unsettled holds the devices with a change whose outcome is not known yet. pairMu guards it.
+	unsettled map[string]*busyDevice
 }
 
 type computer struct {

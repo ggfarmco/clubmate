@@ -50,14 +50,14 @@ extension WindowShell {
         recentCommands = Array(([entry] + recentCommands.filter { $0 != entry }).prefix(Self.keptCommands))
     }
 
-    public func paletteContext(_ commands: [PaletteEntry], doc: String?) -> PaletteContext {
+    public func paletteContext(_ commands: [PaletteEntry], doc: String?, searches: Bool) -> PaletteContext {
         let onScreen = [RecentThings.thing(of: activity), doc.map(PaletteThing.doc)].compactMap(\.self)
-        return PaletteContext(commands: commands, lastCommands: recentCommands, recents: recents, onScreen: Set(onScreen), kinds: paletteKinds)
+        return PaletteContext(commands: commands, lastCommands: recentCommands, recents: recents, onScreen: Set(onScreen), kinds: paletteKinds, searches: searches)
     }
 
     public func show(_ thing: PaletteThing) {
         markUser()
-        show(thing.open ?? thing.id)
+        show(thing.open ?? thing.id, jump: true)
     }
 
     public func searchSessions(_ text: String) async {

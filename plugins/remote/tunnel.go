@@ -17,6 +17,7 @@ import (
 
 	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/tunnel"
 	"clubmate/plugins/internal/relayaddr"
 )
@@ -24,6 +25,7 @@ import (
 const (
 	tunnelOnKey    = "tunnelOn"
 	oldKeyTTL      = 7 * 24 * time.Hour
+	keyRetry       = 300 * time.Millisecond
 	macStreamPath  = "/v1/mac/stream"
 	macTicketsPath = "/v1/mac/tickets"
 	maxSSELine     = 1 << 20
@@ -264,6 +266,10 @@ func (c *tunnelClient) refreshKeys(ctx context.Context) error {
 		c.machine, err = c.keys.attach(setup, c.kv)
 	} else {
 		err = c.machine.reread(ctx)
+		// A read that failed for once, such as a busy Keychain, does not close every line. A wrong proof does at once.
+		if err != nil && ctx.Err() == nil && !errors.Is(err, errAdmission) && !errors.Is(err, errNoKey) && pluginsdk.Sleep(ctx, keyRetry) {
+			err = c.machine.reread(ctx)
+		}
 		if err != nil && errors.Is(err, ctx.Err()) {
 			return err
 		}
@@ -304,6 +310,12 @@ func (c *tunnelClient) loseProof(ctx context.Context) {
 	}
 	c.disableAdmission(ctx)
 	c.machine = nil
+}
+
+// lost waits until loseProof has told the core. A new check that begins before that is ended by the late word.
+func (c *tunnelClient) lost() {
+	c.keyMu.Lock()
+	defer c.keyMu.Unlock()
 }
 
 func (c *tunnelClient) expireOld(ctx context.Context) {

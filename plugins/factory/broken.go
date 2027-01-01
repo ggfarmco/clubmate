@@ -164,7 +164,7 @@ func (a *app) byHand(ctx context.Context, ws string, c Card, open bool, check ca
 				return err
 			}
 		}
-		c.State, c.Ask, c.Why = stateAsksYou, askByHand, ""
+		c.State, c.Ask, c.HandBy, c.Why = stateAsksYou, askByHand, actorOf(ctx), ""
 		return nil
 	})
 	if err != nil {

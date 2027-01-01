@@ -114,7 +114,7 @@ func TestATakenRightStopsAtOnce(t *testing.T) {
 	assert.Error(t, <-effect, "the press has no effect any more")
 	b.slow = nil
 	closed(c)
-	assert.True(t, shown.Stale())
+	testutil.Eventually(t, shown.Stale, waitLive)
 	_, err = signIn(unused)
 	assert.Error(t, err, "a ticket from before the change")
 

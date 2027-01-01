@@ -4,7 +4,12 @@ import Synchronization
 import ClubmateProtocol
 
 struct LineDial: Sendable {
+    /// How long to wait for a computer that does not take the connection.
     static let hostTimeout: Duration = .seconds(4)
+    /// A computer that took it has this much more for the handshake and the answer: a slow link needs some seconds for them.
+    static let answerTimeout: Duration = .seconds(8)
+    /// A link this fast is not asked whether it is there.
+    private static let quick: Duration = .milliseconds(500)
     static let relayTimeout: Duration = .seconds(10)
 
     let hosts: [String]
@@ -42,17 +47,35 @@ struct LineDial: Sendable {
     }
 
     func direct(_ host: String) async throws -> CoreLine {
-        let seconds = Int(Self.hostTimeout.components.seconds)
-        return try await within(Self.hostTimeout, or: .noAnswer(seconds)) {
+        try await Self.reaching(host, port: port, policy: policy, probe: resolver) { url in
             do {
                 guard let key else { throw LinkFailure.wrongKey }
-                let url = try await policy.endpoint(host, port: port, probe: resolver)
                 return try await authenticated { proof in
                     CoreLine(try await WebSocketChannel.open(url: url, key: key, access: proof), remote: true)
                 }
             } catch let error as URLError {
-                throw Self.failure(error, port: port, seconds: seconds)
+                throw Self.failure(error, port: port, seconds: Int(Self.hostTimeout.components.seconds))
             }
+        }
+    }
+
+    /// Gives up after `hostTimeout` on an address where nothing takes the connection, and waits `answerTimeout` more for one that did.
+    static func reaching<T: Sendable>(_ host: String, port: Int, policy: HostPolicy, probe: any NetworkProbe, silent: @escaping @Sendable (Int) -> LinkFailure = { .noAnswer($0) },
+                                      _ work: @escaping @Sendable (URL) async throws -> T) async throws -> T {
+        let clock = ContinuousClock(), dead = clock.now + hostTimeout, late = dead + answerTimeout
+        let nobody = LinkFailure.noAnswer(Int(hostTimeout.components.seconds))
+        let url = try await within(hostTimeout, or: nobody) { try await policy.endpoint(host, port: port, probe: probe) }
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work(url) }
+            group.addTask {
+                try await clock.sleep(for: quick)
+                let there = await probe.connect(host: url.host() ?? host, port: url.port ?? 443, timeout: hostTimeout - quick) == .open
+                try await clock.sleep(until: there ? late : dead)
+                throw there ? silent(Int((hostTimeout + answerTimeout).components.seconds)) : nobody
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw nobody }
+            return first
         }
     }
 

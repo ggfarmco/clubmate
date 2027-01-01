@@ -246,7 +246,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, sdui.AsideFold(id+"/side", a.sideTitle(), span, cost))
 	} else {
 		body = append(body, a.pagesRow(ws, id, b, c, sums))
-		body = append(body, a.routeExtras(ws, id, b, c)...)
+		body = append(body, a.routeExtras(ws, id, b, c, mac)...)
 	}
 	if n, ok := a.returnNode(ws, id, b, c, mac); ok {
 		body = append(body, n)
@@ -671,11 +671,11 @@ func (a *app) hasFolder(card string) bool {
 func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.Node {
 	q, ok := a.cardQuestion(ws, c.ID)
 	if a.watches() {
-		return a.askedNode(c, q)
+		return a.askedNode(ws, c, q)
 	}
 	if !ok {
 		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
-		ask := sdui.Markdown(cmp.Or(c.Ask, a.voice("This step waits for you", "This step waits for %s")))
+		ask := sdui.Markdown(cmp.Or(a.cardAsk(ws, c), a.voice("This step waits for you", "This step waits for %s")))
 		if c.Part != nil && len(a.partMovesOf(ws, c)) == 0 {
 			return ask
 		}
@@ -686,8 +686,8 @@ func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.
 	return questionView{id: answerForm(id, q.asked()), rows: q.rowPrefix(), heading: cmp.Or(n.Question, agentsapi.AskHeading), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, doc: linked && q.asksInDoc(), mac: mac, keys: free && q.takesKeys()}.node()
 }
 
-func (a *app) askedNode(c Card, q Request) sdui.Node {
-	ask := a.askWords(cmp.Or(q.Ask, c.Ask))
+func (a *app) askedNode(ws string, c Card, q Request) sdui.Node {
+	ask := a.askWords(ws, c, cmp.Or(q.Ask, c.Ask))
 	if q.Form != nil {
 		if text := q.Form.markdown(); strings.TrimSpace(text) != "" {
 			ask = text

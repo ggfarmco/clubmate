@@ -138,3 +138,7 @@ cm command run backlog.update --agent id=12 'attachments=[{"kind":"file","ref":"
 An array of objects goes to `cm command run` as one JSON array.
 
 Prefer the MCP tools inside an agent session: `cm command run` without `--agent` counts as the user.
+
+**Who may only read.** A person with Read code and sessions who may not start agents reads a task as text: no field, no menu of a row and no way that changes it; Open discussion, Open card and Open session stay. `editedBy` and `editedAt` keep who changed the task last with an edit, and the page ends with "Edited by ‹name› · ‹time›". Done and Won't do by a person add a line to Owners. A task from before these fields has none.
+
+**Activities.** The lists come first, then the tasks in progress, todo, ideas and not now, since a long backlog keeps only the start of the list ([SDUI](sdui-protocol.md)).

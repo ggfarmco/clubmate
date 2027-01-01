@@ -899,7 +899,7 @@ final class WorkspaceScreens {
 
     private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {
         // A successful reply can arrive after the chat seat has closed.
-        if case .acted(let press, _) = effect, let target = ScreenPress.chatAnswer(press.node, press.action) {
+        if case .acted(let press, _) = effect, let target = ScreenPress.chatAnswer(press.node, press.action) ?? (press.action == "send" ? press.node : nil) {
             computer.connection?.acceptedAnswer(target, workspace: ref.workspace)
         } else if case .acted(let press, _) = effect, model.ref.route == QuestionEntry.route, press.action == "send", let question = model.ref.params[QuestionEntry.param] {
             computer.connection?.acceptedAnswer(question: question, workspace: ref.workspace)

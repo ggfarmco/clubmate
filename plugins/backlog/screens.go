@@ -138,7 +138,7 @@ func (b *backlog) taskScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 			return sdui.Screen{Tree: sdui.Empty("Select a task"), Meta: sdui.ScreenMeta{Title: screenTitle}}, nil
 		}
 		ws, err := b.h.GetWorkspace(ctx, r.WorkspaceID)
-		return sdui.Screen{Tree: emptyView(ws.Home), Meta: sdui.ScreenMeta{Title: screenTitle}}, err
+		return sdui.Screen{Tree: emptyView(ws.Home, d.at.reads), Meta: sdui.ScreenMeta{Title: screenTitle}}, err
 	}
 	d, t, err := b.taskOf(ctx, r)
 	if err != nil {
@@ -167,7 +167,10 @@ func (b *backlog) offlineScreen(ctx context.Context, r pluginsdk.ScreenRequest) 
 		return sdui.Screen{}, err
 	}
 	refs := b.cards.Read(ctx, r.WorkspaceID)
-	items := []sdui.Item{{ID: routeList, Label: screenTitle}, {ID: routeNew, Label: "New Task", Detail: "1"}}
+	items := []sdui.Item{{ID: routeList, Label: screenTitle}}
+	if !d.at.reads {
+		items = append(items, sdui.Item{ID: routeNew, Label: "New Task", Detail: "1"})
+	}
 	edits := make([]sdui.Item, 0, len(d.tasks))
 	all := make([]any, 0, len(d.tasks))
 	recent := 0
@@ -181,7 +184,7 @@ func (b *backlog) offlineScreen(ctx context.Context, r pluginsdk.ScreenRequest) 
 		}
 		key := "?" + sdui.ParamsKey(sdui.Params{paramID: strconv.Itoa(t.ID)})
 		items = append(items, sdui.Item{ID: routeTask + key, Label: titleOf(&t), Detail: mark})
-		if !closed(t.Status) {
+		if !closed(t.Status) && !d.at.reads {
 			edits = append(edits, sdui.Item{ID: routeEdit + key, Label: titleOf(&t), Detail: markOf(t.UpdatedAt)})
 		}
 	}

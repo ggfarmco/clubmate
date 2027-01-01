@@ -108,6 +108,7 @@ struct DecisionPage: View {
     let context: SDUIContext
 
     @State private var seconds = 0
+    @State private var settled = false
     @State private var viewHeight = 0.0
     @State private var room = 0.0
     @State private var bodyHeight = 0.0
@@ -169,6 +170,14 @@ struct DecisionPage: View {
                 if desk?.mark.map(rows.contains) != true { desk?.mark = nil }
             }
             .task(id: takes) { focusStep() }
+            .background(PushSettled(again: true) {
+                settled = true
+                focusStep()
+            })
+            .onDisappear {
+                settled = false
+                if let field = desk?.typingIn { desk?.focus(field, false) }
+            }
             .onChange(of: decision.typing) { focusStep() }
             .task(id: decision.gone) { await leave() }
             .accessibilityElement(children: .contain)
@@ -429,8 +438,9 @@ struct DecisionPage: View {
         context.run { await $0.fire(link.node, .click) }
     }
 
+    /// A field that takes the focus while the page still moves in stays under the keyboard.
     private func focusStep() {
-        guard takes, let desk else { return }
+        guard takes, settled, let desk else { return }
         if decision.typing, let field = decision.field, decision.cancel != nil || GCKeyboard.coalesced != nil {
             desk.focus(field, true)
         }

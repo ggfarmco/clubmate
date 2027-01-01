@@ -65,7 +65,7 @@ var askFamily = family{
 		dockQuestion: func(sc screen) []sdui.Node {
 			docked := oneNode(dockedPermission(sc))
 			if sc.HandoffAsk != nil {
-				docked = append(docked, *sc.HandoffAsk)
+				docked = append(docked, handoffBelow(*sc.HandoffAsk, len(docked) > 0))
 			}
 			return docked
 		},

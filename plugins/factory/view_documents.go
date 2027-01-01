@@ -164,7 +164,7 @@ func (v *cardBlocks) documentNodes(id string, rows documentRows, path func(dossi
 		if open {
 			label = showLess
 		}
-		lists.put(moreRow(id+filesSuffix+moreSuffix, label, open, mac, v.at, stopMoreFiles, sdui.Event(actionMoreRows)))
+		lists.put(moreRow(id+filesSuffix+moreSuffix, label, open, mac, v.at, stopMoreFiles, titledEvent(actionMoreRows, label, "show the other documents")))
 		v.stops = append(v.stops, stopMoreFiles)
 	}
 	v.documents = []sdui.Node{section(sdui.StrongText(counted("Documents", len(rows.All))), sdui.VStack(lists.nodes...))}

@@ -654,7 +654,7 @@ struct ArchiveSheet: View {
                 if let plan {
                     content(plan)
                 } else if unavailable {
-                    Text("\(mac) is offline, and this phone hasn't seen what Archive would do. Open this task again when the Mac is back.")
+                    Text("\(mac) is offline, and this phone hasn't seen what Archive would do. Open this task again when it is back.")
                         .foregroundStyle(Color.captionInk)
                     PlainCapsule(title: "Cancel", tint: .primary) { dismiss() }
                 } else {

@@ -21,7 +21,7 @@ import (
 
 var (
 	errServerOwner = errors.New("only the owner runs this, outside an agent session")
-	errResetYes    = errors.New("this computer becomes a new one: every phone and Mac must pair again; pass --yes to confirm")
+	errResetYes    = errors.New("this computer becomes a new one: its name, colour and port start again, and every phone and Mac must pair again; pass --yes to confirm")
 )
 
 // serverAccess is the part of remote.status that a terminal shows.
@@ -104,7 +104,7 @@ func (a *app) serverResetCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "reset",
-		Short: "Set up as a new computer, when this one is a copy or its key is lost",
+		Short: "Set up as a new computer, when this one is a copy or its key is lost; its name, colour and port start again",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !yes {
@@ -132,7 +132,7 @@ func (a *app) showLink(ctx context.Context, id, note string) error {
 	return a.render(res, func(w io.Writer) {
 		fmt.Fprintln(w, note)
 		if at, err := time.Parse(time.RFC3339, res.ExpiresAt); err == nil {
-			fmt.Fprintf(w, "It works once, until %s.\n", at.Local().Format("15:04:05"))
+			fmt.Fprintf(w, "It works once, until %s.\n", at.In(serverZone()).Format("15:04:05"))
 		}
 		fmt.Fprintf(w, "\n%s\n", res.Link)
 		drawQR(ctx, w, res.Link)

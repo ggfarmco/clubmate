@@ -391,6 +391,9 @@ func (x *listIndex) pickRow(p *listPick) bool {
 		return false
 	}
 	x.addPath(p, id)
+	if !under {
+		p.phone = x.phoneAt(id, p.lifted)
+	}
 	if under {
 		ids, left := x.below(x.tree.kids[id], p.lifted, p.part.Count)
 		p.take(ids...)

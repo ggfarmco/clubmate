@@ -86,9 +86,8 @@ extension PairingLink {
         for host in hosts {
             try Task.checkCancellation()
             do {
-                return try await within(LineDial.hostTimeout, or: .noAnswer(4)) {
-                    let url = try await policy.endpoint(host, port: port, probe: probe)
-                    return try await WebSocketChannel.call(url, key: key, inner: request)
+                return try await LineDial.reaching(host, port: port, policy: policy, probe: probe) { url in
+                    try await WebSocketChannel.call(url, key: key, inner: request)
                 }
             } catch {
                 try Task.checkCancellation()

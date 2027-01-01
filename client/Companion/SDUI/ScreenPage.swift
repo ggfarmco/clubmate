@@ -308,12 +308,14 @@ struct ScreenPage: View {
             .navigationTitle(unless: isRoot, barTitle)
             .modifier(PageTitleBar(title: title, caption: caption, place: titlePlace))
             .toolbar {
-                if isSheet, form == nil, seat.drawn?.tree == nil {
+                if isSheet, !closesItself, form == nil, seat.drawn?.tree == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 }
             }
             .presentationDetents(behaves.short ? form?.detents ?? [.medium, .large] : [.large])
             .environment(\.factoryPosition, factoryPosition)
+            .environment(\.computerWord, connection.computer.word)
+            .environment(\.accentValues, behaves.accents)
             .environment(seat.liveFocus)
             .environment(seat.sends)
             .environment(\.chatSeat, seat)
@@ -355,6 +357,7 @@ struct ScreenPage: View {
                             .id(ObjectIdentifier(owner))
                     }
                     .environment(\.screenSheet, true)
+                    .environment(\.sheetClosesItself, false)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -367,6 +370,7 @@ struct ScreenPage: View {
     private func show() {
         seat.isVisible = true
         guard !isStarting else { return }
+        if reads { navigation.finds.set(seat.find, visible: true) }
         seat.open(seat.model?.ref ?? turned ?? ref)
         if !isSheet, seat.sheet == nil { seat.sheet = navigation.idea(over: ref) }
     }
@@ -374,10 +378,12 @@ struct ScreenPage: View {
     /// A page that leaves the stack gets no change of `isShown`, only `onDisappear`.
     private func hide() {
         seat.isVisible = false
+        navigation.finds.set(seat.find, visible: false)
         if !isRoot || !screens.isShown { seat.close() }
     }
 
     @Environment(\.screenSheet) private var isSheet
+    @Environment(\.sheetClosesItself) private var closesItself
     @Environment(ClientHost.self) private var host
 
     private var form: FormParts? { seat.drawn?.tree.flatMap(FormParts.init) }
@@ -491,7 +497,7 @@ struct ScreenPage: View {
     }
 
     private func cancel(_ form: FormParts) -> (() -> Void)? {
-        guard isSheet else { return nil }
+        guard isSheet, !closesItself else { return nil }
         return { press(form.cancel) }
     }
 
@@ -626,7 +632,8 @@ struct ScreenPage: View {
     private var barTitle: String {
         if let form, form.title != nil { return form.barTitle ?? "" }
         if behaves.layout == .task { return "#" + (ref.params["id"] ?? "") }
-        if behaves.layout == .chat { return title }
+        // The page over a card shows this title in its Back button.
+        if behaves.layout == .chat || behaves.layout == .card { return title }
         guard !reads, seat.drawn?.tree?.firstNode(type: "header")?.string("title") == title else { return title }
         return navigation.sectionTitle(CompanionKit.ScreenRoute.section(ref.route), in: screens.key)
     }
@@ -909,6 +916,8 @@ extension ScreenModel {
 
 extension EnvironmentValues {
     @Entry var screenSheet = false
+    /// The sheet has a button that closes it, so its page draws no Cancel.
+    @Entry var sheetClosesItself = false
     @Entry var embeds: ScreenEmbeds?
     /// The tree is a page of its own, not a list or a part of another page.
     @Entry var livePage = false

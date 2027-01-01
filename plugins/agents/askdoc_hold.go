@@ -237,7 +237,7 @@ func (a *app) askUndo(ctx context.Context, s *session, request, device, key stri
 	s.returnHeldLocked(request, device)
 	now := time.Now()
 	ui := s.askUILocked()
-	ui.Notice = &askNoticeView{ID: rand.Text(), Text: askUndoneText, Request: request}
+	ui.Notice = &askNoticeView{ID: rand.Text(), Text: d.Named(askUndoneText), Request: request}
 	ui.At = now
 	s.mu.Unlock()
 	err := a.notes.save(ctx, s)

@@ -25,7 +25,7 @@ struct ConnectionView: View {
                     content(connection, link, check)
                 } else if let unread = host.unread {
                     ContentUnavailableView {
-                        Label("Can't Open This Mac's Data", systemImage: "externaldrive.badge.xmark")
+                        Label("Can't Open This \(connection.computer.titleWord)'s Data", systemImage: "externaldrive.badge.xmark")
                     } description: {
                         Text(unread)
                     } actions: {
@@ -41,7 +41,7 @@ struct ConnectionView: View {
                     ProgressView()
                 }
             } else {
-                ContentUnavailableView("Mac Removed", systemImage: "desktopcomputer")
+                ContentUnavailableView("Computer Removed", systemImage: "desktopcomputer")
             }
         }
         .onChange(of: host.computers[computerID].map(ObjectIdentifier.init), initial: true) {

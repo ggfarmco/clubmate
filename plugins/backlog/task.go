@@ -101,6 +101,8 @@ type Task struct {
 	CreatedBy     string       `json:"createdBy"`
 	CreatedAt     time.Time    `json:"createdAt"`
 	UpdatedAt     time.Time    `json:"updatedAt"`
+	EditedBy      string       `json:"editedBy,omitempty"`
+	EditedAt      time.Time    `json:"editedAt,omitzero"`
 
 	applied  []pluginsdk.Applied
 	starting *startMark
@@ -254,10 +256,27 @@ func appendMove(moves []OwnerMove, m OwnerMove) []OwnerMove {
 	if m.Owner == "" {
 		m.Owner = userOwner
 	}
-	if n := len(moves); n > 0 && moves[n-1].Owner == m.Owner {
+	if n := len(moves); n > 0 && moves[n-1].Owner == m.Owner && !m.ends() {
 		return moves
 	}
 	return append(moves, m)
+}
+
+// ends says that the move closed the task. The history names who did it, also when the task was with them already.
+func (m OwnerMove) ends() bool { return m.Why == whyDone || m.Why == whyWontDo }
+
+// handOvers is the history without the moves that left the task with the same owner.
+func handOvers(t Task) []OwnerMove {
+	return slices.CompactFunc(slices.Clone(ownerHistory(t)), func(a, b OwnerMove) bool { return a.Owner == b.Owner })
+}
+
+// sign keeps who changed the text or the state of the task, when something changed.
+func (t *Task) sign(was Task, by string) {
+	text := []string{t.Title, t.Description, t.Note, t.Priority, t.Status}
+	if !slices.Equal(text, []string{was.Title, was.Description, was.Note, was.Priority, was.Status}) ||
+		!slices.Equal(t.Tags, was.Tags) || !slices.Equal(t.Links, was.Links) || !slices.Equal(t.Attachments, was.Attachments) {
+		t.EditedBy, t.EditedAt = by, time.Now().UTC()
+	}
 }
 
 func (m OwnerMove) failed() bool {

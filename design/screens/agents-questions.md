@@ -43,3 +43,5 @@ When a pick expands the next question, keyboard focus follows it. After either P
 On iPhone and iPad, a refused Send answers shows Already answered for four seconds if every submitted item has a recorded answer in its own session. The next question stays usable. A missing control, a withdrawn item or a partial match alone cannot dismiss the error.
 
 On Mac the sidebar keeps the previous session highlighted when Open items opens. Selecting another question highlights its session while the queue stays open. Press A to choose an aside option. Esc cancels this choice.
+
+The words name the agent of the session. A permission of Codex names its files: short inside the project, the full path outside it. While a permission or a question is docked, the card "Hand off to Codex?" has no keys.

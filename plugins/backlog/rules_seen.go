@@ -19,10 +19,12 @@ var (
 	cardLine   = regexp.MustCompile(`^Card #\d+ on (.+) landed as .+$`)
 )
 
-// places are the boards as one task page needs them: whether Factory runs, and where the one who asks may send a task.
+// places are what one task page needs to know of its reader: whether Factory runs, where they may send a task, and whether they
+// only read. A reader gets the page as text, since a field or a button would only refuse.
 type places struct {
-	on   bool
-	send []backlogapi.Board
+	on    bool
+	reads bool
+	send  []backlogapi.Board
 }
 
 // sight is what the one who asks may know about the boards. The owner and the plugin itself see everything.
@@ -36,7 +38,7 @@ type sight struct {
 func sightOf(ctx context.Context, boards []backlogapi.Board) sight {
 	s := sight{all: pluginsdk.MayOn(ctx, "", contract.RightBoardWatch), titles: map[string]bool{}}
 	s.watch = func(board string) bool { return board != "" && pluginsdk.MayOn(ctx, board, contract.RightBoardWatch) }
-	s.on = len(boards) > 0
+	s.on, s.reads = len(boards) > 0, !pluginsdk.May(ctx, contract.RightAgentPrompt)
 	for _, board := range boards {
 		if pluginsdk.MayOn(ctx, board.ID, contract.RightBoardAct) {
 			s.send = append(s.send, board)

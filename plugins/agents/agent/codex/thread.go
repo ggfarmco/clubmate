@@ -278,7 +278,11 @@ func known(err error) error {
 	return err
 }
 
-func isMissing(err error) bool { return isRefused(err, missingThread) }
+// isMissing reads the data too: codex-acp puts the words of Codex there.
+func isMissing(err error) bool {
+	var refused *harness.Error
+	return errors.As(err, &refused) && (missingThread.MatchString(refused.Message) || missingThread.Match(refused.Data))
+}
 
 func isRefused(err error, why *regexp.Regexp) bool {
 	var refused *harness.Error

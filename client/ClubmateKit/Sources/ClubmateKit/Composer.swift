@@ -82,6 +82,8 @@ public final class ComposerModel {
     }
     @ObservationIgnored public var onTyping: (() -> Void)?
     public var uploads = 0
+    /// The user closed the form of this text. An upload that ends later writes nothing.
+    public fileprivate(set) var isDiscarded = false
     public var files: [JSONValue] = []
     public var chips: [SDUIAttachment] { files.compactMap(SDUIAttachment.init) }
 
@@ -327,6 +329,10 @@ public final class ComposerDrafts {
         model.onTyping = { [weak self] in self?.typingChanged?() }
         models[id] = model
         return model
+    }
+
+    public func discard() {
+        models.values.forEach { $0.isDiscarded = true }
     }
 
     public func connectCard(for id: String) -> ConnectCardModel {

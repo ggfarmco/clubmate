@@ -28,6 +28,7 @@ A harness is a program that runs an agent session, such as Claude Code or Codex.
 | `Asides` | asides |
 | `Service`, `VoiceModer` | the voice assistant |
 | `TextMaker`, `TextReady` | short texts: titles, summaries. `harness.Spares` keeps what `Warm` got ready |
+| `PromptKeeper` | the agent can tell later which prompts a thread has (`harness.PromptFinder`), and which error means that the thread is gone |
 | `RoleModeler`, `Armed`, `Settled` | the model of a role, model `auto` |
 | `ModeLister`, `ModeLabeler` | the modes before the first session, and their names |
 | `ContextReader`, `Usage`, `LimitReader` | the context, the tokens, the limits of the account |

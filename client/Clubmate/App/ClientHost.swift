@@ -69,6 +69,72 @@ final class HostShelf {
     }
 }
 
+/// Keeps what the user types into a field while its page is replaced.
+@MainActor
+private final class SwitchKeys {
+    private static let patience: Duration = .seconds(5)
+    private static let poll: Duration = .milliseconds(20)
+
+    private let window: NSWindow
+    private let place: FocusedField
+    private var text = ""
+    private var monitor: Any?
+
+    /// Nil when no text has the keys.
+    init?() {
+        guard let window = NSApp.keyWindow else { return nil }
+        let place = FocusedField(in: window)
+        guard place.kind == .text, let view = place.text else { return nil }
+        if view.hasMarkedText() { view.unmarkText() }
+        self.window = window
+        self.place = place
+        monitor = LocalEvents.monitor(.keyDown) { [weak self] in self?.takes($0) ?? false }
+    }
+
+    private func takes(_ event: NSEvent) -> Bool {
+        guard event.window === window, event.modifierFlags.intersection([.command, .control]).isEmpty else { return false }
+        switch event.keyCode {
+        case 36, 76: text += "\n"
+        case 51: _ = text.popLast()
+        default: text += String(String.UnicodeScalarView((event.characters ?? "").unicodeScalars.filter { $0.value >= 0x20 && !(0xF700...0xF8FF).contains($0.value) && $0.value != 0x7F }))
+        }
+        return true
+    }
+
+    private func stop() {
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+    }
+
+    /// The field is still there.
+    func giveBack() {
+        stop()
+        put(in: place, at: NSRange(location: NSNotFound, length: 0))
+    }
+
+    /// Waits for the field of the new page. The answer is the text that found none.
+    func giveNext() async -> String? {
+        let clock = ContinuousClock(), end = clock.now + Self.patience
+        while clock.now < end {
+            try? await Task.sleep(for: Self.poll)
+            let now = FocusedField(in: window)
+            // A field that no page draws, such as the quick field, is the same one.
+            let isNext = !now.isSame(as: place) || clock.now > end - Self.patience + .seconds(1)
+            guard now.kind == .text, isNext, now.owner?.window === window else { continue }
+            stop()
+            put(in: now, at: NSRange(location: (now.text?.string as NSString?)?.length ?? 0, length: 0))
+            return nil
+        }
+        stop()
+        return text.isEmpty ? nil : text
+    }
+
+    private func put(in field: FocusedField, at range: NSRange) {
+        guard !text.isEmpty else { return }
+        field.text?.insertText(text, replacementRange: range)
+    }
+}
+
 /// The line to one computer with its screens. A host of another computer never starts or stops a core and reads no local socket.
 @MainActor
 @Observable
@@ -86,6 +152,8 @@ final class ClientHost {
     @ObservationIgnored var showFolders: ((String) -> Void)?
     @ObservationIgnored var banner: ((String) -> EventBanner?)?
     @ObservationIgnored var store: ((String) -> WindowShell?)?
+    /// Text that found no field after this Mac changed its id.
+    @ObservationIgnored var stray: ((String) -> Void)?
     @ObservationIgnored var isFront: ((String) -> Bool)?
     /// Another computer: its list of workspaces came.
     @ObservationIgnored var onList: (() -> Void)?
@@ -93,7 +161,7 @@ final class ClientHost {
     @ObservationIgnored var onCatalog: (() -> Void)?
     @ObservationIgnored var onNotice: ((BusEvent) -> Void)?
 
-    /// A view can ask for a screen while a switch waits for the disk. That screen has the old id, and no line would ever take it.
+    /// The screens of the old id stay on the window while a switch waits for the disk, and end when the new id counts.
     private(set) var computer: String? {
         didSet { if computer != oldValue, !spaces.isEmpty { endScreens() } }
     }
@@ -241,6 +309,9 @@ final class ClientHost {
 
     /// Nil before the first answer of the computer to this Mac. With no line the last one tells.
     var isGuest: Bool? { remote == nil ? false : connection.signedIn.map { !$0.subject.isOwner } ?? guest ?? (commands.isEmpty ? nil : false) }
+
+    /// Only the owner sees where a folder is. Before the first answer nobody does.
+    var showsPaths: Bool { isGuest == false }
 
     private func teach() {
         for (workspace, space) in spaces { space.learn(routes[workspace]) }
@@ -407,7 +478,7 @@ final class ClientHost {
     }
 
     /// This Mac has a new id. The old queue stops first, then what is typed goes to the disk, and only then the new id counts.
-    /// After a failure the old text stays in its place and Retry does the same steps again.
+    /// What the user types meanwhile goes to the new page. After a failure the old pages and their text stay, and Retry does the same steps again.
     private func switchLocal() async -> Bool {
         guard remote == nil, let (channel, signedIn) = joined, let outbox = shelf.outbox, let storage = shelf.storage else { return true }
         let id = signedIn.computer.id
@@ -415,17 +486,23 @@ final class ClientHost {
             if line == nil { open(channel, signedIn) }
             return true
         }
+        let keys = spaces.isEmpty ? nil : SwitchKeys()
         do {
             let history = try await storage.localHistory()
             for old in Set([computer, history.active].compactMap(\.self)) where old != id { outbox.freeze(old) }
-            endScreens()
             _ = try await outbox.switchLocal(from: history, to: id, pending: false)
         } catch {
             clientLog.error("cannot keep the new id of this Mac: \(error)")
             switchFailure = "Couldn't save your unsent text before the connection changed. Your text is safe. Free some disk space and try again."
+            keys?.giveBack()
             return false
         }
+        let front = spaces.keys.map(key).filter { isFront?($0) == true }
         computer = id
+        if let keys {
+            front.forEach { store?($0)?.focusPlace() }
+            Task { await keys.giveNext().map { stray?($0) } }
+        }
         routes = RouteBook()
         let kept = shelf.recovered.count
         await shelf.recover()
@@ -579,7 +656,7 @@ final class WorkspaceScreens {
     /// The search of the Backlog list that last gave its task.
     @ObservationIgnored var searched: String?
     @ObservationIgnored let status: () -> LinkStatus
-    @ObservationIgnored private let queue: Outbox
+    @ObservationIgnored let queue: Outbox
 
     init(ref: WorkspaceRef, key: String, storage: any ClientStorage, queue: Outbox, parts: TreeParts, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
         self.ref = ref
@@ -941,7 +1018,7 @@ final class WorkspaceScreens {
             }
             if event.nodeId == "searchResults", event.action == "select", let id = event.value.stringValue {
                 page.search = AgentSearch()
-                store()?.showSession(id)
+                store()?.showSession(id, jump: true)
                 return
             }
         }
@@ -1060,7 +1137,9 @@ final class ScreenSeat {
     var picked: String? {
         didSet { if picked != oldValue { pick() } }
     }
-
+    /// The row that a jump went to, until the rows above it are open.
+    private var goal: String?
+    @ObservationIgnored private var unfolding = false
     private(set) var limits: [String: Int] = [:]
     @ObservationIgnored weak var banner: EventBanner?
 
@@ -1131,6 +1210,8 @@ final class ScreenSeat {
     }
 
     func discardForm() {
+        currentDrafts.discard()
+        previousDrafts?.discard()
         show(nil)
         resting = nil
         currentDrafts = ComposerDrafts()
@@ -1182,6 +1263,38 @@ final class ScreenSeat {
         serial += 1
         if !isBorrowed { client.close(last.ref) }
         isBorrowed = false
+    }
+
+    /// Opens each row above the picked one, once. The row can come later than the page.
+    func unfold(jumped: Bool) {
+        if jumped {
+            goal = picked
+            unfold()
+        } else if goal != nil, goal != picked {
+            goal = nil
+        }
+    }
+
+    private func unfold() {
+        guard !unfolding, goal != nil else { return }
+        unfolding = true
+        let isOpen = withObservationTracking({ goal.map(isUnfolded) ?? true }, onChange: { [weak self] in
+            Task { @MainActor in
+                self?.unfolding = false
+                self?.unfold()
+            }
+        })
+        if isOpen { goal = nil }
+    }
+
+    private func isUnfolded(_ row: String) -> Bool {
+        guard let model, let list = AgentsSection.tree(model.tree), let id = list.id else { return false }
+        let items = list.treeItems()
+        // A copy of the row in Needs you is enough.
+        if AgentsKeys.visible(items).contains(where: { $0.target == row }) { return true }
+        guard let above = TreePath.above(row, items) else { return false }
+        above.forEach { model.send(node: id, action: "expand", value: .string($0)) }
+        return true
     }
 
     var facts: SlotFacts { read?.facts ?? SlotFacts() }

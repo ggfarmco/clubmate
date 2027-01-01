@@ -6,7 +6,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 
 | Action | Place |
 |---|---|
-| Workspace capsule: the current workspace and whether its Mac is online; on iPad with two or more computers also the name of the computer. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other Mac (Other Macs, with Mac Details); Pair a Mac | top, leading |
+| Workspace capsule: the current workspace and whether its Mac is online; on iPad with two or more computers also the name of the computer. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other computer (Other Computers, with Mac Details or Server Details); Pair a Computer | top, leading |
 | Agents title | On iPhone the large title moves into the top bar on scroll. At accessibility text sizes the workspace name can shorten. Agents stays readable and the workspace menu, Inbox and + remain available. |
 | Inbox with an amber dot | top, trailing |
 | Mic: starts the assistant ("Talk to Clubmate"). Absent while Voice input is off or Dictation only is on on the Mac; crossed out while the Mac is offline | top, trailing, between Inbox and + |
@@ -50,3 +50,9 @@ One card holds the six folded groups, so they have no space between them. When M
 The sessions tree supplies the groups and their counts. Each device saves folds and page sizes for this computer and workspace on each change, including before the app goes to the background. The first list contains the sessions with work, and the counts of all groups. A group, a card or a source loads its rows when it is opened. While they load it shows a spinner. With no saved rows, a failed load shows "Not loaded. Try again". Previously loaded rows open from the device copy while offline. Search asks the computer and covers all sessions. Each press of Show 10 more reveals up to ten more rows. After 1,000 rows the last line says how many are left and names search. At most 12 groups, cards and sources are open at once: one more folds the one that was opened first. A run opens its own page. Its session rows open the corresponding conversations.
 
 The app reads the notices of each paired Mac on its own Inbox screen. Opening a notice records the read mark on that Mac. Each read mark waits silently if the link is down. Clear hides the current notices on this device across refreshes and restarts. A Factory request without a conversation opens its card.
+
+- A computer that no longer takes this device says so in place of its counts.
+- While the computer does not answer, the rows of the last list are dim (55 %); the queue and the row Offline are not.
+- + and New session do not show for a person who may not start a session.
+- A session opened by search, a link, a notice or a jump unfolds the rows above it, and they stay open.
+- No sessions: "New session" is a normal glass button with its text. The tall green bar of #2652 was not seen again (5 of 5, #69).

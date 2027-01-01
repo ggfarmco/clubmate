@@ -67,7 +67,7 @@ struct UsageLimitsView: View {
                     }
                     ForEach(mine?.entries ?? []) { section($0, now: timeline.date) }
                     ForEach(others) { entry in
-                        section(entry, title: entry.id == others.first?.id ? "Your other Macs" : nil, now: timeline.date)
+                        section(entry, title: entry.id == others.first?.id ? "Your other computers" : nil, now: timeline.date)
                     }
                     Section {
                     } footer: {

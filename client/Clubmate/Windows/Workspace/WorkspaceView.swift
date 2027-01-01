@@ -131,7 +131,7 @@ struct WorkspaceView: View {
     private func paletteModel() -> PaletteModel {
         let entries = paletteEntries()
         let names = session.store?.paletteNames ?? PaletteNames { _ in [] }
-        let context = session.store?.paletteContext(entries, doc: session.screens?.doc?.params["path"]) ?? PaletteContext(commands: entries, kinds: [])
+        let context = session.store?.paletteContext(entries, doc: session.screens?.doc?.params["path"], searches: commands.contains { $0.id == AgentsSection.searchCommand }) ?? PaletteContext(commands: entries, kinds: [])
         // A path of another computer says nothing on this disk.
         return session.isLocal ? PaletteModel(names: names, context: context) : PaletteModel(names: names, context: context, exists: { _ in true })
     }
@@ -154,7 +154,7 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.placeName($0) ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        let entries = CommandPalette.entries(commands: commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, materials: materials != nil, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, session: sessionHeader?.node, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
+        let entries = CommandPalette.entries(commands: commands.filter { $0.id != PaletteAction.pairCommand } + app.commands.filter { $0.id == PaletteAction.pairCommand }, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, materials: materials != nil, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, session: sessionHeader?.node, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
         return session.isLocal ? entries : entries.filter { PaletteAction(entryID: $0.id)?.needsThisMac != true }
     }
 
@@ -224,7 +224,7 @@ struct WorkspaceView: View {
         case .removeWorktree: session.chooseWorktreeToRemove()
         case .openDoc: session.chooseDoc()
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
-        case .capture: session.quickField()
+        case .capture: if session.startsHere(.session, commands: app.commands(in: session.workspaceID)) { session.quickField() }
         case .materials: MaterialsShown.shared.session = materials
         case .checkConnection: app.showLinkPanel(.check, in: windowID)
         case .usageLimits: app.showLinkPanel(.limits, in: windowID)

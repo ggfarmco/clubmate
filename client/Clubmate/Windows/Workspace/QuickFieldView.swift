@@ -41,6 +41,8 @@ struct QuickFieldView: View {
 
     @State private var height: CGFloat = 0
     @State private var keyed = false
+    /// The New Session form of another computer: it says where the session starts.
+    @State private var form: ScreenModel?
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
@@ -73,6 +75,32 @@ struct QuickFieldView: View {
                 try? await Task.sleep(for: Self.placeEvery)
             }
         }
+        .task(id: formRef) {
+            guard let ref = formRef, let client = session.screens?.client else { return }
+            form = client.open(ref)
+            defer {
+                client.close(ref)
+                form = nil
+            }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        }
+    }
+
+    /// Nil on this Mac, which has a command for it, and for a person who may not start a session.
+    private var formRef: ScreenRef? {
+        guard !session.isLocal, let screens = session.screens, session.offersNew(.session, commands: app.commands(in: session.workspaceID)) else { return nil }
+        let root = session.store.flatMap { store in store.activity.flatMap(store.root(of:)) }
+        return screens.screen(ScreenRoute.newSession, root.map { ["root": $0] } ?? [:])
+    }
+
+    /// The same words as `place`, from the props of the form.
+    private var formPlace: String? {
+        guard let start = form?.tree?.node("start"), let root = start.string("root"), !root.isEmpty else { return nil }
+        let tree = start.props["places"]?["worktrees"]?.arrayValue?.first { $0["path"]?.stringValue == root }
+        let repo = tree?["repo"]?.stringValue ?? root
+        let agent = start.props["agents"]?[repo]?.arrayValue?.first { $0["agent"]?.stringValue == start.string("agent") }
+        let folder = URL(fileURLWithPath: repo).lastPathComponent, label = tree?["label"]?.stringValue ?? ""
+        return [folder, label == folder ? "" : label, agent?["label"]?.stringValue ?? start.string("agent") ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private var voice: VoiceController? {
@@ -155,6 +183,7 @@ struct QuickFieldView: View {
     }
 
     private var place: String? {
+        if !session.isLocal { return formPlace }
         guard let place = prompt.place, !place.worktree.isEmpty else { return nil }
         let folder = session.worktrees.groups.first { $0.trees.contains { $0.path == place.worktree } }?.name ?? URL(fileURLWithPath: place.worktree).lastPathComponent
         return [folder, place.label == folder ? "" : place.label, place.agentLabel].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -287,7 +316,7 @@ struct QuickFieldView: View {
             let ref = ScreenRef(workspace: workspace, route: ScreenRoute.newSession, params: params)
             let value: JSONValue = .object(["session": .string(thought.session), "text": .string(thought.text)])
             let act = ScreenAct(workspace: workspace.workspace, route: ref.route, params: params,
-                                node: "start", action: "start", value: value, requestId: "rq_" + thought.id.lowercased())
+                                node: "start", action: "start", value: value, requestId: QuickRefusal.request(thought))
             let draft = ActionDraft(ref: ref, value: .object(["fields": .object(["start": .string(thought.text)])]))
             let action = QueuedAction(act: act, computer: workspace.computer, object: thought.session,
                                       title: "New Session", at: Date(), text: thought.text, draft: draft)

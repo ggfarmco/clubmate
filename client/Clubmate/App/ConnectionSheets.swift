@@ -58,7 +58,7 @@ struct InvitationCard: View {
                 HStack {
                     Text("Open invitation").font(theme.title).foregroundStyle(theme.foreground)
                     Spacer(minLength: theme.spacing.l)
-                    CloseButton { connecting.close() }
+                    CloseButton { connecting.close() }.settingsControl("Close") { connecting.close() }
                 }
                 HStack(spacing: theme.spacing.l) {
                     SettingsTextField(title: "Invitation", text: $connecting.text, prompt: "clubmate://pair", width: SettingsMetrics.width(theme), takesFocus: true, submit: connecting.connect)
@@ -133,7 +133,7 @@ struct InvitationCard: View {
         VStack(alignment: .leading, spacing: theme.spacing.l) {
             Rectangle().fill(theme.border).frame(height: 1)
             HStack(spacing: theme.spacing.l) {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.warningInk)
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.dangerInk)
                 Text(trouble.title).font(theme.strong).foregroundStyle(theme.foreground)
             }
             Text(trouble.detail)
@@ -183,17 +183,35 @@ struct CodeSheet: View {
     let presenter: String
 
     @State private var copied = false
+    @State private var cursor: Action?
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
+    private enum Action {
+        case renew, copy, store, connections, close
+    }
+
     private var kind: RemoteCode.Kind { model.asked }
+
+    private var actions: [Action] {
+        var actions: [Action] = []
+        if let code = model.code {
+            if code.isExpired(now: .now) {
+                if !model.busy { actions.append(.renew) }
+            } else if code.kind == .invite {
+                actions += [.copy, .store]
+            }
+        }
+        if model.error != nil, presenter != RemoteDevicesModel.settingsPresenter { actions.append(.connections) }
+        return actions + [.close]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xxl) {
             HStack {
                 Text(title).font(theme.heading).foregroundStyle(theme.foreground)
                 Spacer(minLength: theme.spacing.l)
-                CloseButton(action: close)
+                CloseButton(action: close).panelCursor(cursor == .close, theme)
             }
             if let code = model.code {
                 Facts(rows: facts)
@@ -221,10 +239,8 @@ struct CodeSheet: View {
                 if presenter != RemoteDevicesModel.settingsPresenter {
                     HStack {
                         Spacer(minLength: 0)
-                        CardButton(label: "Open Connections") {
-                            close()
-                            app.showConnections()
-                        }
+                        CardButton(label: "Open Connections") { run(.connections) }
+                            .panelCursor(cursor == .connections, theme)
                     }
                 }
             }
@@ -233,12 +249,43 @@ struct CodeSheet: View {
         .frame(width: 540, alignment: .topLeading)
         .background(theme.surface3)
         .onExitCommand(perform: close)
+        .keyMonitor(active: true, handle: handle)
         .onDisappear(perform: close)
         .testNode("connections.code", role: "sheet", label: title)
     }
 
     private func close() {
         Task { await model.done(in: presenter) }
+    }
+
+    private func run(_ action: Action) {
+        switch action {
+        case .renew: Task { await model.show(kind, in: presenter) }
+        case .copy:
+            guard let code = model.code else { return }
+            Clipboard.copy(code.link)
+            copied = true
+        case .store: NSWorkspace.shared.open(Self.appStore)
+        case .connections:
+            close()
+            app.showConnections()
+        case .close: close()
+        }
+    }
+
+    /// Tab goes over the buttons, also when macOS keeps it for text fields.
+    private func handle(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift]), actions = actions
+        let at = cursor.flatMap(actions.firstIndex)
+        switch event.keyCode {
+        case 48 where flags.isEmpty: cursor = actions[at.map { ($0 + 1) % actions.count } ?? 0]
+        case 48 where flags == .shift: cursor = actions[((at ?? 0) + actions.count - 1) % actions.count]
+        case 36, 49, 76:
+            guard flags.isEmpty, let at else { return false }
+            run(actions[at])
+        default: return false
+        }
+        return true
     }
 
     private var title: String {
@@ -262,8 +309,9 @@ struct CodeSheet: View {
         VStack(alignment: .leading, spacing: theme.spacing.xl) {
             if code.isExpired(now: now) {
                 Text(code.kind == .invite ? "Invitation expired" : "Code expired").font(theme.title).foregroundStyle(theme.dangerInk)
-                CardButton(label: code.kind == .invite ? "New invitation" : "New code") { Task { await model.show(code.kind, in: presenter) } }
+                CardButton(label: code.kind == .invite ? "New invitation" : "New code") { run(.renew) }
                     .disabled(model.busy)
+                    .panelCursor(cursor == .renew, theme)
             } else {
                 Text(limit(code, now)).font(theme.title.monospacedDigit()).foregroundStyle(theme.foreground)
                 Text(advice(code.kind))
@@ -271,12 +319,10 @@ struct CodeSheet: View {
                     .foregroundStyle(theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 if code.kind == .invite {
-                    CardButton(label: copied ? "Copied" : "Copy invitation", icon: copied ? "checkmark" : "doc.on.doc", tone: .primary) {
-                        Clipboard.copy(code.link)
-                        copied = true
-                    }
+                    CardButton(label: copied ? "Copied" : "Copy invitation", icon: copied ? "checkmark" : "doc.on.doc", tone: .primary) { run(.copy) }
+                    .panelCursor(cursor == .copy, theme)
                     .onChange(of: code) { copied = false }
-                    Button { NSWorkspace.shared.open(Self.appStore) } label: {
+                    Button { run(.store) } label: {
                         Text("No Clubmate on the phone yet? Get it on the App Store \(Image(systemName: "arrow.up.right"))")
                             .fixedSize(horizontal: false, vertical: true)
                             .font(theme.uiSmall)
@@ -284,6 +330,7 @@ struct CodeSheet: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .panelCursor(cursor == .store, theme)
                     .help(Self.appStore.absoluteString)
                     .pointerStyle(.link)
                 }

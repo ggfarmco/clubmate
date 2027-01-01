@@ -233,7 +233,7 @@ public final class ConnectionCheck {
         guard answer.1.statusCode == 200 else {
             fail("relay", .relayDown)
             skip("relay-mac", atRelay, .relayDown)
-            skip("relay-key", Self.keyTitle, .relayDown)
+            skip("relay-key", keyTitle, .relayDown)
             skipAnswers(Self.relayPrefix, .relayDown)
             return false
         }
@@ -251,12 +251,12 @@ public final class ConnectionCheck {
         }
         if let missing {
             fail("relay-mac", missing)
-            skip("relay-key", Self.keyTitle, missing)
+            skip("relay-key", keyTitle, missing)
             skipAnswers(Self.relayPrefix, missing)
             return false
         }
         update("relay-mac") { $0.verdict = .pass; $0.detail = computer + " is connected." }
-        steps.append(CheckStep(id: "relay-key", title: Self.keyTitle, verdict: .pass, detail: "Key verified."))
+        steps.append(CheckStep(id: "relay-key", title: keyTitle, verdict: .pass, detail: "Key verified."))
         if opened == .badKey {
             fail("relay-key", .wrongKey)
             skipAnswers(Self.relayPrefix, .wrongKey)
@@ -265,7 +265,7 @@ public final class ConnectionCheck {
         return await checkAnswers(.relay(tunnel), prefix: Self.relayPrefix)
     }
 
-    private static let keyTitle = "The Mac's key"
+    private var keyTitle: String { "Key of " + computer }
     private static let relayPrefix = "relay-"
 
     private func titles(_ prefix: String) -> (answers: String, live: String) {

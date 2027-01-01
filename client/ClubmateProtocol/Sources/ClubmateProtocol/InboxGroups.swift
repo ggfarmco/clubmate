@@ -57,7 +57,9 @@ public struct InboxNote: Sendable, Equatable, Identifiable {
     }
 
     public func belongs(to row: some WaitingItem) -> Bool {
-        guard item == row.id else { return false }
+        guard let item, item == row.id else { return false }
+        // A question to a person has an id of its own: every notice with it is about this question.
+        if let id = item.split(separator: "|").last, QuestionEntry.matches(String(id)) { return true }
         guard let request, !row.requests.isEmpty else { return (since ?? date) >= row.at }
         return row.requests.contains(request)
     }

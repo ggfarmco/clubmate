@@ -289,6 +289,12 @@ public enum BackControl: Hashable, Sendable {
             self = .chevron
             return
         }
+        // A cut title does not name a card or a task; its number does.
+        let number = origin.title.prefix { $0 != " " }
+        guard origin.title.count <= Self.maxLabel || !number.hasPrefix("#") || number.count > Self.maxLabel else {
+            self = .chip(String(number))
+            return
+        }
         self = .chip(origin.title.count > Self.maxLabel ? String(origin.title.prefix(Self.maxLabel - 1)) + "…" : origin.title)
     }
 }

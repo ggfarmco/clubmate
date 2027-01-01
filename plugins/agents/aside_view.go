@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -42,9 +43,9 @@ const (
 	asideCloseLabel   = "Close aside"
 	asideNextLabel    = "Aside"
 	asidesNextLabel   = "Asides · %d"
-	forkedQuestion    = "Forked from the question · Claude read everything the session knew"
-	forkedAskDoc      = "Forked from the ask doc · Claude read everything the session knew"
-	forkedPassage     = "Forked from a passage · Claude read everything the session knew"
+	forkedQuestion    = "Forked from the question · {agent} read everything the session knew"
+	forkedAskDoc      = "Forked from the ask doc · {agent} read everything the session knew"
+	forkedPassage     = "Forked from a passage · {agent} read everything the session knew"
 	asideFullIcon     = "arrow.up.left.and.arrow.down.right"
 	asideBesideIcon   = "arrow.down.right.and.arrow.up.left"
 	asideKeepIcon     = "tray.and.arrow.down"
@@ -339,8 +340,11 @@ func asideHeader(sc screen) sdui.Node {
 func forkedBlock(rec record) sdui.Node {
 	an := rec.Aside.Anchor
 	id := rec.ID + "/" + asideForkedNode
+	said := func(text string) sdui.Node {
+		return sdui.MutedText(agentsapi.InAgentName(text, agentLabel(rec.Agent)))
+	}
 	if an.AskDoc != "" {
-		rows := []sdui.Node{sdui.MutedText(forkedAskDoc), sdui.Text(an.Label)}
+		rows := []sdui.Node{said(forkedAskDoc), sdui.Text(an.Label)}
 		if an.Option != "" {
 			rows = append(rows, sdui.MutedText(asideOptionPrefix+an.Option))
 		}
@@ -350,9 +354,9 @@ func forkedBlock(rec record) sdui.Node {
 		return sdui.WithID(sdui.Card("", asideIcon, rows...), id)
 	}
 	if an.Option == "" {
-		return sdui.WithID(sdui.Card("", asideIcon, sdui.MutedText(forkedPassage), sdui.Markdown(an.Quote)), id)
+		return sdui.WithID(sdui.Card("", asideIcon, said(forkedPassage), sdui.Markdown(an.Quote)), id)
 	}
-	rows := []sdui.Node{sdui.MutedText(forkedQuestion)}
+	rows := []sdui.Node{said(forkedQuestion)}
 	if an.Question != "" {
 		rows = append(rows, sdui.Text(an.Question))
 	}

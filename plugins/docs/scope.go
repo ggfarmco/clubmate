@@ -209,6 +209,22 @@ func (d *docs) keptCopy(ws, path string) bool {
 	return kept != "" && gitrepo.Within(gitrepo.Canonical(filepath.Clean(path)), gitrepo.Canonical(kept))
 }
 
+// fileName is the name of a document for a person. The stored copy of a card has a time in its file name, which nobody gave it.
+func (d *docs) fileName(ws, path string) string {
+	if d.keptCopy(ws, path) {
+		return factoryapi.KeptName(path)
+	}
+	return filepath.Base(path)
+}
+
+// titleOf is the title of a document. Without a heading that is its file name, as fileName gives it.
+func titleOf(doc docrender.Doc, path, name string) string {
+	if doc.Title == docext.FileTitle(path) {
+		return docext.FileTitle(name)
+	}
+	return doc.Title
+}
+
 func (d *docs) listScope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {
 	entries, err := os.ReadDir(d.uploads)
 	if err != nil || len(entries) == 0 {

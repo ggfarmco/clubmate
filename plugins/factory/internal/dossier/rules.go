@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/docext"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -23,7 +24,6 @@ const (
 	maxWhy      = 600
 
 	maxFileName = 180
-	nameTime    = "Jan 2 15-04"
 )
 
 var kinds = []string{KindDesign, KindPlan, KindSpec, KindOther}
@@ -150,7 +150,7 @@ func (d Dossier) placeOf(c Copy, folder string, at time.Time) string {
 			name = d.Documents[i].Name
 		}
 	}
-	return filepath.Join(folder, fileName(name)+" "+at.Format(nameTime)+c.Ext)
+	return filepath.Join(folder, fileName(name)+" "+at.Format(factoryapi.KeptTime)+c.Ext)
 }
 
 func fileName(name string) string {

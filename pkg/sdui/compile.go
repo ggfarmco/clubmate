@@ -29,12 +29,12 @@ var (
 	whenInputs  = []string{"touch", "pointer"}
 
 	actionFields = map[string][]string{
-		DoEvent:    {"action", "value", "target", "offline", "title", "confirm", "secret", "optimistic"},
+		DoEvent:    {"action", "value", "target", "offline", "title", "confirm", "cant", "secret", "optimistic"},
 		DoSet:      {"state", "value"},
 		DoToggle:   {"state"},
-		DoPush:     {"route", "params", "title", "offline"},
-		DoReplace:  {"route", "params", "title", "offline"},
-		DoPresent:  {"route", "params", "title", "offline"},
+		DoPush:     {"route", "params", "title", "cant", "offline"},
+		DoReplace:  {"route", "params", "title", "cant", "offline"},
+		DoPresent:  {"route", "params", "title", "cant", "offline"},
 		DoPop:      nil,
 		DoDismiss:  nil,
 		DoCopy:     {"value"},

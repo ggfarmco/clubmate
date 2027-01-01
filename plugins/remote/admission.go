@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -235,23 +236,38 @@ func (m *machineCheck) complete(ctx context.Context, device *contract.DeviceBind
 	return ctx.Err()
 }
 
-// change asks the core for one change of a device. The key lock keeps it apart from a rotation, which takes a new check number.
+// change asks the core for one change of a device. It holds no lock while the core answers, and server.changes keeps the key as it is.
 func (c *tunnelClient) change(ctx context.Context, action string, expected contract.LineAdmission, d contract.DeviceBinding) (contract.LineAdmission, error) {
-	c.keyMu.Lock()
-	defer c.keyMu.Unlock()
-	if err := c.refreshKeys(ctx); err != nil {
-		return contract.LineAdmission{}, err
-	}
-	m := c.machine
-	if m.challenge.State != contract.AdmissionReady {
-		return contract.LineAdmission{}, errAdmission
-	}
-	expected.MachineGeneration = m.record.Generation
-	r, err := m.verifier.call(ctx, contract.AdmissionParams{Action: action, Check: m.challenge.Check, Machine: m.record.MachineBinding, Expected: &expected, Device: &d})
+	m, check, machine, err := c.proof(ctx)
 	if err != nil {
 		return contract.LineAdmission{}, err
 	}
-	return contract.LineAdmission{MachineGeneration: m.record.Generation, DeviceGeneration: r.Generation, Operation: d.Operation}, nil
+	expected.MachineGeneration = machine.Generation
+	r, err := m.verifier.call(ctx, contract.AdmissionParams{Action: action, Check: check, Machine: machine, Expected: &expected, Device: &d})
+	c.keyMu.Lock()
+	same := c.machine == m
+	c.keyMu.Unlock()
+	if !same {
+		return contract.LineAdmission{}, fmt.Errorf("the check of this computer ended: %w", context.Canceled)
+	}
+	if err != nil {
+		return contract.LineAdmission{}, err
+	}
+	return contract.LineAdmission{MachineGeneration: machine.Generation, DeviceGeneration: r.Generation, Operation: d.Operation}, nil
+}
+
+// proof reads the key again and copies what the core checks in a change.
+func (c *tunnelClient) proof(ctx context.Context) (*machineCheck, string, contract.MachineBinding, error) {
+	c.keyMu.Lock()
+	defer c.keyMu.Unlock()
+	if err := c.refreshKeys(ctx); err != nil {
+		return nil, "", contract.MachineBinding{}, err
+	}
+	m := c.machine
+	if m.challenge.State != contract.AdmissionReady {
+		return nil, "", contract.MachineBinding{}, errAdmission
+	}
+	return m, m.challenge.Check, m.record.MachineBinding, nil
 }
 
 // lineOf names a pairing that the core made without this plugin, with the machine key of now.

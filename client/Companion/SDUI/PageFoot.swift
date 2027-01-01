@@ -115,9 +115,16 @@ struct FloatingPost: View {
     let form: SDUINode
     let context: SDUIContext
 
-    private static let lines = 6
+    private static let maxLines = 6
+
+    private struct Line: Hashable {
+        let text: String
+        let tone: String?
+    }
 
     @State private var state = SDUIFormState()
+    @State private var mention = MentionPick()
+    @State private var selection: TextSelection?
     @FocusState private var focused: Bool
     @Environment(SDUISends.self) private var sends: SDUISends?
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
@@ -126,6 +133,11 @@ struct FloatingPost: View {
     private var button: SDUINode? { Self.find("button", in: form) }
     private var label: String { form.props["folded"]?["label"]?.stringValue ?? field?.string("placeholder") ?? "" }
     private var note: String? { form.props["folded"]?["note"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+    /// The form says who gets the text, and its lines change with the names in it. An older plugin sends one note for all.
+    private var lines: [Line] {
+        let own = form.children.flatMap(Self.texts)
+        return own.isEmpty ? note.map { [Line(text: $0, tone: nil)] } ?? [] : own
+    }
     private var text: String { field?.id.flatMap { state.values[$0]?.stringValue } ?? "" }
     private var ids: [String] { [form.id, button?.id].compactMap(\.self) }
     private var sending: Bool { sends?.node.map(ids.contains) == true }
@@ -134,22 +146,33 @@ struct FloatingPost: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let note, focused || !text.isEmpty {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
-                    .fixedSize(horizontal: false, vertical: true)
+            if focused, let list = mention.list {
+                MentionListView(list: list, cursor: mention.cursor, take: typing.take)
                     .padding(.top, 12)
-                    .padding(.trailing, text.isEmpty ? 0 : 14)
-                    .accessibilityIdentifier("page.post.note")
+                    .padding(.trailing, 14)
+            }
+            if !lines.isEmpty, focused || !text.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line.text)
+                            .foregroundStyle(Color.tone(line.tone) ?? Color.captionInk)
+                    }
+                }
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+                .padding(.trailing, text.isEmpty ? 0 : 14)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("page.post.note")
             }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(label, text: Binding(get: { text }, set: write), axis: .vertical)
-                    .lineLimit(1...Self.lines)
+                TextField(label, text: Binding(get: { text }, set: typing.typed), selection: $selection, axis: .vertical)
+                    .lineLimit(1...Self.maxLines)
                     .focused($focused)
+                    .mentionKeys(typing)
                     .padding(.vertical, 12)
                     .accessibilityLabel(label)
-                    .accessibilityHint(note ?? "")
+                    .accessibilityHint(lines.map(\.text).joined(separator: " "))
                     .accessibilityIdentifier("page.post")
                 if !text.isEmpty {
                     Button(action: send) {
@@ -182,12 +205,17 @@ struct FloatingPost: View {
         .onChange(of: field?.string("value"), initial: true) { _, value in
             if let id = field?.id { state.values[id] = .string(value ?? "") }
         }
+        .onChange(of: focused) { _, now in if !now { mention = MentionPick() } }
         .onChange(of: sends?.answered) { _, answered in
             guard answered?.first.map(ids.contains) == true else { return }
             state.clear()
             focused = false
         }
         .holdsScreen(when: UIForm.holds(.string(text)))
+    }
+
+    private var typing: MentionTyping {
+        MentionTyping(mentions: field?.mentions ?? [], text: text, pick: $mention, selection: $selection, show: write, write: write, focus: { focused = true })
     }
 
     private func write(_ text: String) {
@@ -200,6 +228,11 @@ struct FloatingPost: View {
     private func send() {
         guard ready, let button else { return }
         SDUIPress.run(button, context: context, form: state)
+    }
+
+    private static func texts(_ node: SDUINode) -> [Line] {
+        if node.type == "text" { return node.string("text").map { [Line(text: $0, tone: node.string("tone"))] } ?? [] }
+        return node.type == "stack" ? node.children.flatMap(texts) : []
     }
 
     private static func find(_ type: String, in node: SDUINode) -> SDUINode? {

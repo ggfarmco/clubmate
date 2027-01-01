@@ -223,7 +223,7 @@ func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error
 	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Job]{}, func(j *Job) error {
 		next, ok := j.Schedule.Next(a.now())
 		if !ok {
-			return fmt.Errorf("job %s: schedule %s has no run after now", j.ID, j.Schedule.Describe())
+			return fmt.Errorf("the time of %s has passed (%s): set a new time, then resume it", j.Name, j.Schedule.Describe())
 		}
 		j.Enabled = true
 		j.Failures = 0

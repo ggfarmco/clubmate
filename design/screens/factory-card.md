@@ -37,3 +37,8 @@ On iPhone and iPad a restored comment in Write to thread keeps that card in fron
 ## For a person who is not the owner
 
 The same as on the Mac: `factory-card-mac.md` § For a person who is not the owner. The decision page of another person's gate has no buttons at the bottom; Ask in thread stays in the page.
+
+- Write to thread: @ opens the list of people and agents; the lines under it say who gets a notification.
+- "Make this gate apply" has the usual margin of the page on iPhone and iPad.
+- Attach and Detach are only there for the owner; Open to approve only for a person who may decide that gate.
+- A card that a person took by hand: "‹name› took this card by hand and moves it when it is done."

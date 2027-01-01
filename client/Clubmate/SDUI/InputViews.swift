@@ -70,7 +70,7 @@ struct ButtonNodeView: View {
 
     private var button: some View {
         Button(action: press.click) {
-            if unseen { Color.clear.frame(width: 0, height: theme.control) } else { chrome }
+            if unseen { Color.clear.frame(width: 0, height: 0) } else { chrome }
         }
             .buttonStyle(.plain)
             .disabled(disabled && loading == nil)
@@ -542,6 +542,7 @@ struct TextFieldNodeView: View {
     @State private var handed = false
     @State private var mention = MentionPick()
     @FocusState private var focused: Bool
+    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
@@ -608,7 +609,7 @@ struct TextFieldNodeView: View {
                 }
             }
             .padding(.bottom, searches ? theme.spacing.m : 0)
-            .modifier(FileDrop(active: drops, targeted: $targeted, drop: drop))
+            .modifier(FileDrop(active: drops && remote == nil, targeted: $targeted, drop: drop))
             .onSubmit(submit)
             .modifier(ExitToKeys(refocus: keysRefocus, focused: focused))
             .keyMonitor(active: focused && addsLine, handle: addLine)
@@ -675,7 +676,13 @@ struct TextFieldNodeView: View {
         }
     }
 
-    private var hint: String { node.string("placeholder") ?? "" }
+    /// The page is of another computer: a file of this Mac means nothing there.
+    private var remote: ClientHost? { app?.hosts.host(dispatch.workspaceID).flatMap { $0.remote == nil ? nil : $0 } }
+
+    private var hint: String {
+        if drops, let remote { return "Paste a link or type a path on \(remote.name)" }
+        return node.string("placeholder") ?? ""
+    }
 
     private var pillWidth: CGFloat {
         guard let pending = treeHold?.pending, pending > 0 else { return 0 }
@@ -692,7 +699,7 @@ struct TextFieldNodeView: View {
     private var binding: Binding<String> {
         Binding(get: { text }, set: { value in
             guard value != text else { return }
-            if drops, text.isEmpty, value == "@", filePicker != nil { return pickFile() }
+            if drops, text.isEmpty, value == "@", filePicker != nil, remote == nil { return pickFile() }
             typed = true
             mention.typed(value, from: text, in: mentions)
             text = value

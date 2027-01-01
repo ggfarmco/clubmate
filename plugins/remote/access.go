@@ -62,6 +62,7 @@ type access struct {
 	pairing  *pairing
 	attempts attemptBudget
 	verifier func(hostBackend) machineVerifier
+	revokes  *revokeList
 
 	open atomic.Pointer[app]
 	// turn lets one check, repair or reset run at a time. Nothing that draws waits for it.
@@ -82,11 +83,12 @@ type witnessRun struct {
 
 func newAccess() *access {
 	p := newPairing(time.Now)
-	return &access{ready: make(chan struct{}), bus: &busFeed{}, pairing: p, attempts: newAttemptBudget(p), verifier: hostBackend.verifier, view: accessView{State: accessRetry}}
+	return &access{ready: make(chan struct{}), bus: &busFeed{}, pairing: p, attempts: newAttemptBudget(p), verifier: hostBackend.verifier, revokes: &revokeList{}, view: accessView{State: accessRetry}}
 }
 
 func (g *access) init(ctx context.Context, h *pluginsdk.Host) error {
 	g.ctx, g.host = ctx, h
+	g.revokes.load(pluginsdk.StateDir())
 	_ = g.check(ctx, machineVerifier.begin)
 	g.addSettings(h)
 	g.addPeople(h)
@@ -114,6 +116,7 @@ func (g *access) check(ctx context.Context, how func(machineVerifier, context.Co
 		g.drop(old)
 	}
 	devices := newDeviceStore(g.host, time.Now)
+	devices.revokes = g.revokes
 	b := hostBackend{host: g.host, paired: devices.index}
 	m, err := how(g.verifier(b), ctx)
 	var a *app
@@ -174,6 +177,7 @@ func (g *access) watch(a *app) {
 		return
 	}
 	if g.drop(a) {
+		a.tun.lost()
 		g.show(accessView{State: accessRetry, Detail: errAdmission.Error()})
 		g.changed()
 		g.again()

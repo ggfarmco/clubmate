@@ -36,7 +36,8 @@ final class DocumentWKWebView: WKWebView {
     #if os(iOS)
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
-        guard let item, builder.system == .context else { return }
+        // With no selection the entry would keep alone a menu that the page has closed.
+        guard let item, builder.system == .context, canPerformAction(#selector(copy(_:)), withSender: nil) else { return }
         let entry = UIAction(title: item.title, image: UIImage(systemName: item.icon)) { _ in item.run() }
         builder.insertSibling(UIMenu(options: .displayInline, children: [entry]), beforeMenu: .standardEdit)
     }

@@ -18,6 +18,7 @@ struct SDUIPlaceholder: View {
 }
 
 struct MacOnlyCaption: View {
+    @Environment(\.computerWord) private var computer
     static let types: Set<String> = ["graph", "flow", "lanes", "runstrip"]
 
     let type: String
@@ -29,7 +30,7 @@ struct MacOnlyCaption: View {
     }
 
     var body: some View {
-        Label("Drawn on the Mac", systemImage: "macbook")
+        Label("Drawn on the \(computer)", systemImage: "macbook")
             .font(.footnote)
             .foregroundStyle(Color.faint)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,10 +152,11 @@ struct DrawnRunsSummary: View {
 }
 
 struct SurfacePlaceholder: View {
+    @Environment(\.computerWord) private var computer
     @Environment(\.sduiInset) private var inset
 
     var body: some View {
-        PlaceholderBox(symbol: "terminal", title: "Terminal — open it on the Mac", detail: nil)
+        PlaceholderBox(symbol: "terminal", title: "Terminal — open it on the \(computer)", detail: nil)
             .padding(.horizontal, inset)
     }
 }

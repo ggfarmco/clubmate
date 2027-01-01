@@ -53,8 +53,8 @@ extension ScreenRefusal {
             return label == nil && action.contains(" · ") ? "do “\(action)”" : Self.verb(label ?? action)
         }
         return switch self {
-        case .offline(let action): status.blockedSince(verb(action)) ?? status.offlineSince(verb(action))
-        case .mayHaveRun(let action): "\(status.computer) stopped answering. Check there whether it did run: \(verb(action))."
+        case .offline(let action, let cant): status.blockedSince(cant ?? verb(action)) ?? status.offlineSince(cant ?? verb(action))
+        case .mayHaveRun(let action, let cant): "\(status.computer) stopped answering. Check there whether it did run: \(cant ?? verb(action))."
         case .revoked: "\(status.computer) no longer accepts this device"
         case .said(_, let message): message.isEmpty ? "The action failed" : message
         case .notStored: "The action could not be saved on this device"

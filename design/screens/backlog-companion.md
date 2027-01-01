@@ -11,7 +11,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 | Tab Backlog, when the workspace has the section; it stays while the plugin restarts. iPad: the tabs are buttons at the end of the list column | tab bar |
 | Workspace capsule; Inbox tray; voice button when a voice target exists | header |
 | Title "Backlog". iPhone: the large title moves into the top bar on scroll. At accessibility text sizes the workspace menu, Inbox and + remain available. iPad: no title | header |
-| + "New Task": the sheet New; off when no workspace is open or the access is revoked | header |
+| + "New Task": the sheet New; off when no workspace is open or the access is revoked; not there for a person who may not add a task. New Task has one close button, ✕ | header |
 | Usage line of the Claude account, when there is one; a tap opens the usage sheet (`usage.md`) | top of the list |
 | Offline row: "Offline" or "Connecting" with "‹reason› · as of ‹time›"; a tap connects again; stethoscope "Check connection" | top of the list |
 | Search field "Search, or a #number"; it asks the plugin 250 ms after the last key; it hides when the list scrolls | under the title |
@@ -138,3 +138,5 @@ The list, every open task and the newest closed ones are in the copy on the devi
 | Not on Companion: keys for the actions of a task | – |
 | Not on the Mac: swipes, pull to refresh, "Reopen" and "Move to Todo" as buttons | row, page |
 | Not on the Mac: owner or note in the row | row |
+
+A person who may only read sees the task as text, with no swipe, menu or button that changes it. The page ends with "Edited by ‹name› · ‹time›" when somebody edited the task. The field Note stays over the keyboard when a queue row appears.

@@ -16,6 +16,11 @@ const peopleGap = 12
 
 func peopleRows(rows ...sdui.Node) sdui.Node { return sdui.WithGap(sdui.VStack(rows...), peopleGap) }
 
+// peopleBody is a page, not a form: its buttons end at the same gutter as its text.
+func peopleBody(rows ...sdui.Node) sdui.Node {
+	return sdui.WithInset(peopleRows(rows...), sdui.InsetPage)
+}
+
 func tight(rows ...sdui.Node) sdui.Node { return sdui.WithGap(sdui.VStack(rows...), 4) }
 
 // pressRow puts the buttons of a page at its trailing edge, where Invite is.
@@ -87,7 +92,7 @@ func (pg peoplePage) listView(now time.Time) sdui.Node {
 		back := peopleButton("back/"+i.ID, "Take back", sdui.VariantGhost, peopleEvent(actInviteRevoke, "Take back", map[string]any{"id": i.ID}))
 		rows = append(rows, sdui.WithID(sdui.HStack(tight(sdui.Text(named(i.For)), about), sdui.Spacer(), back), "open/"+i.ID))
 	}
-	return peopleRows(rows...)
+	return peopleBody(rows...)
 }
 
 func named(p contract.Person) string { return p.Name + " @" + p.Handle }
@@ -148,11 +153,11 @@ func (pg peoplePage) personView(p contract.PersonAccess) sdui.Node {
 		rows = append(rows, tight(devices...))
 	}
 	if p.Fixed != "" {
-		return peopleRows(append(rows, sdui.MutedText(p.Fixed))...)
+		return peopleBody(append(rows, sdui.MutedText(p.Fixed))...)
 	}
 	drop := peopleButton("remove", "Remove from "+pg.space, sdui.VariantDanger, peopleEvent(actPersonRemove, "Remove from "+pg.space, map[string]any{"id": p.ID}))
 	drop = sdui.WithConfirmMessage(drop, "Remove "+p.Name+" from "+pg.space+"?", removeWords(p, pg.space, pg.computer, pg.keeps(p), pg.isOwner()))
-	return peopleRows(append(rows, pressRow(drop))...)
+	return peopleBody(append(rows, pressRow(drop))...)
 }
 
 func (pg peoplePage) requestView(w contract.WaitingRequest, code string) sdui.Node {
@@ -165,7 +170,7 @@ func (pg peoplePage) requestView(w contract.WaitingRequest, code string) sdui.No
 	if slices.Contains(w.Access.Rights, contract.RightAgentPrompt) {
 		rows = append(rows, sdui.WithTone(hint(runWarning), sdui.ToneWarning))
 	}
-	return peopleRows(append(rows,
+	return peopleBody(append(rows,
 		sdui.Text("Ask "+name+" to read the code aloud on a call. Someone else may have seen the invitation in chat."),
 		tight(sdui.TitleText(strings.ReplaceAll(code, "-", " ")), sdui.MutedText("All 12 characters must match.")),
 		pressRow(press("refuse", "Refuse", sdui.VariantSecondary, actJoinRefuse), press("allow", "Codes match · Allow", sdui.VariantPrimary, actJoinAllow)),
@@ -321,7 +326,7 @@ func (pg peoplePage) namedRows(e accessEdit, named string) []sdui.Node {
 				title = append(title, shownIf(sdui.MutedText("Modified"), differs))
 			}
 		}
-		folds = append(folds, sdui.WithID(sdui.FoldRow(sdui.HStack(title...), sdui.WithColumns(tight(boxes...), 3), "No access"), "board/"+b.ID))
+		folds = append(folds, sdui.WithID(sdui.FoldRow(sdui.WithGap(sdui.HStack(title...), 8), sdui.WithColumns(tight(boxes...), 3), "No access"), "board/"+b.ID))
 	}
 	future := e.futureWords()
 	count := sdui.WithTally(sdui.MutedText(future), sdui.TextTally{

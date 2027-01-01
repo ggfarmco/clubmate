@@ -95,7 +95,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Focus: ⌥⌘← ⌥⌘→, ⌃H ⌃L; ⎋ or ⌃[ goes out one step: prompt, transcript, tree | keys |
 | Find in page: ⌘F, ⌘G, ⇧⌘G, ⎋ | bar over the page |
 | Card with the keys of this pane (⌘/) | bottom right |
-| **Nothing picked**: "Pick a worktree to open its nvim"; "Pick a terminal"; "No terminals"; other sections use their own text | main part |
+| **Nothing picked**: "Pick a terminal"; "No terminals"; other sections use their own text | main part |
 | Start page of Agents: "What’s next?", quick field, "Continue" list with "Session", "Backlog", "Wiki", "Factory" or "Document", #‹n› and state | main part |
 | ⌘W: in the main part it closes a terminal only; in the column it hides the column; in the sidebar it does nothing; in a popup it closes the popup | keys |
 
@@ -137,8 +137,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "About Clubmate", "Check for Updates", "Install “‹cli›” Command…", "Keep Mac Awake Until Turned Off" / "Turn Off Keep Awake" (⌥⌘A), "Pair iPhone or iPad", Settings | Clubmate |
 | "New" (⌘N), "Quick Session" (⌥⌘N), "New Home Terminal" (⇧⌘N), "Open Folder" (⌘O), "Open Recent" (Home, at most 10 workspaces, "Clear Menu"), "Open Doc" (⇧⌘D), "Switch Popup Focus" (⇧⌘J) | File |
 | "Add Folder to Workspace", "Rename Workspace", "Close Workspace", "Remove Workspace" | File |
-| "Close Session", "Quit nvim", "Close Terminal" or "Close Page", by what is open (⌥⌘⌫); "Close Pane" or "Close Window" (⌘W); "Close Window" (⇧⌘W) | File |
-| "Command Palette" (⌘K), "Toggle Chat" (⌘B), "Toggle Sidebar" (⌃⌘S), "Session and Its nvim" (⌘J), "Pane on the Left", "Pane on the Right" (⌥⌘← ⌥⌘→) | View |
+| "Close Session", "Close Terminal" or "Close Page", by what is open (⌥⌘⌫); "Close Pane" or "Close Window" (⌘W); "Close Window" (⇧⌘W) | File |
+| "Command Palette" (⌘K), "Toggle Chat" (⌘B), "Toggle Sidebar" (⌃⌘S), "Session and Editor" (⌘J), "Pane on the Left", "Pane on the Right" (⌥⌘← ⌥⌘→) | View |
 | "Terminal" (⌥⌘T), "New Terminal in Worktree" (⌥⇧⌘T), "Pane Keys" (⌘/), "Increase Font Size" (⌘=), "Decrease Font Size" (⌘-), "Reset Font Size" (⌘0) | View |
 | "Next Workspace", "Previous Workspace" (⌃⌘→ ⌃⌘←); "Next Session", "Previous Session" (⌃⌘↓ ⌃⌘↑); "Next Session That Needs You", "Previous Session That Needs You" (⌃⌘J ⌃⇧⌘J) | Window |
 | "Answer What Needs You" (⌥⌘J), "Open Items Queue" (⌥O), "Go to Session" with "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9), "Workspace Switcher" (⌃⌘W), "Notifications" (⇧⌘I) | Window |
@@ -155,8 +155,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "Go to ‹section›", "Toggle chat", "Toggle sidebar", "Quick session", "Materials", "Open doc", "Pair iPhone or iPad", "Check connection", "Queued", the items of the session menu | rows |
 | "Open folder", "Open Home", "New home terminal", "Rename workspace", "Close workspace", "Remove workspace", "Move workspace to new window" (a window with two or more), "Switch to ‹workspace›" | rows |
 | "Folders of ‹workspace›", "Add a folder to ‹workspace›"; per folder "Clean up worktrees" (a repo) or "Add repos", "Remove ‹folder› from ‹workspace›", "Reveal in Finder" | rows |
-| "Switch branch", "New worktree", "Remove worktree"; per worktree "Show nvim", "Open terminal", "New session in worktree" | rows |
-| "Quit nvim" and "Close terminal" for the running ones | rows |
+| "Switch branch", "New worktree", "Remove worktree"; per worktree "Open in editor", "Open terminal", "New session in worktree" | rows |
+| "Close terminal" for the running ones | rows |
 | Sessions, backlog tasks, cards, wiki pages, documents by name | rows |
 | "Hide chat column" is in the code and never shows; "Toggle chat" does it | – |
 | A folder that is missing on the disk is left out here; only the folder settings show it | – |
@@ -246,3 +246,5 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Move of the screen from the server (`ui.focus`, and `client.open` of the new line) | obeyed only within 2 s of an act of the user; a document opens always |
 
 On this Mac only, for each window and workspace (`Place`, in `client` of the state folder): the section in front, the page of each section with the page under it and its open sheet, which part has the keys, the page to go back to, the dock order, the recents, the widths, the folds of the sidebar, the chat and the aside, and the page beside a page. Also on this Mac only: windows and their workspaces, the last layout for the skeleton, the notification list, font sizes, side of the sidebar, changed shortcuts, drafts of the quick session, an open drawer or popup, folds of cards. Also in `client`: a copy of each page that was open, the forms New task and New session before they are opened the first time, drafts of forms and of prompts.
+
+Files that could not be attached have their own strip under the status line, with ×; it stays until × or Send. "New page" and + in the Wiki are only in a workspace of this Mac.

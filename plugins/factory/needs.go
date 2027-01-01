@@ -183,7 +183,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	case suggested:
 		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:
-		what = cmp.Or(c.Ask, "the "+stepTitle+a.voice(" step asks you", " step asks %s"))
+		what = cmp.Or(a.cardAsk(ws, c), "the "+stepTitle+a.voice(" step asks you", " step asks %s"))
 		if q, ok := a.cardQuestion(ws, c.ID); ok {
 			what = cmp.Or(q.Ask, what)
 			run, since, kind, waits, doc, request = q.Run, q.Created, agentsapi.DecideQuestion, q.ID, q.Doc, q.toOpen()

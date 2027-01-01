@@ -16,9 +16,14 @@ import (
 const (
 	pairWait   = 5 * time.Second
 	settleWait = time.Second
+	rotateWait = 10 * time.Second
+	rotatePoll = 20 * time.Millisecond
 )
 
-var errUnsettled = errors.New("the core did not answer, so it is not known whether the change was made")
+var (
+	errUnsettled = errors.New("the core did not answer, so it is not known whether the change was made")
+	errChanging  = errors.New("A device is changing. Try again.")
+)
 
 type pairRequest struct {
 	Code      string     `json:"code"`
@@ -99,10 +104,22 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// busyDevice is a device with a change whose outcome is not known yet. pairMu guards it.
+type busyDevice struct {
+	// operation is of the pairing that the core was asked to make.
+	operation string
+	// revoke is set when the device has to go, whatever the outcome is.
+	revoke *revokeWish
+	// asked closes when the first question to the core has ended.
+	asked chan struct{}
+}
+
 func (s *server) pairDevice(ctx context.Context, req pairRequest) (pairResponse, string, error) {
+	s.changes.RLock()
+	defer s.changes.RUnlock()
 	s.pairMu.Lock()
 	defer s.pairMu.Unlock()
-	if _, busy := s.unsettled[req.Device.ID]; busy {
+	if s.waitBusy(req.Device.ID) != nil {
 		return pairResponse{}, "", errUnsettled
 	}
 	old, paired := s.devices.byID(req.Device.ID)
@@ -120,7 +137,7 @@ func (s *server) pairDevice(ctx context.Context, req pairRequest) (pairResponse,
 	if paired {
 		action, expected = contract.AdmissionReplace, *old.Admission
 	}
-	err := s.commit(ctx, action, old, expected, b, func(line contract.LineAdmission) {
+	err := s.commit(ctx, action, expected, b, func(line contract.LineAdmission) {
 		res.Admission = line
 		s.devices.accept(req.Device, line, b)
 		s.hub.revoke(old)
@@ -140,60 +157,138 @@ func (s *server) revoke(ctx context.Context, id string) error {
 	return err
 }
 
+// revokeDevice closes the device here at once. What the core does not confirm is asked again, also after a restart.
 func (s *server) revokeDevice(ctx context.Context, id string) error {
+	s.changes.RLock()
+	defer s.changes.RUnlock()
 	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
+	busy := s.waitBusy(id)
 	d, ok := s.devices.byID(id)
 	if !ok {
+		s.pairMu.Unlock()
 		return errUnknownDevice
 	}
-	if _, busy := s.unsettled[id]; busy {
-		s.unsettled[id] = true
-		s.dropDevice(d)
+	wish := revokeWish{Device: id, Generation: d.Generation, Operation: d.Admission.Operation}
+	pending := busy != nil
+	if pending {
+		wish.Operation = busy.operation
+	} else {
+		busy = s.occupy(id, "")
+	}
+	busy.revoke = &wish
+	s.devices.revokes.add(wish)
+	s.dropDevice(d)
+	s.pairMu.Unlock()
+	s.devices.revokes.save()
+	if pending {
 		return errUnsettled
 	}
-	err := s.commitRevoke(ctx, d, *d.Admission)
-	if err != nil && !errors.Is(err, errUnsettled) {
-		// The core refuses to end a pairing that ended already, with the access of its person.
-		if gone, _ := s.dropEnded(ctx); slices.Contains(gone, id) {
-			return nil
-		}
+	defer close(busy.asked)
+	err := s.askRevoke(ctx, id, *d.Admission)
+	// The core refuses to end a pairing that ended already, with the access of its person.
+	if err == nil || !outcomeUnknown(err) && s.tryRevoke(ctx, wish) {
+		s.revokeDone(wish)
+		return nil
+	}
+	go s.keepRevoking(wish, settleWait)
+	return errUnsettled
+}
+
+func (s *server) askRevoke(ctx context.Context, id string, expected contract.LineAdmission) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pairWait)
+	defer cancel()
+	_, err := s.tun.change(ctx, contract.AdmissionRevoke, expected, contract.DeviceBinding{Device: id, Operation: rand.Text()})
+	if err != nil {
+		logEvent("device change", "action", contract.AdmissionRevoke, "device", logID(id), "err", err.Error())
 	}
 	return err
 }
 
-// dropEnded forgets the devices whose pairing the core does not have any more. Called with pairMu held.
-func (s *server) dropEnded(ctx context.Context) ([]string, error) {
-	list, err := askCore[[]contract.DeviceBinding](ctx, s.ask, contract.MethodPeopleDevices, struct{}{})
+// tryRevoke reports whether the pairing is gone for certain. A refusal alone does not say that.
+func (s *server) tryRevoke(ctx context.Context, w revokeWish) bool {
+	list, err := askOnce[[]contract.DeviceBinding](context.WithoutCancel(ctx), s.ask, contract.MethodPeopleDevices, struct{}{})
 	if err != nil {
-		return nil, err
+		logEvent("read the pairings", "device", logID(w.Device), "err", err.Error())
+		return false
 	}
-	var gone []string
-	for _, d := range s.devices.list() {
-		_, busy := s.unsettled[d.ID]
-		if busy || slices.ContainsFunc(list, func(b contract.DeviceBinding) bool { return b.Device == d.ID && b.Generation == d.Generation }) {
+	i := slices.IndexFunc(list, w.names)
+	return i < 0 || s.askRevoke(ctx, w.Device, contract.LineAdmission{DeviceGeneration: list[i].Generation, Operation: list[i].Operation}) == nil
+}
+
+func (s *server) keepRevoking(w revokeWish, wait time.Duration) {
+	for pluginsdk.Sleep(s.tun.ctx, wait) {
+		s.changes.RLock()
+		done := s.tryRevoke(s.tun.ctx, w)
+		s.changes.RUnlock()
+		if done {
+			s.revokeDone(w)
+			s.devices.keep(s.tun.ctx, w.Device)
+			s.changed()
+			return
+		}
+		wait = min(max(2*wait, settleWait), pairWait)
+	}
+}
+
+func (s *server) revokeDone(w revokeWish) {
+	s.pairMu.Lock()
+	s.devices.revokes.remove(w)
+	delete(s.unsettled, w.Device)
+	s.pairMu.Unlock()
+	s.devices.revokes.save()
+}
+
+// resumeRevokes goes on with the revokes that nobody works on: those of the last run, before the doors open.
+func (s *server) resumeRevokes() {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	for _, w := range s.devices.revokes.list() {
+		if s.unsettled[w.Device] != nil {
 			continue
 		}
-		s.dropDevice(d)
-		gone = append(gone, d.ID)
+		if d, ok := s.devices.byID(w.Device); ok && w.names(contract.DeviceBinding{Device: d.ID, Generation: d.Generation, Operation: d.Admission.Operation}) {
+			s.dropDevice(d)
+		}
+		busy := s.occupy(w.Device, "")
+		busy.revoke = &w
+		close(busy.asked)
+		go s.keepRevoking(w, 0)
 	}
-	return gone, nil
 }
 
 // peopleChanged takes the devices of a person who lost the last access out of the index, with their lines and relay tickets.
 func (s *server) peopleChanged(ctx context.Context) {
-	if len(s.devices.list()) == len(s.devices.owners()) {
+	s.pairMu.Lock()
+	had := s.devices.list()
+	s.pairMu.Unlock()
+	if !slices.ContainsFunc(had, device.guest) {
 		return
 	}
-	s.pairMu.Lock()
-	gone, err := s.dropEnded(ctx)
-	s.pairMu.Unlock()
+	list, err := askCore[[]contract.DeviceBinding](ctx, s.ask, contract.MethodPeopleDevices, struct{}{})
 	if err != nil {
 		logEvent("people changed", "err", err.Error())
+		return
 	}
-	for _, id := range gone {
+	for _, id := range s.dropEnded(had, list) {
 		s.entered(ctx, id)
 	}
+}
+
+// dropEnded forgets the pairings of had that the core does not have any more. One that came after had was read stays.
+func (s *server) dropEnded(had []device, list []contract.DeviceBinding) []string {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	var gone []string
+	for _, d := range had {
+		if s.unsettled[d.ID] != nil || slices.ContainsFunc(list, func(b contract.DeviceBinding) bool { return b.Device == d.ID && b.Generation == d.Generation }) {
+			continue
+		}
+		if now, ok := s.devices.byID(d.ID); ok && now.same(d) {
+			s.dropDevice(d)
+			gone = append(gone, d.ID)
+		}
+	}
+	return gone
 }
 
 func (s *server) dropDevice(d device) {
@@ -201,43 +296,71 @@ func (s *server) dropDevice(d device) {
 	s.hub.revoke(d)
 }
 
-// commitRevoke closes the device here also when the core does not answer. Called with pairMu held.
-func (s *server) commitRevoke(ctx context.Context, d device, expected contract.LineAdmission) error {
-	err := s.commit(ctx, contract.AdmissionRevoke, d, expected, contract.DeviceBinding{Device: d.ID, Operation: rand.Text()}, func(contract.LineAdmission) { s.dropDevice(d) })
-	if errors.Is(err, errUnsettled) {
-		s.dropDevice(d)
+// waitBusy waits for the first question about this device, and returns its change when the outcome is still not known.
+// Called with pairMu held, which it gives back while it waits: a silent core holds up this device only.
+func (s *server) waitBusy(id string) *busyDevice {
+	for {
+		busy := s.unsettled[id]
+		if busy == nil {
+			return nil
+		}
+		select {
+		case <-busy.asked:
+			return busy
+		default:
+		}
+		s.pairMu.Unlock()
+		<-busy.asked
+		s.pairMu.Lock()
 	}
-	return err
 }
 
-// commit makes one change of a device in the core. The core answers a repeated operation with its
-// first outcome, so a change with no answer is asked again and never made twice. Called with pairMu held.
-func (s *server) commit(ctx context.Context, action string, old device, expected contract.LineAdmission, b contract.DeviceBinding, apply func(contract.LineAdmission)) error {
+func (s *server) occupy(id, operation string) *busyDevice {
+	if s.unsettled == nil {
+		s.unsettled = map[string]*busyDevice{}
+	}
+	busy := &busyDevice{operation: operation, asked: make(chan struct{})}
+	s.unsettled[id] = busy
+	return busy
+}
+
+// changing reports whether some change still names the machine key of now.
+func (s *server) changing() bool {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	return len(s.unsettled) > 0 || len(s.devices.revokes.list()) > 0
+}
+
+// commit makes one pairing in the core. The core answers a repeated operation with its first outcome,
+// so a change with no answer is asked again and never made twice. Called with pairMu held, which it gives back while it asks.
+func (s *server) commit(ctx context.Context, action string, expected contract.LineAdmission, b contract.DeviceBinding, apply func(contract.LineAdmission)) error {
 	ask := func() (contract.LineAdmission, error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pairWait)
 		defer cancel()
 		return s.tun.change(ctx, action, expected, b)
 	}
+	busy := s.occupy(b.Device, b.Operation)
+	s.pairMu.Unlock()
 	line, err := ask()
+	s.pairMu.Lock()
+	defer close(busy.asked)
+	if err != nil {
+		logEvent("device change", "action", action, "device", logID(b.Device), "err", err.Error())
+		if outcomeUnknown(err) {
+			go s.settle(b.Device, ask, apply)
+			return errUnsettled
+		}
+	}
+	delete(s.unsettled, b.Device)
 	if err == nil {
 		apply(line)
-		return nil
 	}
-	logEvent("device change", "action", action, "device", logID(b.Device), "err", err.Error())
-	if !outcomeUnknown(err) {
-		return err
-	}
-	if s.unsettled == nil {
-		s.unsettled = map[string]bool{}
-	}
-	s.unsettled[b.Device] = false
-	go s.settle(b.Device, old, ask, apply)
-	return errUnsettled
+	return err
 }
 
-func (s *server) settle(id string, old device, ask func() (contract.LineAdmission, error), apply func(contract.LineAdmission)) {
+func (s *server) settle(id string, ask func() (contract.LineAdmission, error), apply func(contract.LineAdmission)) {
 	for pluginsdk.Sleep(s.tun.ctx, settleWait) {
-		if s.settled(id, old, ask, apply) {
+		if s.settled(id, ask, apply) {
 			s.devices.keep(s.tun.ctx, id)
 			s.changed()
 			return
@@ -246,21 +369,21 @@ func (s *server) settle(id string, old device, ask func() (contract.LineAdmissio
 }
 
 // settled reports whether the outcome is known now. A revoke that came in the meantime is made then.
-func (s *server) settled(id string, old device, ask func() (contract.LineAdmission, error), apply func(contract.LineAdmission)) bool {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
+func (s *server) settled(id string, ask func() (contract.LineAdmission, error), apply func(contract.LineAdmission)) bool {
+	s.changes.RLock()
+	defer s.changes.RUnlock()
 	line, err := ask()
 	if err != nil && outcomeUnknown(err) {
 		return false
 	}
-	revoked := s.unsettled[id]
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	if w := s.unsettled[id].revoke; w != nil {
+		go s.keepRevoking(*w, 0)
+		return true
+	}
 	delete(s.unsettled, id)
-	switch {
-	case revoked && err == nil:
-		_ = s.commitRevoke(s.tun.ctx, old, line)
-	case revoked:
-		_ = s.commitRevoke(s.tun.ctx, old, *old.Admission)
-	case err == nil:
+	if err == nil {
 		apply(line)
 	}
 	return true

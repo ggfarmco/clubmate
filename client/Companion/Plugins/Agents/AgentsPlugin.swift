@@ -13,9 +13,11 @@ struct AgentsPlugin: CompanionPluginUI {
     func makeRoot(context: PluginContext) -> AnyView {
         AnyView(ScreenRoot(context: context, route: ScreenRoute.agentsList)
             .tabRootChrome(context, title: title) {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("New Session", systemImage: "plus") { Self.startNew(context, picking: .session) }
-                        .disabled(context.shownWorkspace == nil || !context.connection.canWrite)
+                if context.offers(AgentCommand.new) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("New Session", systemImage: "plus") { Self.startNew(context, picking: .session) }
+                            .disabled(context.shownWorkspace == nil || !context.connection.canWrite)
+                    }
                 }
             })
     }

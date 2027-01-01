@@ -262,6 +262,13 @@ func (s *server) onThread(t *thread, method string, p params) (any, func(), erro
 		return none, func() { s.play(t, s.begin(t, ""), "compacted") }, nil
 	case "turn/start":
 		t.set(p)
+		// The file says that the next prompt gets no answer: Codex has it ("saved") or not.
+		if deaf, err := os.ReadFile(filepath.Join(s.dir, "deaf")); err == nil {
+			if string(deaf) == "saved" {
+				s.begin(t, p.ClientID)
+			}
+			return none, nil, nil
+		}
 		id := s.begin(t, p.ClientID)
 		return map[string]any{"turn": turn{ID: id, Status: "inProgress", Items: []item{}}}, func() { s.obey(t, id, p) }, nil
 	case "turn/steer":

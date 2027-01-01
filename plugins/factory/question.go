@@ -51,6 +51,8 @@ type Question struct {
 type AskDocButton struct {
 	Glyph string `json:"glyph,omitempty"`
 	Key   string `json:"key,omitempty"`
+	// Help names the agent that asks. Empty in a question that was kept before this field.
+	Help string `json:"help,omitempty"`
 }
 
 type QuestionField struct {
@@ -343,8 +345,8 @@ func (v questionView) draw(fields []sdui.Node, ids []string) sdui.Node {
 		node = sdui.WithCounter(sdui.WithAccordion(node), sdui.FormCounter{Fields: v.questions(), Send: agentsapi.AskSendSome})
 	}
 	if v.doc {
-		d, w := v.form.AskDoc, agentsapi.AskDocButtonWords(v.form.choices())
-		h := sdui.HeaderAction{ID: v.id + askDocSuffix, Label: w.Label, Glyph: cmp.Or(d.Glyph, docIcon), Help: w.Help, HelpAnswered: w.HelpAnswered, HelpMany: w.HelpMany, Action: actionAskInDoc}
+		d, w := v.form.AskDoc, agentsapi.AskDocWordsOf("The agent", v.form.choices())
+		h := sdui.HeaderAction{ID: v.id + askDocSuffix, Label: w.Label, Glyph: cmp.Or(d.Glyph, docIcon), Help: cmp.Or(d.Help, w.Help), HelpAnswered: w.HelpAnswered, HelpMany: w.HelpMany, Action: actionAskInDoc}
 		if v.keys {
 			h.Key = d.Key
 		}

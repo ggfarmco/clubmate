@@ -50,12 +50,6 @@ func newWatchdog() watchdog {
 	return watchdog{last: map[string]string{}, seen: map[string]string{}, pending: map[string]map[string]string{}, waits: map[string][]*waitReg{}, closing: map[string]bool{}, timers: map[string]*time.Timer{}, delay: envDelay(wakeDelayEnv, wakeDelay), retries: map[string]int{}, retryTimers: map[string]*time.Timer{}, retryAfter: map[string]string{}}
 }
 
-func (a *app) continueCutOff(cut map[*session]string) {
-	for s, text := range cut {
-		go a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
-	}
-}
-
 func (w *watchdog) heldAtStart(id string) {
 	w.mu.Lock()
 	w.last[id] = statusRunning

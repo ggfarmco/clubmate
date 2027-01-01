@@ -153,11 +153,13 @@ type turnQueueSection struct {
 	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait        `json:"limitWait,omitempty"`
 	// Stopping is written when a record is saved while the user's Stop waits for the agent. A restart then does not continue the turn.
-	Stopping bool      `json:"stopping,omitempty"`
-	Tail     *turnTail `json:"tail,omitempty"`
-	stop     turnStop
-	unsaved  bool
-	after    tailWaits
+	Stopping   bool      `json:"stopping,omitempty"`
+	Tail       *turnTail `json:"tail,omitempty"`
+	stop       turnStop
+	unsaved    bool
+	unanswered *queuedPrompt // a sent prompt that the agent did not answer yet; it stays in the stored queue
+	checks     bool          // the start asks the agent if it has unanswered
+	after      tailWaits
 
 	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
 	Applied       []pluginsdk.Applied `json:"applied,omitempty"`

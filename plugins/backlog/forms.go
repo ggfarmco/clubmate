@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -38,7 +39,23 @@ func taskEvent(action, title string, t *Task, more map[string]any, seen ...strin
 		value[name] = v
 	}
 	a.Value, a.Title, a.Target, a.Offline = value, fmt.Sprintf("%s #%d", title, t.ID), taskActivityID(t.ID), offlineOf(action)
-	return a
+	return sdui.WithCant(a, cantWords(action))
+}
+
+var cantDo = map[string]string{
+	actAdd: "add this task", actSave: "save this task", actNote: "save this note", actStatus: "change the status of this task", actPriority: "change the priority of this task",
+	actStart: "start an agent on this task", actStartNow: "start an agent on this task", actDiscuss: "discuss this task", actWorkHere: "start the work on this task",
+	actSend: "send this task to a board", actReturn: "return this task to the backlog", actKeep: "keep this task in the backlog", actTakeBack: "take this task back",
+	actRelease: "release this task", actDone: "mark this task as done", actClose: "close this task", actDelete: "delete this task",
+	actLink: "link this task", actUnlink: "remove this link", actAttach: "attach this", actDetach: "remove this attachment", actDrop: "attach this file",
+	openPrefix + "discussion": "open this discussion", openPrefix + "card": "open this card", openPrefix + "session": "open this session",
+	actOpenFile: "open this file", actOpenSession: "open this session", actOpenCard: "open this card",
+}
+
+// cantWords is what a refused press could not do. "status.todo" takes the words of "status".
+func cantWords(action string) string {
+	kind, _, _ := strings.Cut(action, ".")
+	return cmp.Or(cantDo[action], cantDo[kind])
 }
 
 func offlineOf(action string) string {
@@ -49,7 +66,8 @@ func offlineOf(action string) string {
 }
 
 func present(route string, t *Task) sdui.Action {
-	return sdui.Action{Do: sdui.DoPresent, Route: route, Params: map[string]any{paramID: strconv.Itoa(t.ID)}}
+	cant := map[string]string{routeStart: actStart, routeDiscuss: actDiscuss, routeEdit: actSave}[route]
+	return sdui.Action{Do: sdui.DoPresent, Route: route, Params: map[string]any{paramID: strconv.Itoa(t.ID)}, Cant: cantWords(cant)}
 }
 
 func presentOnline(route string, t *Task) sdui.Action {
@@ -116,7 +134,11 @@ func wayForm(t *Task, w backlogapi.Way) sdui.Node {
 	if w.Send != nil {
 		draw = func() sdui.Node { return sendForm(t, *w.Send) }
 	}
-	return sdui.WithOn(draw(), sdui.OnSubmit, taskEvent(wayActions[w.ID], shortLabel(w), t, nil, stateFields...))
+	submit := taskEvent(wayActions[w.ID], shortLabel(w), t, nil, stateFields...)
+	if w.ID == backlogapi.WayEndDiscuss {
+		submit.Cant = "end this discussion"
+	}
+	return sdui.WithOn(draw(), sdui.OnSubmit, submit)
 }
 
 func confirmForm(t *Task, w backlogapi.Way) sdui.Node {
@@ -193,7 +215,7 @@ func newForm() sdui.Node {
 func addEvent() sdui.Action {
 	a := sdui.Event(actAdd)
 	a.Offline, a.Title, a.Target = offlineOf(actAdd), sdui.X("'Add “' + field('title') + '”'"), sdui.X("field('title')")
-	return a
+	return sdui.WithCant(a, cantWords(actAdd))
 }
 
 func editForm(t *Task) sdui.Node {
@@ -283,7 +305,7 @@ func priorityWords(priority string) (string, string) {
 
 func menuActions(t *Task, cur owner, at places) []string {
 	var out []string
-	for _, w := range slices.Concat(ways(t, cur, at), moreWays(t)) {
+	for _, w := range slices.Concat(ways(t, cur, at), moreWays(t, at)) {
 		action := wayActions[w.ID]
 		if hasForm(w) || w.ID == backlogapi.WaySend {
 			action = askPrefix + w.ID
@@ -292,6 +314,9 @@ func menuActions(t *Task, cur owner, at places) []string {
 		if action == actStart {
 			out = append(out, actStartNow)
 		}
+	}
+	if at.reads {
+		return out
 	}
 	if t.Board == nil {
 		out = append(out, actStatus)
@@ -330,6 +355,14 @@ func pageMenu(t *Task, cur owner, at places) []sdui.MenuEntry {
 		menu = append(menu, e)
 	}
 	return menu
+}
+
+// rowEntries are the entries that the menu of a row can have for this reader.
+func rowEntries(at places) []sdui.MenuEntry {
+	if !at.reads {
+		return entries
+	}
+	return slices.DeleteFunc(slices.Clone(entries), func(e sdui.MenuEntry) bool { return !strings.HasPrefix(e.Action, openPrefix) })
 }
 
 var entries = allEntries()

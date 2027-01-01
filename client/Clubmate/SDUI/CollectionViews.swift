@@ -211,7 +211,7 @@ struct ListNodeView: View {
         rowPicked != nil && rows.contains { $0.activity.map { ActivityID.kind(of: $0) != .page } == true }
     }
 
-    private var current: String? { rowPicked?.shown(in: allItems) ?? (node.pickLocal ? nil : node.string("selected")) }
+    private var current: String? { rowPicked?.shown(in: allItems) ?? (node.pickLocal && rowPicked == nil ? nil : node.string("selected")) }
 
     private var marked: String? { selected == nil && current == nil ? node.string("marked") : nil }
 
