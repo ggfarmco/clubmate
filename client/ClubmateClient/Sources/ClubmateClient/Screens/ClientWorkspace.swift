@@ -147,7 +147,12 @@ public final class ClientWorkspace {
     }
 
     func release(_ screen: LiveScreen) {
-        if screen.uses == 0, !screen.isActing { screens[screen.ref] = nil }
+        if screen.uses == 0, !screen.isActing, !isReplaced(screen) { screens[screen.ref] = nil }
+    }
+
+    /// A closed screen can still wait for an answer while the same page is open again as a new screen.
+    func isReplaced(_ screen: LiveScreen) -> Bool {
+        screens[screen.ref].map { $0 !== screen } ?? false
     }
 
     public func set(env: ScreenEnv) {

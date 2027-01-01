@@ -378,7 +378,7 @@ final class LiveScreen {
     }
 
     func saveDraft() {
-        if loaded, !workspace.isEnded { workspace.storage.type(ref, local.draft) }
+        if loaded, !workspace.isEnded, !workspace.isReplaced(self) { workspace.storage.type(ref, local.draft) }
     }
 
     func reached(_ wanted: Int64, on asked: String) async -> Bool {

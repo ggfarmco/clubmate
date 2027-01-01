@@ -1178,3 +1178,30 @@ extension WorkspaceTests {
         XCTAssertEqual(page.tree?.props["draftEdits"]?.objectValue?.count, 3)
     }
 }
+
+extension WorkspaceTests {
+    func testTypingInAFormOpenedRightAfterASend() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tree = #"{"id":"new","type":"form","children":[{"id":"start","type":"composer","on":{"submit":{"do":"event","action":"note","offline":"queue"}}}]}"#
+        let form = ScreenRef(workspace: ref.workspace, route: "agents.new")
+        let (client, page, channel) = try await open(tree, in: folder, at: form)
+        let queue = try XCTUnwrap(client.queue as? Outbox)
+        try await queue.connectAdmitted(form.workspace.computer, .init(channel: channel, local: false))
+        page.set("start", .string("first"))
+        page.send(node: "start", action: "submit", value: .object(["text": .string("first"), "session": .string("agt_1234567890abcdef")]))
+        for _ in 0..<100 where await channel.acts.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await until("delivered") { queue.actions.isEmpty && page.tree?.node("start")?.string("text") != "first" }
+        client.close(form)
+        let next = client.open(form)
+        try await until("the next form") { next.tree != nil }
+        next.set("start", .string("second"))
+        // The closed form drops its answered action after two seconds.
+        try await Task.sleep(for: .seconds(2.2))
+        let kept = try await client.storage.draft(form)
+        XCTAssertEqual(kept?["fields"]?["start"], .string("second"))
+        next.set("start", .string("second task"))
+        XCTAssertEqual(next.tree?.node("start")?.string("text"), "second task")
+        client.close(form)
+    }
+}
