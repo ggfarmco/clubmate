@@ -7,6 +7,8 @@ struct ScreenCopy {
 
     var tree: ScreenTree
     var marks = Fingerprints()
+    /// The build of the core that wrote the words on this page.
+    var build: String?
 
     init(reset: JSONValue, marks: ScreenMarks?) throws {
         tree = try ScreenTree(reset: reset)
@@ -16,6 +18,7 @@ struct ScreenCopy {
     init(body: JSONValue) throws {
         guard body["v"]?.numberValue == Self.version, let screen = body["screen"] else { throw PatchProblem("a stored screen of another version") }
         tree = try ScreenTree(reset: screen)
+        build = body["build"]?.stringValue
         marks.parts = Self.texts(body["parts"])
         marks.rows = (body["rows"]?.objectValue ?? [:]).mapValues(Self.texts)
         for (id, edge) in body["edges"]?.objectValue ?? [:] {
@@ -41,17 +44,19 @@ struct ScreenCopy {
         screen["meta"] = tree.meta
         var edges: [String: JSONValue] = [:]
         for (id, node) in tree.nodes where node.isTranscript { edges[id] = .object(["start": .bool(node.start), "end": .bool(node.end)]) }
-        return .object([
+        var body: [String: JSONValue] = [
             "v": .number(Self.version), "screen": .object(screen), "edges": .object(edges),
             "parts": .object(marks.parts.mapValues(JSONValue.string)),
             "rows": .object(marks.rows.mapValues { .object($0.mapValues(JSONValue.string)) }),
             "fetch": .object(tree.fetch.mapValues { .array($0.map(JSONValue.string)) }),
-        ])
+        ]
+        body["build"] = build.map(JSONValue.string)
+        return .object(body)
     }
 
     static let gone = JSONValue.object(["v": .number(version), "gone": .bool(true)])
 
-    init(_ opened: ScreenOpened, over held: ScreenCopy?) throws {
+    init(_ opened: ScreenOpened, over held: ScreenCopy?, build: String) throws {
         if let reset = opened.reset {
             try self.init(reset: reset, marks: opened.marks)
         } else if let held {
@@ -60,6 +65,7 @@ struct ScreenCopy {
         } else {
             throw PatchProblem("a patch for a screen that is not here")
         }
+        self.build = build
     }
 
     var have: ScreenHave? { marks.have(tree) }

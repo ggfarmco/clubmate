@@ -276,7 +276,7 @@ public final class ClientWorkspace {
         do {
             let opened = try await line.open(ask(ref, have: held?.have, presence: false))
             line.leave(opened.sub)
-            guard let copy = try? ScreenCopy(opened, over: held) else { return false }
+            guard let copy = try? ScreenCopy(opened, over: held, build: line.build) else { return false }
             if screens[ref] == nil { keep(copy.body, epoch: opened.epoch, rev: opened.rev, at: at, for: ref) }
             return true
         } catch {
@@ -312,7 +312,7 @@ public final class ClientWorkspace {
                 continue
             }
             for (at, screen) in answer.screens.enumerated() where at < asked.count && screens[asked[at]] == nil {
-                if screen.large == true { large.append(asked[at]) } else { keep(screen, of: asked[at], over: copies[at], at: asking) }
+                if screen.large == true { large.append(asked[at]) } else { keep(screen, of: asked[at], over: copies[at], build: line.build, at: asking) }
             }
             let next = min(answer.next ?? asked.count, asked.count)
             if next == 0 { skipped.append(asked[0]) }
@@ -333,7 +333,7 @@ public final class ClientWorkspace {
         keep(ScreenCopy.gone, at: now(), for: ref)
     }
 
-    private func keep(_ answer: ReadAnswer.Screen, of ref: ScreenRef, over held: ScreenCopy?, at: Date) {
+    private func keep(_ answer: ReadAnswer.Screen, of ref: ScreenRef, over held: ScreenCopy?, build: String, at: Date) {
         if answer.gone == true { return keep(ScreenCopy.gone, at: at, for: ref) }
         var copy = held
         if let reset = answer.reset {
@@ -341,6 +341,7 @@ public final class ClientWorkspace {
         } else if (try? copy?.apply(answer.ops ?? [], answer.marks)) == nil {
             copy = nil
         }
+        copy?.build = build
         if let copy { keep(copy.body, at: at, for: ref) }
     }
 

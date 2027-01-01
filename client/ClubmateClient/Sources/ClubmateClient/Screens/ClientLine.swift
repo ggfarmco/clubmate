@@ -8,6 +8,8 @@ public final class ClientLine {
 
     public let signedIn: ClientSignedIn
 
+    var build: String { signedIn.core.version }
+
     var access: Admission?
     private static let workspaceTopics = ["workspace.created", "workspace.updated", "workspace.deleted"]
     private var subscribed: Set<String> = []

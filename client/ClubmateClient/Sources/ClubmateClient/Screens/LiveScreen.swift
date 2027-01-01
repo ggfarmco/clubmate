@@ -11,6 +11,7 @@ final class LiveScreen {
     private static let stopDelay: Duration = .seconds(1)
     private static let frameWait: Duration = .seconds(10)
     private static let keptRows = 600
+    private static let oldCopyWait: Duration = .milliseconds(500)
 
     let ref: ScreenRef
     let workspace: ClientWorkspace
@@ -45,6 +46,8 @@ final class LiveScreen {
     private var damaged = false
     private var fresh = false
     private var borrowed = false
+    /// The copy is of another build of the core, whose labels can differ. It stays off the screen for a moment, since the answer is near.
+    private var hidesOldCopy = false
     /// What the core said since the page opened. The stored mark only takes the old copy off the disk: the object can be there again.
     private var isGone = false
     private var stop: PluginStop?
@@ -103,10 +106,26 @@ final class LiveScreen {
             if let draft { local = local.over(LocalState(draft: draft)) }
             loaded = true
             if typed != LocalState() { saveDraft() }
+            hideOldCopy()
             queued(workspace.entries)
             draw()
             catchUp()
         }
+    }
+
+    private func hideOldCopy() {
+        guard let copy, let line = workspace.line, copy.build != line.build, !isPart, stop == nil else { return }
+        hidesOldCopy = true
+        Task {
+            try? await Task.sleep(for: Self.oldCopyWait)
+            showOldCopy()
+        }
+    }
+
+    private func showOldCopy() {
+        guard hidesOldCopy else { return }
+        hidesOldCopy = false
+        if uses > 0 { draw() }
     }
 
     func end() {
@@ -179,6 +198,7 @@ final class LiveScreen {
         model.refusal = nil
         unsubscribed()
         local.forgetSecrets(in: copy?.tree)
+        hidesOldCopy = false
         settleTree()
     }
 
@@ -261,6 +281,7 @@ final class LiveScreen {
                     guard !Task.isCancelled else { return }
                 }
                 if await open(on: line) { break }
+                showOldCopy()
             }
             guard !Task.isCancelled else { return }
             catching = nil
@@ -283,14 +304,14 @@ final class LiveScreen {
             return true
         }
         do {
-            copy = try ScreenCopy(opened, over: copy)
+            copy = try ScreenCopy(opened, over: copy, build: line.build)
         } catch {
             line.leave(opened.sub)
             damaged = true
             stumbles += 1
             return false
         }
-        (damaged, fresh, borrowed, isGone) = (false, false, false, false)
+        (damaged, fresh, borrowed, isGone, hidesOldCopy) = (false, false, false, false, false)
         model.refusal = nil
         runs()
         (epoch, rev, sub, at) = (opened.epoch, opened.rev, opened.sub, workspace.now())
@@ -412,7 +433,7 @@ final class LiveScreen {
             if model.title != title { model.title = title }
             if model.defaultParam != page { model.defaultParam = page }
         }
-        guard let copy, let root = copy.tree.root, root.drawn == nil || model.tree == nil else { return }
+        guard !hidesOldCopy, let copy, let root = copy.tree.root, root.drawn == nil || model.tree == nil else { return }
         let drawing = Self.signposts.beginInterval("draw")
         defer { Self.signposts.endInterval("draw", drawing) }
         let overlay = pending.reduce(into: [:]) { all, act in all.merge(act.overlay) { $0 + $1 } }
