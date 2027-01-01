@@ -58,6 +58,7 @@ struct WorkspaceView: View {
                 }
                 return true
             }
+            .modifier(ScreenshotBarHost())
             .overlay(alignment: .bottom) {
                 if let previous = CrashNotice.shared.previous {
                     CrashNoticeBar(previous: previous) { [app, session] in

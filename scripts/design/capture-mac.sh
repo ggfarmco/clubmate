@@ -188,6 +188,7 @@ pass_dark() {
   wanted x-Palette && present_snap palette x-Palette window
   wanted x-Switcher && present_snap switcher x-Switcher window
   wanted x-Inbox-popover && present_snap inbox x-Inbox-popover other
+  wanted x-Screenshot-Offer && present_snap screenshot x-Screenshot-Offer window
   return 0
 }
 

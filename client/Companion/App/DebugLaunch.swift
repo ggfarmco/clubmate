@@ -144,6 +144,10 @@ enum DebugLaunch {
                 if defaults.bool(forKey: "voiceModeMinimised") { navigation.voiceCall = false }
             }
         }
+        if defaults.double(forKey: "screenshotAfter") > 0 {
+            try? await Task.sleep(for: .seconds(defaults.double(forKey: "screenshotAfter")))
+            NotificationCenter.default.post(name: UIApplication.userDidTakeScreenshotNotification, object: UIApplication.shared)
+        }
         if let target = defaults.string(forKey: "notify"), let computer = model.computers.first {
             let parts = target.split(separator: "/", maxSplits: 1).map(String.init)
             try? await Task.sleep(for: .seconds(defaults.double(forKey: "notifyDelay")))

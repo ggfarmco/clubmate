@@ -30,6 +30,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | **Actions wait to be sent**: "Queued ‹n›", in the warning colour when one needs an answer; nothing with an empty queue | status bar |
 | An action with no core: alert "Clubmate is not connected to its core yet." | alert |
 | **The app crashed last time**: "Clubmate quit unexpectedly last time, after ‹time›" (it adds "with voice capture on"), "Send report", "Dismiss" | bar at the bottom |
+| **A screenshot was taken with Clubmate in front**, and a workspace has a folder `clubmate`: the picture, "Send this screenshot to a new session in ‹workspace›?", "New session" (opens the New Session sheet of that workspace with the picture attached), "Dismiss"; it goes away after 20 s (`docs/agents.md` § Screenshot to a new session) | bar under the dock, in its own place |
 | **Each section, the plugin pages of Settings and the document window** draw their last page from the disk of this Mac before the core answers | page |
 | **No connection and no copy of the page**: "Page Not Saved on This Mac", "Reconnect to ‹computer› to open this page.", "Try again" | page |
 | **Plugin of the page stopped**: the reason, the last error and one button "Restart"; the last page stays under it | page |

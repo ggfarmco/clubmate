@@ -7,6 +7,7 @@ import WebKit
 import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
+import ClubmateShared
 
 @MainActor
 @Observable
@@ -21,6 +22,7 @@ final class AppModel {
     let editors = EditorsModel()
     let reports = ReportModel()
     let linkPanel = LinkPanelModel()
+    let screenshots = ScreenshotOffer()
     let settingsBanner = EventBanner()
     @ObservationIgnored private var endingCore = false
     let launchCache = LaunchCache(url: ClubmatePaths.resolve().state.appending(path: "launch-cache.json"), version: Bundle.main.clubmateVersion)
@@ -179,6 +181,7 @@ final class AppModel {
         hosts.sync()
         trackClient()
         trackTheme()
+        screenshots.came = { [weak self] in self?.offerScreenshot($0) }
         trackWorkspaces()
         windows.syncSessions()
         _ = notifications
@@ -248,6 +251,7 @@ final class AppModel {
         notifications.keep(present, on: computer)
         observe(present, on: computer)
         cacheNames(host.workspaces)
+        screenshots.watch(clubmateCheckout != nil)
     }
 
     private func lost(_ computers: Set<String>) {
@@ -522,6 +526,28 @@ final class AppModel {
         (workspaceStore?.workspaces ?? []) + hosts.remotes.flatMap(\.workspaces)
     }
 
+    /// Where a screenshot of Clubmate goes: the workspace in use when it has a checkout, else another one of this Mac. The file goes to another computer only from a workspace of that computer.
+    private var clubmateCheckout: (workspace: String, folder: String)? {
+        let ids = [windows.activeWorkspace].compactMap(\.self) + (windows.openWorkspaces.sorted() + workspaces.map(\.id)).filter { WorkspaceKey($0).isLocal }
+        for id in ids {
+            let folders = workspace(id)?.folders.filter { !$0.missing }.map(\.path) ?? []
+            if let folder = ClubmateCheckout.folder(in: folders) { return (id, folder) }
+        }
+        return nil
+    }
+
+    /// Fixed when the offer is made, so the file goes where the bar says.
+    func offerScreenshot(_ file: URL) {
+        guard let checkout = clubmateCheckout else { return }
+        screenshots.offer(ScreenshotOffer.Shot(file: file, workspace: checkout.workspace, folder: checkout.folder, place: placeName(checkout.workspace) ?? "Clubmate"))
+    }
+
+    func sendScreenshot(_ shot: ScreenshotOffer.Shot) {
+        screenshots.dismiss()
+        windows.open(shot.workspace)
+        sessions.existing(shot.workspace)?.newSession(with: shot.file, root: shot.folder)
+    }
+
     func workspace(_ id: String) -> Workspace? {
         (WorkspaceKey(id).isLocal ? workspaceStore?.workspaces : hosts.host(id)?.workspaces)?.first { $0.id == id }
     }
@@ -631,6 +657,7 @@ final class AppModel {
         launchCache.recentCount = min(Workspace.recents(listed).count, WelcomeView.recentPlaceholders)
         cacheNames(listed)
         observe(present, on: nil)
+        screenshots.watch(clubmateCheckout != nil)
     }
 
     /// Closes the open workspaces that the list of their own computer has lost.

@@ -18,6 +18,7 @@ struct WorkspacePresenters: ViewModifier {
             .testPresenter("inbox", inboxPresented)
             .testPresenter("switcher", switcherPresented)
             .testPresenter("settings", settingsPresented)
+            .testPresenter("screenshot", screenshotOffered)
             .onChange(of: app.settingsOpens, initial: true) { if app.takesSettings() { openSettings() } }
             .sheet(isPresented: reportPresented) { ReportSheet(model: app.reports) }
             .sheet(isPresented: pairPresented) {
@@ -50,6 +51,16 @@ struct WorkspacePresenters: ViewModifier {
             } else {
                 app.reports.cancel()
             }
+        }
+    }
+
+    private var screenshotOffered: Binding<Bool> {
+        Binding { [app] in app.screenshots.shot != nil } set: { [app] shown in
+            guard shown else { return app.screenshots.dismiss() }
+            guard let file = ScreenshotOffer.fixture() else { return }
+            app.offerScreenshot(file)
+            guard app.screenshots.shot == nil else { return }
+            app.screenshots.offer(ScreenshotOffer.Shot(file: file, workspace: windows.activeWorkspace ?? "", folder: "", place: "clubmate"))
         }
     }
 

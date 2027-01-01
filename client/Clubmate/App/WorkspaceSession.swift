@@ -540,15 +540,36 @@ final class WorkspaceSession {
 
     /// Opens the form of a new session with this text in it. What the user typed there before stays.
     func newSession(draft: String) {
-        guard let screens, screens.openForm(ScreenRoute.newSession) else { return banner.show("Can't open the new session form") }
-        let ref = screens.screen(ScreenRoute.newSession), page = screens.client.open(ref)
+        newSession { page, field in
+            let typed = field.string("text") ?? ""
+            page.set("start", .string(typed.isEmpty ? draft : typed + "\n\n" + draft))
+        }
+    }
+
+    /// The file goes up first, so the form never sends a message without it.
+    func newSession(with file: URL, root: String) {
+        guard let screens else { return banner.show("Can't open the new session form") }
+        Task {
+            do {
+                let sent = try await ComposerUpload.send(file, over: screens.client) { banner.show("\(file.lastPathComponent) waits for the connection.") }
+                newSession(["root": root]) { page, field in
+                    let editor = ComposerModel()
+                    editor.files = field.props["draftFiles"]?.arrayValue ?? []
+                    page.attach(sent, to: editor, node: "start")
+                }
+            } catch {
+                banner.show("Could not attach \(file.lastPathComponent). \(UploadError.reason(error, lost: "The connection was lost."))")
+            }
+        }
+    }
+
+    private func newSession(_ params: [String: String] = [:], fill: @escaping (ScreenModel, SDUINode) -> Void) {
+        guard let screens, screens.openForm(ScreenRoute.newSession, params) else { return banner.show("Can't open the new session form") }
+        let ref = screens.screen(ScreenRoute.newSession, params), page = screens.client.open(ref)
         Task {
             defer { screens.client.close(ref) }
             for await (tree, status) in Observations({ (page.tree, page.status) }) {
-                if let field = tree?.node("start") {
-                    let typed = field.string("text") ?? ""
-                    return page.set("start", .string(typed.isEmpty ? draft : typed + "\n\n" + draft))
-                }
+                if let field = tree?.node("start") { return fill(page, field) }
                 if status != .loading { return }
             }
         }

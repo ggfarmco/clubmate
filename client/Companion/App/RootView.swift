@@ -67,6 +67,7 @@ struct RootView: View {
             UsageLimitsView(computerID: sheet.computer)
         }
         .modifier(CaptureHost())
+        .modifier(ScreenshotOfferHost())
         .modifier(BeforeUpdateHost(isClear: isClear))
         .sensoryFeedback(.success, trigger: pairing.paired)
     }

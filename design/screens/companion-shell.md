@@ -92,6 +92,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Long press on back: the list of the pages below | menu |
 | Line under the title: "‹tab› · ‹workspace›", "Wiki · ‹page›" or "File · ‹file name›"; its menu has "Show in ‹tab›" | page header |
 | Banner over a session when another request waits: title, Mac, "‹n› more"; a tap opens it | top of a session |
+| Banner after a screenshot of the app, when a workspace has a folder `clubmate`: the picture, "Send to a new session", "Screenshot · ‹workspace›", ×; a tap opens the New Session sheet with the picture attached; it goes away after 12 s (`docs/agents.md` § Screenshot to a new session) | top of the screen, also over a sheet |
 | **Unknown page**: "Not Found" | page |
 | **Nothing picked**: a text for each tab | iPad, page |
 
