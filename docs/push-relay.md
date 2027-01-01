@@ -165,7 +165,9 @@ The body has a progressive read deadline: start + 10 s + bytes received so far /
 
 The 2 min cap applies to trusted Macs too: a full 25 MiB report needs about 213 KiB/s (~1.7 Mbit/s) of uplink, and a slower Mac has to send a smaller bundle. A cut-off upload gets `400` and frees its slot.
 
-Success is `201 {"id": "rpt_…"}`; nothing else about stored reports ever goes back to a sender. Every report logs one line, `report <id> <mac name | key <8 hex>> <ip> <bytes>`, never the content.
+Success is `201 {"id": "rpt_…"}`; nothing else about stored reports ever goes back to a sender. Every report logs one line, `report <id> <mac name | sender <8 hex>> <bytes>`, never the content, the key or the IP.
+
+A stored report cannot be matched to a relay account or an address. The client IP and the public key are used only in memory, for the bans and the limits. `sender` is an HMAC-SHA256 of the public key (first 8 hex) with a random secret that the relay makes at each start and never writes, so it only shows which reports came from one install since that start. The privacy page promises this ([privacy](privacy.md)), so nothing that names the install or its address may be added to `pkg/report.Stored` or to the log line.
 
 The client IP is the last `X-Forwarded-For` hop when the connection comes from a loopback or private address (the exe.dev proxy), otherwise the connection's own address, so a client that talks to the relay directly can't pick its IP with a header. For the IP limit and the one-upload-per-IP rule, an IPv6 address counts as its /64; an IP ban matches its exact IPv4 address, the /64 of an IPv6 address, or a CIDR range. Trusted Macs skip the IP limit and the one-upload-per-IP rule: they authenticate with their token, are limited per Mac name (30 an hour) and have their own 2 upload slots.
 
@@ -175,7 +177,7 @@ Limits are token buckets; a bucket idle for 24 h is dropped. Each limiter and th
 
 `Authorization: Bearer <admin token>`; a Mac token, a signature or nothing → `401`.
 
-- `GET /v1/reports?after=<id>` → `[]` of `pkg/report.Stored` (`id`, `received`, `trusted`, `mac`, `key` (8 hex), `ip`, `bytes`, `report` = `report.json`) with an id after `after`, oldest first, at most 100. Ids are given out in arrival order and always increase. They have the `pkg/report.NewID` format; a report that arrives in the same second as the last one, or after the clock went back, gets the last id's suffix + 1. So, while the relay runs, a report stored after a page can never get an id below that page's last id, and paging with `after=` doesn't skip it. After a restart, the relay continues from the newest id still on disk. If the newest reports were deleted before the restart and the clock has also gone back, a new id can sort below an older cursor.
+- `GET /v1/reports?after=<id>` → `[]` of `pkg/report.Stored` (`id`, `received`, `trusted`, `mac`, `sender` (8 hex), `bytes`, `report` = `report.json`) with an id after `after`, oldest first, at most 100. Ids are given out in arrival order and always increase. They have the `pkg/report.NewID` format; a report that arrives in the same second as the last one, or after the clock went back, gets the last id's suffix + 1. So, while the relay runs, a report stored after a page can never get an id below that page's last id, and paging with `after=` doesn't skip it. After a restart, the relay continues from the newest id still on disk. If the newest reports were deleted before the restart and the clock has also gone back, a new id can sort below an older cursor.
 - `GET /v1/reports/{id}/bundle` → the zip; `404` for an unknown id.
 - `DELETE /v1/reports/{id}` → `204`, also when the report is already gone.
 
@@ -196,12 +198,14 @@ An admin token works only on the private API; it can't push and a Mac token can'
 The bans file is re-read when its modification time or size changes. One ban per line, `#` lines and blank lines skipped:
 
 ```
-key cecc1507         # hex prefix of the public key (the 8-hex `key` in the listing) or the full key
+key cecc1507         # hex prefix of the public key (the `k-<16 hex>` of a sign-up) or the full key
 ip 203.0.113.5       # exact client address (an IPv6 address bans its /64)
 ip 2001:db8::/48     # a CIDR range
 ```
 
 A line that doesn't parse keeps the previous bans in force and logs `reload bans: …`.
+
+A report does not say which key or address to ban; the limits hold an install that sends too many.
 
 ### Storage
 

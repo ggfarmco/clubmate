@@ -88,7 +88,7 @@ type inboxReport struct {
 	Received time.Time `json:"received"`
 	Trusted  bool      `json:"trusted"`
 	Mac      string    `json:"mac,omitempty"`
-	Key      string    `json:"key"`
+	Sender   string    `json:"sender,omitempty"`
 	Path     string    `json:"path"`
 	Text     string    `json:"text"`
 	Summary  string    `json:"summary"`
@@ -425,7 +425,7 @@ func placeErr(name string, err error) error {
 }
 
 func inboxView(s report.Stored, dir string) inboxReport {
-	v := inboxReport{ID: s.ID, Received: s.Received, Trusted: s.Trusted, Mac: s.Mac, Key: s.Key, Path: dir, Text: s.Report.Text, Summary: untrusted(s.Report.Summary), Warning: trustedWarning}
+	v := inboxReport{ID: s.ID, Received: s.Received, Trusted: s.Trusted, Mac: s.Mac, Sender: s.Sender, Path: dir, Text: s.Report.Text, Summary: untrusted(s.Report.Summary), Warning: trustedWarning}
 	if !s.Trusted {
 		v.Text, v.Warning = untrusted(v.Text), untrustedWarning
 	}

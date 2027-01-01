@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -32,6 +36,7 @@ const (
 	minRate       = 64 << 10
 	sweepInterval = time.Hour
 	anonBucket    = "anon"
+	senderLen     = 4
 )
 
 var (
@@ -51,6 +56,10 @@ type reportLimits struct {
 	ip      *limiter
 	anon    *limiter
 	mac     *limiter
+}
+
+type senderIDs struct {
+	secret []byte
 }
 
 type replayCache struct {
@@ -78,6 +87,12 @@ func newReportLimits(now func() time.Time) *reportLimits {
 		anon:    newLimiter(200.0/86400, 200, now),
 		mac:     newLimiter(30.0/3600, 30, now),
 	}
+}
+
+func newSenderIDs() *senderIDs {
+	secret := make([]byte, sha256.Size)
+	_, _ = rand.Read(secret)
+	return &senderIDs{secret: secret}
 }
 
 func newReplayCache() *replayCache {
@@ -188,8 +203,7 @@ func (r *relay) postReport(w http.ResponseWriter, req *http.Request) {
 		Received: now,
 		Trusted:  trusted,
 		Mac:      mac,
-		Key:      report.KeyID(pub),
-		IP:       ip.String(),
+		Sender:   r.senders.of(pub),
 		Report:   meta,
 	}, body)
 	if errors.Is(err, errQuota) {
@@ -203,9 +217,9 @@ func (r *relay) postReport(w http.ResponseWriter, req *http.Request) {
 	}
 	from := mac
 	if !trusted {
-		from = "key " + st.Key
+		from = "sender " + st.Sender
 	}
-	r.log.Printf("report %s %s %s %d", st.ID, from, st.IP, st.Bytes)
+	r.log.Printf("report %s %s %d", st.ID, from, st.Bytes)
 	w.Header().Set("content-type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(map[string]string{"id": st.ID})
@@ -329,6 +343,12 @@ func (l *reportLimits) allow(hexKey, mac string, trusted bool) bool {
 		return false
 	}
 	return l.keyHour.allow(hexKey) && l.keyDay.allow(hexKey) && l.anon.allow(anonBucket)
+}
+
+func (s *senderIDs) of(pub ed25519.PublicKey) string {
+	h := hmac.New(sha256.New, s.secret)
+	h.Write(pub)
+	return hex.EncodeToString(h.Sum(nil)[:senderLen])
 }
 
 func (c *replayCache) used(sig string, now time.Time) bool {

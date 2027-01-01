@@ -42,6 +42,7 @@ type relay struct {
 	reports    *store
 	limits     *reportLimits
 	seen       *replayCache
+	senders    *senderIDs
 	uploads    chan struct{}
 	macUploads chan struct{}
 	active     *inflight

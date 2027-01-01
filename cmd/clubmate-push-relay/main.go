@@ -170,6 +170,7 @@ func serve(args []string) error {
 		reports:    reports,
 		limits:     newReportLimits(time.Now),
 		seen:       newReplayCache(),
+		senders:    newSenderIDs(),
 		uploads:    make(chan struct{}, maxUploads),
 		macUploads: make(chan struct{}, maxMacUploads),
 		active:     newInflight(),

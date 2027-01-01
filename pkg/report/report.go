@@ -71,8 +71,7 @@ type Stored struct {
 	Received time.Time `json:"received"`
 	Trusted  bool      `json:"trusted"`
 	Mac      string    `json:"mac,omitempty"`
-	Key      string    `json:"key"`
-	IP       string    `json:"ip"`
+	Sender   string    `json:"sender,omitempty"`
 	Bytes    int64     `json:"bytes"`
 	Report   Meta      `json:"report"`
 }
@@ -107,11 +106,6 @@ func Verify(req *http.Request, body []byte, now time.Time) (ed25519.PublicKey, e
 		return nil, ErrBadSignature
 	}
 	return ed25519.PublicKey(key), nil
-}
-
-func KeyID(pub ed25519.PublicKey) string {
-	id := hex.EncodeToString(pub)
-	return id[:min(len(id), 8)]
 }
 
 func ReadMeta(bundle []byte) (Meta, error) {
