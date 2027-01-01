@@ -266,7 +266,14 @@ struct CodeBlock: View {
             .lineLimit(wraps ? nil : lines)
             .textSelection(.enabled)
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, Self.inset)
+    }
+
+    private static let inset: CGFloat = 10
+
+    /// As tall as the block from its top to the end of its first line.
+    static var firstLine: some View {
+        Text(verbatim: "X").font(.mono(.callout)).lineLimit(1).fixedSize().padding(.top, inset)
     }
 }
 

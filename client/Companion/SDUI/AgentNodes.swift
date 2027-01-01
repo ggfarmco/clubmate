@@ -708,6 +708,8 @@ struct PermissionCardNode: View {
     @Environment(\.dockRoom) private var room
     /// The height of the foot with Allow once on a row of its own.
     @State private var tallFoot: CGFloat = 0
+    @State private var titleHeight: CGFloat = 0
+    @State private var lineHeight: CGFloat = 0
     @State private var always: Option?
     @Environment(\.chatKeyboard) private var keyboard
     private var requestKey: String? {
@@ -742,6 +744,7 @@ struct PermissionCardNode: View {
     }
 
     private static let around: CGFloat = 32
+    private static let spacing: CGFloat = 12
 
     private var cut: CardCommand? {
         guard node.string("title") != nil, let command = node.string("command"), !command.isEmpty else { return nil }
@@ -758,8 +761,8 @@ struct PermissionCardNode: View {
         let cut = cut
         let menu = options.filter(\.menu)
         DockCard {
-            PinnedAnswers(around: Self.around) {
-                VStack(alignment: .leading, spacing: 12) {
+            PinnedAnswers(around: Self.around, start: cut == nil ? nil : titleHeight + Self.spacing + lineHeight) {
+                VStack(alignment: .leading, spacing: Self.spacing) {
                     HStack(spacing: 12) {
                         DockBadge(symbol: "hand.raised.fill")
                         Text(node.string("title") ?? node.string("text") ?? "")
@@ -782,8 +785,14 @@ struct PermissionCardNode: View {
                             .accessibilityLabel("More Answers")
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
                     if let cut {
                         CodeBlock(text: cut.shown, wraps: true)
+                            .background {
+                                CodeBlock.firstLine
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
+                                    .hidden()
+                            }
                     } else if let title = node.string("title"), let text = node.string("text"), !text.isEmpty, text != title {
                         Text(text).fixedSize(horizontal: false, vertical: true)
                     }
