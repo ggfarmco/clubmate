@@ -1,0 +1,62 @@
+.sample .paper{padding-bottom:16px}
+.sample .reader{border-radius:12px}
+.mock.baseline .reader.column.sheet .paper{padding-inline:16px}
+.baseline .paper>*{max-width:100%;min-width:0}
+.mock .toolbar .waiting,.mock .pin.ready,.mock .popover .current .label{color:var(--wa-i);font-weight:600}
+.mock .conversation:has(.threadMenu){position:relative}
+.mock .names.threadMenu{position:absolute;top:27px;right:10px;width:175px;margin:0;z-index:1}
+.threadMenu .row:last-child{border-top:1px solid var(--border);color:var(--danger)}
+.baseline .hint{margin:8px 0}
+.sample .paper>.toolbar{margin:-10px 0 12px;padding:0 0 6px;max-width:var(--measure)}
+.mock .popover{width:402px}
+.mock .popover .minor{white-space:nowrap}
+.scope{color-scheme:dark}
+main:has(#light:checked) .scope,.th-matelight .scope{color-scheme:light}
+.mock .paper mark{background:var(--sel);color:inherit}
+.mock .passage mark:not(.selected){background:none}
+.mock .minor,.hint,.share,.status,.windowTitle,.mock .indexRow{font-size:11px;color:var(--muted)}
+.mock .status,.mock .indexRow,.windowTitle{padding:8px 12px;border-top:1px solid var(--border)}
+.mock .windowTitle{justify-content:center;padding-block:6px;background:var(--s1)}
+.mock .indexRow{color:var(--text);font-size:12px;max-width:var(--measure)}
+.pairs .indexRow+.passage{margin-top:16px}
+.mock .unread{display:inline-block;width:6px;height:6px;background:var(--accent);border-radius:50%}
+.mock .fresh{color:var(--text-2)}
+.guest{font-size:12px;font-weight:600;color:var(--text);border:1px solid var(--border-strong)}
+.token{color:var(--accent);background:var(--ac-bg);border-radius:4px;padding:0 3px;white-space:nowrap}
+.mock .share{font-size:10.5px;line-height:1.45;gap:4px;flex-wrap:wrap;padding:4px 0}
+.scope{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+.scope input{margin:0;width:12px;height:12px;accent-color:var(--ac)}
+.mock .names{width:230px;border:1px solid var(--border-strong);border-radius:7px;padding:4px;background:var(--s1);margin:0 12px 10px;font-size:12px;box-shadow:var(--sh)}
+.mock .names .row{padding:5px 8px;gap:9px}
+.names .avatar{width:20px;height:20px;font-size:11px}
+.names .chosen{background:var(--sel);box-shadow:inset 2px 0 var(--ac);border-radius:4px}
+.mock .error{color:var(--danger);font-size:11px}
+.mock .editor+.editor{margin-top:12px}
+.mock .plainField{border:1px solid var(--border-strong);border-radius:6px;min-height:52px;padding:9px}
+.mock .drop{border-style:dashed;background:var(--s1)}
+.dropzone{justify-content:center;padding:8px;color:var(--accent);font-size:12px}
+.mock .pictures{margin-top:7px;align-items:flex-start;flex-wrap:wrap;gap:8px;--tile:80px}
+.mock .drafts{--tile:40px;margin:0 0 8px}
+.picture{display:inline-flex;align-items:center;flex-direction:column;font-size:11px;color:var(--muted);gap:3px}
+.drafts .picture{flex-direction:row;padding:3px 4px;gap:5px;border:1px solid var(--border);border-radius:5px}
+.mock .tile,.mock .remove{background:none;border:none;padding:0;display:block;cursor:pointer;color:var(--muted)}
+.mock .tile{height:var(--tile);width:calc(var(--tile) * var(--aspect,1));border-radius:5px;overflow:hidden;position:relative}
+.mock .tile::after{content:"";position:absolute;inset:0;border:1px solid var(--border-strong);border-radius:inherit}
+.tile svg{width:100%;height:100%;display:block}
+.mock .remove{width:18px;height:18px;display:grid;place-items:center}
+.mock .remove:hover{color:var(--fg)}
+.mock .tile:hover::after{border-color:var(--accent)}
+.mock button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.drafts:empty{display:none}
+.mock .loading,.mock .unavailable{display:grid;place-items:center;cursor:default;background:var(--s1)}
+.loading::before{content:"";width:13px;height:13px;border:2px solid var(--border-strong);border-top-color:var(--text);border-radius:50%}
+.unavailable{width:132px;height:80px;border:1px solid var(--border);border-radius:5px;font-size:11px;color:var(--muted)}
+.mock .long{margin:6px 0 0}
+.long summary{margin:0 0 6px;font-size:12px;color:var(--accent)}
+.long[open] summary span:first-child,.long:not([open]) summary span:last-child{display:none}
+.long pre,.long ul{margin-top:10px}
+.mock .post>div{min-width:0}
+.mock .paper .status .btn,.mock .paper .hint{font-size:11px}
+.mock .change .who time{color:var(--text-2)}
+.mock .popover .indexRow{border:0}
+.mock .post .words:empty{margin:0}

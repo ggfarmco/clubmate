@@ -1,0 +1,90 @@
+/* --pt is one point at the stated width. All colours come from the theme. */
+.mock{
+  --text:var(--fg);--muted:color-mix(in srgb,var(--fg) var(--t3r),var(--bg));--accent:var(--ac-i);
+  --success:var(--ok-i);--warning:var(--wa-i);--danger:var(--er-i);
+  --border:color-mix(in srgb,var(--fg) 12%,var(--bg));--code-bg:var(--s2);
+  --font:"JetBrains Mono",ui-monospace,monospace;--code-font:var(--font);--size:13px;
+  position:relative;display:flex;flex-direction:column;text-align:left;background:var(--bg);
+  color:var(--text);font:400 12px/1.5 var(--font);font-variant-ligatures:none;
+  border-radius:12px;box-shadow:0 0 0 1px var(--bd2);isolation:isolate
+}
+.mock.system{--font:-apple-system,system-ui,sans-serif;--code-font:"JetBrains Mono",monospace}
+.mock .symbol{display:inline-block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;flex:none}
+.row,.jump,.pin,.avatar,.pathway{display:flex;align-items:center;gap:6px}
+.space{flex:1}
+.toolbar{height:44px;flex:none;border-bottom:1px solid var(--border);padding:0 15px;gap:17px;color:var(--muted)}
+.toolbar b,.who b{font-weight:600;color:var(--text)}
+.toolbar b{font-size:13px}
+.jump{gap:7px;padding:4px 7px;border-radius:5px;color:var(--sub)}
+.waiting,.ready.pin{color:var(--warning)}
+.waiting{margin-left:3px}
+.jump.chosen{background:var(--s2)}
+.reader{--column:680px;--sheet:min(100cqw - 32px,888px);--inset:8px;
+  border-radius:0 0 12px 12px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent;
+  flex:1;min-height:0}
+.reader .paper{position:relative}
+.paper .place,.paper .passage{position:relative}
+.paper .passage{margin-bottom:8px}
+.reader .pin{display:inline-flex;font-size:11px;color:var(--muted);gap:5px;align-items:center;white-space:nowrap;line-height:18px}
+.pin .symbol{width:14px;height:14px}
+.reader .pin.ready{color:var(--warning)}
+.reader .pin.open{color:var(--accent)}
+.reader.a1 .pin{position:absolute;left:calc(100% + 24px);top:1px}
+.reader .passage mark{background:none;border-radius:0;box-shadow:inset 0 -1px var(--ac-bd)}
+.reader .pathway{padding:17px 12px 10px;justify-content:center;gap:15px}
+.reader .cm-figure{max-width:var(--measure)}
+.reader .continuation{max-width:var(--measure);padding-top:2px}
+.reader .cm-figure figcaption{padding:4px 12px 8px;font-size:.85em;color:var(--muted)}
+.reader .conversation,.reader .editor{max-width:var(--measure)}
+.conversation{font-size:.95em;line-height:1.55;margin-bottom:16px}
+.avatar{display:inline-flex;justify-content:center;width:25px;height:25px;flex:none;color:var(--sub);background:var(--s3);border-radius:50%}
+.bot{border-radius:7px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.avatar .symbol{width:16px;height:16px}
+.who,time{font-size:11px;color:var(--muted)}
+.who{gap:9px;min-height:18px}
+.who b{font-size:12px}
+.words{margin-top:2px}
+.caret{display:inline-block;height:1em;width:2px;background:var(--accent);vertical-align:-.1em;margin-left:2px}
+.conversation.a1{border:1px solid var(--border-strong);border-radius:8px}
+.post{display:grid;grid-template-columns:25px 1fr;gap:10px;padding:8px 12px 9px}
+.post+.post,.response{border-top:1px solid var(--border)}
+.response{padding:9px 12px;gap:10px;background:var(--s1);border-radius:0 0 8px 8px}
+.replyBox{display:block;color:var(--muted);flex:1;border:1px solid var(--border-strong);border-radius:5px;background:var(--bg);padding:4px 10px}
+.editor{border:1px solid var(--accent);padding:10px 12px;border-radius:7px;background:var(--bg);font-size:13px}
+.editor .typing{min-height:35px}
+.conversation>.editor{margin:10px}
+.reader .btn{line-height:1.5;align-items:center;color:var(--text);white-space:nowrap}
+.reader .btn.primary{color:var(--on-ac)}
+.change{padding:12px}
+.comparison{margin:12px 0}
+.comparison>div{padding:8px 10px;display:grid;grid-template-columns:57px 1fr;background:var(--tone-bg-danger)}
+.comparison>div+div{background:var(--tone-bg-success)}
+.comparison b{color:var(--danger);font-size:11px}
+.comparison>div+div b{color:var(--success)}
+.crop .paper{padding-bottom:18px}
+.crop .reader{flex:initial}
+.crop .conversation{margin-bottom:0}
+.reader .passage .selected{background:var(--sel);box-shadow:none}
+.popover{position:absolute;z-index:2;right:94px;top:39px;background:var(--s1);border:1px solid var(--border-strong,var(--bd2));border-radius:9px;width:365px;padding:6px;box-shadow:var(--sh)}
+.popover .row{padding:6px 8px;gap:10px}
+.popover .current{background:var(--sel);border-radius:5px;box-shadow:inset 2px 0 var(--accent)}
+.popover .group{color:var(--muted);font-size:11px;padding:5px 8px}
+.popover .end{border-top:1px solid var(--bd);margin-top:5px}
+.popover .label{color:var(--muted);font-size:11px}
+.popover .current .label{color:var(--warning)}
+
+.reader .earlier{font-size:11px;color:var(--muted);padding:0 0 9px;margin-bottom:10px;border-bottom:1px solid var(--border)}
+.reader.a1 .pin.ready{white-space:nowrap}
+.reader.a1 .passage:has(.pin.ready) mark{box-shadow:inset 0 -1px var(--wa-bd)}
+
+.reader .fold{cursor:pointer}
+.fold input{position:absolute;opacity:0;width:1px;height:1px}
+.fold:focus-within .pin{outline:2px solid var(--accent);outline-offset:3px}
+.fold:has(input:checked) .pin.open,.fold:has(input:not(:checked)) .pin.shut,
+.passage:has(.fold input:checked)+.conversation{display:none}
+.reader .passage:has(.fold input:checked) mark{box-shadow:none}
+.reader.a1 .pin.start{border-radius:5px;background:var(--s2);color:var(--accent);box-shadow:0 0 0 1px var(--border-strong);padding:5px;bottom:0;top:auto}
+.reader .update{max-width:var(--measure);color:var(--text-2);margin-bottom:12px}
+.reader .pin.shut{color:var(--sub)}
+.reader .fold .pin{min-width:20px;min-height:20px;justify-content:center}
+.reader .fold:has(input:checked) .pin.shut{display:inline-flex}
