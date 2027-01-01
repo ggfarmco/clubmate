@@ -19,6 +19,8 @@ struct OfflineRow: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(ClientHost.self) private var host
     @Environment(CompanionModel.self) private var model
+    /// The last failure. During the next try its words keep the height of the row, so the list below does not move at each try.
+    @State private var failed: LinkStatus?
 
     var body: some View {
         let status = connection.link
@@ -41,17 +43,9 @@ struct OfflineRow: View {
                             connection.reconnectNow()
                             host.retry(connection.computer.id)
                         } label: {
-                            HStack(spacing: 8) {
-                                line(Self.title(status), icon: "wifi.slash", ink: .captionInk) {
-                                    if case .offline(let reason) = status.state {
-                                        if let reason { Text(reason).foregroundStyle(Color.captionInk) }
-                                        if model.proof(of: connection.computer.id) != nil {
-                                            Text(ConnectionWords.updated(connection.computer.name)).foregroundStyle(Color.captionInk)
-                                        }
-                                    }
-                                }
-                                .foregroundStyle(status.state == .connecting ? Color.captionInk : Color.primary)
-                                if status.state != .connecting { Text("Retry").foregroundStyle(.tint) }
+                            ZStack(alignment: .leading) {
+                                if status.state == .connecting, let failed { words(failed).hidden() }
+                                words(status)
                             }
                         }
                         .disabled(status.state == .connecting)
@@ -70,7 +64,25 @@ struct OfflineRow: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("offline.row")
                 .columnRow()
+                .onChange(of: status, initial: true) { _, status in
+                    if case .offline = status.state { failed = status }
+                }
             }
+        }
+    }
+
+    private func words(_ status: LinkStatus) -> some View {
+        HStack(spacing: 8) {
+            line(Self.title(status), icon: "wifi.slash", ink: .captionInk) {
+                if case .offline(let reason) = status.state {
+                    if let reason { Text(reason).foregroundStyle(Color.captionInk) }
+                    if model.proof(of: connection.computer.id) != nil {
+                        Text(ConnectionWords.updated(connection.computer.name)).foregroundStyle(Color.captionInk)
+                    }
+                }
+            }
+            .foregroundStyle(status.state == .connecting ? Color.captionInk : Color.primary)
+            if status.state != .connecting { Text("Retry").foregroundStyle(.tint) }
         }
     }
 

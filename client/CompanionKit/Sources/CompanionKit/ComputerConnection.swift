@@ -708,9 +708,12 @@ public final class ComputerConnection: CommandRunner {
         link.presence
     }
 
+    /// A try to connect is still offline: an open menu that changes with each try goes back to its top.
     public var isOffline: Bool {
-        if case .offline = link.state { return true }
-        return false
+        switch link.state {
+        case .offline, .connecting: true
+        case .online, .revoked, .unpaired: false
+        }
     }
 
     public var shortPresence: String {
