@@ -680,7 +680,8 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 	if next == nil || d.State != askdoc.Answered {
 		return errAskNoNext
 	}
-	return a.selectSession(ctx, rec.Workspace, next.Session)
+	goesToPage(ctx, next.Session)
+	return nil
 }
 
 func askNextOf(rec record, infos []sessionInfo) *askNextDoc {

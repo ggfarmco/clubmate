@@ -543,7 +543,7 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 type sessionPick func(ctx context.Context, workspaceID, sid string) error
 
 func (a *app) reveal(ctx context.Context, workspaceID, sid string, pick sessionPick) error {
-	if pluginsdk.RemoteApp(ctx) || goesToPage(ctx, sid) {
+	if goesToPage(ctx, sid) || pluginsdk.RemoteApp(ctx) {
 		return nil
 	}
 	if err := pick(ctx, workspaceID, sid); err != nil {

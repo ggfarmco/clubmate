@@ -504,7 +504,7 @@ func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from stri
 	if _, err := a.lookup(workspaceID, reviewer); err != nil {
 		return err
 	}
-	if pluginsdk.RemoteApp(ctx) || goesToPage(ctx, reviewer) {
+	if goesToPage(ctx, reviewer) || pluginsdk.RemoteApp(ctx) {
 		return nil
 	}
 	p := a.workspaceState(workspaceID)
