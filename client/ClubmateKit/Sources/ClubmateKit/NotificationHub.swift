@@ -283,6 +283,11 @@ public struct NotificationHub: Sendable {
         split(in: workspace).count
     }
 
+    /// The page in Agents where the user answers a card, while the card waits.
+    public func answer(workspace: String, session: String) -> NotifyOpen? {
+        rows.first { $0.workspace == workspace && $0.row.session.id == session }?.row.answer
+    }
+
     private func split(in workspace: String?) -> InboxSplit {
         InboxSplit(
             rows: rows.filter { workspace == nil || $0.workspace == workspace },

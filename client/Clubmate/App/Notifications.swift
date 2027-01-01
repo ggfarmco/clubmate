@@ -17,6 +17,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     nonisolated private static let openPageKey = "openPage"
     nonisolated private static let addressKey = "address"
     private static let saveDelay = Duration.milliseconds(500)
+    private static let listWait = Duration.seconds(3)
     private static let noCommand = -32004
 
     private(set) var hub: NotificationHub
@@ -245,12 +246,28 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     func open(_ entry: InboxEntry) {
         handle(entry.id)
-        reveal(entry.note.workspace, entry.note.session, entry.note.owner, entry.note.open, entry.note.address)
+        let note = entry.note
+        reveal(note.workspace, note.session, note.owner, answer(note) ?? note.open, note.address)
+    }
+
+    /// Only the request of a card has its answer in Agents. Another notice of the card opens what it names.
+    private func answer(_ note: HubNotification) -> NotifyOpen? {
+        guard note.kind == .needsInput, let session = note.session else { return nil }
+        return hub.answer(workspace: note.workspace, session: session)
+    }
+
+    /// A banner can start the app. Then the click waits a moment for the list of what waits.
+    private func clicked(_ id: String) async -> NotifyOpen? {
+        guard let note = hub.inbox.entries.first(where: { $0.id == id })?.note, note.kind == .needsInput, note.session.map(CardEntry.matches) == true else { return nil }
+        let computer = WorkspaceKey(note.workspace).computer
+        _ = await Observed.first(within: Self.listWait) { [weak self] in self?.hub.listedAt[computer] }
+        return answer(note)
     }
 
     func open(_ item: HubRow) {
         if let talk = item.row.session.talk, !talk.session.isEmpty { return reveal(item.workspace, talk.session, AgentNotifier.section, nil, nil) }
-        reveal(item.workspace, item.row.session.id, nil, item.row.target, nil)
+        let session = item.row.session.id
+        reveal(item.workspace, session, nil, hub.answer(workspace: item.workspace, session: session) ?? item.row.target, nil)
     }
 
     func keep(_ workspaces: Set<String>, on computer: String? = nil) {
@@ -480,8 +497,10 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         let owner = info[Self.ownerKey] as? String
         let open = (info[Self.openSectionKey] as? String).flatMap { section in (info[Self.openPageKey] as? String).map { NotifyOpen(section: section, page: $0) } }
         let address = info[Self.addressKey] as? String
-        await handle(response.notification.request.identifier)
-        await reveal(workspace, session, owner, open, address)
+        let id = response.notification.request.identifier
+        await handle(id)
+        let answer = await clicked(id)
+        await reveal(workspace, session, owner, answer ?? open, address)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
