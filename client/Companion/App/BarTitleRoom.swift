@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Keeps the title of a phone's bar between the buttons. After a back swipe that was let go, iOS lays the bar out again and gives the title its ideal width, over the buttons. So the title never asks for more than the room it got when iOS first squeezed it.
+/// Keeps the title of a phone's bar between the buttons. After a back swipe that was let go, iOS lays the bar out again and gives the title its ideal width, over the buttons. So the title never asks for more than the room it got before. While a page opens or closes, the bar holds both pages and squeezes the title to any width, so only the width of a bar at rest counts.
 struct BarTitleRoom: ViewModifier {
     private struct Room: Equatable {
         let place: [AnyHashable]
@@ -10,6 +10,7 @@ struct BarTitleRoom: ViewModifier {
     /// What else the room depends on, such as the buttons beside the title.
     var beside: [AnyHashable] = []
     @State private var room: Room?
+    @State private var width: CGFloat = 0
     @State private var asked = Asked()
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var height
@@ -21,9 +22,21 @@ struct BarTitleRoom: ViewModifier {
         return room.width
     }
 
+    private static var moves: Bool {
+        func moves(_ controller: UIViewController) -> Bool {
+            if let stack = controller as? UINavigationController, stack.transitionCoordinator != nil { return true }
+            return (controller.children + [controller.presentedViewController].compactMap(\.self)).contains(where: moves)
+        }
+        return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.contains(where: moves)
+    }
+
     func body(content: Content) -> some View {
         Fit(limit: limit, asked: asked) { content }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .task(id: Room(place: place, width: width)) {
+                repeat {
+                    guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+                } while Self.moves
                 if width > 0, width < min(limit, asked.width) { room = Room(place: place, width: width) }
             }
     }
