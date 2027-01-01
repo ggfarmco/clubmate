@@ -853,7 +853,7 @@ public final class WindowShell {
                 showTerminal(terminal)
                 guard let session else { return }
                 setChatHidden(TerminalsSection.id, false)
-                pickColumn(session, focus: false)
+                pickColumn(session, root: root, focus: false)
             }
         }
     }
@@ -1180,9 +1180,10 @@ public final class WindowShell {
         return true
     }
 
-    private func pickColumn(_ session: String, focus: Bool) {
+    /// `root` is the worktree of a terminal that is too new to have told its own.
+    private func pickColumn(_ session: String, root: String? = nil, focus: Bool) {
         guard let activity else { return }
-        routed?.beside(session, of: activity)
+        routed?.beside(session, of: activity, root: root)
         if focus { self.focus(.column) }
     }
 

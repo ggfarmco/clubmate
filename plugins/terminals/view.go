@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	idleAfter  = time.Minute
-	waitingDot = "warning"
+	idleAfter   = time.Minute
+	waitingDot  = "warning"
+	waitingHelp = "A session in this worktree needs you"
 )
 
 type terminal struct {
@@ -25,6 +26,7 @@ type terminal struct {
 	Bell     bool
 	Editor   bool
 	Dot      bool
+	Root     string
 }
 
 func newButton() sdui.Node {
@@ -46,7 +48,10 @@ func listView(terminals []terminal, now time.Time) sdui.Node {
 			item.Truncate = sdui.TruncateMiddle
 		}
 		if t.Dot {
-			item.Dot = waitingDot
+			item.Dot, item.DotHelp = waitingDot, waitingHelp
+		}
+		if t.Root != "" {
+			item.Help = t.Title + "\n" + t.Root
 		}
 		items = append(items, item)
 	}

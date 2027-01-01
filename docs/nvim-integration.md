@@ -25,7 +25,7 @@ Settings › Code and terminal has two rows of the plugin `editors`. The first s
 Each worktree has its own nvim, and no folder is switched to reach it. `launch/nvim.go` finds it or starts it, one request at a time for a workspace and worktree:
 
 1. An nvim that is connected and works in this worktree gets the request, also one that the user typed in a terminal.
-2. Else, a terminal that Clubmate opened for this worktree and whose nvim runs is waited for, up to 15 s; then `Neovim did not answer. Check its terminal for a prompt.` and the terminal comes to the front. A terminal whose program ended is closed and a new one takes its place.
+2. Else, a terminal that Clubmate opened for this worktree and whose nvim runs is waited for, up to 15 s (12 s for a review); then `Neovim did not answer. Check its terminal for a prompt.` and the terminal comes to the front. A terminal whose program ended is closed and a new one takes its place.
 3. Right after a start of the plugin or of Clubmate the running nvims are not connected yet. The request waits for them, so there is never a second nvim.
 4. Else a new terminal starts `nvim` in the worktree, titled `nvim · ‹branch›`.
 
@@ -113,6 +113,7 @@ The name `editor-nvim` stays only for this:
 | Offer card kind `editor_nvim_review`, the words of old cards | `pkg/contract/offer.go`, `plugins/agents/offer.go` |
 | The old plugin does not start; its sessions belong to `terminals` | `internal/plugin/control.go`, `internal/session/manager.go`, `plugins/terminals/old.go` |
 | Old places and the old key of Send review on the Mac | `OldNeovim` and `MovedPlaces` in `ClubmateKit`, `ActivityID.nvimRoot` |
+| Sections that the phone never lists as a plugin's page | `client/CompanionKit/Sources/CompanionKit/PhoneSections.swift` |
 | Old usage numbers | `plugins/metrics/names.go`, `SpeedAction.swift` |
 
 ## Terminal here

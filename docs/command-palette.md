@@ -20,6 +20,8 @@ A key you changed in Settings › Shortcuts shows as changed. ⌘N runs New of t
 
 **Text.** Case does not matter, Latin and Cyrillic both work, and `ё` equals `е`. A number, with or without `#`, puts the card and the task with this number on top. The order: an exact name, a name that starts with the text, a word that starts with it, the text inside a word, the folder of a page or doc, then commands that only contain the letters in order. Closed and done things go lower, parked ones lower still, except an exact name and your recent things. Among equal matches your recent things come first, then the newest change. While other kinds have a name with a word that starts with the text, one kind takes at most 4 rows (docs 3) and one name at most 3.
 
+**Worktrees.** Open in editor, Open terminal and New session in worktree have a row for each worktree of the workspace and for each folder; the right side names it. The worktree on the screen comes first, then those with an open session in Agents, the folders, and the others that git knows. The text may go on with the name of the worktree or the folder (`open in editor wt`), and a name alone finds its rows too. Until the text has the name, each command keeps at most 8 such rows in their place, and only for the first three groups; the rest stand after every other command.
+
 **Last row.** Search sessions for “text” opens the Agents sidebar with this text in its search field, which also searches messages. It needs the command `agents.search`, so a person who may not read sessions does not have it. Pair iPhone or iPad is always the command of this Mac, also in a window of another computer.
 
 **`>`** at the start keeps only commands.

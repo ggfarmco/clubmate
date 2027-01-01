@@ -402,7 +402,7 @@ func (a *app) review(ctx context.Context, workspaceID, from string, s *session, 
 		return errNoCheckpoint
 	}
 	args := editorapi.DiffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn, From: from}
-	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
+	return editorcall.Plain(a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil))
 }
 
 func (a *app) openDocLink(ctx context.Context, ev pluginsdk.UIEvent, sid, path string) error {

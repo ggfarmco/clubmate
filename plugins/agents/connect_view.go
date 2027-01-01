@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -467,7 +468,7 @@ func (a *app) landAct(ctx context.Context, workspaceID, from string, args landAn
 		return a.review(ctx, workspaceID, from, kid, 0)
 	}
 	diff := editorapi.DiffviewArgs{Cwd: res.Worktree, Rev: res.base, Session: res.Session, From: from}
-	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, diff, nil)
+	return editorcall.Plain(a.host.RunCommand(ctx, diffviewCmd, workspaceID, diff, nil))
 }
 
 func fromSource(source string) string {

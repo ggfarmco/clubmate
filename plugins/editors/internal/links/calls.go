@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/contract"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -57,6 +58,17 @@ func Revealing(reveal func(), call func() error) error {
 		reveal()
 	}
 	return err
+}
+
+// Silent gives a request that got no answer in time the words for the user. Another error stays as it is.
+func Silent(link Link, err error) error {
+	switch {
+	case !errors.Is(err, ErrWorking) && !errors.Is(err, errSilent):
+		return err
+	case link.inTerminal():
+		return errors.New(editorapi.NeovimSilent)
+	}
+	return fmt.Errorf("%s %w", nameOf(link), errSilent)
 }
 
 func (s *Service) request(ctx context.Context, link Link, method string, raw json.RawMessage, result any) error {

@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -328,7 +329,7 @@ func (a *app) openReview(ctx context.Context, workspaceID, sid, id, from string)
 		}
 		id = p.ID
 	}
-	return a.host.RunCommand(ctx, reviewShowCmd, workspaceID, editorapi.ReviewShow{ID: id, From: from}, nil)
+	return editorcall.Plain(a.host.RunCommand(ctx, reviewShowCmd, workspaceID, editorapi.ReviewShow{ID: id, From: from}, nil))
 }
 
 func plural(n int, one, many string) string {

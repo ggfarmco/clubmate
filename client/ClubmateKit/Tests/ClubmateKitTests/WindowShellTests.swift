@@ -35,11 +35,24 @@ extension WindowShellTests {
         XCTAssertNil(AgentsKeys.cycle([], from: nil, by: 1))
     }
 
-    func testPaletteIncludesFoldersWithNoSessionOnce() {
+    func testPaletteHasEachWorktreeAndFolderOnce() {
+        let trees = [["repo": "/a", "path": "/a", "branch": "main"], ["repo": "/a", "path": "/a/.worktrees/x", "branch": "x"]]
+            .compactMap { Worktree(.object($0.mapValues(JSONValue.string))) }
         let folders = ["/a", "/b"].map { PaletteFolder(path: $0, repo: true) }
-        let entries = CommandPalette.entries(commands: [], sections: [], sidebar: false, folders: folders, rows: [PaletteWorktree(path: "/b", name: "b")])
-        for folder in folders {
-            XCTAssertEqual(entries.filter { $0.id == PaletteAction.folder(.newSession, folder.path).entryID }.count, 1)
+        let entries = CommandPalette.entries(commands: [], sections: [], sidebar: false, worktrees: trees, folders: folders, rows: [PaletteWorktree(path: "/a", name: "a")])
+        for path in ["/a", "/a/.worktrees/x", "/b"] {
+            XCTAssertEqual(entries.filter { $0.id == PaletteAction.folder(.newSession, path).entryID }.count, 1)
         }
+        XCTAssertFalse(entries.contains { $0.title == "Open in editor" })
+    }
+
+    func testPaletteFindsAWorktreeAmongManyAndKeepsTheOtherCommands() {
+        let trees = (0..<40).compactMap { Worktree(.object(["repo": .string("/a"), "path": .string("/w/\($0)"), "branch": .string("topic-\($0)")])) }
+        let entries = CommandPalette.entries(commands: [], sections: [], sidebar: false, worktrees: trees, rows: [PaletteWorktree(path: "/w/30", name: "topic-30")], current: "/w/35") + [PaletteEntry(id: "command:x", title: "Open the terminal settings", detail: "")]
+        func found(_ text: String) -> [String] {
+            PaletteRank.pick([], commands: entries.map(PaletteCommand.init), query: PaletteText(text).units, recents: [:]).map { $0.id }
+        }
+        XCTAssertEqual(Array(found("open terminal").prefix(4)), ["folder:terminal:/w/35", "folder:terminal:/w/30", "command:x", "folder:terminal:/w/0"])
+        XCTAssertEqual(found("open terminal topic-3"), ["folder:terminal:/w/3"])
     }
 }

@@ -177,7 +177,7 @@ extension WorkspaceScreens: RoutedSections {
     /// What the user put beside the page in front, or else the screen that the page itself names.
     var column: ScreenRef? {
         guard let store = store(), let activity = store.activity else { return nil }
-        let chosen = place.current?.besides?[activity]
+        let chosen = besideKey(activity).flatMap { place.current?.besides?[$0] }
         if let terminal = ActivityID.terminalID(of: activity) {
             guard routes.contains(ScreenRoute.beside), let root = store.terminal(terminal)?.workRoot, !root.isEmpty else { return nil }
             return terminalChat(root, session: chosen?.params["session"])
@@ -209,15 +209,33 @@ extension WorkspaceScreens: RoutedSections {
         return screen(ScreenRoute.beside, params)
     }
 
-    func beside(_ session: String, of activity: String) {
-        let ref = ActivityID.terminalID(of: activity).map { terminalChat(store()?.terminal($0)?.works ?? "", session: session) } ?? screen("agents.session", ["session": session])
-        edit { $0.setBeside(ref, of: activity) }
+    private static let besideRoot = TerminalsSection.id + "/root:"
+
+    /// What keeps the choice beside a page: a terminal has the one of its worktree, so it outlives the terminal. Nil while the worktree is not known.
+    private func besideKey(_ activity: String, root known: String? = nil) -> String? {
+        guard let terminal = ActivityID.terminalID(of: activity) else { return activity }
+        guard let root = [store()?.terminal(terminal)?.workRoot, known].compactMap(\.self).first(where: { !$0.isEmpty }) else { return nil }
+        return Self.besideRoot + TerminalInstances.path(root)
+    }
+
+    private func keepBeside(_ ref: ScreenRef, of activity: String, root: String? = nil) {
+        guard let key = besideKey(activity, root: root) else { return }
+        edit { place in
+            // Older builds kept the choice per terminal.
+            for old in (place.current?.besides ?? [:]).keys where ActivityID.terminalID(of: old) != nil { place.setBeside(nil, of: old) }
+            place.setBeside(ref, of: key)
+        }
+    }
+
+    func beside(_ session: String, of activity: String, root: String?) {
+        let ref = ActivityID.terminalID(of: activity).map { terminalChat(store()?.terminal($0)?.works ?? root ?? "", session: session) } ?? screen("agents.session", ["session": session])
+        keepBeside(ref, of: activity, root: root)
     }
 
     func leaveColumn(_ ref: ScreenRef) {
         var pages = Set((place.current?.besides ?? [:]).filter { $0.value == ref }.keys)
-        // The worktree of a terminal can be another one than at the time of the choice.
-        if let activity = store()?.activity, ActivityID.kind(of: activity) == .terminal, column == ref { pages.insert(activity) }
+        // What the plugin opened beside a terminal can have other parameters than what the column draws.
+        if let activity = store()?.activity, ActivityID.kind(of: activity) == .terminal, column == ref, let key = besideKey(activity) { pages.insert(key) }
         if !pages.isEmpty { edit { place in pages.forEach { place.setBeside(nil, of: $0) } } }
     }
 
@@ -379,7 +397,7 @@ extension WorkspaceScreens: RoutedSections {
 
     private func openColumn(_ ref: ScreenRef, _ store: WindowShell) {
         guard let activity = store.activity else { return }
-        edit { $0.setBeside(ref, of: activity) }
+        keepBeside(ref, of: activity)
         if store.front == AgentsSection.id { store.revealAside() } else { store.revealChat(store.front) }
         sync()
         // The old composer can still be mounted while the picker loads. Only the list may take this request.

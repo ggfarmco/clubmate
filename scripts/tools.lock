@@ -1,2 +1,2 @@
 ripgrep 15.2.0 3750b2e93f37e0c692657da574d7019a101c0084da05a790c83fd335bad973e4 https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-aarch64-apple-darwin.tar.gz
-diffview.nvim f2eeab27ef9cbcb20f179e7d2108c58ca6345fb1 ae086cf86537a68e83d6d8edc990bde73b15e5fd93fe5b85da66905c78e3af8b https://github.com/0xnorimori/diffview.nvim/archive/f2eeab27ef9cbcb20f179e7d2108c58ca6345fb1.tar.gz
+diffview.nvim 4ffdc903a0d22a1f852e8239075f11a915ffba47 3ac13089abb6da19980aea251880b040d5a7575a88ac36f89c9849d9d528ff6a https://github.com/0xnorimori/diffview.nvim/archive/4ffdc903a0d22a1f852e8239075f11a915ffba47.tar.gz

@@ -16,6 +16,7 @@ public struct EditorCommand: Codable, Hashable, Sendable {
 public struct EditorState: Codable, Hashable, Sendable {
     public static let plugin = "editors"
     public static let stateCommand = "editors.state"
+    static let changedTopic = "editors.changed"
     public static let openWorktreeCommand = "editors.open-worktree"
 
     public let commands: [EditorCommand]
@@ -35,6 +36,8 @@ public struct EditorState: Codable, Hashable, Sendable {
 @Observable
 public final class EditorsModel {
     public private(set) var state: EditorState?
+    /// Whether the chosen editor can open a worktree.
+    public private(set) var opensWorktrees = false
 
     @ObservationIgnored private var client: CoreClient?
 
@@ -42,7 +45,7 @@ public final class EditorsModel {
 
     public func follow(_ client: CoreClient) async {
         self.client = client
-        let events = try? await client.busEvents(pattern: Topic.pluginChanged)
+        let events = try? await client.busEvents(pattern: Topic.pluginChanged + "," + EditorState.changedTopic)
         await load()
         guard let events else { return }
         for await _ in events {
@@ -51,7 +54,9 @@ public final class EditorsModel {
     }
 
     public func load() async {
-        guard let client, let state = try? await client.editorState() else { return }
-        if state != self.state { self.state = state }
+        guard let client else { return }
+        if let state = try? await client.editorState(), state != self.state { self.state = state }
+        let opens = EditorState.opensWorktrees((try? await client.commandRun(id: EditorState.stateCommand, workspaceID: "")).map(Result.success) ?? .success(.null))
+        if opens != opensWorktrees { opensWorktrees = opens }
     }
 }

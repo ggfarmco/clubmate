@@ -17,7 +17,8 @@ Source: `plugins/terminals/{main,screens,view,instances}.go`, `plugin.json`; `cl
 | Badge "lost": the core does not have the process any more | row |
 | Click or ↩: show it and give it the keys; j k move | row |
 | A row has no menu; rename, restart and close are in the list of the worktree | row |
-| Amber dot: a session of the worktree where this terminal's editor works needs you | row |
+| Amber dot: a session of the worktree where this terminal's editor works needs you; its tooltip: "A session in this worktree needs you" | row |
+| Tooltip of an nvim's name: the full name and the path of its worktree | row |
 | A terminal of a file or a review is named by its program: "nvim · ‹branch›", "vi agents/offer.go", "git diff turn 3 · ‹worktree folder›"; an older one of the same name gets ", old": "git diff turn 3, old · ‹folder›" (`launch/rules_name.go`) | row |
 | **Empty**: "No terminals" | list |
 | Core slow or cut: the page draws at once from the copy on this Mac, also after a restart of the app; a page that this Mac never opened shows the spinner | list |

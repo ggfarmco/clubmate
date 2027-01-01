@@ -162,7 +162,11 @@ func (a *app) publish(ctx context.Context, h *pluginsdk.Host, workspaceID string
 }
 
 func (r record) row(plugin string, s pluginsdk.Session, asking map[string]bool) terminal {
-	return terminal{ID: r.ID, Session: s.ID, Activity: contract.ActivityID(plugin, r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt, Editor: r.Editor || old(s), Dot: r.nvim && asking[r.real]}
+	t := terminal{ID: r.ID, Session: s.ID, Activity: contract.ActivityID(plugin, r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt, Editor: r.Editor || old(s), Dot: r.nvim && asking[r.real]}
+	if r.nvim || t.Editor {
+		t.Root = cmp.Or(r.WorkRoot, r.Root)
+	}
+	return t
 }
 
 func (a *app) closeEnded(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]string, error) {

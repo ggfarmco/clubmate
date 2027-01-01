@@ -101,6 +101,8 @@ public struct PaletteCommand: Hashable, Sendable, Identifiable {
     let title: PaletteText
     let plain: PaletteText?
     let shift: Int
+    /// The worktree or folder that the command works in.
+    let place: PaletteText?
 
     public var id: String { entry.id }
 
@@ -110,6 +112,7 @@ public struct PaletteCommand: Hashable, Sendable, Identifiable {
         let prefix = ["Go to ", "Switch to "].first(where: entry.title.hasPrefix)
         plain = prefix.map { PaletteText(String(entry.title.dropFirst($0.count))) }
         shift = prefix?.utf16.count ?? 0
+        place = if case .folder? = PaletteAction(entryID: entry.id) { PaletteText(entry.detail) } else { nil }
     }
 }
 
@@ -143,6 +146,7 @@ enum PaletteRank {
     static let inside = 3.0
     static let folder = 4.0
     static let loose = 5.0
+    static let last = 6.0
 
     private static let endings = [".md", ".html", ".mmd"].map { Array($0.utf16) }
 
@@ -277,17 +281,40 @@ enum PaletteRank {
             if let plain = command.plain, let hit = at(plain.units, query), hit.tier <= first {
                 found.append((first, index, PaletteHit(subject: .command(command), tier: hit.tier, start: command.shift)))
             } else if let hit = at(command.title.units, query) {
-                found.append((hit.tier, index, PaletteHit(subject: .command(command), tier: hit.tier, start: hit.start)))
+                let tier = command.entry.last ? last : hit.tier
+                found.append((tier, index, PaletteHit(subject: .command(command), tier: tier, start: hit.start)))
+            } else if let order = placed(command, query) {
+                found.append((order, index, PaletteHit(subject: .command(command), tier: folder, start: nil)))
             } else if isLoose(command.title.units, query) {
-                found.append((loose, index, PaletteHit(subject: .command(command), tier: loose, start: nil)))
+                let tier = command.entry.last ? last : loose
+                found.append((tier, index, PaletteHit(subject: .command(command), tier: tier, start: nil)))
             }
         }
         return found.sorted { ($0.order, $0.index) < ($1.order, $1.index) }.map(\.hit)
     }
 
+    /// Every word of the text is in the title or in the place, and at least one in the place: "open in editor wt". A place that ends with the text comes first, then one with a word that starts with it.
+    private static func placed(_ command: PaletteCommand, _ query: [UInt16]) -> Double? {
+        guard let place = command.place?.units else { return nil }
+        let words = query.split(separator: PaletteText.space).map(Array.init)
+        var named = false
+        var inner = false
+        for word in words {
+            let hit = at(place, word)
+            named = named || hit != nil
+            guard at(command.title.units, word) == nil else { continue }
+            guard let hit else { return nil }
+            inner = inner || hit.tier > Self.word
+        }
+        guard named, let end = words.last else { return nil }
+        let before = place.count - end.count - 1
+        if place.suffix(end.count).elementsEqual(end), before < 0 || !PaletteText.isWord(place[before]) { return folder }
+        return folder + (inner ? 0.5 : 0.25)
+    }
+
     static func pick(_ things: [PaletteThing], commands all: [PaletteCommand], query: [UInt16], recents: [String: Int]) -> [PaletteHit] {
         let commands = commands(all, query)
-        let near = commands.filter { !$0.loose }
+        let near = commands.filter { $0.tier < folder }
         let hits = self.things(things, query, recents: recents)
         let heads = near.count { $0.tier <= first }
         let kept = max(min(heads, 8), min(near.count, 4))

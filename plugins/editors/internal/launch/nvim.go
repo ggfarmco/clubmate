@@ -15,6 +15,7 @@ import (
 
 const (
 	nvimAnswers = 15 * time.Second
+	nvimShows   = 3 * time.Second
 	nvimBegins  = time.Second
 )
 
@@ -171,6 +172,9 @@ func (s *Service) awaitNvim(ctx context.Context, ask nvimAsk, id, session string
 		return link, nil
 	}
 	if ask.show {
+		// The wait can have used up the time of the request.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nvimShows)
+		defer cancel()
 		pluginsdk.LogError("editors", "show Neovim", s.ports.Terminals.Show(ctx, ask.workspace, id))
 	}
 	return links.Link{}, errors.New(editorapi.NeovimSilent)

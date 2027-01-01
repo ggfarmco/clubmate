@@ -62,6 +62,7 @@ public struct WorktreeGroup: Equatable, Sendable, Identifiable {
 public struct WorktreePrompt: Equatable, Sendable {
     public let title: String
     public let detail: String
+    public let button: String
     public let command: String
     public let args: JSONValue
 
@@ -70,6 +71,7 @@ public struct WorktreePrompt: Equatable, Sendable {
         self.title = title
         self.command = command
         detail = fields["detail"]?.stringValue ?? ""
+        button = fields["button"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? "Remove"
         args = fields["args"] ?? .object([:])
     }
 }
@@ -102,14 +104,14 @@ public final class WorktreeModel {
     public private(set) var codeFolder = ""
 
     @ObservationIgnored private let run: Run
-    @ObservationIgnored private let confirm: @MainActor (String, String) async -> Bool
+    @ObservationIgnored private let confirm: @MainActor (WorktreePrompt) async -> Bool
     @ObservationIgnored private let report: @MainActor (String) -> Void
     @ObservationIgnored private let retryDelays: [Duration]
     @ObservationIgnored private var generation = 0
 
     public init(
         run: @escaping Run,
-        confirm: @escaping @MainActor (String, String) async -> Bool,
+        confirm: @escaping @MainActor (WorktreePrompt) async -> Bool,
         report: @escaping @MainActor (String) -> Void,
         retryDelays: [Duration] = WorktreeModel.defaultRetryDelays
     ) {
@@ -281,7 +283,7 @@ public final class WorktreeModel {
     }
 
     private func ask(_ prompt: WorktreePrompt) async {
-        guard prompt.command == Self.removeCommand, await confirm(prompt.title, prompt.detail) else { return }
+        guard prompt.command == Self.removeCommand, await confirm(prompt) else { return }
         await send(prompt.command, prompt.args)
     }
 

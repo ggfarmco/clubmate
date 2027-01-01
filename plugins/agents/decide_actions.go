@@ -158,7 +158,7 @@ func (a *app) openCardReview(ctx context.Context, ev flowEvent, view string) err
 		goesTo(ctx, routeCardChanges, sdui.Params{"card": card})
 		return nil
 	}
-	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, ev.id.Workspace, map[string]string{"card": card, "view": view, "request": ev.step.Request, "from": editorcall.From(ev)}, nil)
+	return editorcall.Plain(a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, ev.id.Workspace, map[string]string{"card": card, "view": view, "request": ev.step.Request, "from": editorcall.From(ev)}, nil))
 }
 
 func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {

@@ -6,11 +6,14 @@ public struct PaletteEntry: Hashable, Sendable {
     public let id: String
     public let title: String
     public let detail: String
+    /// Stands after every other command while the text does not name its place.
+    public let last: Bool
 
-    public init(id: String, title: String, detail: String) {
+    public init(id: String, title: String, detail: String, last: Bool = false) {
         self.id = id
         self.title = title
         self.detail = detail
+        self.last = last
     }
 }
 
@@ -82,21 +85,47 @@ public struct PaletteRunning: Hashable, Sendable {
 public struct PaletteWorktree: Hashable, Sendable {
     public let path: String
     public let name: String
-    public let editor: Bool
+    let last: Bool
 
-    public init(path: String, name: String, editor: Bool = true) {
+    public init(path: String, name: String, last: Bool = false) {
         self.path = path
         self.name = name
-        self.editor = editor
+        self.last = last
     }
 
     public static func rows(in sidebar: SDUINode?) -> [PaletteWorktree] {
-        guard let tree = AgentsSection.tree(sidebar) else { return [] }
-        func offered(_ entries: [SDUIMenuEntry]) -> Bool { entries.contains { $0.action == FolderAction.editorRow || offered($0.children) } }
-        func offers(_ items: [SDUITreeItem]) -> Bool { items.contains { offered(tree.rowMenu($0)) || offers($0.children) } }
-        let editor = offers(tree.treeItems())
-        return tree.treeRoots().map { PaletteWorktree(path: $0.path, name: $0.name, editor: editor) }
+        AgentsSection.tree(sidebar)?.treeRoots().map { PaletteWorktree(path: $0.path, name: $0.name) } ?? []
     }
+
+    /// Each worktree once, with the name that Agents gives it: the one on the screen, those of Agents, the folders, then the others that git knows.
+    static func all(_ worktrees: [Worktree], listed: [PaletteWorktree], folders: [PaletteFolder], current: String?) -> [PaletteWorktree] {
+        let folders = folders.map { PaletteWorktree(path: $0.path, name: $0.name) }
+        let names = Dictionary(listed.map { (TerminalInstances.path($0.path), $0.name) }) { first, _ in first }
+        let places = [current].compactMap(\.self) + (listed + folders).map(\.path)
+        let order = Dictionary(places.enumerated().map { (TerminalInstances.path($1), $0) }) { first, _ in first }
+        let repos = Set(worktrees.map(\.repo)).count
+        var taken: Set<String> = []
+        var known: [(order: Int, row: PaletteWorktree)] = []
+        var others: [PaletteWorktree] = []
+        func add(_ row: PaletteWorktree, at keys: [String]) {
+            if let first = keys.compactMap({ order[$0] }).min() { known.append((first, row)) } else { others.append(row) }
+        }
+        for tree in worktrees {
+            let root = TerminalInstances.path(tree.root), path = TerminalInstances.path(tree.path)
+            guard taken.insert(root).inserted else { continue }
+            let folder = URL(fileURLWithPath: tree.repo).lastPathComponent
+            add(PaletteWorktree(path: tree.root, name: names[root] ?? names[path] ?? (repos > 1 ? "\(folder) · \(tree.name)" : tree.name)), at: [root, path])
+        }
+        taken.formUnion(worktrees.map { TerminalInstances.path($0.path) })
+        for row in listed + folders {
+            let key = TerminalInstances.path(row.path)
+            if taken.insert(key).inserted { add(row, at: [key]) }
+        }
+        let front = known.sorted { $0.order < $1.order }.map(\.row)
+        return front.prefix(leading) + (front.dropFirst(leading) + others).map { PaletteWorktree(path: $0.path, name: $0.name, last: true) }
+    }
+
+    private static let leading = 8
 }
 
 public enum PaletteAction: Hashable, Sendable {
@@ -205,7 +234,7 @@ public enum PaletteAction: Hashable, Sendable {
 }
 
 extension CommandPalette {
-    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, materials: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], running: PaletteRunning = PaletteRunning(), session: SDUINode? = nil, pluginKeys: [String: String] = [:], label: (Shortcut) -> String? = { $0.labels.first }) -> [PaletteEntry] {
+    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, materials: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], current: String? = nil, opensEditor: Bool = false, running: PaletteRunning = PaletteRunning(), session: SDUINode? = nil, pluginKeys: [String: String] = [:], label: (Shortcut) -> String? = { $0.labels.first }) -> [PaletteEntry] {
         let commandEntries = commands.filter { !$0.hidden && $0.running }.map {
             PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginKeys[$0.id] ?? pluginName($0, sections: sections))
         }
@@ -225,9 +254,7 @@ extension CommandPalette {
             PaletteEntry(id: PaletteAction.queued.entryID, title: "Queued", detail: "Actions that wait to be sent"),
         ]
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        let roots = Set(rows.map(\.path))
-        let missing = folders.filter { !roots.contains($0.path) }.map { PaletteWorktree(path: $0.path, name: $0.name) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + linkEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows + missing) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + linkEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(PaletteWorktree.all(worktrees, listed: rows, folders: folders, current: current), editor: opensEditor) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
     }
 
     public static func sessionMenu(_ header: SDUINode?) -> [(title: String, entry: SDUIMenuEntry)] {
@@ -247,11 +274,11 @@ extension CommandPalette {
         running.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close terminal", detail: $0.name) }
     }
 
-    private static func rowEntries(_ rows: [PaletteWorktree]) -> [PaletteEntry] {
+    private static func rowEntries(_ rows: [PaletteWorktree], editor: Bool) -> [PaletteEntry] {
         rows.flatMap { row in
-            (row.editor ? [PaletteEntry(id: PaletteAction.folder(.editor, row.path).entryID, title: "Open in editor", detail: row.name)] : []) + [
-                PaletteEntry(id: PaletteAction.folder(.terminal, row.path).entryID, title: "Open terminal", detail: row.name),
-                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in worktree", detail: row.name),
+            (editor ? [PaletteEntry(id: PaletteAction.folder(.editor, row.path).entryID, title: "Open in editor", detail: row.name, last: row.last)] : []) + [
+                PaletteEntry(id: PaletteAction.folder(.terminal, row.path).entryID, title: "Open terminal", detail: row.name, last: row.last),
+                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in worktree", detail: row.name, last: row.last),
             ]
         }
     }

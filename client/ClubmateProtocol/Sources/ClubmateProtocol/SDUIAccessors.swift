@@ -146,6 +146,8 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let hiddenOn: String?
     public let phoneOnly: Bool
     public let dot: String?
+    public let dotHelp: String?
+    public let help: String?
     public let lead: String?
     public let excerpt: String?
     public let excerptTone: String?
@@ -198,6 +200,8 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         phoneOnly = fields["phoneOnly"]?.boolValue ?? false
         footer = fields["footer"]?.stringValue
         dot = fields["dot"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        dotHelp = fields["dotHelp"]?.stringValue
+        help = fields["help"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private static func detail(_ detail: String?, after lead: String?) -> String? {

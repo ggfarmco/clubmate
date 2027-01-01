@@ -17,7 +17,11 @@ import (
 	"clubmate/plugins/internal/gitrepo"
 )
 
-const beforeMark = "Before "
+const (
+	beforeMark = "Before "
+	// A press on a screen lives for 15 s, so what the user reads about a silent Neovim must come before that.
+	showWait = 12 * time.Second
+)
 
 type press struct {
 	workspace string
@@ -91,12 +95,15 @@ func (s *Service) show(ctx context.Context, id string, p press) error {
 		there = s.settled(ctx, id, link)
 	})
 	if err != nil && !working {
-		return err
+		return links.Silent(link, err)
 	}
 	if !there && !working {
 		return fmt.Errorf("%s did not show the review", cmp.Or(link.Editor.Name, "The editor"))
 	}
 	s.sends.shown(context.WithoutCancel(ctx), id)
+	if working {
+		return links.Silent(link, err)
+	}
 	return nil
 }
 
@@ -200,8 +207,13 @@ func (s *Service) leaveOld(ctx context.Context, id, workspace string) error {
 
 func (s *Service) send(ctx context.Context, rec Record, p press) (links.Link, error) {
 	show := p.who.User || p.from == editorapi.FromMac
-	link, err := s.linkFor(ctx, rec, show)
+	wait, cancel := context.WithTimeout(ctx, showWait)
+	defer cancel()
+	link, err := s.linkFor(wait, rec, show)
 	if err != nil {
+		if wait.Err() != nil && ctx.Err() == nil {
+			return link, errors.New(editorapi.NeovimSilent)
+		}
 		return link, err
 	}
 	reveal := func() {}
@@ -213,7 +225,7 @@ func (s *Service) send(ctx context.Context, rec Record, p press) (links.Link, er
 		ID: rec.ID, Worktree: rec.Worktree, BaseName: rec.BaseName, Base: rec.Base, Head: rec.Head, Scope: rec.Scope, Layout: s.layoutOf(ctx, link),
 		Labels: labels{Left: left, Right: right}, About: aboutOf(rec, gitrepo.BranchAt(ctx, rec.Worktree), rec.RecipientTitle),
 	}
-	return link, links.Revealing(reveal, func() error { return s.ports.Linked.Call(ctx, link, contract.EditorReviewShow, params, nil) })
+	return link, links.Revealing(reveal, func() error { return s.ports.Linked.Call(wait, link, contract.EditorReviewShow, params, nil) })
 }
 
 func (s *Service) linkFor(ctx context.Context, rec Record, show bool) (links.Link, error) {

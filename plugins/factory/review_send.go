@@ -86,7 +86,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)
 	defer cancel()
 	if err := a.host.RunCommand(callCtx, cmdid.EditorsDiffview, ws, call, nil); err != nil {
-		return nil, err
+		return nil, editorcall.Plain(err)
 	}
 	return struct{}{}, nil
 }

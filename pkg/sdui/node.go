@@ -45,6 +45,8 @@ type Item struct {
 	HiddenOn    string      `json:"hiddenOn,omitempty"`
 	PhoneOnly   bool        `json:"phoneOnly,omitempty"`
 	Dot         string      `json:"dot,omitempty"`
+	DotHelp     string      `json:"dotHelp,omitempty"`
+	Help        string      `json:"help,omitempty"`
 	Lead        string      `json:"lead,omitempty"`
 	Excerpt     string      `json:"excerpt,omitempty"`
 	Preview     string      `json:"preview,omitempty"`

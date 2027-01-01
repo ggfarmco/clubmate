@@ -129,18 +129,15 @@ func reviewCard(sc screen, en *entry) sdui.Node {
 	if !en.At.IsZero() {
 		meta += " · " + en.At.Local().Format("15:04")
 	}
-	head := []sdui.Node{
-		{Type: "text", Props: map[string]any{"text": "Review", "style": "title"}},
-		sdui.MutedText(meta),
-	}
+	head := sdui.HStack(sdui.Node{Type: "text", Props: map[string]any{"text": "Review", "style": "title"}}, sdui.MutedText(meta))
 	if sc.ReviewsOpen[r.ID] {
 		open := openReviewAt(sid+"/"+reviewCardPrefix+en.ID, sc.Editors)
 		if sc.Review != nil && sc.Review.ID == r.ID {
 			open = sdui.WithShortcut(open, openReviewKey)
 		}
-		head = append(head, sdui.Spacer(), open)
+		head = sdui.WithTwoRows(sdui.HStack(head, sdui.HStack(sdui.Spacer(), open)))
 	}
-	children := []sdui.Node{sdui.HStack(head...)}
+	children := []sdui.Node{head}
 	states := sc.ReviewStates[r.ID]
 	for _, c := range r.Comments {
 		g, ok := reviewGlyphs[c.Type]

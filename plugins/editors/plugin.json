@@ -308,7 +308,7 @@
         "hidden": true,
         "agent": false,
         "timeout": 60,
-        "description": "Bring the review with this id to the front, or open it again when no editor shows it, also after Neovim quit or crashed: its opener, recipient, marks and comments are kept. A review that is open in a console program shows its terminal as it is. The Mac moves to it only for the user's own press there. With worktree and base it also opens a review that Clubmate does not know yet, such as the one of an agent's offer card, and session becomes its opener. Fails with unknown review for an unknown id without worktree and base.",
+        "description": "Bring the review with this id to the front, or open it again when no editor shows it, also after Neovim quit or crashed: its opener, recipient, marks and comments are kept. A review that is open in a console program shows its terminal as it is. The Mac moves to it only for the user's own press there. With worktree and base it also opens a review that Clubmate does not know yet, such as the one of an agent's offer card, and session becomes its opener. Fails with unknown review for an unknown id without worktree and base. Fails with Neovim did not answer. Check its terminal for a prompt. when Neovim is silent for 12 s: its terminal comes to the front, and a Neovim that already has the request opens the review when it goes on.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Review id (rv_ and 8 hex digits) from the review bus topic or an offer card."},

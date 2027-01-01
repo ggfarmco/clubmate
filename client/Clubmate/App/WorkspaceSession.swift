@@ -52,7 +52,7 @@ final class WorkspaceSession {
     @ObservationIgnored private let voiceSounds: @MainActor () -> Bool
     @ObservationIgnored private(set) lazy var worktrees = WorktreeModel(
         run: storeRun,
-        confirm: { message, detail in await Confirmation.ask(message, detail: detail, action: "Remove", destructive: true) },
+        confirm: { prompt in await Confirmation.ask(prompt.title, detail: prompt.detail, action: prompt.button, destructive: true) },
         report: { [weak self] message in self?.banner.show(message) }
     )
 

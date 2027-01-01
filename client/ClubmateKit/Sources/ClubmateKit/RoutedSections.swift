@@ -13,7 +13,7 @@ public protocol RoutedSections: AnyObject {
     /// Whether the page in front has a screen for this column.
     func offers(_ slot: String) -> Bool
     var columnSession: String? { get }
-    func beside(_ session: String, of activity: String)
+    func beside(_ session: String, of activity: String, root: String?)
     /// The core has made the session whose page the user already looks at.
     func made(_ session: String)
     func screensChanged()

@@ -11377,7 +11377,7 @@ MIT License
     SOFTWARE
 ````
 
-### diffview.nvim f2eeab27ef9cbcb20f179e7d2108c58ca6345fb1
+### diffview.nvim 4ffdc903a0d22a1f852e8239075f11a915ffba47
 
 Source: https://github.com/0xnorimori/diffview.nvim
 

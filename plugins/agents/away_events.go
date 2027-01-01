@@ -224,7 +224,7 @@ func (p agentPages) openNews(ctx context.Context, e pluginsdk.UIEvent, it news.I
 		if awayOpens(it, p.a.editors.State()) == "" {
 			return res, pluginsdk.ErrGone
 		}
-		return res, p.a.host.RunCommand(ctx, cmdid.EditorsReview, ws, map[string]string{"cwd": it.Repo, "base": it.Commit + "^", "head": it.Commit, "from": editorcall.From(e)}, nil)
+		return res, editorcall.Plain(p.a.host.RunCommand(ctx, cmdid.EditorsReview, ws, map[string]string{"cwd": it.Repo, "base": it.Commit + "^", "head": it.Commit, "from": editorcall.From(e)}, nil))
 	}
 	target := cmp.Or(it.Open.Workspace, ws)
 	if _, err := p.a.lookup(target, it.Open.Ref); err != nil {

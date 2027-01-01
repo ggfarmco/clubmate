@@ -64,7 +64,7 @@ public enum TerminalInstances {
         list.filter(\.runsNvim).max { $0.lastUsed < $1.lastUsed }
     }
 
-    static func path(_ root: String) -> String {
+    public static func path(_ root: String) -> String {
         URL(fileURLWithPath: root).resolvingSymlinksInPath().path
     }
 }

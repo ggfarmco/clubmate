@@ -417,7 +417,7 @@ struct ListNodeView: View {
             } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, takes: takes, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, takes: takes, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, help: item.help, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, takes: takes, badgeTone: item.tone, wrap: node.id == "people" || SDUITreeMore.key(item.id) != nil ? .free : RowWrap(), action: press) {
                     EmptyView()
                 }
             }
@@ -1489,6 +1489,7 @@ struct ItemRow<Leading: View>: View {
                 Circle()
                     .fill(ink)
                     .frame(width: 6, height: 6)
+                    .help(item.dotHelp ?? "")
                     .testNode(item.id + ".dot", role: "dot")
             }
             if let fold {

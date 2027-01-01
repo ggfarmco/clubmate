@@ -39,6 +39,7 @@ const (
 	terminalsDetail     = "Terminals still in it: "
 	unsavedTitle        = "Remove worktree %s?"
 	unsavedButton       = "Discard and remove"
+	unknownButton       = "Remove"
 	missingText         = "Worktree %s no longer exists — back on main"
 	baseDefault         = "default"
 	baseLocal           = "local"
@@ -768,7 +769,11 @@ func forceable(ctx context.Context, f *folder, t gitrepo.Worktree, args worktree
 		return err
 	}
 	title := fmt.Sprintf(unsavedTitle, f.treeName(ctx, t))
-	return &confirmError{err: err, prompt: prompt{Title: title, Detail: unsavedDetail(files, unknown, t.Branch), Button: unsavedButton, Command: removeCommand, Args: removeArgs{Repo: f.Repo, Path: t.Path, Force: true, SeenSecrets: args.SeenSecrets, SeenOrphans: args.SeenOrphans}}}
+	button := unknownButton
+	if len(files) > 0 {
+		button = unsavedButton
+	}
+	return &confirmError{err: err, prompt: prompt{Title: title, Detail: unsavedDetail(files, unknown, t.Branch), Button: button, Command: removeCommand, Args: removeArgs{Repo: f.Repo, Path: t.Path, Force: true, SeenSecrets: args.SeenSecrets, SeenOrphans: args.SeenOrphans}}}
 }
 
 func unsavedDetail(files []string, unknown bool, branch string) string {
