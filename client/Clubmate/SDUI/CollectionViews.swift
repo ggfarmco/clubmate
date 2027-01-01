@@ -1185,7 +1185,8 @@ private struct SectionLabel: View {
     var body: some View {
         HStack(spacing: leads ? theme.spacing.m : theme.spacing.s) {
             if leads {
-                Disclosure(hasChildren: true, expanded: item.expanded) { _ in fold() }
+                DisclosureChevron(expanded: item.expanded, font: .system(size: 8, weight: .semibold))
+                    .frame(width: theme.indent)
             }
             Text(item.item.label)
                 .lineLimit(1)
@@ -1209,7 +1210,7 @@ private struct SectionLabel: View {
         .padding(.leading, leads ? inset - theme.spacing.s : inset)
         .padding(.trailing, inset)
         .frame(height: theme.rowHeight)
-        .rowHighlight(.clear, ring: cursor ? theme.accent : nil)
+        .rowHighlight(hovering && (item.foldable || item.runs) ? theme.hover : .clear, ring: cursor ? theme.accent : nil)
         .padding(.top, spaced ? theme.spacing.m : 0)
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
