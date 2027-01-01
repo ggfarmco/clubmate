@@ -39,6 +39,7 @@ type chatLog struct {
 	notes   map[int]string
 	rows    []windowRow
 	results map[int]resultPart
+	quiet   chatQuiet
 }
 
 func logOf(sc screen) chatLog {
@@ -64,6 +65,7 @@ func logOf(sc screen) chatLog {
 		l.shown = append(shown, reports...)
 	}
 	l.rows = windowRows(sc, l.shown, l.notes)
+	l.quiet = quietOf(sc, l.shown, l.notes, l.results)
 	return l
 }
 
@@ -79,7 +81,7 @@ func (l chatLog) at(i int) (nodes []sdui.Node, cost int) {
 		nodes = append(nodes, more...)
 	}
 	if b := entryNode(sc, en, l.shas[en.Turn]); b.shown && !pending(sc, en) && !foldsIntoPlan(l.shown, i) {
-		node := thoughtDuration(b.node, l.shown, i)
+		node := l.quiet.mark(sc, en, thoughtDuration(b.node, l.shown, i))
 		// The Mac quotes the message itself. Authorize the same row
 		// in the live tail and when fetched by id from older history.
 		if sc.Asides.ask && node.Type == "message" && en.Kind == entryAgent {
@@ -94,7 +96,7 @@ func (l chatLog) at(i int) (nodes []sdui.Node, cost int) {
 	if lastOfTurn(l.shown, i) {
 		add(l.results[en.Turn].last...)
 		if note := l.notes[en.Turn]; note != "" {
-			add(sdui.WithID(sdui.MutedText(note), sid+noteNode+strconv.Itoa(en.Turn)))
+			add(l.quiet.note(sdui.WithID(sdui.MutedText(note), sid+noteNode+strconv.Itoa(en.Turn)), en.Turn))
 		}
 		if sc.OfferTurn > 0 && en.Turn == sc.OfferTurn {
 			add(offerRow(sid, sc.View.Session.Agent))
@@ -361,9 +363,9 @@ func (l chatLog) refs(last []rowRef) []rowRef {
 		sum := words
 		from, to := l.span(k)
 		for i, en := range l.shown[from:to] {
-			sum = sumNumber(sumNumber(sum, uint64(en.seq)), uint64(en.minor))
+			sum = l.quiet.stamp(sumNumber(sumNumber(sum, uint64(en.seq)), uint64(en.minor)), en)
 			if lastOfTurn(l.shown, from+i) {
-				sum = sumNumber(sumText(sum, l.notes[en.Turn]), results[en.Turn])
+				sum = sumNumber(sumText(sum, l.notes[en.Turn]+l.quiet.notes[en.Turn]), results[en.Turn])
 			}
 		}
 		ref := rowRef{key: row.key, stamp: sum}
@@ -601,6 +603,9 @@ func (l chatLog) body() (nodes []sdui.Node, first int) {
 	}
 	if sc.Asides.ask {
 		list = sdui.WithAsideAction(list, actAsideQuote)
+	}
+	if line := liveLine(sc, l.shown); line != nil {
+		list = sdui.WithWorking(list, *line)
 	}
 	newest, ok := sc.Result.newest()
 	if !ok || !sc.Result.Foldable {

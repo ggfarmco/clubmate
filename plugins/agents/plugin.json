@@ -8,6 +8,7 @@
     "shortcuts": [
       {"keys": "cmd+i", "action": "Show the session's context, or back to the transcript"},
       {"keys": "opt+cmd+r", "action": "Show a finished session's transcript, or its result alone", "when": "the session finished with a result"},
+      {"keys": "cmd+shift+l", "action": "Show or hide the full log of the chat: tool calls, thoughts and old plans", "when": "a chat with a session is open"},
       {"keys": "opt+cmd+i", "action": "Show the time and tokens of the session (the menu of its name)", "when": "a session is open in Agents"},
       {"keys": "t", "action": "Pick the turn to show, or all turns", "when": "Time and tokens of a session is open"},
       {"keys": "d", "action": "Pick the period: the last 7 or 30 days", "when": "Time and tokens is open"},

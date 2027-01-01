@@ -25,6 +25,21 @@ struct TranscriptNodeView: View {
     let node: SDUINode
 
     @Environment(\.chatScreen) private var screen
+
+    var body: some View {
+        let quiet = !FullLog.shared.shows(ComposerDrafts.session(of: node.id ?? ""))
+        TranscriptPane(node: quiet ? QuietChat.of(node, live: screen.map { $0.model.status == .live } ?? true) : node, whole: node, quiet: quiet)
+    }
+}
+
+private struct TranscriptPane: View {
+    /// What the chat draws.
+    let node: SDUINode
+    /// The same with each row of the log.
+    let whole: SDUINode
+    let quiet: Bool
+
+    @Environment(\.chatScreen) private var screen
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.composerDrafts) private var drafts
@@ -40,8 +55,10 @@ struct TranscriptNodeView: View {
     @State private var ownHost = TranscriptHost()
     @State private var ownStore: TranscriptLayout
 
-    init(node: SDUINode) {
+    init(node: SDUINode, whole: SDUINode, quiet: Bool) {
         self.node = node
+        self.whole = whole
+        self.quiet = quiet
         _ownStore = State(initialValue: TranscriptLayout(id: node.id ?? ""))
     }
     @Environment(\.paneFocus) private var panes
@@ -78,6 +95,13 @@ struct TranscriptNodeView: View {
     private var foldCombos: [KeyCombo] {
         guard node.string("foldShortcut") != nil else { return [] }
         return ShortcutOverrides.shared.combos(node.string("foldShortcut"), slot: dispatch.slot)
+    }
+
+    private var session: String { ComposerDrafts.session(of: node.id ?? "") }
+
+    private var logCombos: [KeyCombo] {
+        guard whole.children.contains(where: { $0.type == "message" }) else { return [] }
+        return ShortcutOverrides.shared.combos(FullLog.key, slot: dispatch.slot)
     }
 
     private var docked: SDUINode? {
@@ -158,6 +182,11 @@ struct TranscriptNodeView: View {
                 dispatch(node, .named(node.string("foldAction") ?? "collapse", .null))
                 return true
             }
+            .keyMonitor(active: !logCombos.isEmpty) { event in
+                guard logCombos.contains(where: { $0.fires(on: event) }), ownsFocus else { return false }
+                FullLog.shared.toggle(session)
+                return true
+            }
             .focusable(column != nil)
             .focusEffectDisabled()
             .focused($focused)
@@ -195,7 +224,18 @@ struct TranscriptNodeView: View {
 
     private func more(_ older: Bool) {
         guard let screen, let id = node.id, node.bool(older ? "hasBefore" : "hasAfter") == true else { return }
-        Task { await screen.client.more(screen.model.ref, list: id, older ? .older : .newer) }
+        let ref = screen.model.ref
+        let list = { screen.model.tree?.node(id) }
+        let held = QuietChat.count(list())
+        Task {
+            // A page of the log can hold no row of the talk.
+            while true {
+                let edge = (older ? list()?.children.first : list()?.children.last)?.id
+                await screen.client.more(ref, list: id, older ? .older : .newer)
+                guard quiet, let now = list(), QuietChat.count(now) == held, now.bool(older ? "hasBefore" : "hasAfter") == true,
+                      (older ? now.children.first : now.children.last)?.id != edge else { return }
+            }
+        }
     }
 
     private func bind() {
@@ -207,10 +247,10 @@ struct TranscriptNodeView: View {
         }
         shared.edge = { older in more(older) }
         shared.pick = { id in pick(id) }
-        shared.follows = { old in follow(from: old?.children ?? []) }
+        shared.follows = { old in follow(from: old) }
         shared.reveal = TranscriptReveal(owner: revealOwner) { [host, store] id in
-            guard host.made, host.list.shows(store) else { return }
-            host.list.reveal(id, .center)
+            guard host.made, host.list.shows(store), !host.list.reveal(id, .center), hides(id) else { return }
+            TranscriptJump.shared.expect(session, row: id)
         }
     }
 
@@ -220,9 +260,14 @@ struct TranscriptNodeView: View {
     }
 
     private func applied() {
-        ToolExpansion.shared.prune(node)
-        MessageExpansion.shared.prune(node)
+        ToolExpansion.shared.prune(whole)
+        MessageExpansion.shared.prune(whole)
         scrollToAnchor()
+        if quiet, list?.short == true { more(true) }
+    }
+
+    private func hides(_ id: String) -> Bool {
+        quiet && whole.transcriptChild(id).map(QuietChat.holds) == true
     }
 
     private func showBar() {
@@ -239,13 +284,18 @@ struct TranscriptNodeView: View {
         if !reading { focused = true }
     }
 
-    private func follow(from old: [SDUINode]) -> Bool {
-        guard reading else { return true }
+    private func follow(from old: SDUINode?) -> Bool {
+        let same = QuietChat.same(old, node)
+        guard reading || !same else { return true }
         let folds = TranscriptFolding.folds
         let docked = docked
-        let before = TranscriptBlocks.blocks(SDUINode(type: node.type, id: node.id, children: old), folds: folds, docked: docked)
+        let before = TranscriptBlocks.blocks(SDUINode(type: node.type, id: node.id, children: old?.children ?? []), folds: folds, docked: docked)
         let after = TranscriptBlocks.blocks(node, folds: folds, docked: docked)
-        let follow = TranscriptCursor.follow(cursor, from: before, to: after)
+        guard same else {
+            cursor = TranscriptCursor.settle(cursor, from: before, to: after, after: true)
+            return true
+        }
+        let follow = TranscriptCursor.follow(cursor, from: before, to: after, next: quiet)
         cursor = follow.cursor
         if follow.newer > 0 { panes?.flash(TranscriptNote.newer(follow.newer)) }
         return follow.follows
@@ -366,6 +416,7 @@ struct TranscriptNodeView: View {
 
     private func scrollToAnchor() {
         let store = store
+        if let material, hides(material) { return FullLog.shared.set(session, true) }
         guard let anchor = TranscriptAnchor(node, material: material) else {
             store.anchorSeen = nil
             return
@@ -481,6 +532,8 @@ struct TranscriptItemView: View, Equatable {
     var body: some View {
         let _ = TranscriptCounters.bodies += 1
         switch item {
+        case let .node(child) where child.node.type == QuietChat.working:
+            WorkingLine(node: child.node)
         case let .node(child):
             if child.node.flushRow {
                 SDUINodeView(node: child.node).equatable().selectableText(child.node)

@@ -213,7 +213,8 @@ func (p *pruner) tidy(n KeyedNode) {
 		set.Props = ensure(set.Props)
 		set.Props["returned"] = returnedFor(raw, p.device)
 	}
-	p.tidyRowMenu(n, &set)
+	p.tidyMenu(n, &set, "rowMenu", true)
+	p.tidyMenu(n, &set, "menu", false)
 	p.tidyHidden(n, &set)
 	p.tidyOptions(n, &set)
 	p.tidyModes(n, &set)
@@ -248,22 +249,23 @@ func returnedFor(raw json.RawMessage, device string) json.RawMessage {
 	return out
 }
 
-func (p *pruner) tidyRowMenu(n KeyedNode, set *Op) {
+// tidyMenu takes the entries out that are for a client of another class and, in the menu of a row, those that this person may not press.
+func (p *pruner) tidyMenu(n KeyedNode, set *Op, menu string, rights bool) {
 	var entries []map[string]json.RawMessage
-	if json.Unmarshal(n.Props["rowMenu"], &entries) != nil {
+	if json.Unmarshal(n.Props[menu], &entries) != nil {
 		return
 	}
 	marked := false
 	kept := slices.DeleteFunc(entries, func(entry map[string]json.RawMessage) bool {
 		when, ok := entry["when"]
-		hides := p.hidesEntry(entry)
+		hides := rights && p.hidesEntry(entry)
 		marked = marked || ok || hides
 		delete(entry, "when")
 		return hides || !p.whenMatches(when)
 	})
 	if marked {
 		set.Props = ensure(set.Props)
-		set.Props["rowMenu"], _ = json.Marshal(kept)
+		set.Props[menu], _ = json.Marshal(kept)
 	}
 }
 

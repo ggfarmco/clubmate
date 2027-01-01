@@ -112,9 +112,9 @@ var (
 	insets            = []string{"bar", "foot", "page", "hang", "reading", InsetSheet, InsetFolds, InsetColumn, InsetEvent, InsetQuote, InsetIcon, InsetRule}
 	settingsSections  = []string{SectionMain, SectionGroup}
 	buttonSides       = []string{"end"}
-	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice", ClientDocReject, ClientDocSkipRest, ClientDocAside}
+	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice", ClientFullLog, ClientDocReject, ClientDocSkipRest, ClientDocAside}
 	buttonOpens       = []string{"session"}
-	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "manageFolders", "quitNvim"}
+	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "manageFolders", "quitNvim", ClientFullLog}
 	toggleStyles      = []string{"switch", "checkbox"}
 	choiceStyles      = []string{"radio", "check"}
 	changeTurns       = []string{TurnOn, TurnOff}
@@ -414,7 +414,7 @@ var (
 			props:    map[string]propCheck{"values": sparkValues, "max": positive, "height": sparkHeight},
 			children: noChildren,
 		},
-		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck, "tally": objectCheck([]string{"fields", "some", "none"}, map[string]propCheck{"fields": arrayOf(isString), "some": nonEmptyString, "none": nonEmptyString}), "change": objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "turn": oneOf(changeTurns), "right": isString})}, children: noChildren},
+		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck, "tally": objectCheck([]string{"fields", "some", "none"}, map[string]propCheck{"fields": arrayOf(isString), "some": nonEmptyString, "none": nonEmptyString}), "change": objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "turn": oneOf(changeTurns), "right": isString}), "quietText": nonEmptyString}, children: noChildren},
 		"badge":    {required: []string{"text"}, props: map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool}, children: noChildren},
 		"icon":     {required: []string{"name"}, props: map[string]propCheck{"name": isString, "tone": oneOf(badgeTones)}, children: noChildren},
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines, "taskLinks": stringMap, "cardLinks": cardLinksCheck}, children: noChildren},
@@ -486,7 +486,7 @@ var (
 				"menu":      listOf(menuEntryCheck),
 				"materials": objectCheck([]string{"session"}, map[string]propCheck{"session": nonEmptyString, "waiting": countNumber, "none": isBool}),
 				"state":     objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones), "idle": isBool}),
-				"askPerson": askPersonCheck,
+				"askPerson": askPersonCheck, "workingSegment": nonEmptyString,
 			},
 			children: childRule{min: 0, max: 16, only: []string{"button", "textField", "tabs"}, once: []string{"textField", "tabs"}},
 		},
@@ -510,18 +510,18 @@ var (
 			props:    map[string]propCheck{"text": isString, "icon": isString},
 			children: childRule{min: 1, max: 2, only: []string{"button"}},
 		},
-		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "above": nonEmptyString, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck, "foldAction": actionCheck, "foldShortcut": shortcutCheck, "anchorPinned": isBool, "top": isBool, "askPerson": askPersonCheck}), children: anyChildren},
+		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "above": nonEmptyString, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck, "foldAction": actionCheck, "foldShortcut": shortcutCheck, "anchorPinned": isBool, "top": isBool, "askPerson": askPersonCheck, "working": objectCheck(nil, map[string]propCheck{"since": timeString, "text": isString, "short": isString})}), children: anyChildren},
 		"message": {
 			required: []string{"role", "text"},
-			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "spoken": isBool, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "cardLinks": cardLinksCheck, "sending": isBool, "at": timeString, "gate": gateMessageCheck, "rewind": countNumber, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
+			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "spoken": isBool, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "cardLinks": cardLinksCheck, "sending": isBool, "at": timeString, "gate": gateMessageCheck, "rewind": countNumber, "inLog": isBool, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
 			children: noChildren,
 		},
-		"plan": {required: []string{"entries"}, props: map[string]propCheck{"entries": listOf(planEntryCheck)}, children: noChildren},
+		"plan": {required: []string{"entries"}, props: map[string]propCheck{"entries": listOf(planEntryCheck), "inLog": isBool, "quietText": nonEmptyString}, children: noChildren},
 		"toolCard": {
 			required: []string{"kind", "title"},
 			props: map[string]propCheck{
 				"kind": oneOf(toolKinds), "title": isString, "status": oneOf(toolStatuses), "body": toolBodyCheck,
-				"truncated": isBool, "standalone": isBool, "statusWord": isString, "statusIcon": isString, "statusLine": isString, "slotWait": isString,
+				"truncated": isBool, "standalone": isBool, "statusWord": isString, "statusIcon": isString, "statusLine": isString, "slotWait": isString, "inLog": isBool, "quietText": nonEmptyString,
 				"group": isString, "groupSummary": objectCheck([]string{"count", "text"}, map[string]propCheck{"count": countNumber, "text": isString, "failed": countNumber}),
 				"slotHeld": objectCheck([]string{"title"}, map[string]propCheck{"title": isString, "session": isString, "rest": isString}), "actions": listOf(cardActionCheck),
 			},

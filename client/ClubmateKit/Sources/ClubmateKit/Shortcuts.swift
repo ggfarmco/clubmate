@@ -199,6 +199,7 @@ public enum AppShortcuts {
             Shortcut("transcript.type", ["i", "a"], "Go to the prompt, the draft kept", when: "Agents, transcript focused"),
             Shortcut("transcript.page", ["space", "shift+space"], "Page down, up", when: "Agents, transcript focused"),
             Shortcut("transcript.aside", ["cmd+\\"], "Ask aside about the selection, else the focused answer, else the last answer", when: "Agents"),
+            Shortcut("transcript.full-log", ["cmd+shift+l"], "Show or hide the full log of the chat: tool calls, thoughts and old plans", when: "A chat with a session"),
         ]),
         ShortcutGroup(id: "tasks", title: "Multi-repo tasks", shortcuts: [
             Shortcut("tasks.sibling", ["opt+up", "opt+down"], "Previous, next repo of the task", when: "A repo child of a task, not in a text field"),

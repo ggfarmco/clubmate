@@ -56,8 +56,15 @@ enum TranscriptMetrics {
             return EdgeInsets(top: blocks ? theme.spacing.xl : node.type == "stack" ? theme.spacing.l : theme.spacing.m, leading: 0, bottom: node.type == "stack" ? theme.spacing.l : theme.spacing.m, trailing: 0)
         case .actions(_, _, true): return EdgeInsets(top: half, leading: 0, bottom: theme.spacing.s - line, trailing: 0)
         case .member(_, _, let last): return EdgeInsets(top: line, leading: theme.indent, bottom: last ? half : line, trailing: 0)
+        case .node(let child) where child.node.type == QuietChat.working: return EdgeInsets(top: half + theme.spacing.s, leading: 0, bottom: half, trailing: 0)
+        case .node(let child): return EdgeInsets(top: half + step(child.node, theme), leading: 0, bottom: half, trailing: 0)
         default: return EdgeInsets(top: half, leading: 0, bottom: half, trailing: 0)
         }
+    }
+
+    /// Two messages of the agent in a row stand one line of text apart.
+    static func step(_ node: SDUINode, _ theme: Theme) -> CGFloat {
+        node.bool(QuietChat.step) == true ? max(0, (theme.uiSize * 1.4).rounded() - spacing(theme)) : 0
     }
 
     @MainActor static func plain(_ item: TranscriptItem) -> Bool {
@@ -575,7 +582,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private func apply(_ changes: TranscriptChanges) {
         guard let store, let shared else { return }
         if !shared.follows(store.previous) { pinned = false }
-        let anchor = anchor()
+        let anchor = anchor(in: changes.removed.isEmpty ? nil : Set(store.rows.map(\.id)))
         let echoes = rows[kept...]
         let before = rows.count
         rows = store.rows + echoes
@@ -622,13 +629,19 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         table.needsLayout = true
     }
 
-    private func anchor() -> Anchor? {
+    /// The first row on the screen, which keeps its place. `left` are the rows after a change: the next one that is left holds the place of a row that goes, else the one before.
+    private func anchor(in left: Set<String>? = nil) -> Anchor? {
         guard !pinned, target == nil, !rows.isEmpty else { return nil }
         let visible = table.visibleRect
         let range = table.rows(in: visible)
         guard range.length > 0, range.location < rows.count else { return nil }
         let last = min(NSMaxRange(range), rows.count)
-        let index = (range.location..<last).first { stale[rows[$0].id] != false && (stale[rows[$0].id] == true || height(rows[$0], at: $0).exact) } ?? range.location
+        if let left, !left.contains(rows[range.location].id) {
+            guard let index = rows.indices[range.location...].first(where: { left.contains(rows[$0].id) }) ?? rows.indices[..<range.location].last(where: { left.contains(rows[$0].id) }) else { return nil }
+            let top = table.rect(ofRow: index).minY - visible.minY
+            return Anchor(id: rows[index].id, top: top < 0 || top > viewport ? 0 : top)
+        }
+        let index = (range.location..<last).first { left?.contains(rows[$0].id) != false && stale[rows[$0].id] != false && (stale[rows[$0].id] == true || height(rows[$0], at: $0).exact) } ?? range.location
         return Anchor(id: rows[index].id, top: table.rect(ofRow: index).minY - visible.minY)
     }
 
@@ -681,6 +694,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     }
 
     private var follows: Bool { atBottom && !top }
+
+    /// Nothing to scroll: the rows above do not come by themselves.
+    var short: Bool { width > 0 && viewport > 0 && content < viewport }
 
     private func inset() {
         let free = max(0, viewport - content - pad * 2)
@@ -836,12 +852,13 @@ struct TranscriptRowPreparer: TranscriptPreparing {
         case .node(let child):
             let node = child.node
             guard node.type == "message" else {
+                if node.type == QuietChat.working { return TranscriptPrepared(shape: QuietChat.working, guess: line + pad + theme.spacing.s) }
                 return TranscriptPrepared(shape: node.type == "button" ? "button" : nil, guess: node.type == "text" || node.type == "button" ? line + pad : line * 6)
             }
             if node.messageRole == .thought, node.bool("open") != true { return TranscriptPrepared(shape: "thought", guess: line + pad) }
             let text = node.string("text") ?? ""
             let sections = ProseStore.sections(text)
-            if node.messageRole == .agent, let height = answer(node, sections, width: ChatSheet.width(pane: width, theme: theme)) { return TranscriptPrepared(height: height + pad) }
+            if node.messageRole == .agent, let height = answer(node, sections, width: ChatSheet.width(pane: width, theme: theme)) { return TranscriptPrepared(height: height + pad + TranscriptMetrics.step(node, theme)) }
             let columns = max(20, min(ChatSheet.width(pane: width, theme: theme), theme.readingColumn) / (theme.uiSize * 0.55))
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + 1 + CGFloat($1.count) / columns }
             return TranscriptPrepared(guess: min(lines, 400) * line + pad)

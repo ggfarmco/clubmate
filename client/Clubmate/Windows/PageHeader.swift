@@ -79,9 +79,10 @@ struct HeaderTitleMenu<Title: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.paneFocus) private var panes
+    @Environment(\.chatScreen) private var screen
 
     var body: some View {
-        let entries = node.titleMenu
+        let entries = FullLog.shared.worded(node, chat: node.hasChat(in: screen)).titleMenu
         let sessions = node.headerSessions()
         if !entries.isEmpty {
             MenuButton { RowMenu.popUp(entries, at: $0, theme: theme, slot: dispatch.slot, choose: choose) } label: { named(hovering: $0) }
@@ -150,7 +151,8 @@ private extension SDUIMenuEntry {
     static let rowOnly: Set<String> = ["cmd+delete", "cmd+return"]
 
     func fires(besides own: Set<String>) -> Bool {
-        guard combo, !disabled, let key else { return false }
+        // The chat with the focus reads the key of its log by itself.
+        guard combo, !disabled, clientAction != FullLog.action, let key else { return false }
         return !own.contains(key) && !Self.rowOnly.contains(key)
     }
 }

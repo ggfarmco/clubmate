@@ -173,6 +173,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
 | @ | In the empty Attachments field: pick a file to attach. In a workspace of another computer @ is a letter | backlog |
 | ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the dashed "Context" or "Transcript" chip at the end of the composer's chip row while it has chips, and "Transcript" while the detail shows and there are no chips, with the key in its tooltip; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
+| ⇧⌘L | Show or hide the full log of the chat (tool calls, thoughts, old plans), for the chat you are in; also from the prompt. Nothing on the pages Context and Result, which have no chat | agents, `SDUI/Agents/TranscriptView.swift` |
 | ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone; also from the prompt | agents, `plugins/agents/result_view.go`, `SDUI/Agents/TranscriptView.swift` |
 | ⌥⌘I | Show the session's time and tokens (the session's menu and the popover of its context ring print it); ⌘[ goes back to the session | agents |
 | T | On a session's Time and tokens page: open the menu of turns | agents |

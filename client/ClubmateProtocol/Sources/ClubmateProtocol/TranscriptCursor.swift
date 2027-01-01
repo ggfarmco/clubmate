@@ -91,11 +91,13 @@ public enum TranscriptCursor {
         }
     }
 
-    public static func settle(_ cursor: String?, from old: [TranscriptBlock], to new: [TranscriptBlock]) -> String? {
+    /// `after`: a block that went away gives the cursor to the next one that is left, else to the one before.
+    public static func settle(_ cursor: String?, from old: [TranscriptBlock], to new: [TranscriptBlock], after: Bool = false) -> String? {
         guard let cursor, !new.isEmpty, !new.contains(where: { $0.id == cursor }) else { return cursor }
         guard let index = old.firstIndex(where: { $0.id == cursor }) else { return landing(new) }
         if let parent = old[index].parent, new.contains(where: { $0.id == parent }) { return parent }
         let kept = Set(new.map(\.id))
+        if after, let next = old[index...].first(where: { kept.contains($0.id) }) { return next.id }
         if let before = old[..<index].last(where: { kept.contains($0.id) }) { return before.id }
         return landing(new)
     }
@@ -106,11 +108,11 @@ public enum TranscriptCursor {
         return new[first...].filter { $0.parent == nil && !seen.contains($0.id) }.count
     }
 
-    public static func follow(_ cursor: String?, from old: [TranscriptBlock], to new: [TranscriptBlock]) -> TranscriptFollow {
+    public static func follow(_ cursor: String?, from old: [TranscriptBlock], to new: [TranscriptBlock], next: Bool = false) -> TranscriptFollow {
         guard let cursor, old.contains(where: { $0.id == cursor }), cursor != landing(old) else {
             return TranscriptFollow(cursor: landing(new), follows: true, newer: 0)
         }
-        return TranscriptFollow(cursor: settle(cursor, from: old, to: new), follows: false, newer: newer(from: old, to: new))
+        return TranscriptFollow(cursor: settle(cursor, from: old, to: new, after: next), follows: false, newer: newer(from: old, to: new))
     }
 }
 

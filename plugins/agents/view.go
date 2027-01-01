@@ -536,7 +536,7 @@ func header(sc screen) sdui.Node {
 		if sc.Code.Worktree != "" {
 			row = append(row, sdui.WithLines(sdui.MutedText(sc.Code.Worktree), 1))
 		}
-		top = chatBar(append(append(append(row, sdui.Spacer()), panelButtons(rec)...), hideButton(true))...)
+		top = chatBar(append(append(append(append(row, sdui.Spacer()), panelButtons(rec)...), fullLogButton(sc)...), hideButton(true))...)
 	} else if sc.Code != nil {
 		top = columnHeader(sc, headerMeta(sc, activity))
 	} else {
@@ -583,7 +583,7 @@ func header(sc screen) sdui.Node {
 		if pill, ok := reposPill(rec); ok {
 			buttons = append(buttons, pill)
 		}
-		buttons = append(buttons, handoffButton(sc.Row, rec)...)
+		buttons = append(append(buttons, handoffButton(sc.Row, rec)...), fullLogButton(sc)...)
 		icon, segments, statusTone := statusIcons[display], headerSegments(sc, display, told), ""
 		spent := headerTime(activity, segments, told)
 		if l := sc.Row.Landing; l != nil && len(l.MacSegments) > 0 && !needsYou(rec) && rec.Status != statusError {
@@ -608,7 +608,9 @@ func header(sc screen) sdui.Node {
 			Context:    headerContext(sc.View.Usage, sc.handoffEnd()),
 			Materials:  headerMaterials(sc.View),
 			Compact:    true,
-			Menu:       headerMenu(sc.Row.menu()),
+			Menu:       withFullLog(sc, headerMenu(sc.Row.menu())),
+
+			WorkingSegment: workingSegment(sc, segments),
 		}, buttons...)
 		top = sdui.WithID(top, sid)
 		if sc.AskPeople {
@@ -885,6 +887,7 @@ func columnHeader(sc screen, meta string) sdui.Node {
 	if sc.Code.Back.ID != "" {
 		buttons = append(buttons, onTap(sc.Code.Back, sdui.Event(actChatBack)))
 	}
+	buttons = append(buttons, fullLogButton(sc)...)
 	h := sdui.Header(cmp.Or(rec.Title, newSessionLabel), sdui.HeaderProps{
 		Icon:           columnIcon(sc, display),
 		Meta:           meta,

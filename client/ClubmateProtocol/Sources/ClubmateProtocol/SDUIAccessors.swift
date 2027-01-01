@@ -1518,7 +1518,12 @@ extension SDUINode {
     }
 
     public var headerButtons: [SDUIChild] {
-        identifiedChildren.filter { !["textField", "tabs"].contains($0.node.type) && $0.id != headerStop?.id && $0.node.bool("pill") != true && $0.node.bool("corner") != true }
+        identifiedChildren.filter { !["textField", "tabs"].contains($0.node.type) && $0.id != headerStop?.id && $0.node.bool("pill") != true && $0.node.bool("corner") != true && $0.id != headerFullLog?.id }
+    }
+
+    /// The button that shows the full log of the chat on the same page. A client places it by itself.
+    public var headerFullLog: SDUIChild? {
+        identifiedChildren.first { $0.node.type == "button" && $0.node.string("clientAction") == "fullLog" }
     }
 
     public var headerCorner: SDUIChild? {

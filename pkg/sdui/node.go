@@ -20,6 +20,8 @@ type Node struct {
 	Right    string            `json:"right,omitempty"`
 }
 
+const InputPointer = "pointer"
+
 type When struct {
 	Width string `json:"width,omitempty"`
 	Input string `json:"input,omitempty"`
@@ -1755,6 +1757,8 @@ type HeaderProps struct {
 	Menu           []MenuEntry
 	Materials      *HeaderMaterials
 	Epic           *EpicLink
+	// WorkingSegment is the one of Segments that the line of a working chat says too. A client that draws the line leaves it out.
+	WorkingSegment string
 }
 
 type HeaderMaterials struct {
@@ -1816,6 +1820,7 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
 	props = withOptional(props, "sessionsNew", p.SessionsNew)
+	props = withOptional(props, "workingSegment", p.WorkingSegment)
 	return Node{Type: "header", Props: props, Children: actions}
 }
 
@@ -1871,6 +1876,28 @@ func Transcript(id string, children ...Node) Node {
 
 func CenteredTranscript(id string, children ...Node) Node {
 	return Node{Type: "transcript", ID: id, Props: map[string]any{"center": true}, Children: children}
+}
+
+// LiveLine says under the last message that the agent works. The client counts the time from Since and adds no words but "Working".
+type LiveLine struct {
+	Since string `json:"since,omitempty"`
+	Text  string `json:"text,omitempty"`
+	// Short is the text for a place where the name in Text does not fit.
+	Short string `json:"short,omitempty"`
+}
+
+func WithWorking(transcript Node, line LiveLine) Node {
+	return withProp(transcript, "working", line)
+}
+
+// WithInLog marks a row of a transcript that a client shows only in the full log.
+func WithInLog(n Node) Node {
+	return withProp(n, "inLog", true)
+}
+
+// WithQuietText gives the words that stand in place of the row while the full log is hidden.
+func WithQuietText(n Node, text string) Node {
+	return withProp(n, "quietText", text)
 }
 
 func Message(role, text string, attachments []Attachment) Node {
@@ -2342,6 +2369,8 @@ const (
 	ClientHideChat   = "hideChat"
 	ClientHideSplit  = "hideSplit"
 	ClientPairDevice = "pairDevice"
+	// ClientFullLog shows or hides the work of the agent in the chat on the same page. The client keeps it for each session.
+	ClientFullLog = "fullLog"
 
 	ClientDocReject   = "docReject"
 	ClientDocSkipRest = "docSkipRest"

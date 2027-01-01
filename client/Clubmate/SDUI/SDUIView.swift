@@ -39,6 +39,7 @@ struct SDUIDispatch: Sendable, Equatable {
     @MainActor
     func choose(_ entry: SDUIMenuEntry, item: String, in node: SDUINode) {
         let item = entry.item ?? item
+        if entry.clientAction == FullLog.action { return FullLog.shared.toggle(item) }
         if let action = entry.clientAction, menuClient?(action, item) == true { return }
         guard let message = entry.confirm else { return self(node, .named(entry.action, .string(item))) }
         Task {
@@ -404,6 +405,7 @@ struct SDUINodeView: View, Equatable {
         case "icon": IconNodeView(node: node)
         case "markdown": MarkdownNodeView(node: node)
         case "document": DocumentNodeView(node: node)
+        case "button" where node.string("clientAction") == FullLog.action: FullLogButton(node: node)
         case "button": ButtonNodeView(node: node)
         case "textField": TextFieldNodeView(node: node)
         case "toggle": ToggleNodeView(node: node)

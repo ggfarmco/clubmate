@@ -1,6 +1,6 @@
 # Agents: a session (chat), Mac
 
-Source: `plugins/agents/{view,transcript_view,transcript_groups,result_view,composer_chip,header_facts,object_menu,context_view,code_step,failure,compaction}.go`; `client/Clubmate/SDUI/Agents/`, `client/Clubmate/SDUI/{ComposerView,ComposerChipView,ComposerPaste,SessionHeaderRow}.swift`; `docs/shortcuts.md`. Read from the code before the chat moved to the route `agents.session`. `‹…›` is a value. The iPhone and iPad are in `companion-session.md`.
+Source: `plugins/agents/{view,rules_chatlog,transcript_view,transcript_groups,result_view,composer_chip,header_facts,object_menu,context_view,code_step,failure,compaction}.go`; `client/Clubmate/SDUI/Agents/`, `client/Clubmate/SDUI/{ComposerView,ComposerChipView,ComposerPaste,SessionHeaderRow}.swift`; `docs/shortcuts.md`. Read from the code before the chat moved to the route `agents.session`. `‹…›` is a value. The iPhone and iPad are in `companion-session.md`.
 
 On `agents.session` the device keeps the draft, folds, scroll position and current page. The Mac remembers the first visible row and its offset for each computer, workspace and transcript. Scrolling near either edge loads the next page. **To the latest** returns to the live tail. A group of tool calls stays together. Large outputs have a preview and **Show all** loads the full file. After Rewind the device saves the returned text before it acknowledges receipt. For the first minute only the device that requested Rewind can acknowledge it. When delivery to an agent is uncertain, **May have been sent** offers **Send again** and **Remove** to the user.
 
@@ -11,7 +11,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | A reviewer that was opened from a session: back to that session | back bar |
 | **Header** | |
 | Status glyph, title ("New session" with none) | header |
-| Words after the title: status, worktree | header |
+| Words after the title: status, worktree. No "Running" while the live line of the chat says it | header |
 | Badges, the most urgent first: needs you, asks, the failure, landing held, not checked by gates, review, open items | header |
 | Review round: label of the round in place of the title | header |
 | Repos of a task across repos (pill) | header |
@@ -24,6 +24,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Details, Handoff (not in a child session, not in a discussion): "at 250k, when a turn ends", "at 80% (207k), when a turn ends", "Waiting for the window size", "at 250k, when this turn ends", "at 250k or after landing", "after landing", "the 200k window ends first", "off", "off (limit Never in Settings)", "after landing (limit Never in Settings)" | popover of the ring |
 | Details, Limits: this session's share, "5 h ≈6% · 7 d ≈3% · resets Mon". Only Claude: Codex reports none, so the row is absent | popover of the ring |
 | Buttons Context (⌘I, only Claude) and Time and tokens (⌥⌘I) | foot of the popover |
+| Full log (⇧⌘L): a scroll, filled and in accent ink while the log shows. After Materials, before the ring, also in a narrow column. Absent on the pages Context and Result and in a chat with no message | header button |
 | Materials groups waiting items, decisions and documents. A document offered without reply text has its own row in the transcript. | header button |
 | Landing line: branch and the state of its landing | under the header |
 | Installing the agent: a line with its size | under the header |
@@ -35,6 +36,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Open review (⌘R), Close reviews (asks first) | menu |
 | Folder of the session, with the actions of the folder | submenu |
 | Context or Transcript (⌘I; only Claude, since Codex has no such page), Time and tokens (⌥⌘I) | menu |
+| Show full log or Hide full log (⇧⌘L), in the header only | menu |
 | Back to the card (⌘[), From ‹parent›, Forked from ‹session›, Handoff chain or Earlier session, Aside or Asides · ‹N› (⌘]) | menu |
 | Notifications: the policies that are not on now | menu |
 | Close Session (asks first when it stops work), Archive Task, Restore, Delete Session (⌘⌫, asks first) | menu |
@@ -56,15 +58,16 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Ask aside on selected text | row |
 | Ask a person on an agent message, right after Ask aside: opens the form with the selected passage, else the message | context menu |
 | Long message: Show all ‹N› lines, Show less | row |
-| Thought with its time, folds | row |
-| Plan with done rows hidden, Show done | row |
-| Tool call: title, status, body (diff, terminal, text), Show all, Open in ‹editor›, Full diff, Open output in ‹editor›, Open (doc), Stop (subagent) | row |
-| Tool calls one after another: one line "‹N› actions: …", folds, with the number of failed ones | row |
+| Live line while a turn runs, full log hidden: "Working · ‹time› · ‹what it does now›" | under the last message |
+| Thought with its time, folds. In the full log only, except one that opens by itself | row |
+| Plan with done rows hidden, Show done. After its turn in the full log only | row |
+| In the full log only. Tool call: title, status, body (diff, terminal, text), Show all, Open in ‹editor›, Full diff, Open output in ‹editor›, Open (doc), Stop (subagent) | row |
+| In the full log only. Tool calls one after another: one line "‹N› actions: …", folds, with the number of failed ones | row |
 | Call held by a gate, its reviewer and its findings; call that waits for a slot, and who holds it | row |
 | Permission, question, ask doc, open items, offer, connect request, after an answer | row |
 | Compaction of the context | row |
 | Notice ("‹title› — ‹text›") | row |
-| End of a turn: "Turn ‹N› · ‹files› changed · Stopped by ‹who›" | row |
+| End of a turn: "Turn ‹N› · ‹files› changed · Stopped by ‹who›"; without the full log also "Turn ‹N› · No reply" | row |
 | Result of a turn: line that opens, or in full on the newest turn; Hide transcript | row |
 | Held round, repos of the task | last rows. The window keeps the cursor and folds. Return targets the highlighted repository. A new landing state restores the default disclosure. |
 | To the latest, when the end is off screen | over the transcript |
@@ -95,6 +98,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Send to an ask document that waits; words of what is missing | right end |
 | **Kept** | |
 | Draft, editor selections and uploaded attachment references of each session | saved on this device across restarts and restored on queue cancellation |
+| The full log shows or not, for each session | on this Mac |
 | What is unfolded, the page Context, the place of the scroll | on the computer of the workspace, the same for all its windows |
 
 A person without the right to prompt agents sees no message field and none of its chips. A person who only lacks the team key keeps the field, and Send says "Sending a message needs the team key."

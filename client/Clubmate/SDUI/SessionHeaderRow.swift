@@ -8,6 +8,7 @@ struct SessionHeaderRow: View {
 
     @State private var detailsShown = false
     @Environment(\.theme) private var theme
+    @Environment(\.chatScreen) private var screen
 
     private struct Fold: Hashable {
         var titleWidth: CGFloat?
@@ -110,6 +111,7 @@ struct SessionHeaderRow: View {
         if let materials = node.headerMaterials {
             MaterialsButton(materials: materials, compact: !fold.words)
         }
+        if let log = node.headerFullLog, hasChat { FullLogButton(node: log.node) }
         ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
         let shown = Array(actions.prefix(fold.inline))
         let more = Array(actions.dropFirst(fold.inline)) + forcedMore
@@ -177,8 +179,12 @@ struct SessionHeaderRow: View {
     }
 
     private var segments: [String] {
-        node.headerSegments()
+        let segments = node.headerSegments()
+        guard let said = node.string("workingSegment"), let log = node.headerFullLog, hasChat, screen?.model.status ?? .live == .live, !FullLog.shared.shows(ComposerDrafts.session(of: log.id)) else { return segments }
+        return segments.filter { $0 != said }
     }
+
+    private var hasChat: Bool { node.hasChat(in: screen) }
 
     @ViewBuilder
     private func badges(all: Bool) -> some View {

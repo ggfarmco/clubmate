@@ -170,7 +170,12 @@ struct WorkspaceView: View {
 
     private var materials: String? { headers.lazy.compactMap(\.node.headerMaterials?.session).first }
 
-    private var sessionHeader: (slot: String, node: SDUINode)? { headers.first { $0.node.headerMaterials != nil } }
+    private var sessionHeader: (slot: String, node: SDUINode)? {
+        headers.first { $0.node.headerMaterials != nil }.map { slot, node in
+            let chat = session.store?.slot(slot)?.tree.node((node.id ?? "") + "/transcript") != nil
+            return (slot, FullLog.shared.worded(node, chat: chat))
+        }
+    }
 
     private func chooseInSession(_ id: String) {
         guard let store = session.store, let header = sessionHeader, let item = header.node.id, let entry = CommandPalette.sessionMenu(header.node).first(where: { $0.entry.id == id })?.entry else { return }

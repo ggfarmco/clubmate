@@ -578,7 +578,8 @@
         "time",
         "title",
         "titleBelow",
-        "titleLines"
+        "titleLines",
+        "workingSegment"
       ],
       "required": [
         "title"
@@ -750,6 +751,7 @@
         "heard",
         "imageLinks",
         "images",
+        "inLog",
         "open",
         "rewind",
         "role",
@@ -856,7 +858,9 @@
     "plan": {
       "version": 1,
       "props": [
-        "entries"
+        "entries",
+        "inLog",
+        "quietText"
       ],
       "required": [
         "entries"
@@ -1310,6 +1314,7 @@
       "props": [
         "change",
         "lines",
+        "quietText",
         "short",
         "style",
         "tally",
@@ -1449,7 +1454,9 @@
         "body",
         "group",
         "groupSummary",
+        "inLog",
         "kind",
+        "quietText",
         "slotHeld",
         "slotWait",
         "standalone",
@@ -1527,7 +1534,8 @@
         "more",
         "top",
         "total",
-        "windowed"
+        "windowed",
+        "working"
       ],
       "children": {
         "min": 0,
