@@ -267,15 +267,26 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 		cur.Landing.Asked = true
 		cur.State = stateWorking
 		cur.tellWaits(b, run)
-		if !slices.Contains(cur.LandRuns, run) {
-			cur.LandRuns = append(cur.LandRuns, run)
-		}
+		cur.landsWith(run)
 		return nil
 	})
 	if errors.Is(err, errNoChange) {
 		return nil
 	}
 	return err
+}
+
+// landsWith makes a run the newest of those that were asked to merge the card.
+func (c *Card) landsWith(run string) {
+	c.LandRuns = append(slices.DeleteFunc(slices.Clone(c.LandRuns), func(old string) bool { return old == run }), run)
+}
+
+// lander is the run that was asked last to merge the card.
+func (c Card) lander() string {
+	if len(c.LandRuns) == 0 {
+		return ""
+	}
+	return c.LandRuns[len(c.LandRuns)-1]
 }
 
 func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into string) (string, error) {

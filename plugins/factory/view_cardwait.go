@@ -49,7 +49,7 @@ func (a *app) spotOf(ws string, b, at Board, on Card) waitSpot {
 	step, _ := stepOf(at, on.Step)
 	s := waitSpot{
 		Card: on.ID, No: on.Number, State: on.State, Off: !at.Live, Draft: on.Draft, Back: on.LimitBack,
-		Step: longStep(at, on.Step), Role: roleTitle(at, step),
+		Step: longStep(at, on.Step), Role: holderTitle(at, step),
 		Landing: on.Landing != nil && on.Landing.Asked,
 	}
 	if !onBoard(b, on) {

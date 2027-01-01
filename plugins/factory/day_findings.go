@@ -77,10 +77,7 @@ func (a *app) readFindings(ctx context.Context, ws string, cards []Card) error {
 }
 
 func landEnds(c Card, entries []Entry) []dayretro.LandEnd {
-	last := ""
-	if len(c.LandRuns) > 0 {
-		last = c.LandRuns[len(c.LandRuns)-1]
-	}
+	last := c.lander()
 	var out []dayretro.LandEnd
 	for _, e := range entries {
 		if e.Kind != entryMark || !strings.HasPrefix(e.Text, markRefused) && !strings.HasPrefix(e.Text, markLanded) {

@@ -34,6 +34,31 @@ struct StagesNodeView: View {
     }
 }
 
+/// A stage is narrow, and the Mac breaks a long word with no hyphen. Soft hyphens give it the places.
+enum StageTitle {
+    private static let longest = 9
+    private static let edge = 3
+
+    static func hyphenated(_ title: String) -> String {
+        title.split(separator: " ", omittingEmptySubsequences: false).map { word($0) }.joined(separator: " ")
+    }
+
+    private static func word(_ word: Substring) -> String {
+        let plain = String(word)
+        let length = (plain as NSString).length
+        let cyrillic = plain.unicodeScalars.contains { (0x400...0x4FF).contains($0.value) }
+        let locale = Locale(identifier: cyrillic ? "ru" : "en_US") as CFLocale
+        guard word.count > longest, CFStringIsHyphenationAvailableForLocale(locale) else { return plain }
+        let marked = NSMutableString(string: plain)
+        var at = length - edge + 1
+        while true {
+            at = CFStringGetHyphenationLocationBeforeIndex(plain as CFString, at, CFRange(location: 0, length: length), 0, locale, nil)
+            guard at != kCFNotFound, at >= edge else { return marked as String }
+            marked.insert("\u{AD}", at: at)
+        }
+    }
+}
+
 private struct StageMark: View {
     let stage: SDUIStage
     let before: SDUIStage?
@@ -53,7 +78,7 @@ private struct StageMark: View {
             }
             .frame(height: size + theme.spacing.m)
             VStack(spacing: theme.spacing.xs) {
-                Text(stage.title)
+                Text(StageTitle.hyphenated(stage.title))
                     .font(now ? theme.uiSmallStrong : theme.uiSmall)
                     .strikethrough(stage.state == .skipped)
                     .lineLimit(2)

@@ -227,7 +227,7 @@ func (a *app) pageName(ws, id string) string {
 		boardID, step, _ := strings.Cut(base, ":")
 		if b, ok := a.store.board(ws, boardID); ok {
 			if s, ok := stepOf(b, step); ok {
-				return roleTitle(b, s) + " gate"
+				return holderTitle(b, s) + " gate"
 			}
 		}
 	}

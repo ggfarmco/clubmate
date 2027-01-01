@@ -445,7 +445,7 @@ func (v questionView) buttons(ids []string) []sdui.Node {
 		send = sdui.WithShortcut(send, sendKey)
 	}
 	if !v.mac {
-		return []sdui.Node{send}
+		return []sdui.Node{sdui.WithFill(send)}
 	}
 	if !v.several() {
 		return []sdui.Node{send}

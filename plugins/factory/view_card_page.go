@@ -250,7 +250,11 @@ func (s cardSheet) sessionButton(who shownAgent, label string) sdui.Node {
 // stuckCardNode is the reason of a stuck card with its ways out.
 func (s cardSheet) stuckCardNode(ways []sdui.Node) sdui.Node {
 	reason := capital(strings.TrimSpace(s.line.Detail))
-	head := []sdui.Node{sdui.WithLines(sdui.TitleText(reason), headingLines)}
+	title := sdui.TitleText(reason)
+	if s.mac {
+		title = sdui.WithLines(title, headingLines)
+	}
+	head := []sdui.Node{title}
 	if reason == "" || len([]rune(reason)) > longReason {
 		head = []sdui.Node{sdui.StrongText(s.line.Text), sdui.Text(reason)}
 	}
@@ -504,10 +508,13 @@ func (a *app) shownAgent(ws string, b Board, c Card) shownAgent {
 	} else if q, ok := a.cardQuestion(ws, c.ID); ok && c.State == stateAsksYou && q.Run != "" {
 		past, _ := a.store.pastRun(ws, c.ID, q.Run)
 		out = shownAgent{Name: a.whoName(ws, cmp.Or(past.Agent, q.From)), Run: q.Run}
+	} else if c.lands() {
+		if past, ok := a.store.pastRun(ws, c.ID, c.lander()); ok {
+			out = shownAgent{Name: a.whoName(ws, past.Agent), Run: past.Run}
+		}
 	} else if run, ok := endedRun(c, a.askable(ws, c)); ok && run.Step == c.Step {
 		out = shownAgent{Name: a.whoName(ws, run.Agent), Run: run.Run}
-	} else {
-		s, _ := stepOf(b, c.Step)
+	} else if s, _ := stepOf(b, c.Step); !personEnds(b, s) {
 		out.Name = roleTitle(b, s)
 	}
 	if c.Where == "" || c.Where == whereLocal {

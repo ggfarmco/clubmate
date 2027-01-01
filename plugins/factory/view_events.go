@@ -38,7 +38,7 @@ func (a *app) daySection(e Entry) sdui.Item {
 
 func stepName(b Board, id string) string {
 	if s, ok := stepOf(b, id); ok {
-		return roleTitle(b, s)
+		return holderTitle(b, s)
 	}
 	return id
 }

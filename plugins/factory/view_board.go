@@ -360,6 +360,17 @@ func roleTitle(b Board, s Step) string {
 	return cmp.Or(s.Title, s.ID)
 }
 
+// personEnds says that a person holds the last step. No agent of that role works there, so the card names the step and not the role.
+func personEnds(b Board, s Step) bool { return isFinal(s) && !agentLeads(b, s) }
+
+// holderTitle is who has the card on a step, in the line of its state.
+func holderTitle(b Board, s Step) string {
+	if personEnds(b, s) {
+		return titleOf(s)
+	}
+	return roleTitle(b, s)
+}
+
 func (a *app) boardCard(ws string, b Board, c Card, kind string) sdui.BoardCard {
 	state := a.stateWords(ws, b, c)
 	words := state
@@ -442,7 +453,7 @@ func (a *app) stepWords(ws string, b Board, c Card, words stateWords) stateWords
 	case step == "" || words.Tone != "" || words.Reason != "" || words.Whole != "":
 	case words.Plain != "" && (c.State == stateParts || c.assembled(b)):
 		words.Who, words.Doing, words.Plain = step, words.Plain, ""
-	case words.Who == roleTitle(b, s):
+	case words.Who == holderTitle(b, s):
 		words.Who = step
 		if cl, ok := a.store.claim(ws, c.ID); ok && c.State == stateWorking && words.Doing == wordWorking {
 			words.Doing = a.whoName(ws, cl.Agent)
@@ -480,7 +491,7 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 		}
 	}
 	s, _ := stepOf(b, c.Step)
-	role := roleTitle(b, s)
+	role := holderTitle(b, s)
 	if w, run, ok := a.docOnCard(ws, c); ok && (c.State == stateWorking || c.State == stateAsksYou || c.State == stateCouncil) {
 		tone := ""
 		if a.asksNow(ws, c) {

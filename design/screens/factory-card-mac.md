@@ -18,13 +18,13 @@ One column, at most 720 pt wide, in the middle of the window. ⌘B shows the ses
 | Ask doc: Open doc ⌥Q; Undo ⌘Z and Send now while the answers are held; Say why, Reopen; Ask again ⌥1, Answer here ⌥2 | first on the page |
 | Stuck: the reason, Try again ⌘↩, Take it by hand, To the Analyst, Move; with a branch that is gone also Another branch or Branches | first on the page |
 | Suggested closing: Close #‹n› (W), Keep and restart (B), a note for either | first on the page |
-| Title, whole; What, Why and How, each at most 160 characters. A card without them: the first paragraph of its text, three lines at most, with an arrow; a click opens the full text | page |
-| Stages: one for each column with a step, without Done: passed, skipped, now, ahead, "Round ‹n›" after a way back | page |
+| Title, whole; What, Why and How, each at most 160 characters. A card without them: the first paragraph of its text, three lines at most, with an arrow; a paragraph that ends with a colon takes the next one with it; a click opens the full text | page |
+| Stages: one for each column with a step, without Done: passed, skipped, now, ahead, "Round ‹n›" after a way back. A long name breaks with a hyphen | page |
 | One sentence of now: what the agent says, what its step said last, why the card came back, or what it waits for | page |
-| The agent with "Open session ↗": one click on the row opens the session, also a closed one that can be read. Plain text with no session or no right | page |
+| The agent with "Open session ↗": one click on the row opens the session, also a closed one that can be read. Plain text with no session or no right. While an agent merges the card, the row names the agent that leads the merge; no row when its session is not known | page |
 | Documents: the newest ones; a row opens the copy of Clubmate | page |
 | Won't do: who, when, why, and Bring back (B) | page |
-| Done: "Merged into ‹branch›" or Done, time, commit, "reverted"; What changed with "‹n› files · +‹a› −‹b›", Not done, After the merge | in place of What, Why and How; a card whose last step told no result keeps them, or the first paragraph, above |
+| Done: "Merged into ‹branch›" in green or Done, time, commit, "reverted"; What changed with "‹n› files · +‹a› −‹b›", Not done, After the merge | in place of What, Why and How; a card whose last step told no result keeps them, or the first paragraph, above |
 | "‹n› files · +‹a› −‹b›" opens the list in its place: 8 files, then "Show ‹n› more files"; name, folder, lines, New, Deleted or Renamed. At an acceptance a row opens the review at that file | beside What changed |
 | The approval that a model made for you: who, when, Take it back (G) or Revert; after the landing too | page |
 | Pull request: checks that failed with links, remarks, files that were not committed; Open on ‹host› (V), Check now, Try again, Send back (B), Won't do (W), Merge; the pull request of a revert | page, only when it is so |
@@ -60,7 +60,7 @@ Groups that open in place. This Mac keeps which ones are open. A group with noth
 
 | Today | Place |
 |---|---|
-| Move to a step: the steps of the board, "Why (optional)", what stops when the card has parts at work; Move ⌘↩, Cancel | on the card, above the state |
+| Move to a step: the steps of the board, each under its own name, "Why (optional)", what stops when the card has parts at work; Move ⌘↩, Cancel | on the card, above the state |
 | Edit: Title, Text, Merge into (a list of branches, Another branch opens a text field); fixed when work has started; Save ⌘↩, Cancel | on the card, above the state |
 | Priority: No priority, Low, Normal, High; a pick saves | on the card, above the state |
 | Wait for a card: filter, at most ‹n› open cards; then Card, From ‹step›, what happens; Wait ⌘↩. With waits: check list, Add, Save | on the card |
@@ -85,7 +85,7 @@ It stands on the page of the card. A link to the gate page of before opens the c
 | Warnings: the merge settings changed, commits not on the host, no access | right above the buttons |
 | Discuss (C) or Open discussion; Review (R): the code at the last gate, else the document that the gate asks about, no button with neither; at the right Approve (A), at the last gate Start merge, Approve and open PR or Approve and update PR #‹n› | bottom, always in view |
 | Ask in thread: who gets it, notes, Ask ⌘↩ | dialog over the page |
-| Send back to: steps ⌥1…9, "‹n› earlier steps", "Show ‹n› more steps", "What must change?"; Send back ⌘↩ | dialog over the page |
+| Send back to: steps ⌥1…9, each under its own name, "‹n› earlier steps", "Show ‹n› more steps", "What must change?"; Send back ⌘↩ | dialog over the page |
 | Picking a step or showing earlier steps keeps the reason in the same form. A discussion note fills the reason only for the revision that opened the form | Send back |
 | A press on a page from before a new round: a banner says that the card changed, and the page shows the new question | page |
 | The page of the changes: Back chip "Card" (⌘[, Esc) and the title | header |

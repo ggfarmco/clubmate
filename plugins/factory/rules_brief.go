@@ -149,14 +149,23 @@ var (
 	leadHTML  = regexp.MustCompile(`^<[/!a-zA-Z]`)
 )
 
-// leadOf is the first real paragraph of a card's text: without headings, labels, rules, tables, HTML and code, and not a repeat of the title.
+// leadOf is the first real paragraph of a card's text: without headings, labels, rules, tables, HTML and code, and not a repeat of the title. A paragraph that only announces the next one, with a colon at its end, comes with that one.
 func leadOf(text, title string) string {
 	var lead []string
-	fence := ""
+	fence, label := "", ""
 	done := func() (string, bool) {
 		line := strings.Join(strings.Fields(strings.Join(lead, " ")), " ")
 		lead = nil
-		return line, line != "" && !strings.EqualFold(line, title)
+		switch {
+		case line == "" || strings.EqualFold(line, title):
+			return label, false
+		case label != "":
+			return label + " " + line, true
+		case strings.HasSuffix(line, ":"):
+			label = line
+			return label, false
+		}
+		return line, true
 	}
 	for raw := range strings.Lines(text) {
 		line := strings.TrimSpace(raw)
@@ -172,6 +181,9 @@ func leadOf(text, title string) string {
 			if out, ok := done(); ok {
 				return out
 			}
+			if label != "" && skip && line != "" {
+				return label
+			}
 		}
 		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
 			fence = line[:3]
@@ -180,10 +192,7 @@ func leadOf(text, title string) string {
 			lead = append(lead, leadPlain(strings.TrimPrefix(line, marker)))
 		}
 	}
-	out, ok := done()
-	if !ok {
-		return ""
-	}
+	out, _ := done()
 	return out
 }
 

@@ -76,7 +76,8 @@ func (a *app) changesScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 
 func allChanges(card string) sdui.Node {
 	b := sdui.Button("allChanges", "All changes", "doc.text.magnifyingglass")
-	return onTap(b, goes(sdui.DoReplace, screenChanges, map[string]any{paramCard: card}))
+	b = onTap(b, goes(sdui.DoReplace, screenChanges, map[string]any{paramCard: card}))
+	return sdui.WithWrap(sdui.HStack(sdui.WithVariant(b, sdui.VariantGhost)))
 }
 
 // changedFile finds a file in the list of changes that the card has now. Only such a path goes on to git or to a review tool.

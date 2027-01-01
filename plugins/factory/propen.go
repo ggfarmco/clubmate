@@ -543,9 +543,7 @@ func (a *app) markAsked(ctx context.Context, ws, card, run string) error {
 		if b, ok := a.store.board(ws, c.Board); ok {
 			c.tellWaits(b, run)
 		}
-		if !slices.Contains(c.LandRuns, run) {
-			c.LandRuns = append(slices.Clone(c.LandRuns), run)
-		}
+		c.landsWith(run)
 		return nil
 	})
 	return err

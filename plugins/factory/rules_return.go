@@ -36,11 +36,12 @@ func (a *app) returnsOf(ws string, b Board, c Card, step string, atGate bool) re
 	if atGate && isFinal(gate) {
 		been = stepsBeen(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)))
 	}
+	names := stepNames(b, routeOrder(b))
 	describe := func(ids []string) []agentsapi.DecisionStep {
 		out := make([]agentsapi.DecisionStep, 0, len(ids))
 		for _, id := range ids {
 			s, _ := stepOf(b, id)
-			out = append(out, agentsapi.DecisionStep{ID: id, Title: titleOf(s), Worker: a.returnWorker(ws, b, c, s), Route: a.routeWords(b, c, id), Rounds: roundsLine(b, c, step, id)})
+			out = append(out, agentsapi.DecisionStep{ID: id, Title: cmp.Or(names[id], titleOf(s)), Worker: a.returnWorker(ws, b, c, s), Route: a.routeWords(b, c, id), Rounds: roundsLine(b, c, step, id)})
 		}
 		return out
 	}

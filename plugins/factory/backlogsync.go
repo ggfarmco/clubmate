@@ -161,7 +161,7 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 	out.State, _ = a.stateLine(ws, b, c)
 	if c.State == stateQueued && !c.Draft && !b.Live {
 		s, _ := stepOf(b, c.Step)
-		out.State = roleTitle(b, s) + boardOffWords
+		out.State = holderTitle(b, s) + boardOffWords
 	}
 	_, held := a.store.claim(ws, c.ID)
 	out.Working = held || c.State == stateWorking || c.State == stateCouncil

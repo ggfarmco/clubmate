@@ -192,10 +192,10 @@ func priorityItems() []sdui.Item {
 }
 
 func stepItems(b Board, steps []string) []sdui.Item {
+	names := stepNames(b, routeOrder(b))
 	items := make([]sdui.Item, 0, len(steps))
 	for _, stepID := range steps {
-		s, _ := stepOf(b, stepID)
-		items = append(items, sdui.Item{ID: stepID, Label: roleTitle(b, s)})
+		items = append(items, sdui.Item{ID: stepID, Label: cmp.Or(names[stepID], stepID)})
 	}
 	return items
 }

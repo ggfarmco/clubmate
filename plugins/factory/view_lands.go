@@ -259,7 +259,7 @@ func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac
 			buttons[i], act = sdui.WithShortcut(buttons[i], keySend), first
 		}
 	}
-	nodes := []sdui.Node{sdui.MutedText(roleTitle(b, step) + keySeparator + w.State), sdui.Markdown(boldBranch(w.Title))}
+	nodes := []sdui.Node{sdui.MutedText(holderTitle(b, step) + keySeparator + w.State), sdui.Markdown(boldBranch(w.Title))}
 	if w.Text != "" {
 		nodes = append(nodes, sdui.Text(w.Text))
 	}

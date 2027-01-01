@@ -197,6 +197,7 @@ struct FixtureBook: Sendable {
         #if DEBUG
         if let page = FactoryChangesFixture.body(route, params) { return page }
         #endif
+        if let page = FactoryFixture.question(route, params) { return page }
         if route == "factory.home", !demo, FixtureFlags.bool(forKey: "noBoards") || workspace != FixtureMac.studio.workspaces[0].id {
             return .object(["tree": .object(["type": .string("list"), "id": .string("boards/touch"), "props": .object(["items": .array([])])])])
         }
@@ -286,6 +287,7 @@ final class FixtureChannel: CoreChannel {
     private let feed: AsyncStream<ChannelNotification>.Continuation
     private let book: FixtureBook
     private let server: (any FixtureCommands)?
+    private let answers = FactoryAnswers()
 
     init(_ book: FixtureBook, server: (any FixtureCommands)? = nil) {
         self.book = book
@@ -321,6 +323,7 @@ final class FixtureChannel: CoreChannel {
         case "ui.open":
             guard let body = book.body(params["route"]?.stringValue ?? "", params["params"], in: params["workspace"]?.stringValue) else { throw ChannelError.refused(code: 0, reason: "gone", message: "not found") }
             let sub = UUID().uuidString
+            if params["route"]?.stringValue == "factory.card" { await answers.opened(sub) }
             #if DEBUG
             if params["route"]?.stringValue == "factory.home", FixtureFlags.bool(forKey: "cycleBoards"), let rows = body["tree"]?["props"]?["items"] {
                 Task { [feed] in
@@ -339,6 +342,11 @@ final class FixtureChannel: CoreChannel {
                 book.body(screen["route"]?.stringValue ?? "", screen["params"], in: params["workspace"]?.stringValue).map { .object(["rev": .number(1), "reset": $0]) } ?? .object(["rev": .number(0), "gone": .bool(true)])
             })])
         case "ui.act":
+            if params["node"]?.stringValue == FactoryFixture.answer {
+                // A slow computer: the second tap comes before the reply.
+                try await Task.sleep(for: .seconds(1))
+                feed.yield(await answers.next())
+            }
             return acted(params)
         case "command.run":
             #if DEBUG

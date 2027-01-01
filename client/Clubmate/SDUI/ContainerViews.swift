@@ -41,6 +41,12 @@ struct StackNodeView: View {
         return first
     }
 
+    /// The keys after the first one in a row with more than one field. Only the first key has a column of its own.
+    private var innerKeys: Set<String> {
+        let fields = node.identifiedChildren.dropFirst()
+        return Set(zip(fields, fields.dropFirst()).filter { $0.node.type == "text" && $0.node.string("style") == "muted" && $1.node.type == "select" }.map(\.0.id))
+    }
+
     static func buttons(_ node: SDUINode) -> Bool {
         node.type == "button" || node.type == "stack" && !node.children.isEmpty && node.children.allSatisfy(buttons)
     }
@@ -173,6 +179,7 @@ struct StackNodeView: View {
                 ForEach(node.identifiedChildren.dropFirst()) { child in
                     SDUINodeView(node: child.node).equatable()
                         .padding(.leading, gutter && child.node.type == "button" && Self.filled(child.node) && child.id == node.identifiedChildren.dropFirst().first?.id ? theme.gutter : 0)
+                        .padding(.horizontal, innerKeys.contains(child.id) ? max(0, theme.spacing.l - gap) : 0)
                 }
             }
             .frame(minHeight: hang > 0 ? theme.control : nil)

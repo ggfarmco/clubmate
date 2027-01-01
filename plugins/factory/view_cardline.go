@@ -151,7 +151,7 @@ func (a *app) stepOfRun(ws string, c Card, run string) string {
 
 func lineStep(b Board, id string) (step, role string) {
 	s, _ := stepOf(b, id)
-	role = roleTitle(b, s)
+	role = holderTitle(b, s)
 	same := 0
 	for _, other := range b.Steps {
 		if other.Role == s.Role {

@@ -36,5 +36,5 @@ func (a *app) nameState(ws string, b Board, c Card) string {
 		return text
 	}
 	s, _ := stepOf(b, c.Step)
-	return roleTitle(b, s)
+	return holderTitle(b, s)
 }

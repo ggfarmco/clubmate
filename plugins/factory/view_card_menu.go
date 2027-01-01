@@ -87,7 +87,8 @@ func (s cardSheet) menu() []sdui.Node {
 		put(s.leaveButton(s.id+"/part/leave", s.parent, s.c), "Leave out", menuClose)
 	}
 	if _, suggested := s.closeAsk(s.ws, s.c); !s.isPart && !suggested && !closed(s.c.State) {
-		entry("/wontDo", "Won't do", iconClose, actionWontDo, menuClose)
+		drop := sdui.WithAction(sdui.Button(s.id+"/wontDo", "Won't do", iconClose), actionWontDo)
+		put(sdui.WithVariant(drop, sdui.VariantDanger), "Won't do", menuClose)
 	}
 	return out
 }
@@ -104,7 +105,7 @@ func (s cardSheet) doneNode(b Board, c Card) sdui.Node {
 	if c.Landing != nil && c.Landing.Reverted {
 		facts = append(facts, "reverted")
 	}
-	nodes := []sdui.Node{sdui.StrongText(text)}
+	nodes := []sdui.Node{sdui.WithTone(sdui.StrongText(text), "success")}
 	if len(facts) > 0 {
 		nodes = append(nodes, sdui.MutedText(joinRow(facts...)))
 	}

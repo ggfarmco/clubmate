@@ -17,7 +17,7 @@ struct AskNode: View {
             VStack(alignment: .leading, spacing: 16) {
                 FormNode(node: SDUINode(type: form.type, id: form.id, props: form.props, children: split.rest), context: context, shared: state)
                 if shared == nil {
-                    ActionRow(buttons: split.buttons, context: context, spread: true)
+                    ActionRow(buttons: split.buttons, context: context, spread: false)
                         .environment(\.sduiForm, state)
                 }
             }

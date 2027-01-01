@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -768,51 +769,68 @@ func routeOf(entries []flowEntry) []string {
 	return out
 }
 
+// approveOf is the button Approve of a page that names the destination and the account, with the token of its update.
+func approveOf(t *testing.T, tree []byte) (node, seen string) {
+	t.Helper()
+	if !strings.Contains(string(tree), "acme/shop") || !strings.Contains(string(tree), "as sam") {
+		return "", ""
+	}
+	var root sdui.Node
+	require.NoError(t, json.Unmarshal(tree, &root))
+	var walk func(sdui.Node)
+	walk = func(n sdui.Node) {
+		if n.Props["action"] == "approve" {
+			value, _ := n.On["tap"].Value.(map[string]any)
+			node = n.ID
+			seen, _ = value["seen"].(string)
+		}
+		for _, ch := range n.Children {
+			walk(ch)
+		}
+	}
+	walk(root)
+	return node, seen
+}
+
 func (f *flow) approveTogether(card string) {
 	t := f.t
 	p := sdui.Params{"card": card, "request": f.openGate(card)}
 	clients := []*testutil.ScreenClient{f.h.ScreenClient(t), f.h.ScreenClient(t)}
 	clients[0].Env = sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}
-	var presses [2]contract.ScreenAct
 	var pages [2]*testutil.OpenScreen
 	for i, c := range clients {
 		sc, err := c.Open(t.Context(), f.ws, "factory.gate", p)
 		require.NoError(t, err)
 		pages[i] = sc
 	}
-	// Read the destination and the approval token from the same update on each client.
+	// An approval of a page that changed since is refused, and the user presses again on the new page.
+	round := 0
 	testutil.Eventually(t, func() bool {
+		var presses [2]contract.ScreenAct
 		for i, sc := range pages {
-			tree := sc.Tree()
-			if !strings.Contains(string(tree), "acme/shop") || !strings.Contains(string(tree), "as sam") {
+			node, seen := approveOf(t, sc.Tree())
+			if node == "" {
 				return false
 			}
-			presses[i] = contract.ScreenAct{}
-			var root sdui.Node
-			require.NoError(t, json.Unmarshal(tree, &root))
-			var walk func(sdui.Node)
-			walk = func(n sdui.Node) {
-				if n.Props["action"] == "approve" {
-					seen, _ := n.On["tap"].Value.(map[string]any)
-					token, _ := seen["seen"].(string)
-					presses[i] = contract.ScreenAct{Workspace: f.ws, Route: "factory.gate", Params: p, Node: n.ID, Action: "approve", Seen: token, RequestID: []string{"rq_mac_gate", "rq_phone_gate"}[i]}
-				}
-				for _, ch := range n.Children {
-					walk(ch)
-				}
-			}
-			walk(root)
+			presses[i] = contract.ScreenAct{Workspace: f.ws, Route: "factory.gate", Params: p, Node: node, Action: "approve", Seen: seen, RequestID: "rq_" + []string{"mac", "phone"}[i] + "_gate_" + strconv.Itoa(round)}
 		}
-		return presses[0].Seen != "" && strings.Contains(presses[1].Node, presses[0].Seen)
+		// The button of the phone has the token in its id.
+		if presses[0].Seen == "" || !strings.Contains(presses[1].Node, presses[0].Seen) {
+			return false
+		}
+		round++
+		var wg sync.WaitGroup
+		var replies [2]contract.ScreenActed
+		var errs [2]error
+		for i, c := range clients {
+			wg.Go(func() { errs[i] = c.Call(t.Context(), "ui.act", presses[i], &replies[i]) })
+		}
+		wg.Wait()
+		if !replies[0].OK && !replies[1].OK {
+			t.Logf("approve, round %d: %+v %v", round, replies, errs)
+		}
+		return replies[0].OK || replies[1].OK
 	}, flowWait)
-	var wg sync.WaitGroup
-	var replies [2]contract.ScreenActed
-	var errs [2]error
-	for i, c := range clients {
-		wg.Go(func() { errs[i] = c.Call(t.Context(), "ui.act", presses[i], &replies[i]) })
-	}
-	wg.Wait()
-	require.True(t, replies[0].OK || replies[1].OK, "%+v %v", replies, errs)
 	n := 0
 	for _, entry := range f.cardReply(card).Timeline {
 		if entry.Kind == "verdict" && entry.Step == "merge" {
