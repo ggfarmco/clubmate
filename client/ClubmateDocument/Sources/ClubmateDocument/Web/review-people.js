@@ -285,7 +285,7 @@
       label.append(g.words + (age && ` · ${age}`));
     } else label.append(g.words);
     if (g.state === 'waiting' || g.state === 'reads') {
-      const back = once('Take back', 'takeBack', { thread: t.id, person: g.person }, { className: 'btn' });
+      const back = once('Take back', 'takeBack', { thread: t.id, person: g.person });
       back.dataset.target = `takeBack:${g.person}`;
       back.title = `Take the question back. @${g.handle} can no longer open this thread.`;
       row.append(back);

@@ -134,6 +134,13 @@ final class DocumentThreads {
         feed.page.dismiss()
         return true
     }
+
+    /// Later opens the next question, so a key that is held must not go through them all.
+    func later(isHeld: Bool) -> Bool {
+        guard let feed, feed.isGuest else { return false }
+        if !isHeld { feed.page.later() }
+        return true
+    }
 }
 
 struct DocumentThreadsButton: View {

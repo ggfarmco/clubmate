@@ -64,10 +64,10 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Pictures of a question and of an answer as tiles; a click opens the viewer of the chat; "Image not loaded", "Image not found" | card | Mac |
 | "Thread menu": "Open session", "Delete thread" (asks first) | ••• of the first message | Mac |
 | Resolved: history, "Resolved", "Reopen", no field | card | Mac |
-| People who were asked: "Waiting for @sam · 2 days" or that the person reads, "Take back" for each; after that "Question to @sam taken back" or "@dana left the workspace" with "Access ended" | card, over the field | Mac |
+| People who were asked: "Waiting for @sam · 2 days" or that the person reads, "Take back" (quiet text, as "Resolve") for each; after that "Question to @sam taken back" or "@dana left the workspace" with "Access ended" | card, over the field | Mac |
 | People in the list and in the margin: "Waiting for 2 people", "@dana replied", with the dot of an unread answer; never amber | popover of the count, margin | Mac |
 | **The page of a person who was asked** (no right to see the work needed): title, "From ‹name›", Find, Pop out, Close. No list, no arrows, no note, no "Fix this", no "Resolve", no menu | header | Mac |
-| The passage alone, or the copy of the whole version with plain links; under it the card: messages of "You", "Reviewer", other people and the agent, then "Reply…" with the paperclip, "Later" (while the question waits) and "Send" | body | Mac |
+| The passage alone, or the copy of the whole version with plain links; under it the card: messages of "You", "Reviewer", other people and the agent, then "Reply…" with the paperclip, "Later" (while the question waits; quiet text, ⌥⌘L, the tip names the key) and "Send" | body | Mac |
 | "@" there: "Only the reviewer can invite people." | under the text | Mac |
 | Closed: "Resolved · Read only", no field; "Read only" when the reviewer left the workspace. Access ended: "This conversation is no longer shared with you." | card, body | Mac |
 | Saved note: "Only you", "Edit", and on the last one of the card "Send ‹N› notes" with the recipient and the pictures, or the reason and "Choose session". "Edit" opens the field of the note with "Cancel" and "Save"; when another device changed the note meanwhile, its words stand above the field with the reason. A note on its way has the state of the author with "Cancel" or "Open session", then "Sent" | card, under the note | Mac |

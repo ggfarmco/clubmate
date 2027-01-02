@@ -71,6 +71,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ↩ (⌘↩), ⇧↩ (⌥↩) | In the question or reply field under a passage: ask, new line; in the field of a saved note: save, new line. No key sends Fix this or the notes: Tab to the button, then Space or ↩. While an input method is composing, ↩ ends the word | `ClubmateDocument/Web/review-field.js` |
 | Tab, ⇧Tab (⌥Tab, ⌥⇧Tab) | In the card or the new question under a passage: to the next, previous button or field in the order of the screen, also with Keyboard navigation off in macOS; with ⌥ the links of the answers too. After the last one the key leaves the card as in any web page | `ClubmateDocument/Web/review-field.js` |
 | Space, ↩ | On a button of the card: press it. When it goes away with that (Stop answer), the focus goes to the field, or to Reopen, and ↩ asks nothing for the first 0.6 s | `ClubmateDocument/Web/review-field.js` |
+| ⌥⌘L | On the page of a question that a person asked you in a doc: Later, the same as the button; the question and the words in the field stay, and the next question opens. Works from the text, the field and the header, in the panel and its own window. Held, it goes one question on; nothing without the button | `Windows/Workspace/PopupPanel.swift`, `ClubmateDocument/Web/review-field.js` |
 | Esc | Close an enlarged mermaid diagram from the transcript | `SDUI/MarkdownView.swift` |
 | ⌘W | Close the popup over the workspace (or its popped-out window) while it has focus, instead of the terminal or window | `PopupPanel.swift`, `PopupWindow.swift` |
 | ⌘= (⌘+), ⌘-, ⌘0 | While the popup or its popped-out window shows a doc or artifact and has focus: zoom the page in, out (×1.25, 50…300%), reset; the popup header shows the level (e.g. `125% ⌘0`, click resets) while it is not 100%. Trackpad pinch magnifies too | `PopupPanel.swift`, `PopupWindow.swift` (`ClubmateKit/PopupKeys.swift`) |
@@ -337,7 +338,7 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | ⎋ | Close the open form of a gate, its words stay; else leave the flow. In a field: ⌘[ leaves the flow |
 | ⌘[ | Leave the flow |
 
-The page of a question to a person takes ⌘↩ (Send), ⌥⌘L (Later: the next question), ⌥⌘O (Open), ↩ (Next) and ⎋. In the form Ask a person ⌘↩ sends and ⎋ cancels.
+The page of a question to a person takes ⌘↩ (Send), ⌥⌘L (Later: the next question), ⌥⌘O (Open), ↩ (Next) and ⎋. The page of a question in a document takes ⌥⌘L too ([popup](#app-and-windows)). In the form Ask a person ⌘↩ sends and ⎋ cancels.
 
 A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-agents-main-pane-the-web-view-has-focus); ⌥⌘L, ⌥⌘O and ⌘[ work there too. Defined in `plugins/agents/decide_view.go`, `client/ClubmateProtocol` (`Decision`) and `client/Clubmate/SDUI/DecisionNodeView.swift`; on the iPad in `client/Companion/SDUI/DecisionKeys.swift`.
 

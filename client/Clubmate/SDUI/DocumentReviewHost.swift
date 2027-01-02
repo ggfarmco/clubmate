@@ -114,7 +114,7 @@ final class ReviewFeed {
     }
 
     /// A person who was asked sees one thread and not the document.
-    private var isGuest: Bool { ref?.params[Self.thread] != nil }
+    var isGuest: Bool { ref?.params[Self.thread] != nil }
     /// What the page is about, its name in all messages between the page and the app: the path of the document, or for a guest the thread.
     private var subject: String? { ref.flatMap { $0.params["path"] ?? $0.params[Self.thread].map { "thread:" + $0 } } }
 

@@ -1015,5 +1015,5 @@
     restore({ drafts: [], sent: [] }, '');
   };
 
-  C.review = { reviewed: () => P.notes.reviewed(path), apply, append, restore, settled, returned, refused, dropped, pictures, go, step, dismiss, reset, latest: P.version.latest, undone: P.version.undone, original: (thread, html, sum) => P.version.original(all().get(thread), html, sum) };
+  C.review = { reviewed: () => P.notes.reviewed(path), apply, append, restore, settled, returned, refused, dropped, pictures, go, step, dismiss, later: () => card?.field?.later(), reset, latest: P.version.latest, undone: P.version.undone, original: (thread, html, sum) => P.version.original(all().get(thread), html, sum) };
 })();

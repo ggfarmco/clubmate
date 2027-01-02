@@ -97,6 +97,9 @@ public final class DocumentReview {
     /// One step back: a menu, then the field, then the card.
     public func dismiss() { run("dismiss()", [:]) }
 
+    /// Presses Later, when the page has that button.
+    public func later() { run("later()", [:]) }
+
     /// The list of threads is a window of its own. After it AppKit can give the keys to another window than the one of this page.
     public func takeFocus() {
         #if os(macOS)

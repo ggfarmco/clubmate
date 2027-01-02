@@ -85,6 +85,8 @@ public enum AppShortcuts {
     public static let notifications = Shortcut("app.notifications", ["cmd+shift+i"], "Notifications")
     public static let keepAwake = Shortcut("app.keep-awake", ["cmd+opt+a"], "Keep Awake: Until Turned Off, or Turn Off while a choice is active")
 
+    public static let laterInDoc = Shortcut("popup.later", ["cmd+opt+l"], "Later: keep the question and go to the next one", when: "A question to you in a doc")
+
     public static let retry = Shortcut("app.retry", ["cmd+r"], "Retry starting the core", when: "Core didn't start or stopped")
     public static let showLog = Shortcut("app.show-log", ["cmd+l"], "Show the core log", when: "Core slow to start or didn't start")
 
@@ -116,6 +118,7 @@ public enum AppShortcuts {
             Shortcut("popup.find-close", ["esc"], "Close the find bar", when: "Find bar open"),
             Shortcut("popup.threads", ["up", "down", "return"], "Pick a thread and open it", when: "Thread list open"),
             Shortcut("popup.leave", ["esc"], "Leave the field, then fold the thread", when: "Thread open in a doc"),
+            laterInDoc,
             Shortcut("doc.diagram", ["+", "-", "0", "esc"], "Enlarged diagram: zoom in, out, fit, close", when: "Markdown doc"),
         ]),
         ShortcutGroup(id: "settings", title: "Settings window", shortcuts: [

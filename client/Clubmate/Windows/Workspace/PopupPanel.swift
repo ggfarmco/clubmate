@@ -157,8 +157,11 @@ struct PopupPanel: View {
         .transition(.opacity)
     }
 
+    private static let laterKey = KeyCombo(AppShortcuts.laterInDoc.key)
+
     static func handle(_ event: NSEvent, session: WorkspaceSession, slot: String, perform: (PopupAction) -> Void) -> Bool {
         let zoom = session.popupZoom, find = session.popupFind
+        if laterKey?.fires(on: event) == true, session.popupThreads.later(isHeld: event.isARepeat) { return true }
         let flags = event.modifierFlags
         let key = PopupKeys.key(
             keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,

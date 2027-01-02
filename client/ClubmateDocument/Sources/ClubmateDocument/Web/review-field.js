@@ -122,8 +122,8 @@
     const ask = P.button(save ? 'Save' : guest ? 'Send' : 'Ask', () => submit(), { className: 'btn primary' });
     const fix = P.button('Fix this', () => submit('fix'), { className: 'btn' });
     const note = P.button('Save note', () => submit('note'), { className: 'btn quiet' });
-    const later = P.button('Later', () => guest.later(), { className: 'btn' });
-    later.title = 'Keep the question and go to the next one';
+    const later = P.button('Later', () => guest.later(), { className: 'btn quiet' });
+    later.title = 'Keep the question and go to the next one ⌥⌘L';
     later.hidden = true;
     const names = save ? null : P.people.names(input, (isNamed) => {
       refresh();
@@ -294,6 +294,8 @@
         later.hidden = !is;
         el.classList.toggle('asked', is);
       },
+      // The key of the app does what the button does, and nothing while the button is away.
+      later: () => { if (!later.hidden) later.click(); },
       answered: (is) => {
         answered = is;
         refresh();
