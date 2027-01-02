@@ -33,7 +33,9 @@
     el.addEventListener('click', press);
     return el;
   };
-  P.avatar = (by) => {
+  // A person who was asked has the first letter of their name.
+  P.avatar = (by, name = '') => {
+    if (by === 'guest') return P.make('span', 'review-avatar guest', name.replace('@', '').slice(0, 1).toUpperCase());
     const el = P.make('span', by === 'agent' ? 'review-avatar agent' : 'review-avatar');
     el.innerHTML = P.icon(by === 'agent' ? 'agent' : 'person');
     return el;
@@ -99,9 +101,10 @@
     return then.toLocaleDateString('en', { day: 'numeric', month: 'short', ...(then.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
   };
 
+  const callers = { agent: 'Claude', reviewer: 'Reviewer' };
   // `when` has other words for the time of the message.
   P.post = (message, { live = false, thread, when = P.ago } = {}) => {
-    const name = P.make('b', '', message.by === 'agent' ? 'Claude' : 'You');
+    const name = P.make('b', '', message.by === 'guest' ? message.name : callers[message.by] ?? 'You');
     const time = P.make('time', '', live ? 'Now' : when(message.at));
     time.dateTime = message.at;
     const who = P.make('div', 'review-who', name, time);
@@ -110,9 +113,9 @@
       words.innerHTML = message.html;
     } else {
       words.classList.add('plain');
-      words.textContent = message.text;
+      words.append(...P.people.marked(message.text, message.to));
     }
-    const el = P.make('div', 'review-post', P.avatar(message.by), P.make('div', '', who, words, ...P.pictures.post(message, thread)));
+    const el = P.make('div', 'review-post', P.avatar(message.by, message.name), P.make('div', '', who, words, ...P.pictures.post(message, thread)));
     el.dataset.by = message.by;
     const tick = () => {
       if (!live) time.textContent = when(message.at);

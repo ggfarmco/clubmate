@@ -976,8 +976,19 @@ func isString(_ *validator, v any) error {
 var (
 	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	documentActs   = listOf(objectCheck([]string{"action"}, map[string]propCheck{"action": actionCheck}))
-	documentReview = objectCheck([]string{"route", "params", "sum"}, map[string]propCheck{"route": nonEmptyString, "params": objectCheck([]string{"path"}, map[string]propCheck{"path": nonEmptyString}), "sum": sumCheck})
+	documentReview = objectCheck([]string{"route", "params", "sum"}, map[string]propCheck{"route": nonEmptyString, "params": reviewParams, "sum": sumCheck})
 )
+
+// reviewParams names a document or one thread of it, and never both: a guest of a thread gets no path.
+func reviewParams(c *validator, v any) error {
+	if err := objectCheck(nil, map[string]propCheck{"path": nonEmptyString, "thread": nonEmptyString})(c, v); err != nil {
+		return err
+	}
+	if len(v.(map[string]any)) != 1 {
+		return errors.New("must have path or thread")
+	}
+	return nil
+}
 
 func sumCheck(_ *validator, v any) error {
 	if s, ok := v.(string); !ok || !sumPattern.MatchString(s) {

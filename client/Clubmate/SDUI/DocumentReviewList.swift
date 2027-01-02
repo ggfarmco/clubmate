@@ -86,8 +86,13 @@ final class DocumentThreads {
 
     var count: Int { rows.count { !$0.isDraft } }
 
-    func show(_ rows: [ThreadRow], open: String?, checks: Int, of feed: ReviewFeed) {
+    /// A page without a list still says what Esc leaves in it.
+    func join(_ feed: ReviewFeed) {
         if self.feed !== feed { (self.feed, takesEscape) = (feed, false) }
+    }
+
+    func show(_ rows: [ThreadRow], open: String?, checks: Int, of feed: ReviewFeed) {
+        join(feed)
         if self.rows != rows { self.rows = rows }
         if self.open != open { self.open = open }
         if self.checks != checks { self.checks = checks }

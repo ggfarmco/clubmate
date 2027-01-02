@@ -26,7 +26,7 @@ func (r threadRoutes) screen(ctx context.Context, req pluginsdk.ScreenRequest) (
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	nodes := []sdui.Node{sdui.ReviewNode(threadAuthor, string(data), "", slices.Sorted(maps.Keys(r.acts()))...)}
+	nodes := []sdui.Node{sdui.ReviewNode(threadAuthor, string(data), "", sortedNames(r.acts())...)}
 	for _, t := range threads {
 		if data, err = json.Marshal(t); err != nil {
 			return sdui.Screen{}, err
@@ -35,3 +35,5 @@ func (r threadRoutes) screen(ctx context.Context, req pluginsdk.ScreenRequest) (
 	}
 	return sdui.Screen{Tree: sdui.VStack(nodes...)}, nil
 }
+
+func sortedNames(acts map[string]threadFunc) []string { return slices.Sorted(maps.Keys(acts)) }

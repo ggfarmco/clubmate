@@ -108,6 +108,12 @@ func (s *Service) ForgetWorkspace(ctx context.Context, workspace string) {
 		}
 	}
 	s.mu.Unlock()
+	// The questions to people go after the threads, so the last word of each thread about them comes before.
+	defer func() {
+		for _, l := range all {
+			_ = s.calls.Alone(callsKey(s.snapshot(l)), func() error { return nil })
+		}
+	}()
 	for _, l := range all {
 		var refused *Refusal
 		if err := s.edit(ctx, l, func(t *Thread) bool { t.State = StateDeleted; return true }); err != nil && !errors.As(err, &refused) {
@@ -207,6 +213,9 @@ func (s *Service) remove(ctx context.Context, l *live) error {
 	for _, e := range deleted.Edits {
 		// A look at the file of a request writes into the folder of the thread. None begins after the delete, and this waits for the last one.
 		_ = s.docs.Alone(docKey(deleted.Workspace, e.Path), func() error { return nil })
+	}
+	if err := s.calls.Alone(callsKey(deleted), func() error { return s.syncCalls(ctx, l) }); err != nil && !s.ports.Gone(ctx, deleted.Workspace) {
+		return err
 	}
 	// A copy that opened in the meantime is stored by now.
 	t := s.snapshot(l)

@@ -93,6 +93,13 @@ final class SessionRegistry {
         store.openPluginSettings = openPluginSettings
         store.decideIn = decideIn
         store.openMoved = { [openMoved] place, restored in openMoved(session.workspaceID, place, restored) }
+        store.openPassage = { [weak session] thread in
+            guard let screens = session?.screens else { return }
+            screens.openDoc(screens.screen(PassageEntry.route, [PassageEntry.param: thread]))
+        }
+        store.passageShown = { [weak session] in
+            session?.screens?.doc.flatMap { PassageEntry.thread(of: PageRoute($0.route, $0.params)) }
+        }
         guard store.isLocal else {
             Task { await store.attach(client) }
             return

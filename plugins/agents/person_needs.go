@@ -8,7 +8,9 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/docthreads"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -29,6 +31,8 @@ type personPorts struct {
 	questions func() *asking.Questions
 	cards     func(ctx context.Context, workspace string, again func(context.Context)) *factoryapi.Refs
 	title     func(session string) string
+	// thread has the words of a question of a thread, when this person may read them now.
+	thread func(q agentsapi.Question, person string) (docthreads.Asked, bool)
 }
 
 func (p *personNeeds) wire(ports personPorts) {
@@ -36,14 +40,22 @@ func (p *personNeeds) wire(ports personPorts) {
 	p.people = p.host.NewPeople(func(ctx context.Context, workspace string) {
 		p.questions().Check(workspace)
 		p.moved(ctx, workspace)
-		for _, route := range []string{routeSession, routeAskDoc, routeAskForm} {
+		for _, route := range []string{routeSession, routeAskDoc, routeAskForm, docsapi.RouteThreads} {
 			logError("draw "+route+" after a change of the people", p.host.Invalidate(ctx, workspace, route, nil))
 		}
 	})
 	p.asks = func(workspace, person string) []personAsk {
 		var out []personAsk
 		for _, q := range p.questions().For(workspace, person) {
-			ask := personAsk{Question: q.Question, Asker: p.questions().Outside.AskerName(q), Place: p.place(q, person)}
+			place := p.place(q, person)
+			if q.InThread() {
+				asked, ok := p.thread(q, person)
+				if !ok {
+					continue
+				}
+				q.Text, place = asking.Cut(asked.Text, asking.MaxText), askPlace{Doc: asked.File}.words()
+			}
+			ask := personAsk{Question: q.Question, Asker: p.questions().Outside.AskerName(q), Place: place}
 			if !q.Open() {
 				title, text := agentsapi.PersonNews(q)
 				ask.End = &askEnd{Title: title, Text: text, At: q.Ended}

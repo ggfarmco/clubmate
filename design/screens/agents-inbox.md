@@ -10,6 +10,7 @@ Source: `client/Clubmate/Windows/InboxView.swift`, `client/ClubmateKit/Sources/C
 | Kind filter, days, time, workspace, title, message, open the destination, more, empty history | Notification history |
 | A row says workspace, session and how long it waits (25 min), oldest first; no word of the action. The count is amber on the Mac, neutral on the iPhone and iPad. An answered row shows a check mark and Answered. Sessions, cards, gates and runs ask the owner | Both lists |
 | Each person has an own Inbox: the questions to them and the gates that name them, oldest first, age on the right, with no right to see sessions needed. A question row says the question, and under it the asker's name first, then the place ("Nori · Orders · #48"); it opens the page of the question. An answer stands in the Inbox of the one who asked, also of the owner: who replied, the place and the answer. The count and the notifications are of the same rows, and nobody else gets them | Both lists |
+| A question to a person in a thread of a document: the text, and under it who asks and the name of the document. On the Mac it opens the passage in the document panel; on the iPhone and iPad its page. The row goes after the first reply, Resolve or Take back | Both lists |
 | "‹computer› · offline since ‹time›" with "Retry now", one row for each other computer with no line; its older rows stay | Mac, above the footer |
 | Merge computers on the phone and on the Mac, keep read marks for the same person across devices, queue read marks offline | Inbox and bell |
 

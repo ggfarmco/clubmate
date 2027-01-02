@@ -104,7 +104,7 @@ struct DocumentNodeView: View {
     }
 
     private var menuItem: DocumentMenuItem? {
-        guard node.askPerson != nil else { return nil }
+        guard node.askPerson != nil, !review.hold.hasAuthor else { return nil }
         return DocumentMenuItem(title: SDUIAskPerson.label, icon: SDUIAskPerson.icon) { [node, dispatch] quote in dispatch.askPerson(node, quote: quote) }
     }
 

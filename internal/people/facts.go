@@ -229,10 +229,14 @@ func (w *work) putPerson(r record) (record, error) {
 	return r, w.tx.Put(active, personPrefix+r.ID, r)
 }
 
-func (w *work) putGrant(g contract.Grant) (contract.Grant, error) {
+// putGrant writes an access. A new one joins with its Rev, so a person who left and came back has another number.
+func (w *work) putGrant(g contract.Grant, joins bool) (contract.Grant, error) {
 	var err error
 	if g.Rev, err = w.rev(); err != nil {
 		return g, err
+	}
+	if joins {
+		g.Joined = g.Rev
 	}
 	w.grants[g.Person] = append(w.without(g.Person, g.Workspace), g)
 	return g, w.tx.Put(active, grantPrefix+g.Person+"."+g.Workspace, g)

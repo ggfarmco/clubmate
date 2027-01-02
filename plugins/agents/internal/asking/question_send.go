@@ -79,7 +79,7 @@ func (m *Questions) compareOne(workspace string) (works bool, err error) {
 		})
 		errs = append(errs, err)
 	}
-	works = m.Sessions.StopLeft(ctx, workspace, func(person string) bool { return Here(people, person) })
+	works = m.Sessions.StopLeft(ctx, workspace, func(person string) bool { return contract.Here(people, person) })
 	return works, errors.Join(errs...)
 }
 
@@ -101,9 +101,14 @@ func (m *Questions) send() (failed bool) {
 
 // notify posts first and marks after, so a stop between the two repeats the notification once, with the same id.
 func (m *Questions) notify(q agentsapi.Question) error {
+	words := q.Text
+	if q.InThread() {
+		// The core keeps a notification that the person can read after the thread is no longer theirs.
+		words = threadNotice
+	}
 	err := m.post(contract.Notification{
 		WorkspaceID: q.Workspace, To: q.To, Question: q.ID, Kind: notifyKind,
-		Title: agentsapi.AskedTitle(m.Outside.AskerName(q)), Message: q.Text,
+		Title: agentsapi.AskedTitle(m.Outside.AskerName(q)), Message: words,
 	})
 	if err != nil {
 		return err

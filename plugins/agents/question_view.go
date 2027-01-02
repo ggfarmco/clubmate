@@ -16,6 +16,7 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/docthreads"
 )
 
 const (
@@ -47,10 +48,11 @@ type personQuestionRoutes struct {
 	needs   *personNeeds
 	session func(id string) *session
 	mask    func(session, text string) string
+	threads *docthreads.Service
 }
 
-func (w questionWire) routes(needs *personNeeds) personQuestionRoutes {
-	return personQuestionRoutes{Questions: w.Questions, host: w.host, needs: needs, session: w.session, mask: w.mask}
+func (w questionWire) routes(needs *personNeeds, threads *docthreads.Service) personQuestionRoutes {
+	return personQuestionRoutes{Questions: w.Questions, host: w.host, needs: needs, session: w.session, mask: w.mask, threads: threads}
 }
 
 func (r personQuestionRoutes) add(h *pluginsdk.Host) {
@@ -94,20 +96,34 @@ func (r personQuestionRoutes) page(ctx context.Context, req pluginsdk.ScreenRequ
 	if m, err := r.needs.people.Named(q.Workspace, q.To); err == nil {
 		name = cmp.Or(m.Name, name)
 	}
-	v := questionPage{Question: q, Reader: req.Person, Name: name, Asker: r.Outside.AskerName(q), Place: r.needs.placeOf(q, req.Person), Workspace: ws.Name, Now: time.Now()}
+	var asked docthreads.Asked
+	if q.InThread() {
+		asked, err = r.threads.Asked(ctx, q.Workspace, req.Person, q.About.Thread, q.About.Message)
+		if words := endedWords(err); words != "" {
+			return endedPassage(words), nil
+		}
+		if err != nil {
+			return sdui.Screen{}, err
+		}
+	}
+	v := questionPage{Question: q, Asked: asked, Reader: req.Person, Name: name, Asker: r.Outside.AskerName(q), Place: r.needs.placeOf(q, req.Person), Workspace: ws.Name, Now: time.Now()}
 	return sdui.Screen{Tree: v.tree(), Meta: sdui.ScreenMeta{Title: flowTitle}}, nil
 }
 
 // after gives the next question that waits for the person, or leaves the page. One that is done goes on with the oldest that is left.
 func (r personQuestionRoutes) after(q agentsapi.Question, person string, done bool) sdui.Result {
 	if next, ok := asking.After(r.For(q.Workspace, person), q, done); ok {
-		return sdui.Result{Nav: &sdui.Nav{Replace: questionTarget(next.ID)}}
+		return sdui.Result{Nav: &sdui.Nav{Replace: questionTarget(next.Question)}}
 	}
 	return sdui.Result{Nav: &sdui.Nav{Pop: true}}
 }
 
-func questionTarget(id string) *sdui.NavTarget {
-	return &sdui.NavTarget{Route: routeQuestion, Params: sdui.Params{paramQuestion: id}}
+// questionTarget is where the person answers: a question of a thread has its page beside the passage.
+func questionTarget(q contract.Question) *sdui.NavTarget {
+	if q.InThread() {
+		return &sdui.NavTarget{Route: routePassage, Params: sdui.Params{paramThread: q.About.Thread}}
+	}
+	return &sdui.NavTarget{Route: routeQuestion, Params: sdui.Params{paramQuestion: q.ID}}
 }
 
 func (r personQuestionRoutes) later(_ context.Context, ev pluginsdk.UIEvent, q agentsapi.Question) (sdui.Result, error) {
@@ -148,6 +164,9 @@ func (r personQuestionRoutes) done(q agentsapi.Question, person string) sdui.Res
 // open goes to the place of the question. The page there checks the rights of the person again.
 func (r personQuestionRoutes) open(_ context.Context, ev pluginsdk.UIEvent, q agentsapi.Question) (sdui.Result, error) {
 	to := r.needs.placeOf(q, ev.By.Person).target(q)
+	if q.InThread() {
+		to = questionTarget(q.Question)
+	}
 	if to == nil {
 		return sdui.Result{}, errNoPlace
 	}
@@ -250,5 +269,5 @@ func (r personQuestionRoutes) ask(ctx context.Context, ev pluginsdk.UIEvent) (sd
 	if err != nil {
 		return sdui.Result{}, err
 	}
-	return sdui.Result{Nav: &sdui.Nav{Replace: questionTarget(q.ID)}}, nil
+	return sdui.Result{Nav: &sdui.Nav{Replace: questionTarget(q.Question)}}, nil
 }

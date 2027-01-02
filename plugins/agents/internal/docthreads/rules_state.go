@@ -71,6 +71,13 @@ const (
 	RefuseSent         = "sent"
 	RefuseEdited       = "edited"
 	RefuseRecipient    = "recipient"
+
+	// These are for the people whom a question names.
+	RefusePeople    = "people"
+	RefuseNoVersion = "no_version"
+	RefuseNotShared = "not_shared"
+	RefuseReadOnly  = "read_only"
+	RefuseFull      = "full"
 )
 
 var refusalWords = map[string]string{
@@ -89,6 +96,12 @@ var refusalWords = map[string]string{
 	RefuseSent:         "Claude already has this request",
 	RefuseEdited:       "This note changed on another device. Look at it and save again.",
 	RefuseRecipient:    "Another session answers for this document now. Look at the recipient and send again.",
+
+	RefusePeople:    "Someone whom you asked has no access here now. Look at the names and send again.",
+	RefuseNoVersion: "This version changed before you sent it. Ask without the whole document, or select the passage again.",
+	RefuseNotShared: "This conversation is no longer shared with you.",
+	RefuseReadOnly:  "Read only",
+	RefuseFull:      "This conversation is full. Ask the reviewer to start a new one.",
 }
 
 // Refusal is a question or a press that changed nothing.
@@ -166,16 +179,11 @@ func cameAt(messages []Message, id string) time.Time {
 	return time.Time{}
 }
 
-// unread counts the answers that came after the last message that the person saw. An answer stands behind its question, so a newer message can
-// stand below it.
-func unread(messages []Message, seen string) int {
-	n, last := 0, cameAt(messages, seen)
-	for _, m := range messages {
-		if m.By == ByAgent && m.At.After(last) {
-			n++
-		}
-	}
-	return n
+// unread are the words of others that came after the last message that the reader saw. An answer stands behind its question, so a newer message
+// can stand below it.
+func unread(messages []Message, seen string, own func(Message) bool) []Message {
+	last := cameAt(messages, seen)
+	return slices.DeleteFunc(slices.Clone(messages), func(m Message) bool { return own(m) || !m.At.After(last) })
 }
 
 const (

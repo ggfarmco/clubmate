@@ -47,6 +47,8 @@ type peopleOf struct {
 	known   bool
 	fresh   bool
 	reading bool
+	// refused says that Fresh gave no list, so its caller waits for changed also when the list stays the same.
+	refused bool
 	changes int
 }
 
@@ -69,6 +71,18 @@ func (p *People) Of(workspace string) ([]contract.Member, error) {
 		return nil, ErrPeopleUnread
 	}
 	return slices.Clone(e.list), nil
+}
+
+// Fresh never waits, as Of, and gives no list that is older than the last change. That is ErrPeopleUnread, and changed tells when the list is here.
+func (p *People) Fresh(workspace string) ([]contract.Member, error) {
+	list, err := p.Of(workspace)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e := p.at(workspace); err != nil || !e.fresh {
+		e.refused = true
+		return nil, ErrPeopleUnread
+	}
+	return list, nil
 }
 
 // HasOthers reports whether this person has somebody to ask here. An empty person is any reader. It never waits.
@@ -122,6 +136,11 @@ func AuthorOf(ctx context.Context) string {
 		return authorPrefix + id
 	}
 	return ""
+}
+
+// PersonOf is the id of the person whom AuthorOf wrote down.
+func PersonOf(kept string) string {
+	return cmp.Or(strings.TrimPrefix(kept, authorPrefix), contract.PersonOwner)
 }
 
 // IsAuthor reports whether a record names a person with AuthorOf.
@@ -215,8 +234,8 @@ func (p *People) keep(workspace string, changes int, list []contract.Member) boo
 	if e.changes != changes {
 		return false
 	}
-	differs := !e.known || !reflect.DeepEqual(e.list, list)
-	e.list, e.known, e.fresh = slices.Clone(list), true, true
+	differs := !e.known || e.refused || !reflect.DeepEqual(e.list, list)
+	e.list, e.known, e.fresh, e.refused = slices.Clone(list), true, true, false
 	if differs && p.changed != nil {
 		go p.changed(p.host.Own("tell of the people of a workspace"), workspace)
 	}

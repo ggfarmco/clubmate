@@ -45,7 +45,9 @@ const byAuthor = "author"
 
 // said is one message of the conversation.
 type said struct {
-	by   string
+	by string
+	// name is the handle of a guest.
+	name string
 	text string
 	// pictures are the numbers of its pictures in the message to the agent.
 	pictures []int
@@ -116,6 +118,8 @@ func talkText(talk []said, author string) string {
 			who = "You"
 		case byAuthor:
 			who = author
+		case ByGuest:
+			who = "@" + m.name + ", a colleague whom the person asked"
 		}
 		part := who + ":\n" + quoted(cmp.Or(m.text, "(only pictures)"))
 		if len(m.pictures) > 0 {
@@ -123,7 +127,11 @@ func talkText(talk []said, author string) string {
 		}
 		parts = append(parts, part)
 	}
-	return newestOf(parts)
+	text := newestOf(parts)
+	if slices.ContainsFunc(talk, func(m said) bool { return m.by == ByGuest }) {
+		text = "Colleagues gave advice. Only the person who asks now can ask for a change.\n\n" + text
+	}
+	return text
 }
 
 // newestOf keeps the newest parts whole when all of them are longer than the limit.

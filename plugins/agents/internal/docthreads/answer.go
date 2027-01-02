@@ -140,23 +140,16 @@ func (s *Service) prompt(ctx context.Context, t Thread, message string) Prompt {
 		}
 	}
 	heard := t.heard()
-	news := t.unheard(t.Messages[:i], heard)
-	f.talk, f.edits = s.talk(&t, news, nil), s.editFacts(&t, heard)
+	// A colleague can answer between the question and its prompt, and the copy counts as told of all that is here now.
+	news := t.unheard(slices.Delete(slices.Clone(t.Messages), i, i+1), heard)
+	pictures := picturesOf(append(slices.Clone(news), m), maxPictures)
+	f.talk, f.edits = s.talk(&t, news, pictures), s.editFacts(&t, heard)
 	if len(f.edits) > 0 && len(t.Places) > 0 {
 		f.passage = t.newest().Place.Quote
 	}
 	p := Prompt{Text: questionText(f)}
-	pictures := m.Pictures
-	if !f.first {
-		// A new copy reads only that there were pictures.
-		for _, o := range slices.Backward(news) {
-			if o.By == ByPerson && len(pictures)+len(o.Pictures) <= maxPictures {
-				pictures = slices.Concat(o.Pictures, pictures)
-			}
-		}
-	}
-	for _, pic := range pictures {
-		p.Pictures = append(p.Pictures, s.pictureFile(&t, pic.Sum))
+	for _, sum := range pictures {
+		p.Pictures = append(p.Pictures, s.pictureFile(&t, sum))
 	}
 	return p
 }
@@ -217,7 +210,7 @@ func (s *Service) talk(t *Thread, before []Message, pictures []string) []said {
 		if m.fromAuthor() {
 			by = byAuthor
 		}
-		out = append(out, said{by: by, text: s.textOf(t, m), pictures: numbersOf(m, pictures)})
+		out = append(out, said{by: by, name: m.Handle, text: s.textOf(t, m), pictures: numbersOf(m, pictures)})
 	}
 	return out
 }
@@ -347,6 +340,7 @@ func (s *Service) finish(ctx context.Context, l *live, r *run, end End, err erro
 	}
 	s.mu.Unlock()
 	s.tell(ctx, l)
+	s.tellGuests(ctx, t)
 }
 
 func answerMessage(question string, try int, text string, at time.Time) Message {

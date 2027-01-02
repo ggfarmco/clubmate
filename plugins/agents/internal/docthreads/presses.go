@@ -354,5 +354,6 @@ func (t *Thread) resolve(now time.Time) bool {
 		t.lastEdit().Accepted = now
 	}
 	t.State = StateResolved
+	t.closeCalls()
 	return stopped
 }

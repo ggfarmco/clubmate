@@ -72,7 +72,7 @@
 
   // Tab goes through a card in the order of the screen, also when the system lets Tab stop only at text fields. ⌥Tab stops at the links too.
   const stopsOf = (root) => {
-    const all = [...root.querySelectorAll('button:enabled, textarea, .review-words a[href], .review-side-text a[href]')].filter((el) => {
+    const all = [...root.querySelectorAll('button:enabled, input:enabled, textarea, .review-words a[href], .review-side-text a[href]')].filter((el) => {
       const fold = el.closest('.folded');
       return el.checkVisibility() && !(fold && el.getBoundingClientRect().top >= fold.getBoundingClientRect().bottom);
     });
@@ -101,7 +101,8 @@
   }, true);
 
   // `save` makes it the field of a note that is there already: Save in the place of the other buttons, and `save.cancel` drops the text.
-  P.field = ({ key, placeholder, send, leave, changed, save }) => {
+  // `guest` makes it the field of a person who was asked, and `guest.later` puts the question off. `place` is the passage on the screen.
+  P.field = ({ key, placeholder, send, leave, changed, save, guest, place = () => null }) => {
     const el = P.make('div', 'review-editor');
     el.dataset.key = key;
     const tiles = P.make('div', 'review-tiles');
@@ -118,15 +119,29 @@
     const hint = P.make('div', 'review-hint');
     hint.hidden = true;
     const pictures = P.pictures;
-    const ask = P.button(save ? 'Save' : 'Ask', () => submit(), { className: 'btn primary' });
+    const ask = P.button(save ? 'Save' : guest ? 'Send' : 'Ask', () => submit(), { className: 'btn primary' });
     const fix = P.button('Fix this', () => submit('fix'), { className: 'btn' });
     const note = P.button('Save note', () => submit('note'), { className: 'btn quiet' });
-    const others = save ? [P.make('span', 'review-space'), P.button('Cancel', save.cancel, { className: 'btn quiet' })] : [note, P.make('span', 'review-space'), fix];
-    el.append(tiles, input, error, hint, P.make('div', 'review-buttons', ...pictures.tools(key), ...others, ask));
+    const later = P.button('Later', () => guest.later(), { className: 'btn' });
+    later.title = 'Keep the question and go to the next one';
+    later.hidden = true;
+    const names = save ? null : P.people.names(input, (isNamed) => {
+      refresh();
+      changed.size();
+      if (isNamed) changed.text(input.value);
+    });
+    const sharing = P.people.sharing(place, () => {
+      refresh();
+      changed.text(input.value);
+    });
+    const others = guest ? [later, P.make('span', 'review-space')] : save ? [P.make('span', 'review-space'), P.button('Cancel', save.cancel, { className: 'btn quiet' })] : [note, P.make('span', 'review-space'), fix];
+    el.append(tiles, names?.box ?? input, ...(names ? [names.list] : []), error, hint, sharing.el, P.make('div', 'review-buttons', ...pictures.tools(key), ...others, ask));
 
     let blocked = '';
     let unfixable = '';
     let unsavable = '';
+    // Why a question to people alone cannot go. The author does not matter for it.
+    let silenced = '';
     // The thread has an answer, so Fix this goes without more words.
     let answered = false;
     let shown = false;
@@ -135,19 +150,29 @@
     // The focus goes from the text to a button of this field. The buttons must be there when it comes.
     let moves = false;
     const hasFocus = () => moves || el.contains(document.activeElement);
+    const audience = () => P.people.audience(input.value, names?.to());
     const refresh = () => {
+      const who = audience();
+      const cannot = who.isSilent ? silenced : blocked;
+      if (!save && !guest) {
+        ask.textContent = who.short ? `Ask ${who.short}` : 'Ask';
+        ask.setAttribute('aria-label', who.short ? `Ask ${who.all}` : 'Ask');
+      }
+      fix.hidden = who.count > 0;
+      sharing.draw(who.count > 0);
       el.classList.toggle('active', hasFocus());
       el.classList.toggle('filled', !isEmpty());
-      ask.disabled = blocked !== '' || pictures.loading(key) || isEmpty();
-      ask.title = blocked;
-      fix.disabled = unfixable !== '' || pictures.loading(key) || (isEmpty() && !answered);
+      const isPicking = names?.isOpen() === true;
+      ask.disabled = isPicking || cannot !== '' || pictures.loading(key) || isEmpty();
+      ask.title = cannot || (who.count > 0 ? `Ask ${who.all}` : '');
+      fix.disabled = isPicking || unfixable !== '' || pictures.loading(key) || (isEmpty() && !answered);
       fix.title = unfixable || 'Ask the author to change the document';
       note.disabled = unsavable !== '' || pictures.loading(key) || isEmpty();
       note.title = unsavable || 'Keep it for yourself';
       fix.classList.toggle('primary', answered && isEmpty());
       ask.classList.toggle('primary', !(answered && isEmpty()));
-      hint.hidden = hint.childNodes.length === 0 || !(shown === 'typing' ? hasFocus() || !isEmpty() : shown);
-      error.hidden = error.textContent === '' || (blocked !== '' && !hint.hidden);
+      hint.hidden = hint.childNodes.length === 0 || (who.isSilent && silenced === '') || !(shown === 'typing' ? hasFocus() || !isEmpty() : shown);
+      error.hidden = error.textContent === '' || (cannot !== '' && !hint.hidden);
     };
     const rest = () => {
       if (!P.steady(rest)) refresh();
@@ -173,19 +198,30 @@
       changed.size();
     };
     const submit = (kind = 'ask') => {
+      const wasShared = sharing.isOn();
       refresh();
       if ({ ask, fix, note }[kind].disabled) {
-        if (blocked && !isEmpty() && hint.hidden) say(blocked);
+        const why = audience().isSilent ? silenced : blocked;
+        if (why && !isEmpty() && hint.hidden) say(why);
         return;
       }
-      const question = { text: isEmpty() ? 'Fix this' : input.value.trim(), pictures: pictures.take(key) };
+      const isSilent = kind === 'ask' && audience().isSilent;
+      const isShared = kind === 'ask' && audience().count > 0;
+      // The box went off in this press, and the person did not see it.
+      if (isShared && wasShared && !sharing.get()) return say('The whole document cannot go with this question now. Send again to ask without it.');
+      const question = { ...(isEmpty() ? { text: 'Fix this', to: [] } : P.people.trimmed(input.value, names?.to())), pictures: pictures.take(key), whole: isShared ? sharing.get() : '' };
       input.value = '';
+      names?.fill([]);
+      sharing.set('');
       say('');
       fit();
       pictured();
-      send(question, kind);
+      send(question, guest ? 'reply' : isSilent ? 'invite' : kind);
     };
-    input.addEventListener('input', () => {
+    input.addEventListener('input', (event) => {
+      names?.typed(event);
+      // The next words are another question, and its box begins off.
+      if (input.value.trim() === '') sharing.set('');
       say('');
       fit();
       refresh();
@@ -212,6 +248,7 @@
       event.stopPropagation();
       // WebKit ends the word before the Return that confirms it, and only the key code tells.
       if (event.isComposing || event.keyCode === 229) return;
+      if (names?.key(event)) return event.preventDefault();
       if (event.key === 'Escape') {
         event.preventDefault();
         leave();
@@ -235,25 +272,37 @@
         changed.pictures();
       },
       focus: () => input.focus({ preventScroll: true }),
+      // The person typed the first letter before the field was there.
+      look: () => names?.look(true),
       blur: () => { if (hasFocus()) document.activeElement.blur(); },
       // The focus is in the text or on a button of the field.
       hasFocus,
       text: () => input.value,
-      fill: (text) => {
+      // Whom the text names, and the version that they get whole.
+      to: () => names?.to() ?? [],
+      whole: () => sharing.get(),
+      isShared: () => audience().count > 0,
+      fill: (text, { to, whole } = {}) => {
         if (input.value !== text) input.value = text;
+        names?.fill(to);
+        sharing.set(whole);
         fit();
         refresh();
       },
       fix: () => submit('fix'),
+      waits: (is) => {
+        later.hidden = !is;
+        el.classList.toggle('asked', is);
+      },
       answered: (is) => {
         answered = is;
         refresh();
       },
       // The words say why nobody can ask, ask for a change or save now. `hint` is what stands under the text, and `more` makes the elements that
       // help. 'typing' shows it only while there is something to send.
-      block: ({ ask: words = '', fix: noFix = '', note: noNote = '', hint: said = '', when = false, more = null }) => {
+      block: ({ ask: words = '', fix: noFix = '', note: noNote = '', invite = '', hint: said = '', when = false, more = null }) => {
         if (words !== blocked && error.textContent === blocked) error.textContent = '';
-        [blocked, unfixable, unsavable, shown] = [words, noFix, noNote, when];
+        [blocked, unfixable, unsavable, silenced, shown] = [words, noFix, noNote, invite, when];
         if (hinted !== said || more) hint.replaceChildren(...(said ? [said, ...(more?.() ?? [])] : []));
         hinted = said;
         refresh();

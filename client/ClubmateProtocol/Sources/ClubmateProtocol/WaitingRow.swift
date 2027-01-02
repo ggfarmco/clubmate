@@ -51,6 +51,9 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
     public let asker: String?
     /// The decision flow does not show this request: it opens on its own page.
     public let ownPage: Bool
+    /// The thread of a document where the person answers this question. A Mac opens it at once, beside the passage.
+    public let passage: String?
+    public var isRevocable: Bool { passage != nil }
     private let raw: JSONValue
 
     public init(from decoder: any Decoder) throws {
@@ -66,6 +69,7 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
         branch = raw["needBranch"]?.stringValue
         asker = raw["needSession"]?.stringValue
         ownPage = raw["ownPage"]?.boolValue ?? false
+        passage = raw["passage"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         self.raw = raw
     }
 

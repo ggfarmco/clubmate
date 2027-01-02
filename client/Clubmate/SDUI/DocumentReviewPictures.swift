@@ -182,6 +182,9 @@ final class DocumentReviewPictures {
         return nil
     }
 
+    /// The person may not see the pictures of the thread any more.
+    func closeSent() { if shown?.isSent == true { shown = nil } }
+
     fileprivate func cameBack() { tell("", Fetched(retry: true)) }
 
     private func open(_ name: String, title: String?) {

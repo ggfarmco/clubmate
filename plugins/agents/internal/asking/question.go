@@ -19,7 +19,8 @@ const (
 	tellLimit  = 15 * time.Second
 	retryAfter = 30 * time.Second
 
-	notifyKind = "question"
+	notifyKind   = "question"
+	threadNotice = "Open the question to read it."
 )
 
 // Ports is what Questions needs from outside.
@@ -116,9 +117,35 @@ func (m *Questions) Ask(ctx context.Context, q agentsapi.Question) (agentsapi.Qu
 		return agentsapi.Question{}, err
 	}
 	q.Quote = Cut(q.Quote, MaxQuote)
+	// Only PutThread asks in the name of a thread.
+	q.About.Thread, q.About.Message = "", ""
 	if q.ID == "" || strings.ContainsAny(q.ID, "/ \n") || len(q.ID) > 128 {
 		return agentsapi.Question{}, errors.New("invalid_params: id is empty or not an id")
 	}
+	return m.keep(ctx, q)
+}
+
+// PutThread tells a person of a question in a thread. The question has no words. A repeat changes nothing.
+func (m *Questions) PutThread(ctx context.Context, q agentsapi.Question) error {
+	q.Text, q.Quote, q.Doc = "", "", ""
+	_, err := m.keep(ctx, q)
+	return err
+}
+
+// EndThread ends a question of a thread, also one that ended before when hide is set. One that is not here is no error.
+func (m *Questions) EndThread(id string, hide bool) error {
+	if _, ok := m.get(id); !ok {
+		return nil
+	}
+	_, err := m.end(id, func(q agentsapi.Question) (agentsapi.Question, bool, error) {
+		q, changed := endThread(q, hide, m.Now().UTC())
+		return q, changed, nil
+	})
+	return err
+}
+
+// keep stores a question once and tells the person.
+func (m *Questions) keep(ctx context.Context, q agentsapi.Question) (agentsapi.Question, error) {
 	if old, ok := m.repeat(q); ok {
 		return same(old, q)
 	}
@@ -144,6 +171,9 @@ func (m *Questions) Ask(ctx context.Context, q agentsapi.Question) (agentsapi.Qu
 	if people, err = m.People.Read(ctx, q.Workspace); err != nil {
 		m.Check(q.Workspace)
 		return kept, nil
+	}
+	if q.InThread() && !contract.Here(people, q.To) {
+		return kept, ErrNoAccess
 	}
 	if kept, err = m.update(q.ID, func(q agentsapi.Question) (agentsapi.Question, bool, error) {
 		q, changed := left(q, people, m.Now().UTC())

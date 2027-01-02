@@ -105,8 +105,12 @@ func mayAsk(all map[string]agentsapi.Question, q agentsapi.Question) error {
 	return nil
 }
 
-// asks reports whether this person is the one who asked. The owner stands for a session.
+// asks reports whether this person is the one who asked. The owner stands for a session. Nobody does for a thread, where the person has the
+// question before them.
 func asks(q agentsapi.Question, person string) bool {
+	if q.InThread() {
+		return false
+	}
 	if q.From.Session != "" {
 		return person == contract.PersonOwner
 	}
@@ -149,7 +153,7 @@ func After(waiting []agentsapi.Question, q agentsapi.Question, wrap bool) (agent
 
 func answer(q agentsapi.Question, person, text string, now time.Time) (agentsapi.Question, bool, error) {
 	switch {
-	case person == "" || person != q.To:
+	case person == "" || person != q.To || q.InThread():
 		return q, false, ErrNoQuestion
 	case q.Answers() && q.Answer == text:
 		return q, false, nil
@@ -175,16 +179,27 @@ func withdraw(q agentsapi.Question, person string, now time.Time) (agentsapi.Que
 	return q, true, nil
 }
 
-// Here reports whether the person still has access. The list does not name the owner.
-func Here(people []contract.Member, person string) bool {
-	return person == contract.PersonOwner || slices.ContainsFunc(people, func(m contract.Member) bool { return m.ID == person && !m.Gone })
+// endThread ends a question of a thread. hide takes it back, also after an end that left its notification as the way to the thread.
+func endThread(q agentsapi.Question, hide bool, now time.Time) (agentsapi.Question, bool) {
+	state := agentsapi.QuestionClosed
+	if hide {
+		state = agentsapi.QuestionWithdrawn
+	}
+	if !q.InThread() || q.State == agentsapi.QuestionWithdrawn || !q.Open() && !hide {
+		return q, false
+	}
+	q.State, q.Ended, q.Delivered, q.Unread = state, now, true, false
+	return q, true
 }
 
 // left ends a question whose person lost the access: one to them goes back, one from them is withdrawn, and an end that waits
 // for them to read waits no more.
 func left(q agentsapi.Question, people []contract.Member, now time.Time) (agentsapi.Question, bool) {
-	author := q.From.Person == "" || Here(people, q.From.Person)
+	author := q.From.Person == "" || contract.Here(people, q.From.Person)
 	switch {
+	case q.InThread():
+		// The thread decides who reads it, and ends its questions.
+		return q, false
 	case !author && q.Open():
 		q.State, q.Ended, q.Delivered = agentsapi.QuestionWithdrawn, now, true
 	case !author && (!q.Delivered || q.Unread):
@@ -192,7 +207,7 @@ func left(q agentsapi.Question, people []contract.Member, now time.Time) (agents
 			q.State = agentsapi.QuestionClosed
 		}
 		q.Delivered, q.Unread = true, false
-	case q.Open() && !Here(people, q.To):
+	case q.Open() && !contract.Here(people, q.To):
 		q.State, q.Ended = agentsapi.QuestionReturned, now
 	default:
 		return q, false
@@ -243,7 +258,11 @@ func delivered(q agentsapi.Question, w way) agentsapi.Question {
 	return q
 }
 
+// stale leaves a question of a thread as long as its notification leads there.
 func stale(q agentsapi.Question, now time.Time) bool {
+	if q.InThread() && q.State != agentsapi.QuestionWithdrawn {
+		return false
+	}
 	return !q.Open() && q.Delivered && !q.Unread && now.Sub(q.Ended) > keepEnded
 }
 

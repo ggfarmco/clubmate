@@ -8,8 +8,8 @@ final class DocumentScheme: NSObject, WKURLSchemeHandler {
     private static let pictureHost = "review"
 
     private static let review = ["review.css": "text/css", "review.js": "text/javascript"]
-        .merging(["pictures", "edit", "compare", "notes"].map { ("review-\($0).css", "text/css") }) { old, _ in old }
-        .merging(["anchor", "blocks", "field", "post", "pictures", "nav", "long", "edit", "compare", "notes"].map { ("review-\($0).js", "text/javascript") }) { old, _ in old }
+        .merging(["pictures", "edit", "compare", "notes", "people"].map { ("review-\($0).css", "text/css") }) { old, _ in old }
+        .merging(["anchor", "blocks", "field", "post", "pictures", "nav", "long", "edit", "compare", "notes", "people"].map { ("review-\($0).js", "text/javascript") }) { old, _ in old }
     private static let files = ["document.css": "text/css", "document.js": "text/javascript", "ask.css": "text/css", "ask.js": "text/javascript", "mermaid.min.js": "text/javascript"]
         .merging(review) { old, _ in old }
         .merging(BundledFonts.files.map { ($0, "font/ttf") }) { old, _ in old }

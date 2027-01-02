@@ -747,6 +747,9 @@ public final class WindowShell {
     @ObservationIgnored public var takeOverBrowser: (@MainActor (String) -> Bool)?
     @ObservationIgnored public var openPluginSettings: (@MainActor (String) -> Void)?
     @ObservationIgnored public var decideIn: (@MainActor (String) -> Void)?
+    /// Opens the question of a thread in the panel over the window, and says which one is there.
+    @ObservationIgnored public var openPassage: (@MainActor (_ thread: String) -> Void)?
+    @ObservationIgnored public var passageShown: (@MainActor () -> String?)?
     @ObservationIgnored public var openMoved: (@MainActor (_ place: MovedPlace, _ restored: Bool) -> Void)?
 
     private func stays(_ address: String) -> Bool {
@@ -754,6 +757,10 @@ public final class WindowShell {
     }
 
     private func moved(_ address: String, row: String? = nil) -> Bool {
+        if let thread = PassageEntry.thread(of: PageAddress.route(of: address)) {
+            openPassage?(thread)
+            return true
+        }
         if ActivityID.plugin(of: address) == OldNeovim.id {
             showEditor(of: ActivityID.nvimRoot(of: address))
             return true

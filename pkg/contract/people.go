@@ -168,6 +168,9 @@ type Grant struct {
 	Rights    []string `json:"rights"`
 	Boards    Boards   `json:"boards"`
 	Rev       int64    `json:"rev"`
+	// Joined is the Rev with which this access began. It stays when the rights change, and a person who comes back gets another one.
+	// Only the core sets it. 0 is an access from before the field.
+	Joined int64 `json:"joined,omitempty"`
 }
 
 // Gives reports whether a person with this access may change the access of another one from now to next. What the other one has
@@ -318,6 +321,8 @@ type Member struct {
 	Gone   bool     `json:"gone,omitempty"`
 	Rights []string `json:"rights"`
 	Boards Boards   `json:"boards"`
+	// Joined tells this access from an earlier one of the same person.
+	Joined int64 `json:"joined,omitempty"`
 }
 
 func (m Member) SeesBoard(board string) bool {
@@ -331,6 +336,11 @@ func (m Member) SeesSessions() bool {
 // Others lists whom this person can ask: everybody who has access now, but not themself.
 func Others(people []Member, person string) []Member {
 	return slices.DeleteFunc(slices.Clone(people), func(m Member) bool { return m.Gone || m.Handle == "" || m.ID == person })
+}
+
+// Here reports whether the person still has access. The list does not name the owner.
+func Here(people []Member, person string) bool {
+	return person == PersonOwner || slices.ContainsFunc(people, func(m Member) bool { return m.ID == person && !m.Gone })
 }
 
 // PeopleList does not name the owner.
@@ -396,6 +406,10 @@ type QuestionAbout struct {
 	Card    string `json:"card,omitempty"`
 	Session string `json:"session,omitempty"`
 	Doc     string `json:"doc,omitempty"`
+	// Thread is a conversation about a document. Such a question holds no words: the thread gives them to who may read it.
+	Thread string `json:"thread,omitempty"`
+	// Message is the one of the thread that asks.
+	Message string `json:"message,omitempty"`
 }
 
 // Question is a question to one person. The answer is advice and approves nothing.
@@ -414,6 +428,10 @@ type Question struct {
 	Notified  bool          `json:"notified,omitempty"`
 	Delivered bool          `json:"delivered,omitempty"`
 }
+
+// InThread says that the question is a message of a conversation about a document. It is answered and ended there, and only the person whom it
+// asks can open it.
+func (q Question) InThread() bool { return q.About.Thread != "" }
 
 // What the value of On names, and the two words that name no object.
 const (

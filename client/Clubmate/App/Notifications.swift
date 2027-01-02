@@ -250,15 +250,16 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         reveal(note.workspace, note.session, note.owner, answer(note) ?? note.open, note.address)
     }
 
-    /// Only the request of a card has its answer in Agents. Another notice of the card opens what it names.
+    /// Only the request of a card has its answer in Agents, and a question in a document beside its passage. Another notice opens what it names.
     private func answer(_ note: HubNotification) -> NotifyOpen? {
+        if let question = note.question { return hub.answer(workspace: note.workspace, session: question) }
         guard note.kind == .needsInput, let session = note.session else { return nil }
         return hub.answer(workspace: note.workspace, session: session)
     }
 
     /// A banner can start the app. Then the click waits a moment for the list of what waits.
     private func clicked(_ id: String) async -> NotifyOpen? {
-        guard let note = hub.inbox.entries.first(where: { $0.id == id })?.note, note.kind == .needsInput, note.session.map(CardEntry.matches) == true else { return nil }
+        guard let note = hub.inbox.entries.first(where: { $0.id == id })?.note, note.question != nil || note.kind == .needsInput && note.session.map(CardEntry.matches) == true else { return nil }
         let computer = WorkspaceKey(note.workspace).computer
         _ = await Observed.first(within: Self.listWait) { [weak self] in self?.hub.listedAt[computer] }
         return answer(note)

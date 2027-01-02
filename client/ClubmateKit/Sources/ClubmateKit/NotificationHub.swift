@@ -77,6 +77,12 @@ public struct HubNotification: Sendable, Equatable, Codable {
         return origin
     }
 
+    /// The question to a person that this notice is about.
+    public var question: String? {
+        guard let page = open?.page, page.hasPrefix(HubReveal.questionPage) else { return nil }
+        return String(page.dropFirst(HubReveal.questionPage.count))
+    }
+
     public var isAgentSession: Bool {
         session.map(AgentSessionID.matches) == true
     }
@@ -112,6 +118,7 @@ public struct HubRow: WaitingItem, Identifiable {
     public var at: Date { row.session.needsYouSince ?? row.session.updatedAt }
     public var requests: [String] { row.session.pending }
     public var shortNumber: String? { nil }
+    public var isRevocable: Bool { row.isRevocable }
     public var asker: String? { row.asker.map { HubNotification.item(workspace, $0) } }
 
     public var name: String {
@@ -135,6 +142,11 @@ public struct HubRow: WaitingItem, Identifiable {
     }
 }
 
+extension WaitingRow {
+    /// Where the user answers. Nil: the row opens its own page.
+    public var answerPage: NotifyOpen? { passage.map(PassageEntry.open) ?? answer }
+}
+
 extension HubNotification {
     static let closedPrefix = "closed|"
 
@@ -148,8 +160,8 @@ extension HubNotification {
             workspace: row.workspace,
             session: row.row.session.id,
             owner: AgentNotifier.section,
-            title: row.name,
-            message: row.row.point,
+            title: row.isRevocable ? "Question in a document" : row.name,
+            message: row.isRevocable ? "Open the question to read it." : row.row.point,
             kind: row.row.kind,
             date: row.at,
             open: row.row.target,
@@ -202,8 +214,10 @@ public enum HubReveal: Sendable, Equatable {
 
     /// The page of a question to a person.
     static func question(_ id: String) -> NotifyOpen? {
-        QuestionEntry.matches(id) ? NotifyOpen(section: AgentsSection.id, page: "question:" + id) : nil
+        QuestionEntry.matches(id) ? NotifyOpen(section: AgentsSection.id, page: questionPage + id) : nil
     }
+
+    fileprivate static let questionPage = "question:"
 
     public init?(session: String, owner: String?) {
         guard !session.isEmpty else { return nil }
@@ -283,9 +297,9 @@ public struct NotificationHub: Sendable {
         split(in: workspace).count
     }
 
-    /// The page in Agents where the user answers a card, while the card waits.
+    /// The page where the user answers a card or a question in a document, while it waits.
     public func answer(workspace: String, session: String) -> NotifyOpen? {
-        rows.first { $0.workspace == workspace && $0.row.session.id == session }?.row.answer
+        rows.first { $0.workspace == workspace && $0.row.session.id == session }?.row.answerPage
     }
 
     private func split(in workspace: String?) -> InboxSplit {

@@ -151,6 +151,9 @@ func (s *Service) Fix(ctx context.Context, q Question) error {
 	if q.Edit == "" {
 		return errors.New("edit is the id of the request")
 	}
+	if namesPeople(q.To) || q.Whole != "" {
+		return errors.New("a request for a change goes to the author alone")
+	}
 	q.Text = strings.TrimSpace(q.Text)
 	l, err := s.enter(ctx, q)
 	if err != nil {

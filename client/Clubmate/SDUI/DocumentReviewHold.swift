@@ -9,6 +9,8 @@ import ClubmateDocument
 final class DocumentReviewHold {
     /// An open thread, a draft or a note that is not sent.
     var isOn = false
+    /// The person can ask people in a thread of this document, so its menu does not offer the separate question.
+    var hasAuthor = false
     private var shown: Shown?
     @ObservationIgnored private var isLatest = false
 

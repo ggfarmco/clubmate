@@ -364,7 +364,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 	case docsReadyTopic:
 		a.settleAllGatedDocs()
 	case contract.TopicPeopleChanged:
-		questionPart(a).peopleChanged(ev)
+		followPeople(ev, a.host, questionPart(a), a.docThreads)
 	case remoteChangedTopic:
 		go a.firstSteps.loadCompanion(a.host.Own("follow the phone"))
 	case contract.TopicRemoteWatching:
@@ -387,8 +387,11 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			logError("refresh Inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 			go forgetNews(a.news, p.Workspace)
 			go a.grants.DropWorkspace(p.Workspace)
-			go a.docThreads.ForgetWorkspace(a.host.Own("delete the questions about documents of a deleted workspace"), p.Workspace)
-			go a.questions.Forget(p.Workspace)
+			go func() {
+				// The threads tell their last word about their questions to people first.
+				a.docThreads.ForgetWorkspace(a.host.Own("delete the questions about documents of a deleted workspace"), p.Workspace)
+				a.questions.Forget(p.Workspace)
+			}()
 			for _, tracker := range sessionsTrackers(p.Workspace) {
 				logError("forget sessions", a.sessionRevs.Forget(ctx, tracker))
 			}

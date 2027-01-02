@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"time"
+
+	"clubmate/pkg/contract"
 )
 
 // Copy is what the reader needs to open a copy of the author.
@@ -202,15 +204,45 @@ type Pictures interface {
 	Collect(ctx context.Context, dir string, c Copy, text string) []Picture
 }
 
+// Invite is a question to one person in a thread: a notification and a line in their Needs you. It holds no words of the thread, and its parts
+// name it, so a repeat finds the same one. From is who asks.
+type Invite struct{ Workspace, Thread, Message, Person, From string }
+
+// ErrNoAccess says that the person has no access to the workspace any more.
+var ErrNoAccess = errors.New("this person has no access here any more")
+
+// Invites is called without the locks of this module: it draws Needs you at once, and that asks the module for the words.
+type Invites interface {
+	Put(ctx context.Context, i Invite) error
+	// End takes the line away. hide takes the notification away too, also of a question that ended before. One that was never put is no error.
+	End(ctx context.Context, i Invite, hide bool) error
+	// Moved says that the words of the lines of a workspace can be read now, or changed.
+	Moved(ctx context.Context, workspace string)
+}
+
+// People are those with access to a workspace, without the owner.
+type People interface {
+	// Read is no older than the last change.
+	Read(ctx context.Context, workspace string) ([]contract.Member, error)
+	// Fresh is the same without a wait, or an error.
+	Fresh(workspace string) ([]contract.Member, error)
+}
+
 type Ports struct {
-	Reader    Reader
-	Authors   Authors
-	Documents Documents
-	Turns     Turns
-	Journals  Journals
-	Store     Store
-	Spend     Spend
-	Pictures  Pictures
+	Invites Invites
+	People  People
+	// MaskText hides secret values in words for a guest.
+	MaskText func(text string) string
+	// GuestChanged says that a thread looks different to its guests.
+	GuestChanged func(ctx context.Context, workspace, thread string)
+	Reader       Reader
+	Authors      Authors
+	Documents    Documents
+	Turns        Turns
+	Journals     Journals
+	Store        Store
+	Spend        Spend
+	Pictures     Pictures
 	// Dir has a folder for each workspace, and in it one for each thread.
 	Dir string
 	// Mask hides secret values of what is written to it.

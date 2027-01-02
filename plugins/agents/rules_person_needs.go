@@ -10,7 +10,6 @@ import (
 
 	"clubmate/internal/notify"
 	"clubmate/pkg/contract"
-	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -89,6 +88,7 @@ func askedRow(q personAsk) waitingRow {
 	if q.End != nil {
 		since, who, text = q.End.At, q.End.Title, q.End.Text
 	}
+	target := questionTarget(q.Question)
 	return waitingRow{
 		ID:             q.ID,
 		Kind:           kindAsked,
@@ -101,7 +101,8 @@ func askedRow(q personAsk) waitingRow {
 		NeedWords:      text,
 		NeedCard:       &needCard{Question: text, Icon: flowIconAsk, Since: knownTime(since)},
 		OwnPage:        true,
-		Place:          &contract.Place{Workspace: q.Workspace, Route: routeQuestion, Params: sdui.Params{"question": q.ID}},
+		Place:          &contract.Place{Workspace: q.Workspace, Route: target.Route, Params: target.Params},
+		Passage:        q.About.Thread,
 	}
 }
 

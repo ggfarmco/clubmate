@@ -30,6 +30,11 @@ struct DocumentReviewHost: ViewModifier {
                 .background(WindowObserver(onKey: { Task { feed.see() } }, onAttach: { _ in }, onClose: {}))
                 .onChange(of: ref, initial: true) {
                     screens.embed(ref, at: slot)
+                    feed.leftQuestion = { [weak session = app.sessions.existing(dispatch.workspaceID), weak screens, app, workspace = dispatch.workspaceID] next in
+                        if let thread = next["thread"]?.stringValue { return screens?.openDoc(ScreenRef(workspace: ref.workspace, route: PassageEntry.route, params: [PassageEntry.param: thread])) ?? () }
+                        session?.closePopup()
+                        if let question = next["question"]?.stringValue { app.showQuestion(question, in: workspace) }
+                    }
                     feed.openedSession = { [weak session = app.sessions.existing(dispatch.workspaceID)] in
                         if let session, !session.popupPoppedOut { session.closePopup() }
                     }
@@ -60,10 +65,11 @@ struct DocumentReviewHost: ViewModifier {
 @MainActor
 final class ReviewFeed {
     private static let author = "author"
+    private static let thread = "thread"
     /// What the page asks of the core as it is.
-    private static let presses: Set<String> = ["ready", "retry", "stop", "resolve", "reopen", "author", "openSession", "cancelEdit", "retryEdit", "accept", "undo", "place", "sendNotes", "reviewed"]
+    private static let presses: Set<String> = ["ready", "retry", "stop", "resolve", "reopen", "author", "openSession", "cancelEdit", "retryEdit", "accept", "undo", "place", "sendNotes", "reviewed", "takeBack"]
     /// What the book keeps until a frame shows it.
-    private static let asks: Set<String> = ["ask", "fix", "note", ReviewRecord.noteEdit]
+    private static let asks: Set<String> = ["ask", "invite", "fix", "note", ReviewRecord.noteEdit, ReviewRecord.reply]
     private static let pictured: Set<String> = ["attach", "drop", "pictures", "pictureRemove", "pictureDismiss", "pictureOpen"]
 
     /// Two windows can show one document. Each has a seat of its own, so one that closes does not take the seat of the other.
@@ -74,13 +80,15 @@ final class ReviewFeed {
 
     /// The panel lies over the session, and a window of its own does not.
     var openedSession: () -> Void = {}
+    /// A guest put a question off. The answer names the next one: a thread, a question of another kind, or nothing.
+    var leftQuestion: (JSONValue) -> Void = { _ in }
 
     private var seat: ScreenSeat?
     private var ref: ScreenRef?
     private weak var screens: WorkspaceScreens?
     private var book: ReviewBook?
     /// The book of the document that the page showed before: its last words can come after the next document.
-    private var last: (path: String, book: ReviewBook)?
+    private var last: (subject: String, book: ReviewBook)?
     private var loading: Task<Void, Never>?
     private var checking: Task<Void, Never>?
     private var open: String?
@@ -104,6 +112,11 @@ final class ReviewFeed {
         var threads: [String]
         var live: [String]
     }
+
+    /// A person who was asked sees one thread and not the document.
+    private var isGuest: Bool { ref?.params[Self.thread] != nil }
+    /// What the page is about, its name in all messages between the page and the app: the path of the document, or for a guest the thread.
+    private var subject: String? { ref.flatMap { $0.params["path"] ?? $0.params[Self.thread].map { "thread:" + $0 } } }
 
     init() {
         page.onLoad = { [weak self] in
@@ -131,8 +144,8 @@ final class ReviewFeed {
 
     /// The page closes, or goes on with another document.
     func leave() {
-        if let book, let path = ref?.params["path"] {
-            last = (path, book)
+        if let book, let subject {
+            last = (subject, book)
             book.leave(self)
         }
         loading?.cancel()
@@ -143,12 +156,16 @@ final class ReviewFeed {
         threads?.leave(self)
         (views, checks, notes, order, sight, seen) = ([:], 0, nil, [], nil, nil)
         (seat, ref, book, loading, checking, shown, liveSince, frame, open) = (nil, nil, nil, nil, nil, nil, nil, [:], nil)
+        if hold.hasAuthor { hold.hasAuthor = false }
         weigh()
     }
 
     /// The text stays while there is work on it. Each change of the threads, of the drafts and of the notes comes here.
     private func weigh() {
-        let isOn = book.map { !$0.record.drafts.isEmpty || !$0.record.sent.isEmpty } ?? false || (notes?["count"]?.numberValue ?? 0) > 0 || views.values.contains { $0["state"]?.stringValue != "resolved" }
+        // A guest gets the next version only when the reviewer gives it, and then it is the one to read.
+        let hasDrafts = book.map { !$0.record.drafts.isEmpty || !$0.record.sent.isEmpty } ?? false
+        let hasNotes = (notes?["count"]?.numberValue ?? 0) > 0
+        let isOn = !isGuest && (hasDrafts || hasNotes || views.values.contains { $0["state"]?.stringValue != "resolved" })
         if hold.isOn != isOn { hold.isOn = isOn }
     }
 
@@ -174,10 +191,10 @@ final class ReviewFeed {
     }
 
     func restore() {
-        guard let book, let path = ref?.params["path"] else { return }
+        guard let book, let subject else { return }
         var record = book.record
         record.open = open
-        page.restore(path: path, Self.encode(record))
+        page.restore(path: subject, Self.encode(record))
         weigh()
     }
 
@@ -219,6 +236,9 @@ final class ReviewFeed {
         let facts = Self.decode(author) ?? .null
         checks = Int(facts["checks"]?.numberValue ?? 0)
         notes = facts["notes"]
+        let hasAuthor = facts["state"]?.stringValue == "known"
+        if hold.hasAuthor != hasAuthor { hold.hasAuthor = hasAuthor }
+        if facts["ended"] != nil { pictures.closeSent() }
         let state: [String: JSONValue] = [
             "author": facts, "threads": .array(threads.map(JSONValue.object)),
             "offline": new.offline ? .string("Offline · Draft kept on this Mac") : .null,
@@ -234,6 +254,8 @@ final class ReviewFeed {
     private func list() {
         weigh()
         guard let book, let threads else { return }
+        // A guest has one thread, so the window shows no list and no way from thread to thread.
+        if isGuest { return threads.join(self) }
         threads.show(order.compactMap { ThreadRow($0, view: views[$0.thread], in: book.record) }, open: open, checks: checks, of: self)
         threads.notes.show(notes, threads: views)
     }
@@ -268,11 +290,11 @@ final class ReviewFeed {
         guard var value = (try? JSONDecoder().decode(JSONValue.self, from: json))?.objectValue else { return }
         value["type"] = nil
         value["op"] = nil
-        let path = value.removeValue(forKey: "path")?.stringValue
-        let isCurrent = path == ref?.params["path"]
+        let about = value.removeValue(forKey: "path")?.stringValue
+        let isCurrent = about == subject
         let body = JSONValue.object(value)
         if op == "draft" {
-            guard let book = isCurrent ? book : last.flatMap({ $0.path == path ? $0.book : nil }), let draft = try? body.decode(ReviewRecord.Draft.self) else { return }
+            guard let book = isCurrent ? book : last.flatMap({ $0.subject == about ? $0.book : nil }), let draft = try? body.decode(ReviewRecord.Draft.self) else { return }
             book.type(draft, isEmpty: value["empty"]?.boolValue == true)
             return list()
         }
@@ -293,6 +315,7 @@ final class ReviewFeed {
             see()
         case "left": book.left(self)
         case "version": hold.take()
+        case "later": press(op, value) { [weak self] next in if let next { self?.leftQuestion(next) } }
         case "original":
             guard let thread = value["thread"]?.stringValue else { return }
             press(op, value) { [weak self] answer in
@@ -313,7 +336,7 @@ final class ReviewFeed {
         case "delete":
             if let thread = value["thread"]?.stringValue { Task { await delete(thread, hasDraft: value["draft"]?.boolValue == true, in: book) } }
         case _ where Self.presses.contains(op): model?.send(node: Self.author, action: op, value: body)
-        default: break
+        default: clientLog.error("the page of a document asked for \(op), which this app does not know")
         }
     }
 
@@ -321,7 +344,7 @@ final class ReviewFeed {
         let model = model
         do {
             let refs = try await pictures.refs(moved, for: question.message)
-            let digest = ReviewRecord.digest(question.text, pictures: refs.map(\.sum))
+            let digest = ReviewRecord.digest(question.text, pictures: refs.map(\.sum), to: question.to, whole: question.whole)
             await book.ready(question.message, digest: digest)
             var value: [String: JSONValue] = [
                 "thread": .string(question.thread), "message": .string(question.message), "text": .string(question.text), "shown": .string(question.shown),
@@ -329,6 +352,10 @@ final class ReviewFeed {
             ]
             // A place makes a new thread, so a reply goes without it: a deleted thread does not come back.
             if question.reply != true { value["place"] = question.place }
+            if let to = question.to, !to.isEmpty {
+                value["to"] = .array(to.map { .object(["person": .string($0.person), "start": .number(Double($0.start)), "end": .number(Double($0.end))]) })
+                if let whole = question.whole { (value["whole"], value["copyPlace"]) = (.string(whole), question.copyPlace) }
+            }
             if let edit = question.edit { value["edit"] = .string(edit) }
             if let note = question.note {
                 (value["op"], value["message"], value["was"]) = (.string(question.message), .string(note), .string(question.was ?? ""))

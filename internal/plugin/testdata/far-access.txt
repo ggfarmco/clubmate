@@ -251,6 +251,7 @@ action agents.doc-threads author
 action agents.doc-threads cancelEdit
 action agents.doc-threads delete
 action agents.doc-threads fix
+action agents.doc-threads invite
 action agents.doc-threads note
 action agents.doc-threads noteEdit
 action agents.doc-threads openSession
@@ -265,6 +266,7 @@ action agents.doc-threads reviewed
 action agents.doc-threads seen
 action agents.doc-threads sendNotes
 action agents.doc-threads stop
+action agents.doc-threads takeBack
 action agents.doc-threads undo
 action agents.folders submit
 action agents.gates.page approve
@@ -321,6 +323,9 @@ action agents.open openSend
 action agents.open openSendAll
 action agents.open openSession
 action agents.open took
+action agents.passage-thread later
+action agents.passage-thread reply
+action agents.passage-thread seen
 action agents.question later
 action agents.question next
 action agents.question open
@@ -1054,6 +1059,8 @@ screen agents.materials
 screen agents.new
 screen agents.offline
 screen agents.open
+screen agents.passage
+screen agents.passage-thread
 screen agents.question
 screen agents.roles
 screen agents.session

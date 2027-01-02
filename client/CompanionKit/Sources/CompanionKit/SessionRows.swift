@@ -328,6 +328,7 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
     public var row: WaitingRow?
 
     public var key: String { row?.key ?? session.id }
+    public var isRevocable: Bool { row?.isRevocable == true }
 
     public var place: WorkspaceKey { WorkspaceKey(computer: computer, workspace: workspace.id) }
 

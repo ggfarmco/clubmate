@@ -147,7 +147,8 @@ public struct Inbox: Sendable, Equatable {
 
     public mutating func learn(_ rows: [NeedsYouItem]) {
         for item in items where item.kind.asks {
-            if let point = rows.first(where: note(item).belongs)?.row?.point, !point.isEmpty { points[item.id] = point }
+            guard let need = rows.first(where: note(item).belongs), let point = need.row?.point, !point.isEmpty else { continue }
+            points[item.id] = need.isRevocable ? nil : point
         }
     }
 

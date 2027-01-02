@@ -13,12 +13,12 @@ func (t *Thread) picturesTo(message string) []string {
 	return picturesOf(t.Messages[:i+1], maxPictures)
 }
 
-// picturesOf are the sums of what the person showed in these messages, each once and in their order. Over the limit the newest stay.
+// picturesOf are the sums of what the person and their guests showed in these messages, each once and in their order. Over the limit the newest stay.
 func picturesOf(messages []Message, limit int) []string {
 	var sums []string
 	for _, m := range slices.Backward(shared(messages)) {
 		for _, p := range slices.Backward(m.Pictures) {
-			if m.By == ByPerson && len(sums) < limit && !slices.Contains(sums, p.Sum) {
+			if m.By != ByAgent && len(sums) < limit && !slices.Contains(sums, p.Sum) {
 				sums = append(sums, p.Sum)
 			}
 		}
@@ -27,11 +27,11 @@ func picturesOf(messages []Message, limit int) []string {
 	return sums
 }
 
-// numbersOf are the places of the pictures of the person's message among those of the whole message to the agent, counted from one.
+// numbersOf are the places of the pictures of a message of a person among those of the whole message to the agent, counted from one.
 func numbersOf(m Message, sums []string) []int {
 	var out []int
 	for _, p := range m.Pictures {
-		if i := slices.Index(sums, p.Sum); i >= 0 && m.By == ByPerson {
+		if i := slices.Index(sums, p.Sum); i >= 0 && m.By != ByAgent {
 			out = append(out, i+1)
 		}
 	}

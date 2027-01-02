@@ -75,17 +75,20 @@ func TestAThreadOfAnotherPersonIsNotSeenAndNotChanged(t *testing.T) {
 // world is the module with fakes of its ports.
 type world struct {
 	*Service
-	t     *testing.T
-	store *memory
-	path  string
-	dir   string
-	quit  chan struct{}
-	turns *fakeTurns
+	t       *testing.T
+	store   *memory
+	path    string
+	dir     string
+	quit    chan struct{}
+	turns   *fakeTurns
+	invites *fakeInvites
+	people  *fakePeople
+	reader  *fakeReader
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, store: &memory{data: map[string][]byte{}}, dir: t.TempDir(), quit: make(chan struct{}), turns: &fakeTurns{at: map[string]Where{}}}
+	w := &world{t: t, store: &memory{data: map[string][]byte{}}, dir: t.TempDir(), quit: make(chan struct{}), turns: &fakeTurns{at: map[string]Where{}}, invites: &fakeInvites{state: map[Invite]string{}}, people: &fakePeople{}, reader: &fakeReader{}}
 	w.path = filepath.Join(t.TempDir(), "plan.md")
 	require.NoError(t, os.WriteFile(w.path, []byte("# Plan\n\nthe passage\n"), 0o600))
 	w.start()
@@ -95,9 +98,10 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) start() {
 	w.Service = New(Ports{
-		Reader: fakeReader{}, Authors: fakeAuthors{}, Documents: fakeDocuments{}, Store: w.store, Spend: noSpend{}, Dir: w.dir, Journals: noJournals{},
+		Reader: w.reader, Authors: fakeAuthors{}, Documents: fakeDocuments{}, Store: w.store, Spend: noSpend{}, Dir: w.dir, Journals: noJournals{},
 		Pictures: noPictures{}, Turns: w.turns, Own: func(string) context.Context { return context.Background() },
 		Mask:    func(out io.Writer) io.WriteCloser { return open{out} },
+		Invites: w.invites, People: w.people, MaskText: func(s string) string { return strings.ReplaceAll(s, "sk-secret", "***") }, GuestChanged: func(context.Context, string, string) {},
 		Changed: func(context.Context, string, string) {}, After: context.WithoutCancel,
 		Log: func(what string, err error) { w.t.Log(what, err) }, Now: time.Now, Quit: w.quit,
 		Gone: func(context.Context, string) bool { return false },
@@ -193,23 +197,52 @@ func (m *memory) StorageList(_ context.Context, prefix string) ([]string, error)
 	return out, nil
 }
 
-// fakeReader answers each question with one word.
-type fakeReader struct{}
+// fakeReader answers each question with one word, or fails.
+type fakeReader struct {
+	mu      sync.Mutex
+	prompts []string
+	err     error
+}
 
-func (fakeReader) Warm(context.Context, string, string) error { return nil }
+func (f *fakeReader) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
 
-func (fakeReader) Open(_ context.Context, c Copy) (Opened, error) {
+func (f *fakeReader) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.prompts)
+}
+
+func (f *fakeReader) last() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.prompts[len(f.prompts)-1]
+}
+
+func (*fakeReader) Warm(context.Context, string, string) error { return nil }
+
+func (*fakeReader) Open(_ context.Context, c Copy) (Opened, error) {
 	return Opened{Thread: c.Author + "-copy", Free: func() {}}, nil
 }
 
-func (fakeReader) Ask(_ context.Context, _ string, _ Prompt, on func(Event)) (End, error) {
+func (f *fakeReader) Ask(_ context.Context, _ string, p Prompt, on func(Event)) (End, error) {
+	f.mu.Lock()
+	f.prompts = append(f.prompts, p.Text)
+	err := f.err
+	f.mu.Unlock()
+	if err != nil {
+		return End{}, err
+	}
 	on(Event{Kind: EventText, Text: "because"})
 	return End{}, nil
 }
 
-func (fakeReader) Stop(context.Context, string) error { return nil }
+func (*fakeReader) Stop(context.Context, string) error { return nil }
 
-func (fakeReader) Forget(context.Context, string, string, string) error { return nil }
+func (*fakeReader) Forget(context.Context, string, string, string) error { return nil }
 
 type fakeAuthors struct{}
 

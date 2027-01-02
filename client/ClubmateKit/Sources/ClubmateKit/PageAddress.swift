@@ -22,6 +22,17 @@ public enum DecisionEntry {
     public static func row(of card: String) -> String { "card:" + card }
 }
 
+/// The page where a person who was asked in a thread of a document answers. It lies over the window, so no section keeps it.
+public enum PassageEntry {
+    public static let route = "agents.passage"
+    public static let param = "thread"
+    static let page = "passage"
+
+    static func open(_ thread: String) -> NotifyOpen { NotifyOpen(section: AgentsSection.id, page: page + ":" + thread) }
+
+    public static func thread(of page: PageRoute?) -> String? { page?.route == route ? page?.params[param] : nil }
+}
+
 /// The address of a page in a section, `<plugin>:<local>`: a window keeps the page of each section, the recents and the notifications by it.
 /// `page/<name>[:<key>][?<param>=<value>&…]` names a route of the section, the other forms name an object of its own.
 public enum PageAddress {
@@ -51,6 +62,7 @@ public enum PageAddress {
         "graph": Named(route: "agents.graphs.page", param: "graph"),
         "gate": Named(route: "agents.gates.page", param: "gate"),
         "question": Named(route: QuestionEntry.route, param: QuestionEntry.param),
+        PassageEntry.page: Named(route: PassageEntry.route, param: PassageEntry.param),
     ]
     private static let factory: [String: String] = ["card": "card", "gate": "request", "doc": "doc", "agent": "agent", "day": "day", "page": "id", "needs": "", "howto": "", "epics": "", "epic": "card"]
     private static let boards = ["board", "journal", "history", "team", "workflow", "idea", "council"]

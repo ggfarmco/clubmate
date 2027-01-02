@@ -15,7 +15,7 @@ extension InboxEntry {
         let alert = note.source == .agentsSection
         return InboxNote(
             id: note.id,
-            item: note.session.map { HubNotification.item(note.workspace, $0) },
+            item: (note.session ?? note.question).map { HubNotification.item(note.workspace, $0) },
             request: note.request,
             kind: note.kind,
             name: alert ? note.message : note.what,
@@ -96,7 +96,7 @@ public struct NotificationInbox: Sendable, Equatable, Codable {
             entries.removeAll { $0.note.closed && $0.line.belongs(to: row) }
             guard !row.row.point.isEmpty else { continue }
             for index in entries.indices where entries[index].note.kind.asks && entries[index].line.belongs(to: row) {
-                entries[index].words = row.row.point
+                entries[index].words = row.isRevocable ? nil : row.row.point
             }
         }
     }

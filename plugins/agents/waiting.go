@@ -42,6 +42,8 @@ type waitingRow struct {
 	OwnPage bool `json:"ownPage,omitempty"`
 	// Place is the page of a question to a person.
 	Place *contract.Place `json:"place,omitempty"`
+	// Passage is the conversation about a document where the person answers. A Mac opens it at once.
+	Passage string `json:"passage,omitempty"`
 }
 
 type waitingDeadline struct {

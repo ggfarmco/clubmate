@@ -115,7 +115,9 @@ func (w *work) give(r record, next contract.Grant) (contract.Grant, error) {
 			return next, err
 		}
 	}
-	return w.putGrant(next)
+	// What the client sent as Joined counts for nothing.
+	next.Joined = now.Joined
+	return w.putGrant(next, !has)
 }
 
 // Withdraw takes the access to one workspace, or to all when none is named, with the invitations and requests there.

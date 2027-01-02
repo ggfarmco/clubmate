@@ -196,7 +196,7 @@ func members(f *facts, workspace string) []contract.Member {
 	for _, r := range f.people {
 		m := contract.Member{Person: r.Person, Rights: []string{}}
 		if g, ok := Access(f.grants[r.ID], r.ID, workspace); ok && workspace != "" {
-			m.Rights, m.Boards = g.Rights, g.Boards
+			m.Rights, m.Boards, m.Joined = g.Rights, g.Boards, g.Joined
 		} else if m.Gone = slices.Contains(r.Left, workspace); !m.Gone {
 			continue
 		}

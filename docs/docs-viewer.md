@@ -65,7 +65,7 @@ The plugin declares section `docs` with `rail: false`, so it has no dock slot, a
 
 ## Review in place
 
-On the Mac a person selects a passage of a Markdown document, asks, and reads the answer under it. A read-only copy of the session behind the document answers, also while that session works or after it closed. An answer does not change the document. [Fix this](#a-change-from-the-page) asks the session itself to change it. A person can also keep [private notes](#notes-and-what-was-read) and mark the document as read. Words, sizes and keys: `design/features/review-in-place/rules.md`; the buttons for people of those pages do not exist yet.
+On the Mac a person selects a passage of a Markdown document, asks, and reads the answer under it. A read-only copy of the session behind the document answers, also while that session works or after it closed. An answer does not change the document. [Fix this](#a-change-from-the-page) asks the session itself to change it. A person can also keep [private notes](#notes-and-what-was-read) and mark the document as read. Words, sizes and keys: `design/features/review-in-place/rules.md`. People of the workspace can be asked in the same field: see [People](#people).
 
 **Which documents.** `plugins/docs/review.go` puts `review {route, params: {path}, sum}` on the `document` of `docs.doc` for a `.md` or `.markdown` file, when the reader has `agent.prompt`. A page of the wiki, a stored copy of a Factory document and the document of a question have none. Without the field the page is as before. An embedded page, the iPhone and the iPad do not open it.
 
@@ -83,6 +83,7 @@ On the Mac a person selects a passage of a Markdown document, asks, and reads th
 | `SDUI/DocumentReviewHold.swift`, `ClubmateDocument/Web/review-compare.js` | Which version is on the screen; the line about a newer one, the comparison, Select new place |
 | `ClubmateDocument/Web/review-blocks.js` | The order of the blocks and what differs between two versions, for the comparison and for the dots |
 | `SDUI/DocumentReviewNotes.swift`, `ClubmateDocument/Web/review-notes.js` | The notes and Mark reviewed: the end of the list, and the row of a note and the dots on the page |
+| `ClubmateDocument/Web/review-people.js`, `review-people.css` | The list of `@`, the names in a field, the words of the button, the line about what people will see, the rows of who was asked |
 
 **Place.** A thread keeps the blocks, the offsets, the quote and up to 200 characters on each side, as the person saw them. The computer leads the place into the file as it is now and sends it with the thread (`now`: the version, the blocks, and which of the equal passages in them it is). `review-anchor.js` finds the words on the screen, in this order:
 
@@ -130,6 +131,18 @@ While the person reviews, `DocumentReviewHold` keeps the text on the screen and 
 **Edit.** The field of a note is a draft on this Mac, with the pictures of the note in it. When another device saves other words, they stand above the field and the draft stays; "Save" then replaces them. When another device deletes the thread, the draft becomes a new field at the passage.
 
 **Mark reviewed** keeps the sign of each block (`review-blocks.js`) and `sum` in the core. The page compares the signs with the blocks it shows now, so a dot stands only at a block whose words, checkbox, link or picture changed. Text that was removed has its dot at the block beside it. "Reviewed" stands in the list while nothing is different.
+
+### People
+
+`@` at the start of a word opens the list of the people of the workspace and the author; without people it says "No other people in this workspace." A picked name is one piece: it has the id of the person, one Backspace deletes it, and a change inside it makes it plain text. A name that is typed or pasted calls nobody. The field stays a `textarea`; a layer under it with the same text colours the names.
+
+The button says who gets the question: "Ask", "Ask @dana", "Ask @dana and @sam", "Ask @dana and Claude", "Ask @dana +2". While the list is open, the buttons are off. With a person in the text "Fix this" goes away, and the line "They’ll see the passage, thread and all pictures, including old ones." stands over the buttons with the box "Include whole document", which is off. The names and the box are in the draft. A draft that comes back joined with other words, or after another version came on the screen, has the box off, and so does a field whose text was emptied. With the box on, the question is about the version on the screen, also when it is sent again after a lost connection. When that version cannot go, nothing is sent and the field says so. "Save note" stays: it keeps the words for the person alone and calls nobody.
+
+The card lists the people with the time since the question and "Take back" for each. Access, the words and the states come from the plugin ([agents](agents.md#people-in-a-thread)).
+
+**The guest** opens `agents.passage {thread}` from Needs you, in the panel or in its own window: the passage alone, or the copy of the version that they were given, with the card of the thread under it. The page is the same one, with `thread` in place of the path, so it has no list of threads, no selection bubble, no notes and no changes. "Later" goes to the next question and closes the page after the last one; the question keeps waiting. A reply stays on the page. `@` says "Only the reviewer can invite people." After Resolve the card says "Resolved · Read only", and after the end of the access the page says "This conversation is no longer shared with you." and the pictures go from the screen.
+
+"Ask a person" is not in the menu of a document that takes questions and has a known author: `@` does that there. Everywhere else it stays.
 
 ## Document of a question
 

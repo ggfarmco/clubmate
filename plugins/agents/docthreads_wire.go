@@ -9,6 +9,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/harness"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/copyspend"
 	"clubmate/plugins/agents/internal/docthreads"
 	"clubmate/plugins/agents/internal/limits"
@@ -21,6 +22,7 @@ const (
 	paramPath       = "path"
 	threadAuthor    = "author"
 	threadPrefix    = "t-"
+	paramThread     = "thread"
 	pictureRefStart = "blob:picture/"
 )
 
@@ -29,14 +31,17 @@ type threadRoutes struct {
 	threads *docthreads.Service
 	loaded  <-chan struct{}
 	quit    <-chan struct{}
+	// questions names who asks and what waits next, for the pages of guests.
+	questions *asking.Questions
 }
 
 func (r threadRoutes) add(h *pluginsdk.Host) {
 	h.Route(docsapi.RouteThreads, r.screen)
 	h.Blob(docsapi.RouteThreads, r.picture)
 	for name, act := range r.acts() {
-		h.On(docsapi.RouteThreads, name, r.byPerson(act))
+		h.On(docsapi.RouteThreads, name, r.byPerson(paramPath, act))
 	}
+	r.addGuest(h)
 	go r.begin(h)
 }
 

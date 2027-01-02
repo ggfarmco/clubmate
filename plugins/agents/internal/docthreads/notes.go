@@ -71,7 +71,7 @@ func (s *Service) Note(ctx context.Context, q Question) error {
 	if err := q.check(); err != nil {
 		return err
 	}
-	q.Text = strings.TrimSpace(q.Text)
+	q.Text, q.To, q.Whole = strings.TrimSpace(q.Text), nil, ""
 	l, err := s.join(ctx, q)
 	if err != nil {
 		return err

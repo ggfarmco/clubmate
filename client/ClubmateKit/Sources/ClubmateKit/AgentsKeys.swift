@@ -279,6 +279,7 @@ extension WindowShell {
                 let session = row.row.session
                 return session.id == current || (current != nil && session.talk?.session == current)
                     || row.row.target?.activity == activity && activity != nil
+                    || row.row.passage != nil && row.row.passage == passageShown?()
                     || activity == "agents:page/run:" + session.id
                     || activity.flatMap(PageAddress.route(of:)).flatMap(DecisionEntry.card(of:)) == session.id
             }
@@ -288,7 +289,7 @@ extension WindowShell {
                 return true
             }
             if let talk = row.row.session.talk, !talk.session.isEmpty { showNeed(talk.session, jump: true) }
-            else if let page = row.row.answer ?? row.row.target { showPage(page) }
+            else if let page = row.row.answerPage ?? row.row.target { showPage(page) }
             else {
                 let id = row.row.session.id
                 switch HubReveal(session: id, owner: nil) {

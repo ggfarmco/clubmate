@@ -9,8 +9,18 @@ const (
 	StateResolved = "resolved"
 	StateDeleted  = "deleted"
 
+	// ByPerson is the one whose thread it is, and ByGuest a person whom they asked in it.
 	ByPerson = "person"
 	ByAgent  = "agent"
+	ByGuest  = "guest"
+)
+
+// The kinds of a place.
+const (
+	kindText    = "text"
+	kindTable   = "table"
+	kindCode    = "code"
+	kindDiagram = "diagram"
 )
 
 // Place is where the passage stood in the version that the person saw. The page finds where it is now.
@@ -91,6 +101,64 @@ type Message struct {
 	Answers string `json:"answers,omitempty"`
 	// Note marks words that the person wrote for themselves: NotePrivate, or NoteSent when a batch took them to the author.
 	Note string `json:"note,omitempty"`
+	// Person and Handle name the guest who wrote it.
+	Person string `json:"person,omitempty"`
+	Handle string `json:"handle,omitempty"`
+	// To are the names in the text that the person picked from the list.
+	To []Mention `json:"to,omitempty"`
+}
+
+// MentionAuthor stands for the author of the document among the ids of people.
+const MentionAuthor = "author"
+
+// Mention is a picked name in a text. Start and End count UTF-16 units, as the page does.
+type Mention struct {
+	Person string `json:"person,omitempty"`
+	Start  int    `json:"start"`
+	End    int    `json:"end"`
+}
+
+// The ends of the access of a guest.
+const (
+	GuestTaken = "taken"
+	GuestLeft  = "left"
+)
+
+// Guest is a person who was asked in a thread. They read it until End is set, and after that only a new invitation lets them in.
+type Guest struct {
+	Person string `json:"person"`
+	Handle string `json:"handle"`
+	// Joined is the number of their access to the workspace when they were asked. Another number is a later access.
+	Joined int64     `json:"joined,omitempty"`
+	At     time.Time `json:"at"`
+	// Copy is the version that they may read whole. Without it they read the passage.
+	Copy  GuestCopy `json:"copy,omitzero"`
+	End   string    `json:"end,omitempty"`
+	EndAt time.Time `json:"endAt,omitzero"`
+}
+
+// GuestCopy is a kept version of the document with the place of the passage in it.
+type GuestCopy struct {
+	Sum   string `json:"sum"`
+	Place Place  `json:"place"`
+}
+
+const (
+	CallWaiting  = "waiting"
+	CallAnswered = "answered"
+	// CallReplaced gave way to a later question to the same person.
+	CallReplaced = "replaced"
+	CallClosed   = "closed"
+	// CallEnded went with the access of its person.
+	CallEnded = "ended"
+)
+
+// Call is one question to one person: a message of the thread that names them.
+type Call struct {
+	Message string    `json:"message"`
+	Person  string    `json:"person"`
+	At      time.Time `json:"at"`
+	State   string    `json:"state"`
 }
 
 const (
@@ -232,6 +300,8 @@ type Thread struct {
 	Edits    []Edit    `json:"edits,omitempty"`
 	// Places has the passage in the versions after an edit or a new choice, the newest last.
 	Places []PlaceAt `json:"places,omitempty"`
+	Guests []Guest   `json:"guests,omitempty"`
+	Calls  []Call    `json:"calls,omitempty"`
 	// Read is the last message that each person saw.
 	Read map[string]string `json:"read,omitempty"`
 }
@@ -253,4 +323,8 @@ type Question struct {
 	Shown string `json:"shown"`
 	// Digest is the client's sum of the text and the pictures. The module compares it and never computes it.
 	Digest string `json:"digest"`
+	// To are the picked names in the text. Whole is the version that the people among them get, the same as Shown, and CopyPlace is the passage in it.
+	To        []Mention `json:"to,omitempty"`
+	Whole     string    `json:"whole,omitempty"`
+	CopyPlace *Place    `json:"copyPlace,omitempty"`
 }

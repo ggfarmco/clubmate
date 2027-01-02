@@ -93,6 +93,9 @@ final class AppModel {
         ask: { [weak self] workspace, text in self?.actions.ask(text, in: workspace) }
     )
 
+    /// Brings the window of the workspace to the front with a question to this person.
+    func showQuestion(_ id: String, in workspace: String) { focus.reveal(workspace, session: id, owner: nil) }
+
     @ObservationIgnored private lazy var voiceHotkeys = VoiceHotkeys(
         press: { [weak self] in self?.voicePress() ?? .pass },
         dictation: { [weak self] in self?.sessions.all.lazy.map(\.voice).first { $0.takesDictationCancel } },

@@ -120,6 +120,9 @@ action agents.list showSession work.see
 action agents.list times work.see
 action agents.materials material work.see
 action agents.open took work.see
+action agents.passage-thread later member
+action agents.passage-thread reply member
+action agents.passage-thread seen member
 action agents.question later member
 action agents.question next member
 action agents.question open member

@@ -10,9 +10,14 @@ import (
 	"clubmate/plugins/internal/backlogapi"
 
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/docthreads"
 )
 
 const (
+	inputTouch    = "touch"
+	passageOnMac  = "Answer on your Mac."
+	passageOldMac = "No reply field there? Update Clubmate on this Mac."
+
 	askFormTitle    = "Ask a person"
 	askFormNode     = "ask"
 	askFormText     = "text"
@@ -126,6 +131,8 @@ func (s askSource) document() []sdui.Node {
 // questionPage is one question on the screen of the person who was asked, or of the one who asked.
 type questionPage struct {
 	agentsapi.Question
+	// Asked has the words of a question of a thread, which keeps them itself.
+	Asked     docthreads.Asked
 	Reader    string
 	Name      string
 	Asker     string
@@ -156,6 +163,10 @@ func (v questionPage) button(action, label, variant string) sdui.Node {
 }
 
 func (v questionPage) tree() sdui.Node {
+	if v.InThread() {
+		mac, phone := v.threadPage(sdui.InputPointer), v.threadPage(inputTouch)
+		return sdui.Form(v.ID, mac, phone)
+	}
 	head := sdui.DecisionProps{Page: true, Key: v.ID + "/" + v.State, Title: flowTitle, Back: flowBackWord, Crumb: v.crumb()}
 	if v.Place.target(v.Question) != nil {
 		head.Open = &sdui.DecisionLink{ID: v.ID + flowPageNode, Label: "Open", Action: actQuestionOpen, Key: flowOpenKey}
@@ -190,6 +201,31 @@ func (v questionPage) tree() sdui.Node {
 		form = sdui.WithNeedsAny(form, head.NeedsAny)
 	}
 	return form
+}
+
+// threadPage is a question of a thread. Its answer is given beside the passage, which only a Mac shows.
+func (v questionPage) threadPage(input string) sdui.Node {
+	id := v.ID + flowPageNode
+	if input == inputTouch {
+		id += "/" + input
+	}
+	head := sdui.DecisionProps{Page: true, Key: v.ID + "/" + v.State, Title: flowTitle, Back: flowBackWord, Crumb: strings.Join(nonEmpty(v.Workspace, askPlace{Doc: v.Asked.File}.words()), placeSeparator), Place: agentsapi.AskedTitle(v.Asker), Icon: flowIconDone, Heading: v.Asked.Text}
+	if v.Asked.Waits {
+		head.Icon, head.Tone = flowIconAsk, toneWarning
+		head.Later = &sdui.DecisionLink{ID: v.ID + flowPageNode, Label: "Later", Action: actQuestionLater, Key: flowLaterKey}
+	}
+	actions := []sdui.Node{}
+	if input == inputTouch {
+		actions = append(actions, sdui.MutedText(passageOnMac))
+	} else {
+		head.Open = &sdui.DecisionLink{ID: v.ID + flowPageNode, Label: "Open", Action: actQuestionOpen, Key: flowOpenKey}
+		if v.Asked.Waits {
+			actions = append(actions, sdui.MutedText(passageOldMac))
+		}
+	}
+	n := sdui.Decision(id, head, sdui.VStack(quoted(v.Asked.Passage)), sdui.HStack(actions...), sdui.HStack())
+	n.When = &sdui.When{Input: input}
+	return n
 }
 
 // shown is the quote and the row that opens the one document of the question.

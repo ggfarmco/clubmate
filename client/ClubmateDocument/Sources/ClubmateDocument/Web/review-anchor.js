@@ -106,6 +106,13 @@
     return el;
   };
 
+  // A range can begin or end between two blocks: the one around a diagram always does.
+  const blockAt = (offset, next) => {
+    let node = C.doc.childNodes[offset];
+    while (node && (node.nodeType !== Node.ELEMENT_NODE || node.classList.contains('review'))) node = node[next];
+    return node ?? null;
+  };
+
   // A card stands between the items of a list, and its words are not the words of the document.
   const nodesOf = (el) => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) => {
@@ -155,8 +162,8 @@
     const whole = document.createRange();
     whole.selectNodeContents(C.doc);
     const isPast = range.compareBoundaryPoints(Range.END_TO_END, whole) > 0;
-    const from = blockOf(range.startContainer);
-    const to = isPast ? all.at(-1) : blockOf(range.endContainer) ?? (range.endContainer === C.doc ? C.doc.children[range.endOffset - 1] : null);
+    const from = range.startContainer === C.doc ? blockAt(range.startOffset, 'nextSibling') : blockOf(range.startContainer);
+    const to = isPast ? all.at(-1) : range.endContainer === C.doc ? blockAt(range.endOffset - 1, 'previousSibling') : blockOf(range.endContainer);
     let first = all.indexOf(from);
     let last = all.indexOf(to);
     if (first < 0 || last < first) return null;

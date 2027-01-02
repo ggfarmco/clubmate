@@ -80,12 +80,31 @@ struct ReviewRecord: Codable {
         /// The note that this text changes, and the digest of the note that the person has before them.
         var note: String?
         var was: String?
+        /// The people whom the text names, and the version that they get whole.
+        var to: [Mention]?
+        var whole: String?
+
+        /// The page joins two texts in the same way: `returned` in `review.js`. Nobody saw the box for the whole document with both texts.
+        fileprivate mutating func add(_ later: Draft) {
+            let first = text.isEmpty ? "" : text + "\n\n", by = first.utf16.count
+            to = (text.isEmpty ? [] : to ?? []) + (later.to ?? []).map { Mention(person: $0.person, start: $0.start + by, end: $0.end + by) }
+            whole = text.isEmpty ? later.whole : nil
+            text = first + later.text
+        }
 
         /// A new note at the same passage, for a text whose old note is not there any more.
         fileprivate mutating func begin() {
+            // A guest writes only in the thread that they were asked in. It can come back with a new invitation.
+            guard kind != ReviewRecord.reply else { return }
             (thread, reply) = (ReviewRecord.id("th"), nil)
             if kind == ReviewRecord.noteEdit { (kind, note, was) = ("note", nil, nil) }
         }
+    }
+
+    /// A name that the person picked with @: its place in the text, in UTF-16 units, and whom it means.
+    struct Mention: Codable, Equatable {
+        var person: String
+        var start, end: Int
     }
 
     struct Sent: Codable {
@@ -108,9 +127,15 @@ struct ReviewRecord: Codable {
         /// A new text of a note goes out with an id of its own in `message`. `note` is the note, and `was` is the digest that the person saw.
         var note: String?
         var was: String?
+        /// As in a draft. `copyPlace` is the passage in the version that goes whole.
+        var to: [Mention]?
+        var whole: String?
+        var copyPlace: JSONValue?
     }
 
     static let noteEdit = "noteEdit"
+    /// What a guest writes in the thread of another person.
+    static let reply = "reply"
     private static let edited = "This note changed on another device. Look at it and save again."
 
     var drafts: [Draft] = []
@@ -136,16 +161,17 @@ struct ReviewRecord: Codable {
     }
 
     /// The core compares this sum and never makes it: it can store a smaller picture than the one that was sent.
-    static func digest(_ text: String, pictures: [String]) -> String {
-        ReviewShelf.sum(Data(([text] + pictures).joined(separator: "\n").utf8))
+    static func digest(_ text: String, pictures: [String], to: [Mention]?, whole: String?) -> String {
+        let people = (to ?? []).map { "\($0.person) \($0.start) \($0.end)" }
+        return ReviewShelf.sum(Data(([text] + pictures + people + (whole.map { ["whole \($0)"] } ?? [])).joined(separator: "\n").utf8))
     }
 
     /// The text of the question goes over what the person typed since.
     mutating func giveBack(_ question: Sent, keepsID: Bool, isGone: Bool = false, why: String? = nil) -> Change {
         sent.removeAll { $0.message == question.message }
-        var draft = Draft(key: question.key, thread: question.thread, place: question.place, sum: question.sum, text: question.text, message: keepsID ? question.message : nil, edit: keepsID ? question.edit : nil, why: why, reply: question.reply, kind: question.kind, note: question.note, was: question.was)
+        var draft = Draft(key: question.key, thread: question.thread, place: question.place, sum: question.sum, text: question.text, message: keepsID ? question.message : nil, edit: keepsID ? question.edit : nil, why: why, reply: question.reply, kind: question.kind, note: question.note, was: question.was, to: question.to, whole: question.whole)
         if isGone { draft.begin() }
-        if let typed = drafts.first(where: { $0.key == draft.key })?.text, !typed.isEmpty { draft.text = draft.text.isEmpty ? typed : draft.text + "\n\n" + typed }
+        if let typed = drafts.first(where: { $0.key == draft.key }), !typed.text.isEmpty { draft.add(typed) }
         put(draft)
         return .returned(was: question.message, text: question.text, draft: draft)
     }
@@ -189,7 +215,7 @@ struct ReviewRecord: Codable {
                     put(draft)
                     continue
                 }
-                if let now, draft.message != nil, now == Self.digest(draft.text, pictures: sums(draft.key)) {
+                if let now, draft.message != nil, now == Self.digest(draft.text, pictures: sums(draft.key), to: nil, whole: nil) {
                     drafts.removeAll { $0.key == draft.key }
                     changes.append(.dropped(draft.key))
                     continue
@@ -201,7 +227,7 @@ struct ReviewRecord: Codable {
                 continue
             }
             if let message = draft.message, let digest = frame[draft.thread]?[message] {
-                if digest == Self.digest(draft.text, pictures: sums(draft.key)) {
+                if digest == Self.digest(draft.text, pictures: sums(draft.key), to: draft.to, whole: draft.whole) {
                     drafts.removeAll { $0.key == draft.key }
                     changes.append(.dropped(draft.key))
                     continue
@@ -210,7 +236,7 @@ struct ReviewRecord: Codable {
             }
             if frame[draft.thread] != nil {
                 if draft.key == draft.thread { draft.reply = true } else { (draft.thread, isChanged) = (Self.id("th"), true) }
-            } else if draft.reply == true || draft.kind == Self.noteEdit, !deleting.contains(draft.thread) {
+            } else if draft.kind != Self.reply, draft.reply == true || draft.kind == Self.noteEdit, !deleting.contains(draft.thread) {
                 // A new text of a note had its thread from the start.
                 draft.begin()
                 (draft.message, draft.edit, isChanged) = (nil, nil, true)

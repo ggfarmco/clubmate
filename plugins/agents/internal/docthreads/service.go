@@ -58,6 +58,8 @@ type Service struct {
 
 	// authorMu lets one change of an author run at a time, with its write. No screen waits for it.
 	authorMu sync.Mutex
+	// calls lets one thread at a time tell its questions to people.
+	calls coalesce.Keyed
 	// keptMu does the same for the batches of notes and the marks of read documents. The lock of a thread comes before it.
 	keptMu sync.Mutex
 }
@@ -85,12 +87,16 @@ type live struct {
 	clearing bool
 	texts    map[string]string
 	html     map[string]string
+	// guestHTML are the answers as guests read them.
+	guestHTML map[string]drawnText
 	// sides are the texts of an edit that is over.
 	sides map[string]sides
 	// seated is where its passage stands.
 	seated seated
 	// run is the try whose words are on the screen, last is the newest one. It can still wait for its copy.
 	run, last *run
+	// resends says that the questions to its people wait for another try.
+	resends bool
 }
 
 func newLive(t Thread) *live {
@@ -151,6 +157,7 @@ func (s *Service) fill(ctx context.Context, workspace string, sp *space) {
 	close(sp.ready)
 	if err == nil {
 		s.sweep(ctx, workspace)
+		s.greet(ctx, workspace)
 	}
 }
 
@@ -181,6 +188,7 @@ func (s *Service) snapshot(l *live) Thread {
 	defer s.mu.Unlock()
 	t := l.thread
 	t.Messages, t.Read, t.Edits = slices.Clone(t.Messages), maps.Clone(t.Read), slices.Clone(t.Edits)
+	t.Guests, t.Calls = slices.Clone(t.Guests), slices.Clone(t.Calls)
 	return t
 }
 
@@ -204,9 +212,14 @@ func (s *Service) put(ctx context.Context, l *live, t Thread) error {
 		return err
 	}
 	s.mu.Lock()
+	moved := t.State == StateDeleted || !slices.Equal(l.thread.Calls, t.Calls)
 	l.thread = t
 	s.mu.Unlock()
 	s.tell(ctx, l)
+	s.tellGuests(ctx, t)
+	if moved && len(t.Calls) > 0 {
+		s.sendCalls(l)
+	}
 	return nil
 }
 
@@ -225,7 +238,7 @@ func (q Question) check() error {
 	if !idPattern.MatchString(q.Thread) || !idPattern.MatchString(q.Message) {
 		return errors.New("thread and message must be ids of up to 64 letters, digits, - and _")
 	}
-	if q.Thread == reviewedDir || q.Thread == heldDir {
+	if strings.EqualFold(q.Thread, reviewedDir) || strings.EqualFold(q.Thread, heldDir) {
 		return errors.New("this thread id is taken")
 	}
 	if q.Edit != "" && !editPattern.MatchString(q.Edit) {
@@ -234,14 +247,26 @@ func (q Question) check() error {
 	if !sumPattern.MatchString(q.Shown) || !sumPattern.MatchString(q.Digest) {
 		return errors.New("shown and digest must be a SHA-256 in hex")
 	}
-	if q.Place != nil {
-		return q.Place.check()
+	return q.checkPlaces()
+}
+
+func (q Question) checkPlaces() error {
+	if q.Whole != "" && (q.Whole != q.Shown || q.CopyPlace == nil) {
+		return errors.New("whole is the version in shown, and copyPlace is the passage in it")
+	}
+	for _, p := range []*Place{q.Place, q.CopyPlace} {
+		if p == nil {
+			continue
+		}
+		if err := p.check(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 func (p Place) check() error {
-	if !slices.Contains([]string{"text", "table", "code", "diagram"}, p.Kind) {
+	if !slices.Contains([]string{kindText, kindTable, kindCode, kindDiagram}, p.Kind) {
 		return errors.New("the kind of a place is text, table, code or diagram")
 	}
 	return nil
@@ -281,7 +306,7 @@ func (s *Service) Ask(ctx context.Context, q Question) error {
 // has says that the message came before. The same id with other words is refused.
 func (t *Thread) has(q Question) (bool, error) {
 	i := slices.IndexFunc(t.Messages, func(m Message) bool { return m.ID == q.Message })
-	if i >= 0 && t.Messages[i].Digest != q.Digest {
+	if i >= 0 && (t.Messages[i].Digest != q.Digest || t.Messages[i].By != ByPerson) {
 		return true, refuse(RefuseChanged)
 	}
 	return i >= 0, nil
@@ -307,6 +332,12 @@ func (s *Service) join(ctx context.Context, q Question) (*live, error) {
 	if threads[q.Thread] != nil || q.Place == nil {
 		return s.ownLocked(q.Workspace, q.By, q.Thread)
 	}
+	// A disk of macOS takes both spellings for one folder, so the end of one thread would delete the files of the other.
+	for id := range threads {
+		if strings.EqualFold(id, q.Thread) {
+			return nil, errors.New("this thread id is taken")
+		}
+	}
 	l := newLive(Thread{ID: q.Thread, Workspace: q.Workspace, By: q.By, Path: q.Path, CreatedAt: s.ports.Now().UTC(), Place: q.Place.trimmed()})
 	threads[q.Thread] = l
 	return l, nil
@@ -323,6 +354,10 @@ func (s *Service) leave(l *live) {
 
 // take checks the question, then writes its files, then the key. It needs l.act.
 func (s *Service) take(ctx context.Context, l *live, t Thread, q Question) error {
+	people, who, err := s.addressed(ctx, q)
+	if err != nil {
+		return err
+	}
 	f, err := s.admit(ctx, &t, q)
 	if err != nil {
 		return err
@@ -333,6 +368,7 @@ func (s *Service) take(ctx context.Context, l *live, t Thread, q Question) error
 	if _, err := s.receive(ctx, l, &t, q); err != nil {
 		return err
 	}
+	t.call(q.Message, who, people, q.copyFor(), s.ports.Now().UTC())
 	t.Answer = s.asked(t.Answer, q.Message)
 	return s.put(ctx, l, t)
 }
@@ -374,24 +410,32 @@ func (s *Service) receive(ctx context.Context, l *live, t *Thread, q Question) (
 			return "", err
 		}
 	}
+	if q.Whole != "" && !have {
+		return "", refuse(RefuseNoVersion)
+	}
 	if t.State == "" {
 		t.State, t.Version = StateOpen, version
 	}
-	m := Message{ID: q.Message, By: ByPerson, File: messageFile(q.Message), First: firstLine(q.Text), At: s.ports.Now().UTC(), Version: q.Shown, Digest: q.Digest, Changed: changed}
-	if len(q.Pictures) > 0 {
-		if m.Pictures, err = s.ports.Pictures.Take(ctx, s.dir(t), q.Pictures); err != nil {
-			return "", err
+	m := Message{ID: q.Message, By: ByPerson, File: messageFile(q.Message), Version: q.Shown, Digest: q.Digest, Changed: changed, To: q.To}
+	return now.Path, s.add(ctx, l, t, q.By, m, q.Text, q.Pictures)
+}
+
+// add keeps the words and the pictures of a person and adds the message to the thread. The caller stores the thread.
+func (s *Service) add(ctx context.Context, l *live, t *Thread, by string, m Message, text string, pictures []string) error {
+	var err error
+	if len(pictures) > 0 {
+		if m.Pictures, err = s.ports.Pictures.Take(ctx, s.dir(t), pictures); err != nil {
+			return err
 		}
 	}
-	if err := s.saveFile(t, m.File, q.Text); err != nil {
-		return "", err
+	if err := s.saveFile(t, m.File, text); err != nil {
+		return err
 	}
+	m.First, m.At = firstLine(text), s.ports.Now().UTC()
 	t.Messages = append(t.Messages, m)
-	t.see(q.By, m.ID)
-	s.mu.Lock()
-	l.texts[m.ID] = q.Text
-	s.mu.Unlock()
-	return now.Path, nil
+	t.see(by, m.ID)
+	s.setText(l, m.ID, text)
+	return nil
 }
 
 // keptText is an older version that the page still shows: the copy for an open field, or the one of a thread of this person on the document. Without it the place of a new passage is

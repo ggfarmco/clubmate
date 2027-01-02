@@ -105,7 +105,7 @@
   font-size: calc(var(--size) * 0.95);
 }
 .review-draft textarea { min-height: 35px; font-size: var(--size); }
-.review-card .review-editor:not(.active, .filled) .review-buttons { display: none; }
+.review-card .review-editor:not(.active, .filled, .asked) .review-buttons { display: none; }
 .review-buttons { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .review-tiles:empty { display: none; }
 .review-error, .review-hint { margin-top: 6px; font-size: 11px; }

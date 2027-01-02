@@ -11,6 +11,7 @@ import (
 	"clubmate/plugins/agents/internal/docthreads"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorcall"
 )
 
@@ -33,7 +34,10 @@ func (a *app) wire() {
 	a.grants = hub.NewGrants(a.host)
 	a.hubLog = hub.NewLog(a.host)
 	a.hubFeed = hub.NewFeed(a.hubLog)
-	a.cardNeeds.people.wire(personPorts{host: a.host, notes: a.notes, questions: func() *asking.Questions { return a.questions }, cards: a.taskLookups.cards.Draw, title: a.titleOf})
+	a.cardNeeds.people.wire(personPorts{host: a.host, notes: a.notes, questions: func() *asking.Questions { return a.questions }, cards: a.taskLookups.cards.Draw, title: a.titleOf,
+		thread: func(q agentsapi.Question, person string) (docthreads.Asked, bool) {
+			return a.docThreads.Guest(q.Workspace, person, q.About.Thread, q.About.Message)
+		}})
 	a.questions = newQuestions(questionPart(a).questionPorts)
 	a.chatRoutes = chatRoutes{core: a, ui: &a.uiState, loaded: a.loaded, stateDir: a.stateDir, frames: map[string]*chatFrame{}}
 	a.chatRoutes.add(a.host)
@@ -64,15 +68,16 @@ func (a *app) wire() {
 		Authors: threadAuthors{list: a.list, lookup: a.lookup, docs: a.docsCommand, host: h},
 		Turns:   threadTurns{a}, Own: h.Own,
 		Documents: threadDocs{h}, Store: h, Pictures: threadPictures{h}, Journals: threadJournals{dir: filepath.Dir(logPath(a.stateDir, ""))},
+		Invites: threadInvites{questions: a.questions, moved: a.cardNeeds.people.moved}, People: a.cardNeeds.people.people, MaskText: masks.text, GuestChanged: threadRedraw{h}.guest,
 		Spend: threadSpend{book: a.copySpend, usage: &a.usage},
 		Dir:   filepath.Join(a.stateDir, docThreadsDir), Mask: masks.stream, Changed: threadRedraw{h}.changed,
 		After: pluginsdk.After, Log: logError, Now: time.Now, Quit: a.quit, Gone: threadSpaces{h}.gone,
 	})
-	threadRoutes{threads: a.docThreads, loaded: a.loaded, quit: a.quit}.add(h)
+	threadRoutes{threads: a.docThreads, loaded: a.loaded, quit: a.quit, questions: a.questions}.add(h)
 	bell := inboxRoutes{app: a, store: a.news.Store, host: h, people: &a.cardNeeds.people}
 	h.Route(routeInbox, bell.screen)
 	h.On(routeInbox, "opened", bell.opened)
-	questionPart(a).routes(&a.cardNeeds.people).add(h)
+	questionPart(a).routes(&a.cardNeeds.people, a.docThreads).add(h)
 	a.nightShift = nightShift{core: a, quit: a.quit, host: a.host, self: a.self, stateDir: a.stateDir, notes: a.notes}
 }
 

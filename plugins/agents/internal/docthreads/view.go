@@ -35,6 +35,14 @@ type AuthorView struct {
 	Checks   int           `json:"checks,omitempty"`
 	Notes    *NotesView    `json:"notes,omitempty"`
 	Reviewed *ReviewedView `json:"reviewed,omitempty"`
+	// People are those whom the person can ask beside the author.
+	People []PersonView `json:"people,omitempty"`
+}
+
+type PersonView struct {
+	ID     string `json:"id"`
+	Handle string `json:"handle"`
+	Name   string `json:"name,omitempty"`
 }
 
 type ChoiceView struct {
@@ -54,6 +62,9 @@ type MessageView struct {
 	At       time.Time `json:"at"`
 	Digest   string    `json:"digest,omitempty"`
 	Note     string    `json:"note,omitempty"`
+	// Name is how a guest is called.
+	Name string    `json:"name,omitempty"`
+	To   []Mention `json:"to,omitempty"`
 }
 
 type AnswerView struct {
@@ -96,7 +107,9 @@ type ThreadView struct {
 	Check bool         `json:"check,omitempty"`
 	Fix   *RefusalView `json:"fix,omitempty"`
 	Edit  *EditView    `json:"edit,omitempty"`
-	Live  string       `json:"-"`
+	// People are those whom the person asked here.
+	People *PeopleView `json:"people,omitempty"`
+	Live   string      `json:"-"`
 }
 
 // Screen is what one person sees beside a document: the author, and their own threads in the order of their making.
@@ -108,6 +121,7 @@ func (s *Service) Screen(ctx context.Context, workspace, by, path string) (Autho
 	if err != nil {
 		return AuthorView{}, nil, err
 	}
+	author.People = s.colleagues(workspace, by)
 	choose := author.State != AuthorKnown || author.Fix.choose()
 	var views []ThreadView
 	threads := s.ofDocument(workspace, by, path)
@@ -254,7 +268,8 @@ func (s *Service) threadView(ctx context.Context, l *live, by string) (ThreadVie
 		words = l.run.text.String()
 	}
 	s.mu.Unlock()
-	v := ThreadView{ID: t.ID, State: t.State, Place: t.Place, Sum: t.Version.Sum, Author: t.Author.Session, Unread: unread(t.Messages, t.Read[by]), Count: len(shared(t.Messages)), Live: words}
+	fresh := unread(shared(t.Messages), t.Read[by], func(m Message) bool { return m.By == ByPerson })
+	v := ThreadView{ID: t.ID, State: t.State, Place: t.Place, Sum: t.Version.Sum, Author: t.Author.Session, Unread: len(fresh), People: t.peopleView(fresh), Count: len(shared(t.Messages)), Live: words}
 	fix, _, err := s.fixCode(ctx, factsOf(t, author, known), t.Author.Session, t.edits())
 	if err != nil {
 		return ThreadView{}, err
@@ -264,7 +279,10 @@ func (s *Service) threadView(ctx context.Context, l *live, by string) (ThreadVie
 		v.Place, v.Places, v.Now = seated.place, seated.places, seated.now
 	}
 	for _, m := range t.Messages {
-		mv := MessageView{ID: m.ID, By: m.By, Text: texts[m.ID], Pictures: m.Pictures, At: m.At, Digest: m.Digest, Note: m.Note}
+		mv := MessageView{ID: m.ID, By: m.By, Text: texts[m.ID], Pictures: m.Pictures, At: m.At, Digest: m.Digest, Note: m.Note, To: m.To}
+		if m.By == ByGuest {
+			mv.Name, mv.Digest = "@"+m.Handle, ""
+		}
 		if m.By == ByAgent {
 			html, ok := drawn[m.ID]
 			if !ok {

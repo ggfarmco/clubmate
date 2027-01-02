@@ -952,11 +952,12 @@ const (
 	DocumentReview   = "review"
 )
 
-// ReviewOf is where the threads of a document are. Sum is the SHA-256 of the text that the page was drawn from.
+// ReviewOf is where the threads of a document are: those on a Path, or the one Thread that a guest reads. Sum is the SHA-256 of the text that the page was drawn from.
 type ReviewOf struct {
-	Route string
-	Path  string
-	Sum   string
+	Route  string
+	Path   string
+	Thread string
+	Sum    string
 }
 
 // PageColumn is the width of the text of a document that is read as a page (DocumentProps.Column).
@@ -1007,7 +1008,11 @@ func Document(id string, p DocumentProps) Node {
 		props["column"] = p.Column
 	}
 	if r := p.Review; r != nil {
-		props["review"] = map[string]any{"route": r.Route, "params": map[string]any{"path": r.Path}, "sum": r.Sum}
+		params := map[string]any{"path": r.Path}
+		if r.Thread != "" {
+			params = map[string]any{"thread": r.Thread}
+		}
+		props["review"] = map[string]any{"route": r.Route, "params": params, "sum": r.Sum}
 	}
 	return Node{Type: "document", ID: id, Props: props}
 }

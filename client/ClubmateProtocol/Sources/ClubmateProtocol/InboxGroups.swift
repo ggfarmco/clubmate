@@ -6,9 +6,13 @@ public protocol WaitingItem: Sendable, Equatable {
     var requests: [String] { get }
     var shortNumber: String? { get }
     var asker: String? { get }
+    /// Its words can be taken back at any time, so nothing that stays after the row has them.
+    var isRevocable: Bool { get }
 }
 
 extension WaitingItem {
+    public var isRevocable: Bool { false }
+
     public static func older(_ one: Self, _ other: Self) -> Bool {
         one.at != other.at ? one.at < other.at : one.id < other.id
     }
@@ -250,9 +254,10 @@ public struct WaitingTrail<Item: WaitingItem>: Sendable, Equatable {
         for (id, item) in seen where now[id] == nil && listed(item) {
             seen[id] = nil
             if askers.contains(id) || item.asker.map({ now[$0] != nil }) == true { continue }
+            left.append(item)
+            if item.isRevocable { continue }
             turn += 1
             answered[id] = Answered(item: item, word: word(item), turn: turn)
-            left.append(item)
         }
         for (id, item) in now {
             if let old = seen[id], old.at < item.at { left.append(old) }

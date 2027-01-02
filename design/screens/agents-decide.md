@@ -28,6 +28,7 @@ Routes `agents.ask-form` and `agents.question`. Source: `plugins/agents/rules_qu
 | Form, nobody to ask | "No one available" |
 | Form, offline or refused | The reason above Send; the person and the text stay |
 | The person who was asked | "‹asker› asks you", the place, the question, the quote, the document "Read only until you answer", "Your answer", "Your answer is advice. It approves nothing.", Send ⌘↩, Later ⌥⌘L. Send and Later go to the next question, after the last one back |
+| Asked in a thread of a document | "‹asker› asks you", the workspace and the document, the text, the passage as a quote, Later ⌥⌘L. iPhone and iPad: "Answer on your Mac." The Mac: Open ⌥⌘O, which goes to the passage ([docs](docs.md)), and "No reply field there? Update Clubmate on this Mac."; there the row of Needs you opens the passage at once. No field. After the access ends: no text and no passage |
 | The one who asked, open | "Waiting for ‹@handle› since ‹time›", Open ⌥⌘O, the question, the quote, the document "Read only until they answer", Take back |
 | Answered | "‹name› replied" (to the asker, with the answer and Next ↩ until it was read), "You replied at ‹time›" (to the person who was asked). No document |
 | Taken back, or the person left | "You took this question back." / "‹asker› took this question back." / "‹@handle› is no longer here." No document |

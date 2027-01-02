@@ -17,9 +17,13 @@ func (s *Service) Picture(workspace, by, thread, sum string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, m := range l.thread.Messages {
+	return s.pictureIn(&l.thread, l.thread.Messages, sum)
+}
+
+func (s *Service) pictureIn(t *Thread, messages []Message, sum string) (string, error) {
+	for _, m := range messages {
 		if slices.ContainsFunc(m.Pictures, func(p Picture) bool { return p.Sum == sum }) {
-			return s.pictureFile(&l.thread, sum), nil
+			return s.pictureFile(t, sum), nil
 		}
 	}
 	return "", refuse(RefuseGone)
