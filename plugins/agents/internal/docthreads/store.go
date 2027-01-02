@@ -20,8 +20,10 @@ const (
 	reviewedPrefix = "docreviewed/"
 	// reviewedDir stands between the folders of the threads of a workspace.
 	reviewedDir = "reviewed"
-	storeLimit  = 5 * time.Second
-	saveEvery   = 5 * time.Second
+	// heldDir is there too, with the versions for the fields that are open.
+	heldDir    = "held"
+	storeLimit = 5 * time.Second
+	saveEvery  = 5 * time.Second
 )
 
 func threadKey(workspace, thread string) string { return threadPrefix + workspace + "/" + thread }
@@ -122,6 +124,7 @@ func (s *Service) readAll(ctx context.Context, workspace string) (map[string]*li
 		out[t.ID] = l
 	}
 	s.dropStray(workspace, out)
+	s.trimHeld(workspace)
 	return out, nil
 }
 

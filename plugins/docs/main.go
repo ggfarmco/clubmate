@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	changedTopic   = "docs.changed"
 	openedTopic    = "docs.opened"
 	shownTopic     = "docs.shown"
 	docsID         = "docs"
@@ -82,12 +81,6 @@ type readResult struct {
 	HTML  string `json:"html"`
 	Rev   int    `json:"rev"`
 	Kind  string `json:"kind"`
-}
-
-type changedEvent struct {
-	Workspace string `json:"workspace"`
-	Path      string `json:"path"`
-	Rev       int    `json:"rev"`
 }
 
 type shownEvent struct {

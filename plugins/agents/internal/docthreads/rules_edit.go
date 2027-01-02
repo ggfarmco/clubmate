@@ -315,6 +315,30 @@ func wholeBlocks(src string, own []Lines, side func(Lines) span) bool {
 	})
 }
 
+// drawnSide is one side of an own change as the page draws it, or nothing when only its source can be shown. part is that side as text.
+func drawnSide(src, part string, own []Lines, side func(Lines) span) string {
+	if wholeBlocks(src, own, side) {
+		return docrender.Render([]byte(part), docrender.Options{Closed: true}).HTML
+	}
+	lines, out := texts.Lines(src), ""
+	for _, h := range own {
+		at := side(h)
+		if at.from < 0 || at.from > at.to || at.to > len(lines) {
+			return ""
+		}
+		if at = core(lines, at); at.from == at.to {
+			// The passage moved, and this is where it did not stand.
+			continue
+		}
+		items, ok := docrender.Items([]byte(src), at.from, at.to-1, docrender.Options{Closed: true})
+		if !ok {
+			return ""
+		}
+		out += items
+	}
+	return out
+}
+
 func joined(text string, lines []string) string {
 	part := trimBlank(lines)
 	if text == "" || part == "" {
@@ -357,24 +381,15 @@ func placeOf(src string, at span, kind string) Place {
 		p.Quote = plain(strings.Join(texts.Lines(src)[at.from:at.to], ""))
 		return p.short()
 	}
-	inside := func(b docrender.Block) bool { return b.First < at.to && b.Last >= at.from }
-	first := slices.IndexFunc(blocks, inside)
-	if first < 0 {
-		for i, b := range blocks {
-			if b.Last < at.from {
-				p.First, p.Last = i, i
-			}
-		}
+	if p.First, p.Last, ok = blocksOf(blocks, at); !ok {
+		p.First = blockBefore(blocks, at.from)
+		p.Last = p.First
 		return p
-	}
-	p.First, p.Last = first, first
-	for p.Last+1 < len(blocks) && inside(blocks[p.Last+1]) {
-		p.Last++
 	}
 	var before, words, after []string
 	for _, piece := range piecesOf(blocks[p.First : p.Last+1]) {
 		switch {
-		case inside(piece):
+		case at.has(piece):
 			words = append(words, piece.Text)
 		case len(words) == 0:
 			before = append(before, piece.Text)
@@ -387,6 +402,33 @@ func placeOf(src string, at span, kind string) Place {
 	near := []rune(strings.Join(before, " "))
 	p.Before = string(near[max(0, len(near)-nearWords):])
 	return p.short()
+}
+
+// has says that the block has one of these lines.
+func (at span) has(b docrender.Block) bool { return b.First < at.to && b.Last >= at.from }
+
+// blocksOf are the numbers of the first and the last block on these lines.
+func blocksOf(blocks []docrender.Block, at span) (first, last int, ok bool) {
+	first = slices.IndexFunc(blocks, at.has)
+	if first < 0 {
+		return 0, 0, false
+	}
+	last = first
+	for last+1 < len(blocks) && at.has(blocks[last+1]) {
+		last++
+	}
+	return first, last, true
+}
+
+// blockBefore is the number of the last block over a line, or the first block when none is.
+func blockBefore(blocks []docrender.Block, line int) int {
+	found := 0
+	for i, b := range blocks {
+		if b.Last < line {
+			found = i
+		}
+	}
+	return found
 }
 
 // short keeps the place small enough to stand in the thread many times.

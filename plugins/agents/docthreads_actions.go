@@ -19,6 +19,8 @@ type threadPress struct {
 	Thread  string `json:"thread"`
 	Message string `json:"message"`
 	Session string `json:"session"`
+	// Shown is the version on the page under a field that is open.
+	Shown string `json:"shown"`
 }
 
 // threadAct is a press of a person on the threads of one document.
@@ -69,6 +71,11 @@ func (r threadRoutes) byPerson(act threadFunc) pluginsdk.ActionFunc {
 }
 
 func (r threadRoutes) warm(ctx context.Context, a threadAct) (sdui.Result, error) {
+	if a.press.Shown != "" {
+		if err := r.threads.Hold(ctx, a.WorkspaceID, a.by, a.path, a.press.Shown); err != nil {
+			logError("keep the version under an open field", err)
+		}
+	}
 	return sdui.Result{}, r.threads.Warm(ctx, a.WorkspaceID, a.path)
 }
 

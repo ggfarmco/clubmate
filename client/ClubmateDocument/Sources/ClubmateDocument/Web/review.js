@@ -184,7 +184,17 @@
     field.focus();
     el.scrollIntoView({ block: 'nearest' });
     layout();
-    tell('ready');
+    keptShown = '';
+    keepShown();
+  };
+
+  // The computer keeps the version under an open field: the file can change before the words go out. A field can also come to a newer version.
+  let keptShown = '';
+  const keepShown = () => {
+    const { sum } = C.doc.dataset;
+    if (!author || offline || !fields.size || keptShown === sum) return;
+    keptShown = sum;
+    tell('ready', { shown: sum });
   };
 
   const makeField = (d) => {
@@ -473,6 +483,7 @@
       P.pressed(el);
       el.disabled = true;
       card.problem = '';
+      if (op === 'undo') P.version.undoes(all().get(open));
       tell(op, typeof body === 'function' ? body() : body);
       if (op === 'accept') P.version.take();
     }, { icon, className });
@@ -602,6 +613,7 @@
     }
     if (author) for (const d of drafts.values()) if (d.kind !== 'noteEdit' && !shown.has(d.key) && !fields.has(d.key)) makeField(d);
     for (const f of fields.values()) block(f.field);
+    keepShown();
     if (moved) card?.field?.focus();
     P.version.drawn(card?.at, shown);
     layout();
@@ -641,11 +653,11 @@
   };
 
   // What the list of the app says of a thread. What the person has to look at comes first.
-  const wordOf = (t) => {
+  const wordOf = (t, isLost) => {
     if (t.check) return P.edit.check;
     if (runs(t)) return t.answer.state === 'asked' ? 'Asking Claude…' : 'Answering';
     if (waitsOf(t.id).length) return sending(t.id);
-    return t.state === 'resolved' ? 'Resolved' : P.edit.line(t.edit) || P.notes.line(t) || '';
+    return t.state === 'resolved' ? 'Resolved' : P.edit.line(t.edit, isLost) || P.notes.line(t) || '';
   };
 
   let lines = [];
@@ -664,7 +676,8 @@
       const at = t.id === open && card ? card.at : P.locateThread(t);
       const first = at.isGone ? at.after && { top: lastLine(at.after).top } : at.figure ? at.figure.getBoundingClientRect() : at.range && [...at.range.getClientRects()].find((r) => r.width > 0);
       const top = first ? first.top + window.scrollY : 0;
-      lines.push({ thread: t.id, words: firstWords(t), count: countOf(t), state: wordOf(t), check: t.check === true, top: Math.round(top), lost: !at.range && !at.isGone, rank: at.range || at.isGone ? [at.top, at.start] : [Infinity, 0] });
+      const isLost = !at.range && !at.isGone;
+      lines.push({ thread: t.id, words: firstWords(t), count: countOf(t), state: wordOf(t, isLost), check: t.check === true, top: Math.round(top), lost: isLost, rank: at.range || at.isGone ? [at.top, at.start] : [Infinity, 0] });
       if (!first) continue;
       const spot = markSpot(at.after, first.top, 40);
       const near = spots.find((s) => Math.abs(s.top - spot.top) < lineHeight);
@@ -754,6 +767,7 @@
   const apply = (state) => {
     ({ author, threads } = state);
     offline = state.offline ?? '';
+    P.learn(threads);
     P.notes.take(author);
     if (card) card.problem = '';
     draw();
@@ -910,10 +924,11 @@
 
   // Another document comes to this page, and nothing here is about it.
   const reset = () => {
-    [author, threads] = [null, []];
+    [author, threads, keptShown] = [null, [], ''];
     P.version.reset();
+    P.forget();
     restore({ drafts: [], sent: [] }, '');
   };
 
-  C.review = { reviewed: () => P.notes.reviewed(path), apply, append, restore, settled, returned, refused, dropped, pictures, go, step, dismiss, reset, latest: P.version.latest, original: (thread, html, sum) => P.version.original(all().get(thread), html, sum) };
+  C.review = { reviewed: () => P.notes.reviewed(path), apply, append, restore, settled, returned, refused, dropped, pictures, go, step, dismiss, reset, latest: P.version.latest, undone: P.version.undone, original: (thread, html, sum) => P.version.original(all().get(thread), html, sum) };
 })();

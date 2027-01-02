@@ -90,6 +90,8 @@ type ThreadView struct {
 	Refusal  *RefusalView  `json:"refusal,omitempty"`
 	// Places has the passage in later versions, the newest last.
 	Places []PlaceAt `json:"places,omitempty"`
+	// Now is where the passage stands in the file, when that is known.
+	Now *SeatView `json:"now,omitempty"`
 	// Check says that the last change waits for a look of the person.
 	Check bool         `json:"check,omitempty"`
 	Fix   *RefusalView `json:"fix,omitempty"`
@@ -109,6 +111,7 @@ func (s *Service) Screen(ctx context.Context, workspace, by, path string) (Autho
 	choose := author.State != AuthorKnown || author.Fix.choose()
 	var views []ThreadView
 	threads := s.ofDocument(workspace, by, path)
+	s.seats(ctx, workspace, by, path, threads)
 	if author.Notes, err = s.notesView(ctx, workspace, path, threads); err != nil {
 		return AuthorView{}, nil, err
 	}
@@ -245,7 +248,7 @@ func (s *Service) threadView(ctx context.Context, l *live, by string) (ThreadVie
 		return ThreadView{}, err
 	}
 	s.mu.Lock()
-	texts, drawn := maps.Clone(l.texts), maps.Clone(l.html)
+	texts, drawn, seated := maps.Clone(l.texts), maps.Clone(l.html), l.seated
 	words := ""
 	if l.run != nil {
 		words = l.run.text.String()
@@ -257,6 +260,9 @@ func (s *Service) threadView(ctx context.Context, l *live, by string) (ThreadVie
 		return ThreadView{}, err
 	}
 	v.Places, v.Check, v.Fix, v.Edit = t.Places, t.check(), fixView(fix), s.editView(l, &t, fix)
+	if seated.key == t.seatKey(seated.key.sum) {
+		v.Place, v.Places, v.Now = seated.place, seated.places, seated.now
+	}
 	for _, m := range t.Messages {
 		mv := MessageView{ID: m.ID, By: m.By, Text: texts[m.ID], Pictures: m.Pictures, At: m.At, Digest: m.Digest, Note: m.Note}
 		if m.By == ByAgent {

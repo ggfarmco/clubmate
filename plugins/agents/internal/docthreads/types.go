@@ -26,8 +26,11 @@ type Place struct {
 	Figure string `json:"figure,omitempty"`
 	// Cut says that the quote was longer than the limit.
 	Cut bool `json:"cut,omitempty"`
-	// Once says that the quote stood only once in the version that the person saw.
+	// Once says that the quote stood only once in the version that the person saw, and Many that it stood more than once. Without both nobody
+	// knows: the thread is older than the marks. Twin says with Many that the words beside the quote do not tell which one it is.
 	Once bool `json:"once,omitempty"`
+	Many bool `json:"many,omitempty"`
+	Twin bool `json:"twin,omitempty"`
 }
 
 // Version is the text that a question is about. File is empty when the file had already changed after the person read it.

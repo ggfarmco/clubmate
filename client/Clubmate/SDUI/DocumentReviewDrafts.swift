@@ -318,6 +318,11 @@ final class ReviewBook {
         for page in pages where page.feed !== feed { page.feed?.restore() }
     }
 
+    /// The windows of a document share its screen, so the answer can come to another one than that of the press. Each page knows its own press.
+    func undone(_ edit: String, sum: String?) {
+        for page in pages { page.feed?.page.undone(edit: edit, sum: sum) }
+    }
+
     // MARK: What the page reports
 
     func type(_ draft: ReviewRecord.Draft, isEmpty: Bool) {

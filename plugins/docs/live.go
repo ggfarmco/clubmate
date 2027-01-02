@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -104,6 +105,12 @@ func (s *space) differs(path string, src []byte) bool {
 	return !known || src == nil || was != s.sums[path]
 }
 
+// raise gives a path with another text its next number. The first text has number 1.
+func (s *space) raise(path string) int {
+	s.revs[path]++
+	return s.revs[path] + 1
+}
+
 func (d *docs) keep(ctx context.Context, workspaceID string, s *space) error {
 	maps.DeleteFunc(s.revs, func(path string, _ int) bool { return !s.tracks(path) })
 	maps.DeleteFunc(s.sums, func(path string, _ uint32) bool { return !s.tracks(path) })
@@ -175,21 +182,45 @@ func (d *docs) flush(workspaceID string) {
 	s.mu.Lock()
 	for _, path := range paths {
 		if s.tracks(path) && s.differs(path, now[path]) {
-			s.revs[path]++
-			changed[path] = s.revs[path] + 1
+			changed[path] = s.raise(path)
 		}
 	}
 	s.mu.Unlock()
-	if len(changed) > 0 {
-		d.redraw(ctx, workspaceID, routeDoc)
-		d.redraw(ctx, workspaceID, routeAsked)
-	}
 	if files {
 		d.redraw(ctx, workspaceID, routeRecent)
 	}
-	for path, rev := range changed {
-		_, err := d.h.Publish(ctx, changedTopic, changedEvent{Workspace: workspaceID, Path: path, Rev: rev})
-		logError("publish "+changedTopic, err)
+	d.changed(ctx, workspaceID, changed)
+}
+
+// changed draws the open documents again and tells the others. revs are the numbers of those with another text.
+func (d *docs) changed(ctx context.Context, workspaceID string, revs map[string]int) {
+	if len(revs) == 0 {
+		return
+	}
+	d.redraw(ctx, workspaceID, routeDoc)
+	d.redraw(ctx, workspaceID, routeAsked)
+	for path, rev := range revs {
+		_, err := d.h.Publish(ctx, docsapi.TopicChanged, docsapi.Changed{Workspace: workspaceID, Path: path, Rev: rev})
+		logError("publish "+docsapi.TopicChanged, err)
+	}
+}
+
+// restored shows a text that docs wrote itself. A file outside the watched folders brings no event, and the event of a watched one then finds
+// the text that is known here.
+func (d *docs) restored(ctx context.Context, workspaceID, path string, src []byte) {
+	s := d.lookup(workspaceID)
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	isOpen, rev := s.tracks(path), 0
+	if isOpen {
+		s.sums[path] = crc32.ChecksumIEEE(src)
+		rev = s.raise(path)
+	}
+	s.mu.Unlock()
+	if isOpen {
+		d.changed(ctx, workspaceID, map[string]int{path: rev})
 	}
 }
 

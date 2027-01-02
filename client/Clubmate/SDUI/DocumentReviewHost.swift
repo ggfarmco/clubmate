@@ -359,6 +359,10 @@ final class ReviewFeed {
         return (press.value?["op"] ?? press.value?["message"])?.stringValue
     }
 
+    private static func undone(_ press: ScreenPress) -> String? {
+        press.action == "undo" ? press.value?["edit"]?.stringValue : nil
+    }
+
     private func delete(_ thread: String, hasDraft: Bool, in book: ReviewBook) async {
         let model = model
         let detail = "Its questions and answers go away for good." + (hasDraft ? " So does the text that you did not send." : "")
@@ -376,6 +380,10 @@ final class ReviewFeed {
             if let message = Self.written(press) { book.accept(message, from: self) }
             if press.action == "delete", let thread = press.value?["thread"]?.stringValue { book.deleted(thread, isDone: true, from: self) }
             if press.action == "openSession" { openedSession() }
+            if let edit = Self.undone(press) {
+                let sum = answer.current?["sum"]?.stringValue ?? ""
+                book.undone(edit, sum: sum.isEmpty ? nil : sum)
+            }
             if press.action == "reviewed" { threads?.notes.marked(nil) }
             // These can leave the frame as it was, and a button that was pressed waits for a new drawing.
             if ["openSession", "undo"].contains(press.action) { page.settled(message: "") }
@@ -386,6 +394,7 @@ final class ReviewFeed {
             guard !["ready", "seen"].contains(press.action), let screens else { return true }
             let isOffline = if case .offline = refusal { true } else { false }
             let words = refusal.text(nil, on: screens.status())
+            if let edit = Self.undone(press) { book.undone(edit, sum: nil) }
             if let message = Self.written(press) {
                 // The page says itself that the computer is away, for as long as it is.
                 book.refuse(message, refusal, words: isOffline ? nil : words, from: self)

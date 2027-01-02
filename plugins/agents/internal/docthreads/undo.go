@@ -15,17 +15,23 @@ const undoTries = 2
 var errNotText = errors.New("the document is not plain UTF-8 text, so Clubmate does not write it")
 
 // Undo takes back a saved change of one passage: its lines become the old ones, and the rest of the file stays byte for byte. When somebody
-// changed one of its places since, nothing is written, and the thread shows both texts.
-func (s *Service) Undo(ctx context.Context, p Press) error {
+// changed one of its places since, nothing is written, and the thread shows both texts. sum is the file with the old lines, and it is empty then.
+func (s *Service) Undo(ctx context.Context, p Press) (sum string, err error) {
+	if err := s.undo(ctx, p); err != nil {
+		return "", err
+	}
+	if _, e, ok := s.find(p.Workspace, p.Edit); ok && e.State == EditUndone && e.Undo != nil {
+		return e.Undo.To, nil
+	}
+	return "", nil
+}
+
+func (s *Service) undo(ctx context.Context, p Press) error {
 	return s.onEdit(ctx, p, func(l *live, t Thread, e Edit) error {
 		if e.State == EditUndone {
 			return nil
 		}
-		if !has(s.pressFacts(&t, &e, "", ""), ActUndo) {
-			return refuseMoved()
-		}
-		// A closed author does not matter: no agent takes part. The right of the person does.
-		if err := s.ports.Turns.MayWrite(ctx, e.Session, p.Person); err != nil && !errors.Is(err, ErrClosed) {
+		if err := s.mayUndo(ctx, p, &t, &e); err != nil {
 			return err
 		}
 		// The client can go away now. The file and the thread have to agree all the same.
@@ -44,6 +50,17 @@ func (s *Service) Undo(ctx context.Context, p Press) error {
 		}
 		return errors.New("the document changes at this moment, and nothing was taken back: try again")
 	})
+}
+
+func (s *Service) mayUndo(ctx context.Context, p Press, t *Thread, e *Edit) error {
+	if !has(s.pressFacts(t, e, "", ""), ActUndo) {
+		return refuseMoved()
+	}
+	// A closed author does not matter: no agent takes part. The right of the person does.
+	if err := s.ports.Turns.MayWrite(ctx, e.Session, p.Person); err != nil && !errors.Is(err, ErrClosed) {
+		return err
+	}
+	return nil
 }
 
 // versionsOf reads a change whole.

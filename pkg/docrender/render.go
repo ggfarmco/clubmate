@@ -40,15 +40,10 @@ type Doc struct {
 }
 
 func Render(src []byte, opts Options) Doc {
-	if opts.IsDoc == nil {
-		opts.IsDoc = viewable
-	}
 	if strings.EqualFold(filepath.Ext(opts.Path), ".mmd") {
 		return Doc{Title: docext.FileTitle(opts.Path), HTML: mermaidHTML(src)}
 	}
-	ctx := parser.NewContext()
-	ctx.Set(stateKey, &state{opts: opts})
-	root := markdown.Parser().Parse(text.NewReader(src), parser.WithContext(ctx))
+	root := parse(src, opts)
 	title := docext.HeadingTitle(root, src)
 	if title == "" {
 		title = docext.FileTitle(opts.Path)
@@ -58,6 +53,15 @@ func Render(src []byte, opts Options) Doc {
 		return Doc{Title: title, HTML: "<pre>" + html.EscapeString(string(src)) + "</pre>"}
 	}
 	return Doc{Title: title, HTML: buf.String()}
+}
+
+func parse(src []byte, opts Options) ast.Node {
+	if opts.IsDoc == nil {
+		opts.IsDoc = viewable
+	}
+	ctx := parser.NewContext()
+	ctx.Set(stateKey, &state{opts: opts})
+	return markdown.Parser().Parse(text.NewReader(src), parser.WithContext(ctx))
 }
 
 func Artifact(src []byte, path string) Doc {

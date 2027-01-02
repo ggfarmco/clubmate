@@ -359,11 +359,8 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 	case editorapi.TopicReady:
 		a.reviewsChanged(ctx, ev.Seq, a.reviews.keepOnly(ev.Payload))
-	case docsOpenedTopic, docsapi.TopicPresented:
-		var p docsapi.Presented
-		if json.Unmarshal(ev.Payload, &p) == nil {
-			a.docPresented(docModes[ev.Topic], p)
-		}
+	case docsOpenedTopic, docsapi.TopicPresented, docsapi.TopicChanged:
+		docEvent(ctx, ev, threadRedraw{a.host}, a.docPresented)
 	case docsReadyTopic:
 		a.settleAllGatedDocs()
 	case contract.TopicPeopleChanged:
@@ -409,6 +406,20 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			go a.offerRepos(p.Workspace)
 			go a.cleanupOnSeen(p.Workspace)
 		}
+	}
+}
+
+func docEvent(ctx context.Context, ev pluginsdk.Event, threads threadRedraw, presented func(mode string, p docsapi.Presented)) {
+	if ev.Topic == docsapi.TopicChanged {
+		var p docsapi.Changed
+		if json.Unmarshal(ev.Payload, &p) == nil {
+			threads.changed(ctx, p.Workspace, p.Path)
+		}
+		return
+	}
+	var p docsapi.Presented
+	if json.Unmarshal(ev.Payload, &p) == nil {
+		presented(docModes[ev.Topic], p)
 	}
 }
 

@@ -17,7 +17,9 @@ Nothing that you say here starts work. When the person asks for a change, tell w
 type questionFacts struct {
 	path  string
 	place Place
-	text  string
+	// at are the lines of the passage in the file as it is now. Empty: nobody can tell.
+	at   span
+	text string
 	// document is the version that the person saw, or empty when nobody kept it.
 	document string
 	// first says that this copy did not get the passage yet.
@@ -53,16 +55,7 @@ type said struct {
 func questionText(f questionFacts) string {
 	var b strings.Builder
 	if f.first {
-		b.WriteString("Document: " + f.path + "\n\n")
-		if f.place.Quote != "" {
-			b.WriteString("The person selected this passage:\n\n" + quoted(f.place.Quote) + "\n\n" + nearText(f.place))
-		}
-		if f.place.Cut {
-			b.WriteString("The passage is longer; this is its beginning.\n\n")
-		}
-	}
-	if f.first && f.document != "" {
-		b.WriteString("The text around it, as the person sees it:\n\n<document>\n" + around(f.document, f.place) + "\n</document>\n\n")
+		b.WriteString(passageOf(f))
 	}
 	if f.first && len(f.talk) > 0 {
 		b.WriteString("The conversation about this passage so far:\n\n" + talkText(f.talk, mainSession) + "\n\n")
@@ -76,10 +69,15 @@ func questionText(f questionFacts) string {
 			b.WriteString("The passage is now:\n\n" + quoted(f.passage) + "\n\n")
 		}
 	}
+	where := ""
+	if !f.first {
+		where = linesText("the passage", f.at)
+	}
+	b.WriteString(where)
 	if f.changed {
 		b.WriteString("The file changed after the person read it. Read it again before you speak about its present text.\n\n")
 	}
-	if f.first || len(f.talk) > 0 || len(f.edits) > 0 {
+	if f.first || len(f.talk) > 0 || len(f.edits) > 0 || where != "" {
 		b.WriteString("The question:\n\n")
 	}
 	if f.text == "" {
@@ -87,6 +85,22 @@ func questionText(f questionFacts) string {
 	}
 	b.WriteString(f.text)
 	return b.String()
+}
+
+// passageOf tells a copy that knows nothing yet which passage the person means.
+func passageOf(f questionFacts) string {
+	text := "Document: " + f.path + "\n\n"
+	if f.place.Quote != "" {
+		text += "The person selected this passage:\n\n" + quoted(f.place.Quote) + "\n\n" + nearText(f.place)
+	}
+	if f.place.Cut {
+		text += "The passage is longer; this is its beginning.\n\n"
+	}
+	text += linesText("it", f.at)
+	if f.document != "" {
+		text += "The text around it, as the person sees it:\n\n<document>\n" + around(f.document, f.place) + "\n</document>\n\n"
+	}
+	return text
 }
 
 // mainSession is how a copy reads of the session that it came from.

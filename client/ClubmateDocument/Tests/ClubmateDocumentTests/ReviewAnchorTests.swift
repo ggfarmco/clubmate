@@ -5,12 +5,13 @@ import XCTest
 @testable import ClubmateDocument
 
 final class ReviewAnchorTests: XCTestCase {
-    private func find(_ quote: String, before: String = "", after: String = "", at place: [Int], in texts: [String], same: Bool = false) throws -> [Int]? {
+    private func find(_ quote: String, before: String = "", after: String = "", at place: [Int], in texts: [String], same: Bool = false, marks: [String] = []) throws -> [Int]? {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("var window = { clubmate: {} }")
         context.evaluateScript(try String(contentsOf: DocumentPage.web.appendingPathComponent("review-anchor.js"), encoding: .utf8))
         XCTAssertNil(context.exception)
-        let arguments: [Any] = [["quote": quote, "before": before, "after": after, "first": place[0], "start": place[1], "last": place[2], "end": place[3]], texts, same]
+        let marked = Dictionary(uniqueKeysWithValues: marks.map { ($0, true as Any) })
+        let arguments: [Any] = [["quote": quote, "before": before, "after": after, "first": place[0], "start": place[1], "last": place[2], "end": place[3]].merging(marked) { _, new in new }, texts, same]
         let found = context.objectForKeyedSubscript("window").objectForKeyedSubscript("clubmate").objectForKeyedSubscript("reviewParts").invokeMethod("find", withArguments: arguments)
         XCTAssertNil(context.exception)
         guard let found, !found.isNull else { return nil }
@@ -30,6 +31,11 @@ final class ReviewAnchorTests: XCTestCase {
         XCTAssertNil(try find("Keep the spinner.", at: place, in: two), "two")
         XCTAssertNil(try find("Keep the spinner.", at: place, in: ["Plan", "Drop the spinner."]), "none")
         XCTAssertEqual(try find("It hides.\nFade", at: [1, 18, 2, 4], in: old), [1, 18, 2, 4], "over two blocks, after the file went back")
+
+        // The passage stood more than once in its own version, so the one that is left can be another passage.
+        XCTAssertNil(try find("save", before: "can ", after: " the", at: [1, 0, 1, 4], in: ["Plan", "We save it."], marks: ["many"]), "another word")
+        XCTAssertEqual(try find("save", before: "can ", after: " the", at: [1, 0, 1, 4], in: ["You can save the logs."], marks: ["many"]), [0, 8, 0, 12], "its own neighbours")
+        XCTAssertNil(try find("Pending", before: "Status: ", at: [1, 8, 1, 15], in: ["Plan", "Status: Pending"], marks: ["many", "twin"]), "its neighbours stood twice too")
     }
 
     /// A change takes the old words away. The place that the core gives for the new version has the card then, and not "Place changed".

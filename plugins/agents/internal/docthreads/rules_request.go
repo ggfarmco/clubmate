@@ -121,16 +121,22 @@ func passageText(place Place, at span, talk []said) string {
 	if place.Cut {
 		text += "The passage is longer; this is its beginning.\n\n"
 	}
-	switch {
-	case at.to == at.from+1:
-		text += fmt.Sprintf("In the file it is now line %d.\n\n", at.to)
-	case at.to > at.from:
-		text += fmt.Sprintf("In the file it is now lines %d to %d.\n\n", at.from+1, at.to)
-	}
+	text += linesText("it", at)
 	if len(talk) > 0 {
 		text += "What was said about the passage so far. \"You\" is a read-only copy of this session, so you do not remember it:\n\n" + talkText(talk, "You, in this session") + "\n\n"
 	}
 	return text
+}
+
+// linesText says where a passage stands in the file now, or nothing when nobody can tell.
+func linesText(passage string, at span) string {
+	switch {
+	case at.to == at.from+1:
+		return fmt.Sprintf("In the file %s is now line %d.\n\n", passage, at.to)
+	case at.to > at.from:
+		return fmt.Sprintf("In the file %s is now lines %d to %d.\n\n", passage, at.from+1, at.to)
+	}
+	return ""
 }
 
 // nearText tells which one a word is that stands in the document more than once. A passage that is a whole paragraph has no words beside it.

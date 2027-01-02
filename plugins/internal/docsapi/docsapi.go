@@ -1,6 +1,9 @@
 package docsapi
 
-const TopicPresented = "docs.presented"
+const (
+	TopicPresented = "docs.presented"
+	TopicChanged   = "docs.changed"
+)
 
 // RouteThreads is the screen with the threads of a document. The agents plugin has it, and the page of a document names it.
 const RouteThreads = "agents.doc-threads"
@@ -23,6 +26,13 @@ type RestoreArgs struct {
 type RestoreReply struct {
 	Restored bool   `json:"restored"`
 	Sum      string `json:"sum"`
+}
+
+// Changed says that an open document has another text.
+type Changed struct {
+	Workspace string `json:"workspace"`
+	Path      string `json:"path"`
+	Rev       int    `json:"rev"`
 }
 
 type Presented struct {

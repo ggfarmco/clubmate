@@ -10,8 +10,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"clubmate/pkg/docrender"
 )
 
 // turnsLimit is for one question to the session of the author.
@@ -431,21 +429,9 @@ func (s *Service) locate(t *Thread, e Edit, now string) (span, bool) {
 	return s.linesIn(t, e.Base, place, now)
 }
 
-// linesIn finds a passage of the version sum in a later text. Without that version the words have to stand there exactly once, and the page must
-// have said that they did so before too: else the one that is left can be another passage.
+// linesIn finds a passage of the version sum in a later text.
 func (s *Service) linesIn(t *Thread, sum string, place Place, now string) (span, bool) {
-	base, err := s.readFile(t, versionFile(sum))
-	if err != nil {
-		if !place.Once {
-			return span{}, false
-		}
-		return linesOf(now, place, false)
-	}
-	at, ok := linesOf(base, place, true)
-	if !ok {
-		return span{}, false
-	}
-	return placeIn(base, now, at)
+	return led(s.sheetIn(sheets{}, t, sum), sheetOf(now), place)
 }
 
 func (s *Service) baseOf(t *Thread, e Edit) (string, span, bool) {
@@ -899,7 +885,7 @@ func (s *Service) result(ctx context.Context, t *Thread, e Edit) (r result) {
 	return r
 }
 
-// sides is an own change as text, and now is what stands there when an undo met a later change. HTML is there only for whole blocks.
+// sides is an own change as text, and now is what stands there when an undo met a later change. HTML is there for whole blocks and for whole items of a list.
 type sides struct{ before, after, now, beforeHTML, afterHTML string }
 
 func (s *Service) readSides(t *Thread, e Edit) (sides, error) {
@@ -912,12 +898,8 @@ func (s *Service) readSides(t *Thread, e Edit) (sides, error) {
 	}
 	out := sides{}
 	out.before, out.after = sidesOf(both.before, both.after, e.Own)
-	if wholeBlocks(both.before, e.Own, func(h Lines) span { return span{h.A0, h.A1} }) {
-		out.beforeHTML = docrender.Render([]byte(out.before), docrender.Options{Closed: true}).HTML
-	}
-	if wholeBlocks(both.after, e.Own, func(h Lines) span { return span{h.B0, h.B1} }) {
-		out.afterHTML = docrender.Render([]byte(out.after), docrender.Options{Closed: true}).HTML
-	}
+	out.beforeHTML = drawnSide(both.before, out.before, e.Own, func(h Lines) span { return span{h.A0, h.A1} })
+	out.afterHTML = drawnSide(both.after, out.after, e.Own, func(h Lines) span { return span{h.B0, h.B1} })
 	if e.Clash.File != "" {
 		now, err := s.readFile(t, e.Clash.File)
 		if err != nil {

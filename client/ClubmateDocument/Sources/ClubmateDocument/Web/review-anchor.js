@@ -37,9 +37,9 @@
     for (let i = all.words.indexOf(quote); i !== -1; i = all.words.indexOf(quote, i + 1)) found.push(i);
     return found;
   };
-  // When the quote stands more than once, the words beside it tell which one it is.
+  // When the quote stands more than once, or did so in its own version, the words beside it tell which one it is.
   const beside = (all, found, place) => {
-    if (found.length < 2) return found;
+    if (found.length < 2 && !place.many) return found;
     const [before, after] = [plain(place.before), plain(place.after)];
     const { length } = plain(place.quote);
     return found.filter((i) => all.words.slice(0, i).trimEnd().endsWith(before) && all.words.slice(i + length).trimStart().startsWith(after));
@@ -49,23 +49,29 @@
     return { first: from[0], last: to[0], start: from[1], end: to[1] + 1 };
   };
 
-  // The place of the passage in `texts`, or null when nobody can tell. `same` says that `place` is about this text.
+  // The place of the passage in `texts`, or null when nobody can tell. `same` says that `place` is about this text. With `times` it is a place
+  // that the core led into this text: the blocks, and which of the equal passages in them it is. Such a place has no offsets.
   const find = (place, texts, same) => {
     const quote = plain(place.quote);
     if (!quote) return null;
     const { first, last, start, end } = place;
     if (same && texts[first] != null && texts[last] != null) {
       const words = plain(slice(texts, first, start, last, end));
-      if (place.cut ? words.startsWith(quote) : words === quote) return { first, last, start, end };
+      if (!place.times && (place.cut ? words.startsWith(quote) : words === quote)) return { first, last, start, end };
       // After a change the core knows the blocks and not the offsets in them.
       const inside = join(texts.slice(first, last + 1));
-      const hits = beside(inside, seek(inside, quote), place);
-      if (hits.length === 1 && !place.cut) {
+      const all = seek(inside, quote);
+      const hits = all.length === place.times && place.nth >= 0 ? [all[place.nth]] : beside(inside, all, place);
+      if (hits.length === 1 && (!place.cut || place.times)) {
         const span = spanOf(inside, hits[0], quote.length);
-        return { ...span, first: span.first + first, last: span.last + first };
+        const found = { ...span, first: span.first + first, last: span.last + first };
+        // Of a long passage only the beginning is known.
+        return place.cut ? { ...found, last, end: texts[last].length } : found;
       }
-      if (!end) return { first, last, start: 0, end: texts[last].length };
+      if (!end && !place.times) return { first, last, start: 0, end: texts[last].length };
     }
+    // The words beside it were those of another passage too, so they prove nothing in a later version.
+    if (place.twin) return null;
     const all = joinedOf(texts);
     const near = beside(all, seek(all, quote), place);
     if (near.length !== 1) return null;
@@ -166,7 +172,12 @@
       before: texts[first].slice(Math.max(0, start - around), start), after: texts[last].slice(end, end + around),
     };
     // Without this version the core can look for the words in a later one only when no other passage has them.
-    if (seek(joinedOf(texts), plain(quote)).length === 1) place.once = true;
+    const found = seek(joinedOf(texts), plain(quote));
+    if (found.length === 1) place.once = true;
+    else if (found.length > 1) {
+      place.many = true;
+      if (beside(joinedOf(texts), found, place).length > 1) place.twin = true;
+    }
     return quote.length > maxQuote ? { ...place, cut: true } : place;
   };
 
@@ -182,7 +193,26 @@
     return found ? { ...spot, isGone: true, top: last, start: Infinity, last, end: Infinity } : spot;
   };
   const locate = (place, sum) => locateAny([{ place, sum }]);
-  const placesOf = (t) => [{ place: t.place, sum: t.sum }, ...(t.places ?? [])];
+  // Where the core found each thread, by version: the file can go on while the page still shows an older text.
+  const learned = new Map();
+  const learn = (threads) => {
+    for (const { id, now } of threads) if (now) learned.set(id, (learned.get(id) ?? new Map()).set(now.sum, now));
+  };
+  const ledTo = (t, sum) => learned.get(t.id)?.get(sum);
+  // A place that the thread itself has for this version comes later in the list, so it wins.
+  const placesOf = (t, sum = C.doc.dataset.sum) => [ledTo(t, sum), { place: t.place, sum: t.sum }, ...(t.places ?? [])].filter(Boolean);
+  // The text on the screen has the passage as the last change of this thread left it. A page that opened on an older version has no word of
+  // the core for it, so there the words of Before and After tell.
+  const onNewest = (t) => {
+    const { sum } = C.doc.dataset;
+    const known = [t, ...(t.places ?? [])].map((p) => p.sum);
+    const of = known.includes(sum) ? sum : ledTo(t, sum)?.of;
+    if (of) return of === known.at(-1);
+    const bare = (text) => (text ?? '').replace(/\s+/g, '');
+    const wordsOf = (side) => bare(side?.html ? new DOMParser().parseFromString(side.html, 'text/html').body.textContent : side?.text);
+    const [before, after, page] = [wordsOf(t.edit?.before), wordsOf(t.edit?.after), bare(blocks().map(textOf).join(''))];
+    return page.includes(after) && !(before.includes(after) && page.includes(before));
+  };
   const locateThread = (t) => locateAny(placesOf(t));
 
   const spotOf = (all, texts, found) => {
@@ -204,10 +234,10 @@
   const passageIn = (root, t, sum) => {
     const all = [...root.children];
     const texts = all.map(textOf);
-    const found = findAny(placesOf(t), texts, sum);
+    const found = findAny(placesOf(t, sum), texts, sum);
     if (!found || found.isGone) return null;
     return { blocks: all.slice(Math.max(0, found.first - 1), found.last + 2), range: () => spotOf(all, texts, found).range };
   };
 
-  C.reviewParts = { find, findAny, describe, describeRange, locate, locateThread, passageIn, blocks, nodesOf, textOf, changed: () => { read = null; } };
+  C.reviewParts = { find, findAny, describe, describeRange, locate, locateThread, learn, onNewest, forget: () => learned.clear(), passageIn, blocks, nodesOf, textOf, changed: () => { read = null; } };
 })();

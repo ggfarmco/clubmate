@@ -137,6 +137,20 @@ func TestAWordThatStandsTwiceGoesOutFromAnOlderVersionOnThePage(t *testing.T) {
 	w.waitEdit("th2", EditWorking)
 }
 
+func TestTheOldTextStaysForAFieldThatWasOpenBeforeTheFileChanged(t *testing.T) {
+	w := newWorld(t)
+	q := w.question("", "th1", "m1", "shorter", true)
+	q.Edit = "e_1"
+	require.NoError(t, w.Hold(t.Context(), "ws", "", w.path, q.Shown))
+	require.NoError(t, os.WriteFile(w.path, []byte("# Plan\n\nsomething else\n"), 0o600))
+	w.start()
+	require.NoError(t, w.Fix(t.Context(), q))
+	assert.Contains(t, w.waitEdit("th1", EditLost).Acts, ActView)
+	html, _, err := w.Original(t.Context(), "ws", "", "th1")
+	require.NoError(t, err)
+	assert.Contains(t, html, "the passage")
+}
+
 func TestTheSameWordsAtAnotherPlaceAreNotThePassage(t *testing.T) {
 	w := newWorld(t)
 	write := func(text string) { require.NoError(t, os.WriteFile(w.path, []byte(text), 0o600)) }

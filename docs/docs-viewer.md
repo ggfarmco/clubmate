@@ -84,7 +84,14 @@ On the Mac a person selects a passage of a Markdown document, asks, and reads th
 | `ClubmateDocument/Web/review-blocks.js` | The order of the blocks and what differs between two versions, for the comparison and for the dots |
 | `SDUI/DocumentReviewNotes.swift`, `ClubmateDocument/Web/review-notes.js` | The notes and Mark reviewed: the end of the list, and the row of a note and the dots on the page |
 
-**Place.** A thread keeps the blocks, the offsets, the quote and up to 200 characters on each side, as the person saw them. Only `review-anchor.js` says where the passage is now: with the same `sum` and the same words at the offsets it takes the offsets; else the quote when it stands once in the text; else the quote with its neighbours when they stand once; else nothing. The result is not stored, so a file that goes back brings the thread back. A thread with no place shows its quote and "Place changed" and stays in the list. The card stands after the last selected paragraph, after the list item that has the last selected word (an item with a list in it counts as a whole), under a whole table or code block, and after the caption of a diagram. `sum` comes with the HTML, never with the threads: the two frames arrive at different times.
+**Place.** A thread keeps the blocks, the offsets, the quote and up to 200 characters on each side, as the person saw them. The computer leads the place into the file as it is now and sends it with the thread (`now`: the version, the blocks, and which of the equal passages in them it is). `review-anchor.js` finds the words on the screen, in this order:
+
+1. With the same `sum` and the same words at the offsets it takes the offsets.
+2. With a `now` for the version on the screen it takes the passage that `now` counts out. When the number of equal passages differs, the words beside it decide.
+3. Without both it looks for the quote. A quote that stood once in its own version (`once`) must stand once in the text, or once with its neighbours. A quote that stood more than once (`many`) needs its neighbours also when one is left. When the neighbours were the same too (`twin`), only the computer can tell.
+4. Else nothing.
+
+An old thread has no marks. The computer counts them from the version it kept; without that version the rule of `once` holds. So a thread says "Place changed" rather than stand at the same words of another passage. A text that a change removed has no words, and its mark goes with the border where it stood, also when a neighbour changes. Nothing of this is stored, so a file that goes back brings the thread back. A thread with no place shows its quote and "Place changed" and stays in the list. The card stands after the last selected paragraph, after the list item that has the last selected word (an item with a list in it counts as a whole), under a whole table or code block, and after the caption of a diagram. `sum` comes with the HTML, never with the threads: the two frames arrive at different times.
 
 **Marks.** A mark stands 24 pt right of the text column. For a table or a diagram the edge is what it shows, not its box, which goes on to the edge of the page. With no room there the mark stands at the end of the last line, or right of the table on the line of the cell. Its width is measured with the number, which an open card hides, and the dot takes no width, so neither moves it. The bubble of a selection never covers a mark (`placeBubble`).
 
@@ -112,7 +119,7 @@ The core decides the state, the words of a reason and the list of buttons (`edit
 
 ### The version on the screen
 
-While the person reviews, `DocumentReviewHold` keeps the text on the screen and gives the page the newer version beside it. A review is a thread that is not resolved, a draft or a question on its way, or a note that is not sent. A line at the top edge says "Updated · N passages"; nothing else moves. "Compare", "Show change" and "Looks good" bring the new text, the first two with Before and After under each changed passage. The passage in view, the selection, the cursor and the draft stay. Without a review the new text comes at once, and a page that opens again always has the newest text.
+While the person reviews, `DocumentReviewHold` keeps the text on the screen and gives the page the newer version beside it. A review is a thread that is not resolved, a draft or a question on its way, or a note that is not sent. A line at the top edge says "Updated · N passages"; nothing else moves. "Compare", "Show change", "Looks good" and "Undo change" bring the new text, the first two with Before and After under each changed passage. "Undo change" brings it only after the computer said that the old text is in the file, only on the page of the press, and only when that page had the text that goes away; another change of the file comes with it. An undo that did not go leaves the page as it is. The passage in view, the selection, the cursor and the draft stay. Without a review the new text comes at once, and a page that opens again always has the newest text.
 
 "View original" shows the version that a thread was asked on, for as long as the core keeps it; nothing on the page becomes the newest text by that. "Select new place" takes the next selection as the passage of the thread, and the request goes out again from there.
 
@@ -166,13 +173,13 @@ An ask doc (`DocumentKind.ask`, see [agents](agents.md#ask-doc)) is a page of th
 
 ## Live reload
 
-While a workspace has a `docs` screen open or a doc read by `docs.read` (the last 16 read paths), the plugin holds an `fs.watch` on it. A change to a watched path re-renders at most every 200 ms: the first change starts the window, later ones within it are folded into one render. Then the plugin reads the file: a path whose bytes are the same is left alone, since macOS reports "read everything again" (an overflow) for every open doc during a build or a test run. For a changed path, or one that cannot be read, the re-render bumps the path's `rev`, draws the open `docs.doc` screens again and publishes `docs.changed`. The watch is dropped when the last screen closes and no read path is left. `fs.watch` covers each folder's path and selected worktree only, so a doc under uploads or in another (not selected) worktree outside the folder opens but does not reload.
+While a workspace has a `docs` screen open or a doc read by `docs.read` (the last 16 read paths), the plugin holds an `fs.watch` on it. A change to a watched path re-renders at most every 200 ms: the first change starts the window, later ones within it are folded into one render. Then the plugin reads the file: a path whose bytes are the same is left alone, since macOS reports "read everything again" (an overflow) for every open doc during a build or a test run. An undo of a change from a thread draws the document at once in the same way, also where nothing is watched. For a changed path, or one that cannot be read, the re-render bumps the path's `rev`, draws the open `docs.doc` screens again and publishes `docs.changed`. The watch is dropped when the last screen closes and no read path is left. `fs.watch` covers each folder's path and selected worktree only, so a doc under uploads or in another (not selected) worktree outside the folder opens but does not reload.
 
 ## Bus
 
 | Topic | Payload | When |
 |---|---|---|
-| `docs.changed` | `{workspace, path, rev}` | a watched path re-rendered |
+| `docs.changed` | `{workspace, path, rev}` | a watched path re-rendered, or an undo wrote an open document |
 | `docs.opened` | `{workspace, session, path}` | After delivery of a direct open with the Agents replay flag. Offering a file and releasing a hold do not publish this event. |
 | `docs.presented` | `{workspace, session, path, title?}` | `docs.present` |
 

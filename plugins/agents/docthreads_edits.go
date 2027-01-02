@@ -40,7 +40,17 @@ func (r threadRoutes) retryEdit(ctx context.Context, a threadAct) (sdui.Result, 
 }
 
 func (r threadRoutes) undo(ctx context.Context, a threadAct) (sdui.Result, error) {
-	return a.onEdit(func(p editPress) error { return r.threads.Undo(ctx, a.edit(ctx, p.Edit)) })
+	sum := ""
+	res, err := a.onEdit(func(p editPress) (err error) {
+		sum, err = r.threads.Undo(ctx, a.edit(ctx, p.Edit))
+		return err
+	})
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	// The page waits for this version. Without a sum the file did not change.
+	res.Value = map[string]string{"sum": sum}
+	return res, nil
 }
 
 func (r threadRoutes) cancelEdit(ctx context.Context, a threadAct) (sdui.Result, error) {

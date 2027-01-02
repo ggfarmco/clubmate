@@ -153,7 +153,8 @@
     // When the change came, in place of the time of the answer.
     saved: (edit) => `Saved to file ${now(edit.endedAt)}`,
     check: 'Check edit',
-    // What the list of the app says of a request that is not over. The others have no word.
-    line: (edit) => (!edit || over.has(edit.state) ? '' : (states[edit.state] ?? '').replace(/\.$/, '')),
+    // What the list of the app says of a request that is not over. The others have no word. With `isLost` the list says itself that the place
+    // of the thread changed.
+    line: (edit, isLost) => (!edit || over.has(edit.state) || (isLost && edit.state === 'lost') ? '' : (states[edit.state] ?? '').replace(/\.$/, '')),
   };
 })();

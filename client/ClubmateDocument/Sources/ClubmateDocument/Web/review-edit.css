@@ -22,6 +22,11 @@
 .review-side-text > i { color: var(--muted); }
 .review-side-text > :first-child { margin-top: 0; }
 .review-side-text > :last-child { margin-bottom: 0; }
+/* A card can stand inside a list of the document: the bullet goes by the level in the document, not by the place of the card. */
+.review-side-text ul { list-style-type: disc; }
+.review-side-text :is(ul, ol) ul, .review-side-text ul[data-level="1"] { list-style-type: circle; }
+.review-side-text :is(ul, ol) :is(ul, ol) ul, .review-side-text [data-level="1"] ul,
+.review-side-text ul[data-level]:not([data-level="1"]), .review-side-text [data-level]:not([data-level="1"]) ul { list-style-type: square; }
 
 .review-earlier { position: relative; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; }
 .review button.review-earlier-count { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); font-size: 11px; }

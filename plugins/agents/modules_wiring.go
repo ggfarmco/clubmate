@@ -340,6 +340,7 @@ func (b *boot) follow(ctx context.Context) error {
 	return b.subscribe(ctx,
 		topic{docsOpenedTopic, ready.Seq},
 		topic{docsapi.TopicPresented, ready.Seq},
+		topic{docsapi.TopicChanged, ready.Seq},
 		topic{docsReadyTopic, ready.Seq},
 		topic{remoteChangedTopic, ready.Seq},
 		topic{contract.TopicRemoteWatching, ready.Seq},

@@ -8,6 +8,9 @@
   let latest = null;
   // What the person asked for when the next version comes: if its changes show, and what to do then.
   let wanted = null;
+  // The press on Undo change: its edit, the newest version at that moment, and whether the screen had the text that goes away. After the answer
+  // `isDone` says that the page waits for the version with the old text.
+  let undo = null;
   // The blocks that the last comparison began with. `isShown` is false after the person closed it.
   let base = null;
   let isShown = false;
@@ -148,10 +151,28 @@
     next?.();
   };
 
+  const undoes = (t) => {
+    undo = { edit: t.edit.id, before: latest?.sum ?? C.doc.dataset.sum, isNew: !latest || P.onNewest(t), isDone: false };
+  };
+  // The computer answered an undo, perhaps one of another window. `sum` is the file with the old text, or nothing when it did not change.
+  const undone = (edit, sum) => {
+    if (undo?.edit !== edit) return;
+    if (!sum || !undo.isNew || sum === C.doc.dataset.sum) undo = null;
+    else undo.isDone = true;
+    takeUndone();
+  };
+  // The version can come before the answer and after it. Another change that came with it shows too.
+  const takeUndone = () => {
+    if (!undo?.isDone || !latest || latest.sum === undo.before) return;
+    undo = null;
+    take();
+  };
+
   const newer = (version) => {
     latest = version && version.sum !== C.doc.dataset.sum ? { sum: version.sum, blocks: C.reviewBlocks.blocksOf(rootOf(version.html), P.folder()) } : null;
     measure();
     drawRow();
+    takeUndone();
   };
 
   // Called before a new body. The result, called after it, puts back what stands here, and gives the first block in view that the new text
@@ -166,7 +187,7 @@
         base = wanted?.isCompared ? old : null;
         isShown = base != null;
         if (wanted?.next) queueMicrotask(wanted.next);
-        wanted = null;
+        [wanted, undo] = [null, null];
         if (latest?.sum === C.doc.dataset.sum) latest = null;
       }
       drawChanges(now);
@@ -228,6 +249,8 @@
   P.version = {
     latest: newer,
     take,
+    undoes,
+    undone,
     turn,
     original,
     close,
@@ -248,7 +271,7 @@
       if (choice && !threads.get(choice.thread)?.edit?.acts?.includes('place')) stopChoice();
     },
     reset: () => {
-      [latest, wanted, base, isShown, choice] = [null, null, null, false, null];
+      [latest, wanted, undo, base, isShown, choice] = [null, null, null, null, false, null];
       drawChanges([]);
       fill();
     },

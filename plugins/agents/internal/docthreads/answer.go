@@ -27,7 +27,7 @@ func (s *Service) answer(ctx context.Context, l *live, r, last *run) {
 	}
 	out := s.ports.Mask(sink{s: s, ctx: ctx, l: l, r: r})
 	t, r.asked = s.stateNow(l)
-	end, err := s.ports.Reader.Ask(ctx, t.Copy.Thread, s.prompt(t, r.message), s.listen(ctx, l, r, out))
+	end, err := s.ports.Reader.Ask(ctx, t.Copy.Thread, s.prompt(ctx, t, r.message), s.listen(ctx, l, r, out))
 	// The masks hold the last words back until they know that no secret begins there.
 	err = errors.Join(err, out.Close())
 	s.finish(ctx, l, r, end, err)
@@ -128,11 +128,11 @@ func (l *live) waits(r *run) bool {
 	return l.thread.State == StateOpen && l.thread.Answer.of(r) && l.thread.Answer.State == AnswerAsked
 }
 
-func (s *Service) prompt(t Thread, message string) Prompt {
+func (s *Service) prompt(ctx context.Context, t Thread, message string) Prompt {
 	i := slices.IndexFunc(t.Messages, func(m Message) bool { return m.ID == message })
 	m := t.Messages[i]
 	sum, place := t.placeFor(m.Version)
-	f := questionFacts{path: t.Path, place: place, text: s.textOf(&t, m), first: !t.Copy.Told, changed: m.Changed}
+	f := questionFacts{path: t.Path, place: place, at: s.linesNow(ctx, &t), text: s.textOf(&t, m), first: !t.Copy.Told, changed: m.Changed}
 	if f.first && (sum != t.Version.Sum || t.Version.File != "") {
 		var err error
 		if f.document, err = s.readFile(&t, versionFile(sum)); err != nil && !errors.Is(err, os.ErrNotExist) {

@@ -16,7 +16,11 @@ type span struct{ from, to int }
 // that the place is from this very text, so the numbers of its blocks tell where to look, and the words beside it tell which one it is. Else the
 // passage must stand exactly once in the document: a guess would change the text of somebody else's passage.
 func linesOf(src string, place Place, numbered bool) (span, bool) {
-	blocks, ok := docrender.Blocks([]byte(src))
+	return sheetOf(src).linesOf(place, numbered)
+}
+
+func (s *sheet) linesOf(place Place, numbered bool) (span, bool) {
+	blocks, ok := s.blocks()
 	quote := plain(place.Quote)
 	if !ok || quote == "" {
 		return span{}, false
@@ -51,10 +55,9 @@ func oneOf(found []passageAt, place Place) (span, bool) {
 		return len(found) > 0 && !slices.ContainsFunc(found, func(p passageAt) bool { return p.at != found[0].at })
 	}
 	if !isOne() {
-		before, after := bare(place.Before), bare(place.After)
+		isEdge := func(beside, words string) bool { return bare(beside) != "" || bare(words) == "" }
 		found = slices.DeleteFunc(found, func(p passageAt) bool {
-			b, a := bare(p.before), bare(p.after)
-			return !strings.HasSuffix(b, before) || !strings.HasPrefix(a, after) || before == "" && b != "" || after == "" && a != ""
+			return !p.isBeside(place) || !isEdge(place.Before, p.before) || !isEdge(place.After, p.after)
 		})
 	}
 	if !isOne() {
@@ -113,14 +116,28 @@ func piecesOf(blocks []docrender.Block) []docrender.Block {
 
 func plain(text string) string { return strings.Join(strings.Fields(text), " ") }
 
+// step leads from one version of a document to a later one.
+type step struct {
+	from, to *sheet
+	changes  []texts.Hunk
+}
+
+func stepOf(from, to *sheet) step {
+	return step{from: from, to: to, changes: texts.Diff(from.lines, to.lines)}
+}
+
 // placeIn follows lines of one version into another. When a change touched them, they must stand there whole exactly once, and no copy of them
 // may have stood in the old version: a copy that was there before is another passage, and not this one at a new place.
 func placeIn(base, now string, at span) (span, bool) {
-	a, b := texts.Lines(base), texts.Lines(now)
+	return stepOf(sheetOf(base), sheetOf(now)).placeIn(at)
+}
+
+func (s step) placeIn(at span) (span, bool) {
+	a, b := s.from.lines, s.to.lines
 	if at.from < 0 || at.from >= at.to || at.to > len(a) {
 		return span{}, false
 	}
-	if to, ok := moved(texts.Diff(a, b), at); ok {
+	if to, ok := moved(s.changes, at); ok {
 		return to, true
 	}
 	lines := a[at.from:at.to]
@@ -130,6 +147,71 @@ func placeIn(base, now string, at span) (span, bool) {
 		return span{}, false
 	}
 	return found, true
+}
+
+// led finds a passage of one version in a later one. Without its version (from is nil) the words have to stand there exactly once, and the page
+// must have said that they did so before too: else the one that is left can be another passage.
+func led(from, now *sheet, place Place) (span, bool) {
+	if from == nil {
+		if !place.Once {
+			return span{}, false
+		}
+		return now.linesOf(place, false)
+	}
+	at, ok := from.linesOf(place, true)
+	if !ok {
+		return span{}, false
+	}
+	return stepOf(from, now).keeps(place, at)
+}
+
+// keeps follows a passage as placeIn does, and also over a change of the words beside it. Then the passage must have stood once in the document,
+// stand once in the later one, and be in the lines that came instead of its own: the same words at another place are another passage.
+func (s step) keeps(place Place, at span) (span, bool) {
+	if to, ok := s.placeIn(at); ok {
+		return to, true
+	}
+	old, ok1 := s.from.blocks()
+	blocks, ok2 := s.to.blocks()
+	quote := plain(place.Quote)
+	if !ok1 || !ok2 || quote == "" || place.Cut || len(passages(old, quote)) != 1 {
+		return span{}, false
+	}
+	found, in := passages(blocks, quote), across(s.changes, at)
+	if len(found) != 1 || found[0].at.from >= in.to || found[0].at.to <= in.from {
+		return span{}, false
+	}
+	return found[0].at, true
+}
+
+// across is where lines stand after the changes, with what came instead of them.
+func across(changes []texts.Hunk, at span) span {
+	out, shift, isHit := at, 0, false
+	for _, h := range changes {
+		grown := h.B1 - h.B0 - (h.A1 - h.A0)
+		if h.A1 <= at.from {
+			shift += grown
+			continue
+		}
+		if h.A0 >= at.to {
+			break
+		}
+		if !isHit {
+			isHit, out.from = true, at.from+shift
+			if h.A0 <= at.from {
+				out.from = h.B0
+			}
+		}
+		shift += grown
+		out.to = at.to + shift
+		if h.A1 >= at.to {
+			out.to = h.B1
+		}
+	}
+	if !isHit {
+		return span{at.from + shift, at.to + shift}
+	}
+	return out
 }
 
 // runOf finds lines in a text, and says how often they stand there.

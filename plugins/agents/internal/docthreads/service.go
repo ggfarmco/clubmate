@@ -53,7 +53,7 @@ type Service struct {
 	// numbers are the same numbers by document. pressed are the requests whose button a person pressed a moment ago.
 	numbers map[string]*atomic.Uint64
 	pressed map[string]bool
-	// docs lets one request of a document move at a time, and looks joins the looks at one session.
+	// docs lets one request of a document move at a time. looks joins the looks at one session, and those of one person at one document.
 	docs, looks coalesce.Keyed
 
 	// authorMu lets one change of an author run at a time, with its write. No screen waits for it.
@@ -69,6 +69,8 @@ type space struct {
 	kept    kept
 	// where is what the session of each request said last.
 	where map[string]Where
+	// read has the files in which the passages were looked up last, by person and document.
+	read map[string]readMarks
 }
 
 // live is a thread in memory.
@@ -85,6 +87,8 @@ type live struct {
 	html     map[string]string
 	// sides are the texts of an edit that is over.
 	sides map[string]sides
+	// seated is where its passage stands.
+	seated seated
 	// run is the try whose words are on the screen, last is the newest one. It can still wait for its copy.
 	run, last *run
 }
@@ -119,7 +123,7 @@ func (s *Service) open(ctx context.Context, workspace string) error {
 	s.mu.Lock()
 	sp := s.spaces[workspace]
 	if sp == nil {
-		sp = &space{ready: make(chan struct{}), where: map[string]Where{}}
+		sp = &space{ready: make(chan struct{}), where: map[string]Where{}, read: map[string]readMarks{}}
 		s.spaces[workspace] = sp
 		go s.fill(s.ports.After(ctx), workspace, sp)
 	}
@@ -221,7 +225,7 @@ func (q Question) check() error {
 	if !idPattern.MatchString(q.Thread) || !idPattern.MatchString(q.Message) {
 		return errors.New("thread and message must be ids of up to 64 letters, digits, - and _")
 	}
-	if q.Thread == reviewedDir {
+	if q.Thread == reviewedDir || q.Thread == heldDir {
 		return errors.New("this thread id is taken")
 	}
 	if q.Edit != "" && !editPattern.MatchString(q.Edit) {
@@ -390,16 +394,20 @@ func (s *Service) receive(ctx context.Context, l *live, t *Thread, q Question) (
 	return now.Path, nil
 }
 
-// keptText is an older version that the page still shows, from a thread of this person on the document. Without it the place of a new passage is
+// keptText is an older version that the page still shows: the copy for an open field, or the one of a thread of this person on the document. Without it the place of a new passage is
 // only its words, and a word that stands twice has no place.
 func (s *Service) keptText(own Thread, q Question) (string, bool) {
 	from := []Thread{own}
 	for _, l := range s.ofDocument(own.Workspace, q.By, q.Path) {
 		from = append(from, s.snapshot(l))
 	}
+	files := []string{s.heldFile(own.Workspace, q.By, q.Shown)}
 	for i := range from {
-		if text, err := s.readFile(&from[i], versionFile(q.Shown)); err == nil {
-			return text, true
+		files = append(files, s.versionPath(&from[i], q.Shown))
+	}
+	for _, file := range files {
+		if text, err := os.ReadFile(file); err == nil {
+			return string(text), true
 		} else if !errors.Is(err, os.ErrNotExist) {
 			s.ports.Log("read a version of a document", err)
 		}

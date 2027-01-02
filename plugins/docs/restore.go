@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"time"
 
 	"clubmate/pkg/docext"
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/docsapi"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 const restoreLimit = 5 * time.Second
@@ -35,7 +37,11 @@ func (d *docs) restore(ctx context.Context, workspaceID string, args docsapi.Res
 	if err != nil {
 		return docsapi.RestoreReply{}, err
 	}
-	return overwrite(ctx, args, func(path string) bool { return scope(path) && d.reviewed(ctx, ws, path) })
+	reply, err := overwrite(ctx, args, func(path string) bool { return scope(path) && d.reviewed(ctx, ws, path) })
+	if reply.Restored {
+		d.restored(d.h.Own("show a document that went back"), ws.ID, gitrepo.Canonical(filepath.Clean(args.Path)), []byte(args.Text))
+	}
+	return reply, err
 }
 
 // overwrite writes a text only over the version that the caller knows. Another process can still write between the last look and the rename:

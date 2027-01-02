@@ -83,7 +83,7 @@ func (s *Service) dropStray(workspace string, threads map[string]*live) {
 		return
 	}
 	for _, e := range entries {
-		if threads[e.Name()] == nil && e.Name() != reviewedDir {
+		if threads[e.Name()] == nil && e.Name() != reviewedDir && e.Name() != heldDir {
 			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
 				s.ports.Log("remove the folder of a document thread", err)
 			}
@@ -115,14 +115,7 @@ func (s *Service) ForgetWorkspace(ctx context.Context, workspace string) {
 		}
 	}
 	s.sweep(ctx, workspace)
-	for _, prefix := range []string{batchPrefix, reviewedPrefix} {
-		if err := s.ports.Store.StorageDeletePrefix(ctx, prefix+workspace+"/"); err != nil {
-			s.ports.Log("forget the notes of a deleted workspace", err)
-		}
-	}
-	if err := os.RemoveAll(filepath.Join(s.ports.Dir, workspace, reviewedDir)); err != nil {
-		s.ports.Log("remove the read marks of a deleted workspace", err)
-	}
+	s.forgetKept(ctx, workspace)
 	if err := s.ports.Spend.Forget(ctx, workspace); err != nil {
 		s.ports.Log("forget the spend of a deleted workspace", err)
 	}
@@ -130,6 +123,20 @@ func (s *Service) ForgetWorkspace(ctx context.Context, workspace string) {
 	defer s.authorMu.Unlock()
 	if err := s.ports.Store.StorageDeletePrefix(ctx, authorPrefix+workspace+"/"); err != nil {
 		s.ports.Log("forget the authors of a deleted workspace", err)
+	}
+}
+
+// forgetKept deletes what a workspace keeps beside its threads: the notes that were sent, what a person read, and the versions under open fields.
+func (s *Service) forgetKept(ctx context.Context, workspace string) {
+	for _, prefix := range []string{batchPrefix, reviewedPrefix} {
+		if err := s.ports.Store.StorageDeletePrefix(ctx, prefix+workspace+"/"); err != nil {
+			s.ports.Log("forget the notes of a deleted workspace", err)
+		}
+	}
+	for _, dir := range []string{reviewedDir, heldDir} {
+		if err := os.RemoveAll(filepath.Join(s.ports.Dir, workspace, dir)); err != nil {
+			s.ports.Log("remove the "+dir+" files of a deleted workspace", err)
+		}
 	}
 }
 

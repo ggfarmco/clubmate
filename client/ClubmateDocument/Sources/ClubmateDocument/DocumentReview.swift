@@ -60,6 +60,9 @@ public final class DocumentReview {
     /// The version in which the passage of a thread was found.
     public func original(thread: String, html: String, sum: String) { run("original(thread, html, sum)", ["thread": thread, "html": html, "sum": sum]) }
 
+    /// The computer answered Undo change. `sum` is the version with the old text, or nil when the file did not change.
+    public func undone(edit: String, sum: String?) { run("undone(edit, sum)", ["edit": edit, "sum": sum ?? ""]) }
+
     /// The frames show this question, so the page does not draw it any more.
     public func settled(message: String) { run("settled(message)", ["message": message]) }
 
