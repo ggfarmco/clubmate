@@ -22,7 +22,10 @@ session. If another gate replaces the request, the old link cannot approve it.
 On iPhone and iPad, Inbox shows “Answered” for the request accepted from
 this device and “Answered elsewhere” on the other device. The result follows
 the request within the session, including when the row leaves before the
-reply arrives. A refused answer does not claim the row.
+reply arrives. It is the same for an answer on the page of the request and on Needs
+you. Later, Discuss and a refused answer do not claim the row.
+
+On the iPad the list fades under the tab bar, with no edge and no ground behind it.
 
 An execute request shows “Run make first?” once. A tool title can include the verb. A literal command keeps its first word.
 

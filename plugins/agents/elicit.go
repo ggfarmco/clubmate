@@ -281,6 +281,9 @@ func (s *session) respondLocked(id string, resp harness.Answer) error {
 	delete(s.perms, id)
 	delete(s.prefills, id)
 	s.entries[i].replied = true
+	if answerEndsWait(s.busyLocked(), s.rec.Held != nil, s.ending != nil) {
+		s.settleLocked()
+	}
 	perm.elicit <- out
 	return nil
 }

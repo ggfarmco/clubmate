@@ -214,9 +214,10 @@ final class DecisionLaunch: LaunchStage {
 
     private func moved(_ look: Look) {
         if let place = passing {
-            if look.path.last?.destination != .decide {
+            let flow = look.path.last { Self.isFlow($0.destination) && ($0.workspace ?? look.place) == place }
+            if flow == nil {
                 passing = nil
-            } else if look.free, !look.waiting.contains(where: { $0.place == place && $0.row?.ownPage != true }) {
+            } else if look.free, look.path.last == flow, flow?.destination.place.params["item"] == nil, !look.waiting.contains(where: { $0.place == place && $0.row?.ownPage != true }) {
                 passing = nil
                 return next(in: place)
             }
@@ -251,6 +252,12 @@ final class DecisionLaunch: LaunchStage {
         } else if let item = decided, look.path.last?.destination.isSamePage(as: item.destination) != true {
             decided = nil
         }
+    }
+
+    /// The decisions of a workspace one by one, also with a form or with requests put off. A page over them keeps them.
+    private static func isFlow(_ destination: Destination) -> Bool {
+        let place = destination.place
+        return place.route == ScreenRoute.decide && place.params["session"] == nil && place.params["card"] == nil
     }
 
     private static func movesOn(_ path: [StackEntry], from item: NeedsYouItem, since: Date?) -> Bool {

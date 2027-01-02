@@ -213,9 +213,6 @@ final class AppNavigation {
 
     var path: [StackEntry] { path(listTab) }
 
-    /// The workspace of the page on the screen: an entry of the Inbox can be from another one.
-    var shownWorkspace: WorkspaceKey? { path.last?.workspace ?? workspaceKey }
-
     func tabs(_ model: CompanionModel) -> [CompanionTab] {
         if let known = knownTabs.tabs(for: workspaceKey, live: liveTabs(model)?.tabs) { return known }
         let partial = CompanionPlugins.tabs(computer.flatMap { model.connection($0) }, sections: [])
@@ -318,7 +315,7 @@ final class AppNavigation {
     func replaceTop(_ destination: Destination, in workspace: WorkspaceKey? = nil) {
         adoptListTab()
         guard !path.isEmpty else { return push(destination, in: workspace) }
-        if path.last?.destination != destination { stacks.replaceTop(destination, in: workspace) }
+        if !isPage(path.last, destination, in: workspace) { stacks.replaceTop(destination, in: workspace) }
         asksUnfold(nil)
     }
 
@@ -587,7 +584,7 @@ final class AppNavigation {
         case .section:
             push(destination, from: origin(), in: key)
         default:
-            guard !isTop(destination) else { return }
+            guard !isPage(path.last, destination, in: key) else { return }
             push(destination, from: origin(), in: key)
         }
     }
@@ -771,6 +768,11 @@ final class AppNavigation {
 
     func isTop(_ destination: Destination) -> Bool {
         path.last?.destination == destination
+    }
+
+    /// The decisions of each workspace have the same destination, so a page is the same only in its workspace. No key is the shown workspace.
+    func isPage(_ entry: StackEntry?, _ destination: Destination, in key: WorkspaceKey?) -> Bool {
+        entry?.destination == destination && (entry?.workspace ?? workspaceKey) == (key ?? workspaceKey)
     }
 
     static func destination(_ detail: String, tab: CompanionTab) -> Destination {

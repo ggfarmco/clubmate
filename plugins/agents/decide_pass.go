@@ -97,6 +97,10 @@ type flowOutcome struct {
 	Done  string `json:"done,omitempty"`
 	Later bool   `json:"later,omitempty"`
 	Stay  bool   `json:"stay,omitempty"`
+	// Answered names the row of the Inbox that this press answered, as agentsapi.Answered does.
+	Answered any `json:"answered,omitempty"`
+
+	open bool // the message waits in the queue, so the question still stands
 }
 
 func callText(err error) string {
@@ -339,15 +343,31 @@ func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Res
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	reply, err := q.a.flowAct(ctx, id, ev, p, st)
-	to.answered(p, reply)
+	to.answered(p, ev.Params, reply)
 	return sdui.Result{Nav: to.nav, Value: reply}, err
 }
 
-// answered closes the page of one card after its answer.
-func (to *navTo) answered(p asking.Pass, reply any) {
-	if out, ok := reply.(flowOutcome); ok && p.Card != "" && !out.Stay && to.nav == nil {
-		to.nav = &sdui.Nav{Pop: true}
+// answered closes the page of one card after its answer. A page of all requests that an open form had tied to one of them goes on to the next.
+func (to *navTo) answered(p asking.Pass, params sdui.Params, reply any) {
+	out, ok := reply.(flowOutcome)
+	if !ok || out.Stay || to.nav != nil {
+		return
 	}
+	switch {
+	case p.Card != "":
+		to.nav = &sdui.Nav{Pop: true}
+	case params[paramItem] != "" && params[paramSession] == "":
+		to.nav = &sdui.Nav{Replace: &sdui.NavTarget{Route: routeDecide, Params: flowParams(params["client"], params["later"])}}
+	}
+}
+
+// flowParams is the address of the page of all requests, with no request and no form. later holds the requests put off.
+func flowParams(client, later string) sdui.Params {
+	params := sdui.Params{"client": client}
+	if later != "" {
+		params["later"] = later
+	}
+	return params
 }
 
 func (q questionRoutes) move(ev pluginsdk.UIEvent, l flowLists, st flowStep, p asking.Pass) (*sdui.Nav, error) {
@@ -358,18 +378,15 @@ func (q questionRoutes) move(ev pluginsdk.UIEvent, l flowLists, st flowStep, p a
 	params[paramItem] = st.Key
 	switch ev.Action {
 	case actFlowLater, actFlowNext, actFlowAgain:
-		params = sdui.Params{"client": params["client"]}
+		var later []string
 		if ev.Action != actFlowAgain {
-			var later []string
 			for _, step := range l.steps {
 				if slices.Contains(l.later, step.Key) || ev.Action == actFlowLater && step.Key == st.Key {
 					later = append(later, step.deferredID())
 				}
 			}
-			if len(later) > 0 {
-				params["later"] = strings.Join(later, ",")
-			}
 		}
+		params = flowParams(params["client"], strings.Join(later, ","))
 	case actFlowForm:
 		params["form"], _ = strings.CutPrefix(ev.NodeID, flowNode(st.Key)+flowFormNode)
 		if ev.NodeID == flowNode(st.Key)+flowPageNode {

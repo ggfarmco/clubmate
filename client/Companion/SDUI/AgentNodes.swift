@@ -782,9 +782,15 @@ struct PermissionCardNode: View {
         return CardCommand(command)
     }
 
-    /// A phone on its side has height for one row only, and an iPad on its side has no more over the keyboard.
+    /// The height of the title and the whole command, when the card shows all of it and it has to be read before an answer.
+    private var whole: CGFloat? {
+        guard let cut, cut.hidden == nil, outcome == nil, codeHeight > 0 else { return nil }
+        return titleHeight + Self.spacing + codeHeight
+    }
+
+    /// A phone on its side has height for one row only. An iPad takes one row when two would hide a part of the command.
     private var oneRow: Bool {
-        height == .compact || PadLayout.on(size) && room?.fits(foot: tallFoot, around: Self.around + DockRoom.gap) == false
+        height == .compact || PadLayout.on(size) && room?.fits(foot: tallFoot, around: Self.around + DockRoom.gap, text: whole) == false
     }
 
     var body: some View {
@@ -793,7 +799,7 @@ struct PermissionCardNode: View {
         let menu = options.filter(\.menu)
         DockCard {
             PinnedAnswers(around: Self.around, start: cut == nil ? nil : titleHeight + Self.spacing + lineHeight,
-                          whole: cut == nil || cut?.hidden != nil || outcome != nil || codeHeight == 0 ? nil : titleHeight + Self.spacing + codeHeight) {
+                          whole: whole) {
                 VStack(alignment: .leading, spacing: Self.spacing) {
                     HStack(spacing: 12) {
                         DockBadge(symbol: "hand.raised.fill")

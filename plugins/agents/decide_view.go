@@ -1195,6 +1195,8 @@ func (v *flowView) elsewhereOnly() {
 		v.head.Icon, text = entryIcon(st.Entry), cardWords(st.Entry.Text)
 		if v.opens == flowJoin {
 			v.head.Heading, v.head.Crumb = v.head.Crumb, ""
+		} else if st.Entry.Closing && st.Entry.Question != "" {
+			v.head.Heading = st.Entry.Question
 		} else if short := shortOr(text, ""); short != "" {
 			v.head.Heading, text = upperFirst(short), ""
 		}

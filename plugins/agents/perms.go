@@ -133,6 +133,9 @@ func (s *session) answer(ctx context.Context, id, option, device string) error {
 	}
 	delete(s.perms, id)
 	s.permAskedLocked()
+	if answerEndsWait(s.busyLocked(), s.rec.Held != nil, s.ending != nil) {
+		s.settleLocked()
+	}
 	perm.reply <- harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: option}
 	return nil
 }

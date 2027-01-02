@@ -11,6 +11,9 @@ The Mac page and phone panel share the decision view.
 | Factory | Show the card, waits, documents, changes and discussion. Approve, ask, send back to a step with a note, discuss or open review. A failed read can be retried. |
 | Review row of a gate or a landing | Mac: "Review changes" or "Open ‹editor›" with the size, key R. No row when no review tool is chosen. iPhone, iPad: no row; a gate says "Changes · ‹size›" in muted text under the documents, nothing while the size is read or unknown, and the hint of a landing does not speak of Review. |
 | Answered elsewhere | Show the result when known. Next moves past it. A failed send keeps input and shows the reason. |
+| An agent suggests closing a card | Heading "Close this card?", the reason as normal text under it, Open card. Close and Keep and restart are on the card. |
+| A card, a run, a gate, a document or another workspace, opened from here on the iPhone and the iPad | The page opens over this one; Back returns to it. |
+| Keys on the iPad | The same keys as on the Mac. The buttons do not show them; the answers show ⌥1 to ⌥9 only with a hardware keyboard. |
 | Another person | Only the questions of the sessions: no cards, runs and new gates that wait for the owner, no other workspaces. |
 | End | Show deferred requests, other workspaces and open items. Again revisits deferred requests. Open items uses the question controls. |
 

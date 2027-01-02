@@ -715,7 +715,7 @@ struct ScreenPage: View {
         switch move {
         case .push(let destination):
             if behaves.copies, case .screen(ref.route, let params) = destination, params["path"] == ref.params["path"] { return seat.open(ScreenRef(workspace: ref.workspace, route: ref.route, params: params)) }
-            guard !navigation.isTop(destination) else { return }
+            guard !navigation.isPage(navigation.path.last, destination, in: workspace) else { return }
             if listColumn, let ownerTab { return navigation.setDetail([StackEntry(destination, workspace: workspace)], tab: ownerTab) }
             if isRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
             navigation.push(destination, from: destination.tab == ownerTab ? nil : navigation.origin(), in: workspace)
@@ -728,7 +728,7 @@ struct ScreenPage: View {
                 navigation.push(destination, in: workspace)
                 return
             }
-            guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination, in: workspace) }
+            guard navigation.isPage(navigation.path.dropLast().last, destination, in: workspace) else { return navigation.replaceTop(destination, in: workspace) }
             navigation.pop()
         case .start(let session, let action):
             let destination = Destination.session(session), key = screens.key
@@ -736,16 +736,16 @@ struct ScreenPage: View {
             seat.move = nil
             if isSheet { dismiss() }
             host.start(session, by: action) { [navigation] in
-                if navigation.shownWorkspace == key, navigation.isTop(destination) { navigation.pop() }
+                if navigation.isPage(navigation.path.last, destination, in: key) { navigation.pop() }
             }
             // In a stack the session takes the place of the form in one change: a dismiss beside it empties the whole path.
-            if !isSheet, navigation.isTop(Destination(ref)) { navigation.replaceTop(destination, in: key) } else { navigation.follow(destination, in: key) }
+            if !isSheet, navigation.isPage(navigation.path.last, Destination(ref), in: workspace) { navigation.replaceTop(destination, in: key) } else { navigation.follow(destination, in: key) }
         case .follow(let destination, let key, _):
             if isSheet { dismiss() }
             navigation.follow(destination, in: key)
         case .pop where isSheet: dismiss()
         case .pop:
-            if navigation.path.last?.destination == Destination(ref) { navigation.pop() }
+            if navigation.isPage(navigation.path.last, Destination(ref), in: workspace) { navigation.pop() }
         }
     }
 }

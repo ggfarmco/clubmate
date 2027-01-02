@@ -66,9 +66,7 @@ type flowReply struct {
 type flowOpens struct {
 	Workspace string `json:"workspace,omitempty"`
 	Page      string `json:"page,omitempty"`
-	Card      string `json:"card,omitempty"`
 	Settings  string `json:"settings,omitempty"`
-	Doc       string `json:"doc,omitempty"`
 }
 
 func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEvent, p asking.Pass, st flowStep) (any, error) {
@@ -108,18 +106,15 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		if st.Kind != flowQuestion && st.Entry != nil {
 			d, _, _ = a.readDecision(id.Workspace, st)
 		}
-		return openFlowDoc(ctx, a.host, fe, asked, d.Docs)
+		return nil, openFlowDoc(ctx, a.host, a.openReport, fe, asked, d.Docs)
 	case actFlowCard:
 		if st.Entry == nil {
 			return nil, asking.ErrStale
 		}
 		d, _, _ := a.readDecision(id.Workspace, st)
 		card, err := flowWaitCard(fe.part, d.Waits)
-		switch {
-		case err != nil:
+		if err != nil {
 			return nil, err
-		case id.Client == flowPhone:
-			return flowReply{Open: flowOpens{Card: card}}, nil
 		}
 		goesTo(ctx, cmdid.FactoryCard, sdui.Params{"card": card})
 		return nil, nil
@@ -213,6 +208,8 @@ func (a *app) flowApply(ctx context.Context, ev flowEvent, s *session, plan flow
 			return flowOutcome{}, err
 		}
 		s.userSpoke()
+		// A message that only stands in the queue leaves the question open.
+		plan.Out.open = s.snapshot().askedID() == st.Request
 	case plan.Run != nil:
 		raw, err := json.Marshal(plan.Run.Args)
 		if err != nil {
@@ -247,10 +244,13 @@ func flowClaimed(ctx context.Context, flows *asking.Flows, ev flowEvent, answer 
 	if err != nil {
 		return nil, err
 	}
-	if reply == nil {
-		return out, nil
+	if reply != nil {
+		return reply, nil
 	}
-	return reply, nil
+	if !out.Stay && !out.Later && !out.open {
+		out.Answered = agentsapi.Answered(ev.step.needsKey(), "")["answered"]
+	}
+	return out, nil
 }
 
 func flowElsewhere(err error) bool {
@@ -350,15 +350,12 @@ func (a *app) flowDoc(ctx context.Context, ev flowEvent) (any, error) {
 	return nil, nil
 }
 
-func openFlowDoc(ctx context.Context, h *pluginsdk.Host, ev flowEvent, asked []sdui.DocCard, decided []agentsapi.DecisionDoc) (any, error) {
+func openFlowDoc(ctx context.Context, h *pluginsdk.Host, report func(ctx context.Context, workspace, path, anchor string) bool, ev flowEvent, asked []sdui.DocCard, decided []agentsapi.DecisionDoc) error {
 	path, err := flowDocPath(ev, asked, decided)
-	if err != nil {
-		return nil, err
+	if err != nil || ev.id.Client == flowPhone && report(ctx, ev.id.Workspace, path, "") {
+		return err
 	}
-	if ev.id.Client == flowPhone {
-		return flowReply{Open: flowOpens{Doc: path}}, nil
-	}
-	return nil, h.RunCommand(ctx, docsOpenCmd, ev.id.Workspace, docsOpenArgs{Path: path, Session: ev.step.Session}, nil)
+	return h.RunCommand(ctx, docsOpenCmd, ev.id.Workspace, docsOpenArgs{Path: path, Session: ev.step.Session}, nil)
 }
 
 func (a *app) flowReveal(ctx context.Context, ev flowEvent, p asking.Pass) (any, error) {

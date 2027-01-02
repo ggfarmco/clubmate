@@ -24,8 +24,8 @@ struct DockRoom: Equatable {
         return min(free - foot - around, max(wish - foot - around, least))
     }
 
-    /// If this foot leaves a line of text and the other rows in view.
-    func fits(foot: CGFloat, around: CGFloat) -> Bool { most - foot - around >= Self.floor }
+    /// If this foot leaves a line of text and the other rows in view. `text` is the part that must be read before an answer.
+    func fits(foot: CGFloat, around: CGFloat, text: CGFloat?) -> Bool { most - foot - around >= max(Self.floor, text ?? 0) }
 }
 
 extension EnvironmentValues {

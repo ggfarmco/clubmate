@@ -39,6 +39,7 @@ const (
 type flowStep struct {
 	Answered bool
 	Key      string
+	RowKey   string // the key of the row that shows this request, when that is the row of a card
 	Kind     string
 	Session  string
 	Request  string
@@ -50,13 +51,13 @@ type flowStep struct {
 }
 
 func flowSteps(infos []sessionInfo, current string) []flowStep {
-	entries, talks := map[string]*needEntry{}, map[string]bool{}
+	cards, talks := map[string]sessionInfo{}, map[string]bool{}
 	for _, info := range infos {
 		if talk := info.talkSession(); talk != "" {
 			talks[talk] = true
 		}
 		if info.waits() && info.Kind == kindCard && info.askedBy != "" {
-			entries[info.askedBy] = info.entry
+			cards[info.askedBy] = info
 		}
 	}
 	rows := slices.DeleteFunc(slices.Clone(infos), func(info sessionInfo) bool { return !info.waits() || talks[info.ID] })
@@ -70,7 +71,7 @@ func flowSteps(infos []sessionInfo, current string) []flowStep {
 			continue
 		}
 		for _, st := range sessionSteps(info, current) {
-			if !onlyOnCard(st, entries[info.ID]) {
+			if !onlyOnCard(st, cards[info.ID].entry) {
 				asked[info.ID], asked[st.Key] = true, true
 			}
 		}
@@ -87,15 +88,36 @@ func flowSteps(infos []sessionInfo, current string) []flowStep {
 			out = append(out, flowStep{Key: flowTrustLead + info.ID, Kind: flowTrust, Request: info.ID, Since: needSince(info), Row: info})
 		default:
 			for _, st := range sessionSteps(info, current) {
-				if onlyOnCard(st, entries[info.ID]) {
+				if onlyOnCard(st, cards[info.ID].entry) {
 					continue
 				}
-				st.Entry = entries[info.ID]
-				out = append(out, st)
+				out = append(out, st.askedBy(cards[info.ID]))
 			}
 		}
 	}
 	return out
+}
+
+// askedBy adds the card that asks through this session.
+func (st flowStep) askedBy(card sessionInfo) flowStep {
+	st.Entry = card.entry
+	if e := st.Entry; e != nil && (e.Request == "" || e.Request == st.Request) {
+		st.RowKey = waitingKey(card)
+	}
+	return st
+}
+
+// needsKey is the needsKey of the row in the Inbox that this step answers.
+func (st flowStep) needsKey() string { return cmp.Or(st.RowKey, st.Key) }
+
+// rowKeyOf is the key of the card's row that shows a request of this session. A row of the session itself has the key that a client knows.
+func rowKeyOf(infos []sessionInfo, session, request string) string {
+	for _, st := range flowSteps(infos, "") {
+		if st.Session == session && st.Request == request {
+			return st.RowKey
+		}
+	}
+	return ""
 }
 
 func onlyOnCard(st flowStep, e *needEntry) bool {

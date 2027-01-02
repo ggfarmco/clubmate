@@ -4,7 +4,7 @@ Source: plugins/agents/graphs/{view,nodeview,stepview,trustview}.go, Companion/P
 
 | Today | Place |
 |---|---|
-| "How graphs work", then the group Graphs with its count, then the group Runs with its count; no group Runs with no runs. One scroll for all | iPhone, iPad. The Mac keeps two trees with a divider between them |
+| "How graphs work", then the group Graphs with its count, then the group Runs with its count; no group Runs with no runs. One scroll for all | Mac, iPhone, iPad. On the Mac it is one list: ↑ and ↓ go through both groups, ↩ opens the row |
 | Inspect a node or move on iPhone or iPad | The title follows the graph or run while details are open and after closing them |
 | Definitions, broken files, trust warnings, help and grouped runs with status | Mac: workspace settings. iPhone and iPad: More › Graphs, on the iPad with the picked graph beside the list. A run opens also from Agents |
 | Description, path, diagram, node details and close, review trust, confirm or cancel | Definition. Invalid file shows the error. A changed file needs review again |

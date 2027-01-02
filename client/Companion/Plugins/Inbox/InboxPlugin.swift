@@ -149,6 +149,8 @@ struct InboxListView: View {
             }
         }
         .columnList()
+        // A pushed list gets no style from the tab: the system then draws a hard edge behind the tab bar.
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .overlay {
             if all.isEmpty && model.inbox.items.isEmpty && away.isEmpty && trail.last == nil {
                 ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your computers land here while the app is open."))

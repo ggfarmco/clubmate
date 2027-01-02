@@ -451,6 +451,7 @@ func reviewRefused(ev flowEvent) error {
 	return nil
 }
 
+// flowTarget gives the place of a request. `phone` counts only for what a phone opens in another way, or not at all.
 func flowTarget(st flowStep, shown asking.Shown, phone bool) (flowOpening, error) {
 	if st.Key == "" {
 		st.Session = shown.Session
@@ -458,31 +459,23 @@ func flowTarget(st flowStep, shown asking.Shown, phone bool) (flowOpening, error
 			st.Entry = &needEntry{ID: shown.Card}
 		}
 	}
-	page := ""
 	switch {
 	case st.Entry != nil && st.Entry.Settings != "" && phone:
 		return flowOpening{}, errFlowMac
 	case st.Entry != nil && st.Entry.Settings != "":
 		return flowOpening{Reply: flowReply{Open: flowOpens{Settings: st.Entry.Settings}}}, nil
-	case st.opensCard() && phone:
-		return flowOpening{Reply: flowReply{Open: flowOpens{Card: st.Entry.ID}}}, nil
 	case st.opensCard():
 		return flowOpening{Card: st.Entry.ID}, nil
 	case st.Kind == flowRun:
-		page = runPrefix + st.Need.Run
+		return flowOpening{Page: runPrefix + st.Need.Run}, nil
 	case st.Kind == flowTrust:
-		page = gatePrefix + st.Request
+		return flowOpening{Page: gatePrefix + st.Request}, nil
 	case st.Session == "":
 		return flowOpening{}, asking.ErrStale
 	case phone:
 		return flowOpening{Reply: agentcall.Open(st.Session, 0)}, nil
-	default:
-		return flowOpening{Session: st.Session}, nil
 	}
-	if phone {
-		return flowOpening{Reply: flowReply{Open: flowOpens{Page: page}}}, nil
-	}
-	return flowOpening{Page: page}, nil
+	return flowOpening{Session: st.Session}, nil
 }
 
 func (st flowStep) opensCard() bool {
@@ -569,3 +562,7 @@ func knownTime(at time.Time) *time.Time {
 	}
 	return &at
 }
+
+// answerEndsWait says if an answer ends the wait of its session at once: a list that is read between the two would show a
+// wait with no question. A turn that ends after the answer keeps its wait until the harness closes the request.
+func answerEndsWait(busy, held, ending bool) bool { return busy || !held && !ending }

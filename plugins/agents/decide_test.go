@@ -250,14 +250,16 @@ func TestACardOfNeedsYouIsAnsweredOverTheList(t *testing.T) {
 	list.Wait(t, shows(asks))
 	var spaces map[string]struct {
 		Waiting []struct {
-			ID     string
-			Answer *contract.NotificationOpen
+			ID       string
+			NeedsKey string
+			Answer   *contract.NotificationOpen
 		}
 	}
 	require.NoError(t, f.run(t, ws, "agents.activity", map[string]any{}, &spaces))
-	answers := map[string]string{}
+	answers, key := map[string]string{}, ""
 	for _, row := range spaces[ws].Waiting {
 		if row.Answer != nil {
+			key = row.NeedsKey
 			answers[row.ID] = row.Answer.Page
 		}
 	}
@@ -279,6 +281,8 @@ func TestACardOfNeedsYouIsAnsweredOverTheList(t *testing.T) {
 	require.True(t, got.OK, got.Message)
 	require.NotNil(t, got.Nav)
 	require.True(t, got.Nav.Pop)
+	require.NotEmpty(t, key)
+	require.Contains(t, string(got.Current), `"answered":{"key":"`+key+`"`)
 	f.waitStatus(t, ws, sid, "done")
 	require.Len(t, f.calls(t, "elicitation_response"), 1)
 }
@@ -293,6 +297,7 @@ func TestLaterChangesOnlyTheCallingDecisionRoute(t *testing.T) {
 	require.True(t, later.OK, later.Message)
 	require.NotNil(t, later.Nav)
 	require.NotNil(t, later.Nav.Replace)
+	require.NotContains(t, string(later.Current), "answered")
 	deferred, err := f.h.ScreenClient(t).Open(t.Context(), ws, "agents.decide", later.Nav.Replace.Params)
 	require.NoError(t, err)
 	require.Contains(t, string(deferred.Tree()), "You put off")

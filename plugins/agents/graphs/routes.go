@@ -29,7 +29,7 @@ func (e *Engine) Routes(h *pluginsdk.Host, list, page string, root func(string) 
 	h.Route(page, screen)
 	for _, name := range []string{actStop, actRemove} {
 		h.On(list, name, func(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
-			if e.NodeID != historyID && e.NodeID != historyID+onTouch || e.Item == "" {
+			if e.NodeID != listID && e.NodeID != historyID+onTouch || e.Item == "" {
 				return sdui.Result{}, pluginsdk.ErrGone
 			}
 			e.Params = sdui.Params{"run": e.Item}
@@ -98,17 +98,14 @@ func (p routes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Scr
 		untrusted, sessions := a.untrustedGraphs(ctx, ws, dirs, files), a.sessionMap(ctx, ws)
 		openGraph := map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"graph": sdui.X("item.id")}, sdui.X("item.label"))}
 		openRun := map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"run": sdui.X("item.id")}, sdui.X("item.label"))}
-		tree := sidebarView(files, untrusted, nil, "", nil, nil)
-		tree.On = openGraph
+		// One tree for the pointer: two would share the height, and the keys reach only one of them.
+		tree := sidebarView(files, untrusted, runs, sessions)
+		isRun := "contains(item.id, '" + runIDPrefix + "_') && !contains(item.id, '" + graphPrefix + "')"
+		tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(p.page, map[string]any{"graph": sdui.X(isRun + " ? '' : item.id"), "run": sdui.X(isRun + " ? item.id : ''")}, sdui.X("item.label"))}
 		touchFiles, touchRuns := touchLists(files, untrusted, runs, sessions)
 		touchFiles.On, touchRuns.On = openGraph, openRun
 		touch := sdui.VStack(touchFiles)
 		if len(runs) > 0 {
-			history := sidebarView(nil, nil, runs, "", sessions, map[string]bool{groupRuns: true})
-			history.ID = historyID
-			history.Props["items"] = history.Props["items"].([]sdui.TreeItem)[1:]
-			history.On = openRun
-			tree = sdui.VStack(tree, history)
 			touch = sdui.VStack(touchFiles, touchRuns)
 		}
 		return sdui.Screen{Tree: sdui.VStack(automation.ForInput(tree, "pointer"), automation.ForInput(sdui.Scroll(touch), "touch"))}, nil

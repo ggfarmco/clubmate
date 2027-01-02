@@ -40,11 +40,6 @@ struct ButtonNode: View {
 
     private var partial: String? { node.string("action") == nil ? form?.sendLabel : nil }
 
-    private var key: String? {
-        guard !quiet, desk != nil, PadLayout.on(sizeClass) else { return nil }
-        return (node.string("shortcut") ?? node.string("hint")).map { (KeyCombo($0)?.label ?? $0).textGlyphs }
-    }
-
     private var sending: Bool { node.id != nil && desk?.sending == node.id }
 
     private var submitting: Bool { node.string("action") == nil && form?.id != nil && form?.id == sends?.node }
@@ -91,7 +86,7 @@ struct ButtonNode: View {
             } else if flush, node.string("variant") == "ghost", node.bool("iconOnly") != true {
                 FlushButtonLabel(label: label, icon: node.string("icon"))
             } else {
-                SDUIButtonLabel(label: label, icon: iconed ? node.string("icon") : nil, variant: off ? "off" : plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key, detail: desk == nil ? nil : node.string("detail"))
+                SDUIButtonLabel(label: label, icon: iconed ? node.string("icon") : nil, variant: off ? "off" : plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, detail: desk == nil ? nil : node.string("detail"))
             }
         }
         .onChange(of: desk?.pressed) { _, press in
@@ -151,7 +146,6 @@ struct SDUIButtonLabel: View {
     let iconOnly: Bool
     let loading: String?
     var fill = false
-    var key: String?
     var detail: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -210,11 +204,6 @@ struct SDUIButtonLabel: View {
                         .minimumScaleFactor(compact ? 0.9 : 1)
                 }
                 if leaves { Image(systemName: Self.leaving).font(.subheadline) }
-                if let key {
-                    Text(key)
-                        .font(.footnote)
-                        .opacity(0.7)
-                }
             }
             .font(variant == "primary" ? .headline : .body.weight(.medium))
             .foregroundStyle(foreground)

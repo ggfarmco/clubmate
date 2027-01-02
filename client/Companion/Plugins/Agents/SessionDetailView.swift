@@ -67,7 +67,12 @@ struct ChatBody: View {
 
     private var needsBarSpace: Bool {
         let largeStatus = typeSize.isAccessibilitySize && seat.screens.computer.status.state != .online
-        return height == .compact && navigation.typing && (!queue.isEmpty || largeStatus)
+        return height == .compact && navigation.typing && (!queue.isEmpty || lettersWait || largeStatus)
+    }
+
+    /// The messages of other agents take the place of the chat as the own queue does.
+    private var lettersWait: Bool {
+        dockedQuestion == nil && tree.children.contains { $0.type == "waiting" && !$0.children.isEmpty }
     }
 
     private var voiceHere: Bool {
@@ -241,6 +246,9 @@ struct ChatBody: View {
                             PaneBar(label: "Transcript has keyboard focus", id: "transcript.focus")
                         }
                     }
+                    .overlay(alignment: .top) {
+                        if PadLayout.on(size) { Self.padShade }
+                    }
                     // The chat goes on under the rows of the header to the top of the screen, and the system blurs it there.
                     .safeAreaBar(edge: .top, spacing: 0) { head(children.prefix(index)) }
                     // The chat goes on under the field to the end of the screen.
@@ -296,16 +304,29 @@ struct ChatBody: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
         // The title and the rows stand on the text of the chat.
-        // On the iPad the title stands over the start of the lines, so the chat is dim from the end of the title up.
-        .background { PadLayout.on(size) ? Self.shade(.top, dim: 0.94, at: 0.2) : Self.shade(.top) }
+        .background {
+            if !PadLayout.on(size) { Self.shade(.top) }
+        }
     }
 
     /// The chat grows dim under a bar, to the end of the screen.
-    private static func shade(_ edge: VerticalEdge, dim: Double = 0.8, at place: Double = 0.5) -> some View {
-        LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(dim), location: place)],
+    private static func shade(_ edge: VerticalEdge) -> some View {
+        LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(0.8), location: 0.5)],
                        startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom)
             .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
             .allowsHitTesting(false)
+    }
+
+    /// On the iPad the title stands over the start of the lines: no text shows behind it, and the chat fades under it.
+    /// It belongs to the chat and not to the rows of the header, which are often none there: a bar with no rows draws nothing.
+    private static var padShade: some View {
+        LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+            .frame(height: headFade)
+            .background(alignment: .top) {
+                Color.clear.frame(height: 0).background(Color.ground, ignoresSafeAreaEdges: .top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private static func headRows(_ row: SDUIChild) -> [SDUIChild] {

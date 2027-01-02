@@ -46,23 +46,23 @@ const (
 
 var liveOrder = []string{"waiting", "running", "error"}
 
-func sidebarView(graphs []graphFile, untrusted map[string]bool, runs []*Run, selected string, sessions map[string]agentsapi.Session, expanded map[string]bool) sdui.Node {
+func sidebarView(graphs []graphFile, untrusted map[string]bool, runs []*Run, sessions map[string]agentsapi.Session) sdui.Node {
 	groups := []sdui.TreeItem{automation.HelpItem(helpLabel)}
 	if len(graphs) > 0 {
 		items := make([]sdui.TreeItem, 0, len(graphs))
 		for _, g := range graphs {
 			items = append(items, graphItem(g, untrusted[g.Name]))
 		}
-		groups = append(groups, group(groupGraphs, "Graphs", items, true, expanded))
+		groups = append(groups, group(groupGraphs, "Graphs", items))
 	}
 	if len(runs) > 0 {
 		items := make([]sdui.TreeItem, 0, len(runs))
 		for _, r := range runs {
 			items = append(items, runItem(r, sessions))
 		}
-		groups = append(groups, group(groupRuns, "Runs", items, slices.ContainsFunc(runs, func(r *Run) bool { return r.ID == selected }), expanded))
+		groups = append(groups, group(groupRuns, "Runs", items))
 	}
-	return sdui.Tree(listID, groups, selected)
+	return sdui.Tree(listID, groups, "")
 }
 
 func runItem(r *Run, sessions map[string]agentsapi.Session) sdui.TreeItem {
@@ -96,11 +96,8 @@ func touchLists(graphs []graphFile, untrusted map[string]bool, runs []*Run, sess
 	return sdui.List(listID+onTouch, files, ""), sdui.List(historyID+onTouch, history, "")
 }
 
-func group(id, label string, items []sdui.TreeItem, open bool, expanded map[string]bool) sdui.TreeItem {
-	if v, ok := expanded[id]; ok {
-		open = v
-	}
-	return sdui.TreeItem{ID: id, Label: label, Detail: strconv.Itoa(len(items)), Muted: true, Action: true, HasChildren: true, Expanded: open, Children: items}
+func group(id, label string, items []sdui.TreeItem) sdui.TreeItem {
+	return sdui.TreeItem{ID: id, Label: label, Detail: strconv.Itoa(len(items)), Muted: true, Action: true, HasChildren: true, Expanded: true, Children: items}
 }
 
 func (g graphFile) displayTitle() string { return cmp.Or(g.Title, g.Name) }

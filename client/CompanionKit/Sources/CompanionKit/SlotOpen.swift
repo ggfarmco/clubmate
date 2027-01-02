@@ -40,7 +40,8 @@ public enum SlotOpen: Equatable, Sendable {
         case .run(let id): .run(id)
         case .inbox: .inbox
         case .section(let id, let page): PhoneSections.page(id, page)
-        case .page: nil
+        // Only the decisions of a workspace open by this name.
+        case .page(let page, _): page == "decide" ? .decide : nil
         }
     }
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -79,6 +80,7 @@ type chatCore interface {
 	columnChips(workspaceID string, p sdui.Params, rec record) []contextChip
 	press(ctx context.Context, ev pluginsdk.UIEvent) (reply any, mine bool, err error)
 	send(ctx context.Context, workspaceID string, s *session, m sentMessage) error
+	infos(workspaceID string, owner bool) []sessionInfo
 	discussRoute(context.Context, pluginsdk.UIEvent, *session) (sdui.Result, error)
 	asideFormAction(context.Context, pluginsdk.UIEvent, *session) (sdui.Result, error)
 	writeOutput(s *session, tool string) (string, error)
@@ -593,10 +595,35 @@ func (c *chatRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result
 		if !strings.Contains(ev.NodeID, "/") && json.Unmarshal(ev.Value, &item) != nil || item == "" && len(ev.Value) == 0 {
 			ev.Value, _ = json.Marshal(ev.Params[paramSession])
 		}
-		reply, _, err := c.core.press(ctx, ev)
-		c.core.kick(ev.WorkspaceID)
+		reply, err := c.press(ctx, ev, press.s.snapshot().ID, press.s.pending)
 		return sdui.Result{Value: reply}, err
 	})(ctx, ev)
+}
+
+// press names in its reply the card's row whose request it answered.
+func (c *chatRoutes) press(ctx context.Context, ev pluginsdk.UIEvent, session string, pending func() []string) (any, error) {
+	request, row := answeredRequest(ev), ""
+	if request != "" {
+		row = rowKeyOf(c.core.infos(ev.WorkspaceID, true), session, request)
+	}
+	reply, _, err := c.core.press(ctx, ev)
+	c.core.kick(ev.WorkspaceID)
+	if row != "" && err == nil && reply == nil && !slices.Contains(pending(), request) {
+		reply = agentsapi.Answered(row, "")
+	}
+	return reply, err
+}
+
+// answeredRequest is the permission or the question that a press in the chat can answer.
+func answeredRequest(ev pluginsdk.UIEvent) string {
+	if !slices.Contains([]string{actPermission, actElicitation, actElicitPick, actElicitDecline}, ev.Action) {
+		return ""
+	}
+	parts := strings.Split(ev.NodeID, "/")
+	if len(parts) < 3 {
+		return ""
+	}
+	return parts[2]
 }
 
 func (c *chatRoutes) toContext(ctx context.Context, ev chatAct) (sdui.Result, error) {
@@ -691,13 +718,17 @@ func (c *chatRoutes) send(ctx context.Context, ev chatAct) (sdui.Result, error) 
 	if len(m.Attachments) == 0 && strings.TrimSpace(v.Text) == "" {
 		return sdui.Result{}, errOpenEmpty
 	}
-	asked := ev.s.snapshot().askedID()
+	was, row := ev.s.snapshot(), ""
+	asked := was.askedID()
+	if asked != "" {
+		row = cmp.Or(rowKeyOf(c.core.infos(ev.WorkspaceID, true), was.ID, asked), askedKey(was.ID, asked))
+	}
 	if err := c.core.send(ctx, ev.WorkspaceID, ev.s, m); err != nil {
 		return sdui.Result{}, err
 	}
 	// A message that only stands in the queue leaves the question open.
 	if now := ev.s.snapshot(); asked != "" && now.askedID() != asked {
-		return sdui.Result{Value: agentsapi.Answered(askedKey(now.ID, asked), "")}, nil
+		return sdui.Result{Value: agentsapi.Answered(row, "")}, nil
 	}
 	return sdui.Result{}, nil
 }
