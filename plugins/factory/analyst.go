@@ -59,6 +59,8 @@ type cardWriteArgs struct {
 	Board       string    `json:"board"`
 	Attachments *[]string `json:"attachments"`
 	Base        *string   `json:"base"`
+	// Why is needed when base is the shared branch of an open epic: the card then joins it.
+	Why string `json:"why"`
 }
 
 type cardWriteReply struct {
@@ -115,21 +117,22 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 	if err != nil {
 		return nil, err
 	}
-	if len(b.Steps) == 0 {
-		return nil, errNoSteps
-	}
 	made := madeBy(cardIDPrefix, cmd)
 	if c, ok := a.store.card(ws, made); ok {
 		return a.ideaMade(ctx, ws, b, c)
 	}
 	base := strings.TrimSpace(args.Base)
+	title := clip(strings.TrimSpace(strings.SplitN(text, "\n", 2)[0]), maxTitle)
+	if join := (cardAddArgs{Board: b.ID, Title: title, Text: text, Base: base, talk: args.Talk}); a.store.joins(ws, &join) {
+		return a.joinEpic(ctx, cmd, join)
+	}
 	if err := a.checkBase(ctx, ws, b.Repo, base, b.Ends == endsPR); err != nil {
 		return nil, err
 	}
 	c := Card{
 		ID:           made,
 		Board:        b.ID,
-		Title:        clip(strings.TrimSpace(strings.SplitN(text, "\n", 2)[0]), maxTitle),
+		Title:        title,
 		Text:         text,
 		Base:         base,
 		Step:         b.Steps[0].ID,
@@ -171,16 +174,26 @@ func (a *app) ideaMade(ctx context.Context, ws string, b Board, c Card) (any, er
 	return a.withColumn(ws, c), nil
 }
 
-func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardWriteArgs) (any, error) {
+// checked gives the title of the call, when its texts are not too long.
+func (args cardWriteArgs) checked() (string, error) {
 	title, err := args.title()
+	switch {
+	case err != nil:
+		return "", err
+	case args.Text != nil && len([]rune(*args.Text)) > maxText:
+		return "", errTextLong
+	case args.AcceptWhen != nil && len([]rune(*args.AcceptWhen)) > maxText:
+		return "", errAcceptLong
+	case len([]rune(args.Why)) > maxTitle*2:
+		return "", errJoinWhyLong
+	}
+	return title, nil
+}
+
+func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardWriteArgs) (any, error) {
+	title, err := args.checked()
 	if err != nil {
 		return nil, err
-	}
-	switch {
-	case args.Text != nil && len([]rune(*args.Text)) > maxText:
-		return nil, errTextLong
-	case args.AcceptWhen != nil && len([]rune(*args.AcceptWhen)) > maxText:
-		return nil, errAcceptLong
 	}
 	var conditions []string
 	if args.Conditions != nil {
@@ -221,6 +234,8 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	}
 	var branchMark string
 	var by Address
+	var held heldBack
+	var joined []Entry
 	c, err = a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
 		if !a.analystRun(ws, *c, run) {
 			return errNotAnalyst
@@ -236,6 +251,9 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 			}
 			cl, _ := a.store.claim(ws, c.ID)
 			by = cl.Agent
+			if held, joined, err = a.comesIn(ctx, ws, c, a.store.joinsByBase(ws, *c, branchMark), joinAsk{By: by, Why: strings.TrimSpace(args.Why), Agent: true, Run: run}); err != nil {
+				return draftsWay(err)
+			}
 		}
 		if args.Title != nil {
 			c.Title = title
@@ -262,11 +280,12 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		cl.Step = step.ID
 		return a.store.setClaimLocked(ctx, ws, cl)
 	})
+	a.letGo(ctx, ws, held.stored(err))
 	if err != nil {
 		return nil, err
 	}
 	if branchMark != "" {
-		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: branchMark, Run: run}}); err != nil {
+		if _, err := a.record(ctx, ws, c, append([]Entry{{Kind: entryMark, By: by, Step: c.Step, Text: branchMark, Run: run}}, joined...)); err != nil {
 			return nil, err
 		}
 	}
@@ -397,7 +416,7 @@ func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArg
 	if err := mayEnter(ctx, b, b.Steps[0].ID); err != nil {
 		return Card{}, err
 	}
-	if c, ok := a.openCardOf(ws, args.Task); ok && !onBoard && c.Board == args.Board {
+	if c, ok := a.store.openCardOf(ws, args.Task); ok && !onBoard && c.Board == args.Board {
 		return c, nil
 	} else if ok {
 		return Card{}, fmt.Errorf("backlog task #%d is already card #%d", args.Task, c.Number)
@@ -424,16 +443,23 @@ func (a *app) ideaBoard(ws, board string) (Board, error) {
 		if !ok {
 			return Board{}, errBoardNotFound
 		}
-		return b, nil
+		return b, b.hasSteps()
 	}
 	boards := a.store.boards(ws)
 	if len(boards) == 0 {
 		return Board{}, errNoBoard
 	}
 	if i := slices.IndexFunc(boards, func(b Board) bool { return b.Live }); i >= 0 {
-		return boards[i], nil
+		return boards[i], boards[i].hasSteps()
 	}
-	return boards[0], nil
+	return boards[0], boards[0].hasSteps()
+}
+
+func (b Board) hasSteps() error {
+	if len(b.Steps) == 0 {
+		return errNoSteps
+	}
+	return nil
 }
 
 func (a *app) analystRun(ws string, c Card, run string) bool {

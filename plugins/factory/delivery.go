@@ -55,7 +55,7 @@ func threadAskCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	}
 	r, atGate := a.userGate(ws, c)
 	if args.Request != "" {
-		asked, err := a.gateByID(ws, c, args.Request)
+		asked, err := a.store.gateByID(ws, c, args.Request)
 		if err != nil {
 			return nil, err
 		}
@@ -112,7 +112,7 @@ func (a *app) postByUser(ctx context.Context, ws string, c Card, b Board, post s
 	case atGate:
 		return a.postAtGate(ctx, ws, c, b, r, Entry{ID: post, Text: args.Text}, "", false)
 	}
-	targets := a.mentions(ws, c, b, args.Text, actorOf(ctx))
+	targets := a.store.mentions(ws, c, b, args.Text, actorOf(ctx))
 	reply, err := a.postAndWake(ctx, ws, c, Entry{ID: post, Step: c.Step, Text: args.Text}, targets, "", false)
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ func (a *app) quietPost(ctx context.Context, ws string, c Card, post Entry) (Ent
 
 func (a *app) postAtGate(ctx context.Context, ws string, c Card, b Board, r Request, post Entry, run string, pause bool) (*threadPostReply, error) {
 	noKey := mayWake(ctx, "") != nil
-	targets := slices.DeleteFunc(a.mentions(ws, c, b, post.Text, actorOf(ctx)), func(t wakeTarget) bool { return t.run == "" && !noKey })
+	targets := slices.DeleteFunc(a.store.mentions(ws, c, b, post.Text, actorOf(ctx)), func(t wakeTarget) bool { return t.run == "" && !noKey })
 	if run != "" {
 		to, err := a.askTarget(ws, c, run)
 		if err != nil {
@@ -324,13 +324,13 @@ func (a *app) postOf(ws, card, post string) (Entry, bool) {
 }
 
 func (a *app) userGate(ws string, c Card) (Request, bool) {
-	r, ok := a.waitingGate(ws, c)
+	r, ok := a.store.waitingGate(ws, c)
 	return r, ok && isHuman(r.To)
 }
 
 func (a *app) askable(ws string, c Card) []pastRun {
 	at := c.atWork()
-	return slices.DeleteFunc(append(a.openRuns(ws, c.ID), a.endedRuns(ws, c)...), func(p pastRun) bool { return at.seat(p.Seat) != nil })
+	return slices.DeleteFunc(append(a.store.openRuns(ws, c.ID), a.store.endedRuns(ws, c)...), func(p pastRun) bool { return at.seat(p.Seat) != nil })
 }
 
 func (a *app) askTarget(ws string, c Card, run string) (wakeTarget, error) {

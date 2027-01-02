@@ -195,9 +195,11 @@ type pageCopy struct {
 }
 
 type talkInput struct {
-	Card   Card
-	Board  Board
-	Step   Step
+	Card  Card
+	Board Board
+	Step  Step
+	// Cut is the list of cards that waits for the answer.
+	Cut    *Cut
 	Thread []Entry
 	Stat   DiffStat
 	Patch  string
@@ -239,6 +241,11 @@ func discussPrompt(in talkInput) string {
 			line("- %s: the text is in %s", p.Page, p.Text)
 		}
 	}
+	if in.Cut != nil {
+		line("")
+		line("## The list of cards that waits for the user")
+		p.WriteString(listLines(c, *in.Cut))
+	}
 	line("")
 	writeChanges(line, in.Stat, in.Patch)
 	writeThread(line, in.Thread)
@@ -265,6 +272,14 @@ func discussPrompt(in talkInput) string {
 }
 
 func (in talkInput) approves() string {
+	switch {
+	case in.Cut.closes():
+		return "Clubmate adds the cards of the list to the epic."
+	case in.Cut != nil && in.Cut.End:
+		return "the epic ends as done."
+	case in.Cut != nil:
+		return "the card becomes an epic and Clubmate makes the cards of the list."
+	}
 	if isFinal(in.Step) {
 		return approveText(in.Board, in.Card)
 	}

@@ -149,6 +149,7 @@ func (p cardAccept) body() []sdui.Node {
 	}
 	out = append(out, sdui.WithLines(sdui.StrongText(p.c.Title), titleLines))
 	out = append(out, p.brief(!p.subject.Code)...)
+	out = append(out, p.cutNodes()...)
 	votes, opinions := p.op.split()
 	out = append(out, votes...)
 	out = append(out, p.work(len(votes) > 0)...)
@@ -167,7 +168,7 @@ func (p cardAccept) body() []sdui.Node {
 	if n, ok := p.gateWaits(p.ws, p.id, p.b, p.c, p.mac); ok {
 		out = append(out, n)
 	}
-	if n, ok := p.landsLine(p.b, p.c); ok && p.subject.Code {
+	if n, ok := p.landsLine(p.ws, p.b, p.c); ok && p.subject.Code {
 		out = append(out, n)
 	}
 	if cards := p.gateCards(p.ws, p.b, p.r.Step); len(cards) > 1 {
@@ -183,7 +184,7 @@ func (p cardAccept) work(voted bool) []sdui.Node {
 	if n := p.changed(p.result.Changed, p.diff.List, p.read, opens); n != nil {
 		out = append(out, *n)
 	}
-	if p.said || !p.subject.Code && p.subject.Doc >= 0 {
+	if p.said || p.r.Cut == nil && !p.subject.Code && p.subject.Doc >= 0 {
 		return out
 	}
 	if voted {
@@ -192,6 +193,19 @@ func (p cardAccept) work(voted bool) []sdui.Node {
 		}
 	}
 	return append(out, p.gateSummary(p.ws, p.id, p.b, p.c, p.r.Step, p.mac)...)
+}
+
+// cutNodes is the list of cards that the user approves here. Who may not answer gets no way to add a card.
+func (p cardAccept) cutNodes() []sdui.Node {
+	if p.r.Cut == nil {
+		return nil
+	}
+	f := p.cutFacts(p.b, p.c, p.r)
+	nodes := []sdui.Node{cutView(f)}
+	if p.answers == nil && !p.watches() && f.addsByHand() {
+		nodes = append(nodes, f.addRow(p.id))
+	}
+	return nodes
 }
 
 func paperItem(p paper) sdui.Item {
@@ -216,6 +230,10 @@ func (p cardAccept) buttons() []sdui.Node {
 		talks = []sdui.Node{talk}
 	}
 	answer := []sdui.Node{yes}
+	if p.r.Cut.closes() {
+		end := sdui.WithVariant(sdui.WithAction(sdui.Button(p.id+"/close/"+p.r.ID, labelCloseEpic, ""), actionCloseEpic), sdui.VariantSecondary)
+		answer = []sdui.Node{sdui.WithSending(end, "Closing"), yes}
+	}
 	if p.answers != nil {
 		talks, answer = disabled(talks), disabled(answer)
 	}
@@ -289,7 +307,7 @@ func (p cardAccept) keys(busy bool) []pageAction {
 		Picks: p.f.Kind == formAskRun || p.f.Kind == formAsk && len(p.askOf(p.ws, p.b, p.c, p.r).Pick) > 0,
 	}
 	if p.answers == nil && !p.watches() {
-		keyed.Gate.Yes, keyed.Gate.GoesBack = p.yes.Button, goesBack(p.b, p.s)
+		keyed.Gate.Yes, keyed.Gate.GoesBack = p.yes.Button, p.r.goesBack(p.b, p.s)
 	}
 	if !p.subject.Code && p.subject.Doc >= 0 {
 		keyed.Gate.Review = stepDocNode(p.revision, strconv.Itoa(p.subject.Doc))

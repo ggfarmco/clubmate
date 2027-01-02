@@ -132,7 +132,7 @@ func (a *app) agentMentions(ws string, b Board, c Card, people []contract.Member
 		to, _ = a.senderOf(ws, c, r)
 	}
 	return slices.DeleteFunc(a.mentionList(ws, b, people), func(m sdui.Mention) bool {
-		return m.Kind == kindPerson || m.About == "" || !slices.ContainsFunc(a.mentions(ws, c, b, "@"+m.Handle, a.myAddress()), func(t wakeTarget) bool {
+		return m.Kind == kindPerson || m.About == "" || !slices.ContainsFunc(a.store.mentions(ws, c, b, "@"+m.Handle, a.myAddress()), func(t wakeTarget) bool {
 			return !atGate || t.run != "" && t.run != to.run
 		})
 	})

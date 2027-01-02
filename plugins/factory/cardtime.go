@@ -142,8 +142,9 @@ func minutesBetween(from, to time.Time) time.Duration {
 	return to.Truncate(time.Minute).Sub(from.Truncate(time.Minute))
 }
 
+// offClock says that time in this state is not the card's own. An epic waits for its cards, and they count their time themselves.
 func offClock(state string) bool {
-	return state == stateDraft || closed(state)
+	return state == stateDraft || state == stateEpic || closed(state)
 }
 
 func recordedParts(log []spell, now time.Time) []timePart {

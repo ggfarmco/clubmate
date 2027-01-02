@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,7 +37,7 @@ var (
 	errGateWaits         = errors.New("this card waits at its gate: the decider answers first")
 	errNotesNeeded       = errors.New("invalid_params: notes are required")
 	errSendBackNeedsStep = errors.New("invalid_params: sendBack needs step")
-	errGateVerdict       = errors.New("invalid_params: a gate takes approve, revise or sendBack")
+	errGateVerdict       = errors.New("invalid_params: a gate takes approve, revise or sendBack; close answers only the end check of an epic")
 	errEndsChanged       = errors.New("what your approval does changed after the page showed it: look at the card again")
 	errQuestionVerdict   = errors.New("invalid_params: a question takes answer")
 
@@ -90,7 +91,7 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 		if !ok {
 			return ErrNotAllowed
 		}
-		if _, waits := a.waitingGate(ws, *c); waits {
+		if _, waits := a.store.waitingGate(ws, *c); waits {
 			return errGateWaits
 		}
 		if prep != nil {
@@ -147,7 +148,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !isRelayedUser(cmd, args.Request) {
 		return nil, errUserOnlyAnswer
 	}
-	if err := checkAnswer(args.Verdict, args.Step, args.Notes, []string{verdictApprove, verdictRevise, verdictSendBack, answerAsk}); err != nil {
+	if err := checkAnswer(args.Verdict, args.Step, args.Notes, []string{verdictApprove, verdictRevise, verdictSendBack, answerAsk, verdictClose}); err != nil {
 		return nil, err
 	}
 	ws := cmd.WorkspaceID
@@ -155,14 +156,14 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		b, _ := a.store.board(ws, c.Board)
 		defer func() {
 			if err == nil && args.Verdict != answerAsk {
-				err = a.mayAnswer(ctx, ws, b, r)
+				err = cmp.Or(a.mayAnswer(ctx, ws, b, r), r.sameTarget(c, b, args))
 			}
 		}()
 		if args.Shown != "" && args.Verdict == verdictApprove && onFinal(b, c) && args.Shown != a.endOf(ws, b, c).mark() {
 			return Request{}, errEndsChanged
 		}
 		if args.Request != "" {
-			r, err := a.gateByID(ws, c, args.Request)
+			r, err := a.store.gateByID(ws, c, args.Request)
 			if err != nil {
 				return Request{}, err
 			}
@@ -171,7 +172,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			}
 			return r, takeNote(&r, args.NoteRev)
 		}
-		if r, ok := a.openGateOf(ws, c); ok {
+		if r, ok := a.store.openGateOf(ws, c); ok {
 			return r, takeNote(&r, args.NoteRev)
 		}
 		return Request{}, errNoOpenGate
@@ -188,7 +189,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	reply, err := a.settle(ctx, ws, args.Card, actOf(cmd), func(c Card) (Request, error) {
 		r, err := pick(c)
-		if errors.Is(err, errRequestDecided) && a.answeredSo(ws, args) {
+		if errors.Is(err, errRequestDecided) && a.store.answeredSo(ws, args) {
 			return Request{}, errSameAnswer
 		}
 		return r, err
@@ -202,13 +203,13 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	return reply, err
 }
 
-func (a *app) answeredSo(ws string, args gateAnswerArgs) bool {
-	r, ok := a.store.request(ws, args.Request)
+func (s *store) answeredSo(ws string, args gateAnswerArgs) bool {
+	r, ok := s.request(ws, args.Request)
 	if !ok || r.Verdict == nil {
 		return false
 	}
-	c, _ := a.store.card(ws, r.Card)
-	b, _ := a.store.board(ws, c.Board)
+	c, _ := s.card(ws, r.Card)
+	b, _ := s.board(ws, c.Board)
 	same := Verdict{Kind: args.Verdict, To: args.Step}.ownStep(b, r.Step)
 	v := r.Verdict
 	return isHuman(v.By) && v.Kind == same.Kind && v.To == same.To && (v.Notes == args.Notes || args.Notes == "" && args.NoteRev > 0)
@@ -322,7 +323,7 @@ func (a *app) settle(ctx context.Context, ws, cardID, act string, pick func(Card
 		v := verdict(r)
 		step, state := c.Step, c.State
 		here := r.Kind == requestGate && !r.GivenBack && r.Step == c.Step && onFinal(b, *c)
-		if entries, err = applyVerdict(c, b, &r, v, been); err != nil {
+		if entries, err = a.store.answerGate(ws, c, b, &r, v, been); err != nil {
 			return err
 		}
 		if l := c.Landing; here && v.Kind == verdictApprove && l != nil && l.Go && !l.Asked && l.Ends == endsPR {
@@ -394,7 +395,7 @@ func (a *app) ask(ctx context.Context, ws, cardID, post string, pick func(Card) 
 		if err != nil {
 			return gateReply{}, err
 		}
-		r, _ := a.waitingGate(ws, c)
+		r, _ := a.store.waitingGate(ws, c)
 		return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{old.Entry}}, nil
 	}
 	b, ok := a.store.board(ws, c.Board)
@@ -415,12 +416,17 @@ func (a *app) ask(ctx context.Context, ws, cardID, post string, pick func(Card) 
 	return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{reply.Entry}}, nil
 }
 
+// answerGate applies an answer under the lock of the workspace. A request about a list of cards has its own rule.
+func (s *store) answerGate(ws string, c *Card, b Board, r *Request, v Verdict, been []string) ([]Entry, error) {
+	if r.Cut != nil {
+		return s.cutAnswered(ws, c, b, r, v)
+	}
+	return applyVerdict(c, b, r, v, been)
+}
+
 func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Entry, error) {
 	v = v.ownStep(b, r.Step)
-	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran, Send: v.Send}}
-	if r.Discuss != nil && r.Discuss.Used {
-		entries[0].Talk = r.Discuss.Run
-	}
+	entries := []Entry{verdictEntry(*r, v)}
 	if r.Kind == requestQuestion {
 		if v.Kind != verdictAnswer {
 			return nil, errQuestionVerdict
@@ -514,6 +520,14 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Ent
 	return entries, nil
 }
 
+func verdictEntry(r Request, v Verdict) Entry {
+	e := Entry{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran, Send: v.Send}
+	if r.Discuss != nil && r.Discuss.Used {
+		e.Talk = r.Discuss.Run
+	}
+	return e
+}
+
 func (v Verdict) ownStep(b Board, step string) Verdict {
 	if to, err := reviseStep(b, step); err == nil && to == step && v.Kind == verdictSendBack && v.To == step {
 		v.Kind, v.To = verdictRevise, ""
@@ -535,8 +549,8 @@ func backTo(c *Card, b Board, step string, by Address) []Entry {
 	return []Entry{e}
 }
 
-func (a *app) dropGates(ws string, c Card, put func(Request) Request, now time.Time, why string) {
-	for _, r := range a.store.requestsOf(ws, c.ID) {
+func (s *store) dropGates(ws string, c Card, put func(Request) Request, now time.Time, why string) {
+	for _, r := range s.requestsOf(ws, c.ID) {
 		if r.Verdict == nil && !r.GivenBack {
 			r.Verdict = &Verdict{Kind: verdictDropped, Notes: why, By: userLocal, At: now}
 			put(r)
@@ -544,8 +558,8 @@ func (a *app) dropGates(ws string, c Card, put func(Request) Request, now time.T
 	}
 }
 
-func (a *app) waitingGate(ws string, c Card) (Request, bool) {
-	r, ok := a.openGateOf(ws, c)
+func (s *store) waitingGate(ws string, c Card) (Request, bool) {
+	r, ok := s.openGateOf(ws, c)
 	return r, ok && !r.GivenBack && r.Step == c.Step
 }
 
@@ -555,19 +569,19 @@ func (a *app) acceptOf(ws string, c Card) (Request, bool) {
 	if a.visit != nil {
 		chosen = a.visit.Decides
 	}
-	r, waits := a.waitingGate(ws, c)
+	r, waits := a.store.waitingGate(ws, c)
 	if c.State == stateWaitsForApproval || waits && chosen == r.ID && c.ballot != nil && c.live(c.ballot) {
 		return r, waits
 	}
 	r, ok := a.givenBackGate(ws, c)
-	if b, _ := a.store.board(ws, c.Board); ok && a.stuckCard(ws, b, c) {
+	if ok && stopped(c.State) {
 		return r, chosen == r.ID
 	}
 	return r, ok
 }
 
-func (a *app) gateByID(ws string, c Card, id string) (Request, error) {
-	r, ok := a.store.request(ws, id)
+func (s *store) gateByID(ws string, c Card, id string) (Request, error) {
+	r, ok := s.request(ws, id)
 	switch {
 	case !ok:
 		return Request{}, errRequestNotFound
@@ -581,9 +595,9 @@ func (a *app) gateByID(ws string, c Card, id string) (Request, error) {
 	return r, nil
 }
 
-func (a *app) openGateOf(ws string, c Card) (Request, bool) {
+func (s *store) openGateOf(ws string, c Card) (Request, bool) {
 	var open []Request
-	for _, r := range a.store.requestsOf(ws, c.ID) {
+	for _, r := range s.requestsOf(ws, c.ID) {
 		if r.Kind == requestGate && r.Verdict == nil {
 			open = append(open, r)
 		}
@@ -602,8 +616,11 @@ func (a *app) finish(ctx context.Context, ws string, c Card, entries []Entry) ([
 	if err != nil {
 		return stored, err
 	}
+	if c.Epic != nil && closed(c.State) {
+		return stored, a.epicEnded(pluginsdk.AsPlugin(ctx, "an epic that ends frees the cards that wait for it"), ws, c)
+	}
 	if c.State == stateDone && slices.ContainsFunc(entries, func(e Entry) bool { return e.Kind == entryMove && e.To == c.Step }) {
-		a.cardDone(pluginsdk.AsPlugin(ctx, "a done card frees the cards and the task that wait for it"), ws, c, "", "", false)
+		a.cardDone(pluginsdk.AsPlugin(ctx, "a done card frees the cards and the task that wait for it"), ws, c, "", false)
 	}
 	return stored, nil
 }

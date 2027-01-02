@@ -53,3 +53,12 @@ func Clock(sec int64) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+// Thousands writes a count with a comma between the thousands.
+func Thousands(n int) string {
+	s := strconv.Itoa(n)
+	for at := len(s) - 3; at > 0; at -= 3 {
+		s = s[:at] + "," + s[at:]
+	}
+	return s
+}

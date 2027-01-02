@@ -196,9 +196,6 @@ func cardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args card
 	}
 	for i := range cards {
 		cards[i] = a.withColumn(cmd.WorkspaceID, cards[i])
-		if cards[i].Split != nil {
-			cards[i].Split.Plan = nil
-		}
 	}
 	if agentCall(cmd) {
 		return cardRows(cards, args.After, args.Full, cardsBudget)

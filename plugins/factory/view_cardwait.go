@@ -61,18 +61,10 @@ func (a *app) spotOf(ws string, b, at Board, on Card) waitSpot {
 	if _, asks := a.expertAsks(ws, on); asks {
 		s.State = stateAsksYou
 	}
-	waits := on.holding(at)
-	if on.State == stateParts {
-		switch parts := a.partsNow(ws, at, on); {
-		case parts.Asks != nil:
-			s.State = stateAsksYou
-		case parts.Bad != nil:
-			s.State = stateBlocked
-		case parts.Calm:
-			s.State, waits = stateWaitsForCard, parts.Waits
-		}
+	if on.State == stateEpic {
+		s.Step = epicCount(a.store.membersOf(ws, on.ID)).String()
 	}
-	for _, w := range waits {
+	for _, w := range on.holding(at) {
 		if !slices.Contains(s.After, w.No) {
 			s.After = append(s.After, w.No)
 		}
@@ -88,7 +80,9 @@ func (a *app) waitSpots(ws string, b Board, waits []CardWait) []waitSpot {
 			continue
 		}
 		at, _ := a.store.board(ws, on.Board)
-		out = append(out, a.spotOf(ws, b, at, on))
+		spot := a.spotOf(ws, b, at, on)
+		spot.Epic = w.Epic
+		out = append(out, spot)
 	}
 	return spotOrder(out)
 }
@@ -132,7 +126,7 @@ func (a *app) spotRow(ws string, s waitSpot, mac bool) sdui.Item {
 		icon, tone = "clock", ""
 	case s.State == statePullRequest:
 		icon, tone = iconPR, ""
-	case s.Landing:
+	case s.Landing, s.State == stateEpic:
 	case s.State == stateQueued:
 		text, icon, tone = joinRow(s.Step, "queued"), "clock", ""
 	default:
@@ -142,7 +136,7 @@ func (a *app) spotRow(ws string, s waitSpot, mac bool) sdui.Item {
 }
 
 func (a *app) cardRow(ws string, c Card, text, icon, tone string, mac bool) sdui.Item {
-	item := sdui.Item{ID: cardPage(c.ID), Label: cardTitle(c), Caption: text, Icon: icon, Tone: tone}
+	item := sdui.Item{ID: a.cardTarget(ws, c.ID), Label: cardTitle(c), Caption: text, Icon: icon, Tone: tone}
 	if !mac {
 		item.Activity = pageActivity(item.ID)
 		return item
@@ -195,20 +189,6 @@ func (a *app) goesOnText(ws string, b Board, c Card, held []CardWait) []string {
 	}
 	done := doneWords(held, approved(b, c))
 	switch {
-	case c.State == stateParts:
-		started, all := 0, 0
-		for _, p := range a.store.partsOf(ws, c.ID) {
-			if p.Part.over() {
-				continue
-			}
-			all++
-			if !p.Part.Started.IsZero() {
-				started++
-			}
-		}
-		if started > 0 {
-			return append(out, partsGoOn(started, all, done))
-		}
 	case c.State != stateWaitsForCard:
 		return append(out, "This step goes on. Its next start waits until "+done+".")
 	case approved(b, c) && endsOf(b, c) == endsPR:
@@ -217,21 +197,6 @@ func (a *app) goesOnText(ws string, b Board, c Card, held []CardWait) []string {
 		return append(out, "Merges by itself when "+done+".")
 	}
 	return append(out, "Goes on by itself when "+done+".")
-}
-
-func partsGoOn(started, all int, done string) string {
-	head := fmt.Sprintf("%d of %d parts had started and go on.", started, all)
-	if started == 1 {
-		head = fmt.Sprintf("1 of %d parts had started and goes on.", all)
-	}
-	switch left := all - started; left {
-	case 0:
-		return fmt.Sprintf("All %d parts had started and go on. The card goes on when %s.", all, done)
-	case 1:
-		return head + " The other one starts when " + done + "."
-	default:
-		return fmt.Sprintf("%s The other %d start when %s.", head, left, done)
-	}
 }
 
 func (a *app) whyLines(ws string, waits []CardWait) []sdui.Node {
@@ -306,7 +271,7 @@ func (a *app) heldBlock(ws, id string, b Board, c Card, held []CardWait, mac boo
 		return nil
 	}
 	var nodes []sdui.Node
-	if c.State != stateWaitsForCard && c.State != stateParts {
+	if c.State != stateWaitsForCard {
 		nodes = append(nodes, sdui.StrongText(labelWaits))
 	}
 	nodes = append(nodes, a.spotList(ws, id+"/waitsFor", b, a.shownWaits(b, c), mac)...)
@@ -324,10 +289,10 @@ func (a *app) heldBlock(ws, id string, b Board, c Card, held []CardWait, mac boo
 		return nodes
 	}
 	var acts []sdui.Node
-	if c.State == stateWaitsForCard || c.State == stateParts {
+	if c.State == stateWaitsForCard && !slices.ContainsFunc(held, func(w CardWait) bool { return w.Epic }) {
 		acts = append(acts, a.startButton(ws, id, b, c, held))
 	}
-	if r, ok := a.finalYes(ws, c); ok {
+	if r, ok := a.store.finalYes(ws, c); ok {
 		text := fmt.Sprintf("%s approved the merge at %s", upperFirst(a.shortName(ws, r.Verdict.By)), whenText(r.Verdict.At, a.now()))
 		if r.Fallback != nil {
 			text += ": " + strings.Replace(a.noAnswer(), "do not", "did not", 1) + " for " + waitText(r.Fallback.After)
@@ -377,12 +342,12 @@ func orNumbers(list []CardWait) string {
 
 func (a *app) heldLine(ws string, b Board, c Card, step string) *lineWords {
 	held := c.holding(b)
-	if c.State != stateWaitsForCard && (c.State != stateParts || len(held) == 0) {
+	if c.State != stateWaitsForCard {
 		return nil
 	}
 	w := lineWords{Icon: "clock"}
 	at := time.Time{}
-	if log := a.store.log(ws, c.ID); len(log) > 0 && c.State == stateWaitsForCard {
+	if log := a.store.log(ws, c.ID); len(log) > 0 {
 		at = log[len(log)-1].At
 	} else if len(held) > 0 {
 		at = held[0].At
@@ -424,16 +389,16 @@ type awaiting struct {
 
 func (a *app) awaitedBy(ws string, on Card) []awaiting {
 	var out []awaiting
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		w, ok := c.waitOn(on.ID)
-		if !ok || !w.open() || closed(c.State) || c.Part != nil && partClosed(c) {
+		if !ok || !w.open() || closed(c.State) {
 			continue
 		}
 		b, _ := a.store.board(ws, c.Board)
 		step := longStep(b, w.Step)
 		one := awaiting{Card: c, Wait: w, Text: "will wait at " + step}
 		if holds(b, w, c.Step) {
-			one.Now, one.Text = a.waitsForCard(ws, b, c), joinRow(titleOfStep(b, c.Step), "its next start waits")
+			one.Now, one.Text = c.State == stateWaitsForCard, joinRow(titleOfStep(b, c.Step), "its next start waits")
 		}
 		if one.Now {
 			one.Text = joinRow(titleOfStep(b, c.Step), "waits since "+whenText(w.At, a.now()))
@@ -535,7 +500,7 @@ func (a *app) heldNote(b Board, c Card) string {
 }
 
 func (a *app) blockedGroup(ws string, b Board, c Card) string {
-	if a.waitsForCard(ws, b, c) {
+	if c.State == stateWaitsForCard {
 		return groupWaiting
 	}
 	return groupStuck
@@ -565,13 +530,13 @@ func (a *app) waitLinks(ws string, cards map[string]bool) (linked []Card, ended 
 		return nil, false
 	}
 	ids := map[string]bool{}
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		for _, w := range c.openWaits() {
 			switch {
 			case cards[w.Card]:
 				ids[c.ID] = true
-				on, ok := a.store.card(ws, w.Card)
-				ended = ended || endOf(on, ok) != ""
+				_, end := a.store.waitEnd(ws, w.Card)
+				ended = ended || end != ""
 			case cards[c.ID]:
 				ids[w.Card] = true
 			}

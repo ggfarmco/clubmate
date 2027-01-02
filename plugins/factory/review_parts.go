@@ -55,7 +55,7 @@ func newReviewReads() *reviewReads {
 func (a *app) reviewPlace(ws string, c Card) (tree string, parent Card, view string, ok bool) {
 	parent = c
 	if c.Part != nil && len(landedParts([]Card{c}, nil)) > 0 {
-		if parent, ok = a.parentOf(ws, c); !ok {
+		if parent, ok = a.store.parentOf(ws, c); !ok {
 			return "", Card{}, "", false
 		}
 		view = c.ID
@@ -211,7 +211,7 @@ func (a *app) storeReviews(ctx context.Context, ws string, c Card, next reviewRe
 		return
 	}
 	a.touch(ws, c.ID, c.Board)
-	if _, waits := a.waitingGate(ws, c); waits {
+	if _, waits := a.store.waitingGate(ws, c); waits {
 		a.pl.mu.Lock()
 		delete(a.pl.sent, sentKey{what: sentNeeds, workspace: ws})
 		a.pl.mu.Unlock()
@@ -249,7 +249,7 @@ func (a *app) renewReviews(changed func(reviewRead) bool) {
 }
 
 func (a *app) showsReviews(ws string, c Card) bool {
-	if _, waits := a.waitingGate(ws, c); waits {
+	if _, waits := a.store.waitingGate(ws, c); waits {
 		return true
 	}
 	return false

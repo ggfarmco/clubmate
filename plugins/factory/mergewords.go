@@ -87,6 +87,11 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		}
 		return waitWords{Badge: words, Who: words + "." + mergesIf(b, c, r, name+" approves"), Line: words + ".", Timed: true}
 	}
+	if r.Cut != nil {
+		words := a.only(a.lineNobody())
+		words.Who = a.voice("You decide", "%s decides")
+		return words
+	}
 	var h hold
 	if onFinal(b, c) {
 		h = holdOf(b, c)
@@ -159,7 +164,7 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 }
 
 func mergesIf(b Board, c Card, r Request, yes string) string {
-	if r.Kind != requestGate || r.GivenBack || !onFinal(b, c) || endsOf(b, c) == endsPR {
+	if r.Kind != requestGate || r.Cut != nil || r.GivenBack || !onFinal(b, c) || endsOf(b, c) == endsPR {
 		return ""
 	}
 	if once := onceDone(b, c); once != "" {
@@ -363,7 +368,7 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 		}
 		return sdui.Card("", icon, append(nodes, sdui.HStack(button))...)
 	}
-	if r, ok := a.finalYes(ws, c); ok {
+	if r, ok := a.store.finalYes(ws, c); ok {
 		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card "+a.landsWords(b, c, "is in", "merges")+".", takeBackButton(id)), true
 	}
 	if r, ok := a.landedForYou(ws, b, c); ok {
@@ -407,10 +412,10 @@ func (a *app) revertButton(ws, id string, b Board, c Card) sdui.Node {
 }
 
 func (a *app) landedForYou(ws string, b Board, c Card) (Request, bool) {
-	if checkRevertable(c) != nil || c.Landing.ByUser {
+	if checkRevertable(c, a.store.acceptStarted(ws, c)) != nil || c.Landing.ByUser {
 		return Request{}, false
 	}
-	return a.lastByFallback(ws, c.ID, func(r Request) bool {
+	return a.store.lastByFallback(ws, c.ID, func(r Request) bool {
 		s, ok := stepOf(b, r.Step)
 		return ok && isFinal(s) && r.Verdict.Kind == verdictApprove && !r.GivenBack
 	})

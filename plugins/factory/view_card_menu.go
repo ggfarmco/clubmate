@@ -8,7 +8,7 @@ import (
 )
 
 func (s cardSheet) cardHeader() sdui.Node {
-	props := sdui.HeaderProps{Number: "#" + cardNo(s.c), State: s.headState(s.ws, s.b, s.c, s.line), Large: true}
+	props := sdui.HeaderProps{Number: "#" + cardNo(s.c), State: s.headState(s.ws, s.b, s.c, s.line), Epic: s.epicLink(), Large: true}
 	switch {
 	case s.isPart:
 		props.Meta = "Part of #" + cardNo(s.parent)
@@ -34,7 +34,7 @@ func (s cardSheet) showsAnswer(r Request) bool {
 func (s cardSheet) reviewsCode() bool {
 	r, ok := s.acceptOf(s.ws, s.c)
 	step, _ := stepOf(s.b, r.Step)
-	return ok && isFinal(step) && s.showsAnswer(r)
+	return ok && r.Cut == nil && isFinal(step) && s.showsAnswer(r)
 }
 
 // menu is all that the card can do beside what its page shows. Details has it too, without what only the page of the card draws.
@@ -50,15 +50,20 @@ func (s cardSheet) menu() []sdui.Node {
 	onCard := kind == kindCard
 	r, answers := s.gateAnswer()
 	step, _ := stepOf(s.b, r.Step)
+	epic := s.c.Epic != nil
 	if onCard {
-		entry("/detailsOpen", nameDetails, "list.bullet.rectangle", actionDetailsOpen, menuOpen)
-		if answers && goesBack(s.b, step) {
+		if epic {
+			entry("/timelineOpen", nameTimeline, "clock.arrow.circlepath", actionTimelineOpen, menuOpen)
+		} else {
+			entry("/detailsOpen", nameDetails, "list.bullet.rectangle", actionDetailsOpen, menuOpen)
+		}
+		if answers && r.goesBack(s.b, step) {
 			entry("/backOpen", agentsapi.SendBack, "arrow.uturn.backward", actionBackOpen, menuOpen)
 		}
 		switch {
 		case answers:
 			entry("/askOpen", agentsapi.LabelAsk, "text.bubble", actionAskOpen, menuOpen)
-		case !s.watches():
+		case !s.watches() && !s.isPart && !epic:
 			entry("/threadOpen", agentsapi.LabelAsk, "text.bubble", actionThreadOpen, menuOpen)
 		}
 	}
@@ -68,11 +73,9 @@ func (s cardSheet) menu() []sdui.Node {
 	if label, hint, ok := s.reviewLabel(s.ws, s.c, s.mac); ok && onCard && !s.reviewsCode() {
 		put(s.reviewButton(s.id, label, hint, s.mac && s.f.Kind == formReview), label, menuOpen)
 	}
-	if !s.isPart {
+	if !s.isPart && !epic {
 		entry("/moveOpen", "Move", "arrow.right", actionMoveOpen, menuCard)
-	}
-	entry("/editOpen", "Edit", "pencil", actionEditOpen, menuCard)
-	if !s.isPart {
+		entry("/editOpen", "Edit", "pencil", actionEditOpen, menuCard)
 		entry("/priorityOpen", "Priority", "flag", actionPriorityOpen, menuCard)
 	}
 	if s.mayWait(s.c) {
@@ -80,15 +83,11 @@ func (s cardSheet) menu() []sdui.Node {
 	}
 	out = append(out, s.attachButtons(s.id, s.c)...)
 	_, forYou := s.landedForYou(s.ws, s.b, s.c)
-	if !s.isPart && checkRevertable(s.c) == nil && !forYou {
+	if !s.isPart && checkRevertable(s.c, s.store.acceptStarted(s.ws, s.c)) == nil && !forYou {
 		put(s.revertButton(s.ws, s.id, s.b, s.c), "Revert", menuClose)
 	}
-	if s.isPart && !stuckPart(s.parent, s.c) && s.mayLeaveOut(s.ws, s.c) == nil {
-		put(s.leaveButton(s.id+"/part/leave", s.parent, s.c), "Leave out", menuClose)
-	}
-	if _, suggested := s.closeAsk(s.ws, s.c); !s.isPart && !suggested && !closed(s.c.State) {
-		drop := sdui.WithAction(sdui.Button(s.id+"/wontDo", "Won't do", iconClose), actionWontDo)
-		put(sdui.WithVariant(drop, sdui.VariantDanger), "Won't do", menuClose)
+	if _, suggested := s.store.closeAsk(s.ws, s.c); !s.isPart && !suggested && !closed(s.c.State) {
+		out = append(out, s.store.wontDoEntry(s.ws, s.id, s.c))
 	}
 	return out
 }
@@ -114,18 +113,17 @@ func (s cardSheet) doneNode(b Board, c Card) sdui.Node {
 
 func (s cardSheet) cardKeyed() cardKeyFacts {
 	ws, c := s.ws, s.c
-	_, closing := s.closeAsk(ws, c)
-	_, takeBack := s.finalYes(ws, c)
+	_, closing := s.store.closeAsk(ws, c)
+	_, takeBack := s.store.finalYes(ws, c)
 	_, toGate := s.stuckReturn(ws, s.b, c)
 	_, _, inDoc := s.docOnCard(ws, c)
 	_, finishes := doneStep(s.b)
 	out := cardKeyFacts{
-		Mac: s.mac, Form: s.f.Kind, Placed: s.f.At != "", State: c.State, Part: s.isPart, PartMoves: s.isPart && len(s.partMovesOf(ws, c)) > 0, Closing: closing,
+		Mac: s.mac, Form: s.f.Kind, Placed: s.f.At != "", State: c.State, Part: s.isPart, Epic: c.Epic != nil, Closing: closing,
 		BringBack: mayBringBack(c), BacksPR: backsPR(c), ShutsPR: c.State == statePRClosed, TakeBack: takeBack, Skipped: s.offersGate(ws, s.b, c),
 		ToGate: toGate && !inDoc, MayWait: s.mayWait(c), MayAttach: s.mayAttach(c), Copies: c.Part == nil,
-		StuckPart: s.isPart && stuckPart(s.parent, c), LeaveOut: s.isPart && s.mayLeaveOut(ws, c) == nil,
 		Talk: s.talkKeyed(ws, c), Review: s.reviewKeyed(ws, s.id, c, s.mac), Session: s.line.Button != "", Council: s.op.keyed(),
-		Agents: s.menuRun(ws, s.b, c) != "", Done: !s.isPart && !closed(c.State) && finishes, AskPost: !s.isPart && s.mayAskPost(ws, s.id, s.b, c),
+		Agents: s.menuRun(ws, s.b, c) != "", Done: !s.isPart && c.Epic == nil && !closed(c.State) && finishes, AskPost: !s.isPart && s.mayAskPost(ws, s.id, s.b, c),
 	}
 	if c.PR != nil {
 		out.PRHost = c.PR.words().Host

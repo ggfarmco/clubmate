@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -51,7 +52,7 @@ func holdOf(b Board, c Card) hold {
 	if endsOf(b, c) == endsPR {
 		return hold{Kind: holdPR}
 	}
-	if len(b.Risk) == 0 {
+	if len(b.Risk) == 0 || c.landsShared() {
 		return hold{}
 	}
 	scanned := c.Risk != nil && c.Risk.Rules == rulesHash(b.Risk)
@@ -187,4 +188,25 @@ func checkRiskPath(p string) error {
 
 func hasMark(marks []RiskMark, label string) bool {
 	return slices.ContainsFunc(marks, func(m RiskMark) bool { return strings.EqualFold(m.Label, label) })
+}
+
+// giveConditions hands on what an agent said about this card: of a part to its card, of a card in a shared branch its risk labels to Accept and land, which asks the user for all of them. It runs before the landing is stored, so a failure loses no label.
+func (s *store) giveConditions(ctx context.Context, ws, id string) error {
+	from, ok := s.card(ws, id)
+	if !ok || from.State == stateDone {
+		return nil
+	}
+	to, with := s.labelsTo(ws, from)
+	if to == "" {
+		return nil
+	}
+	_, err := s.mutateCard(ctx, ws, to, func(c *Card) error {
+		next := with(*c)
+		if len(next) == len(c.Conditions) {
+			return errNoChange
+		}
+		c.Conditions = next
+		return nil
+	})
+	return ignoreNoChange(err)
 }

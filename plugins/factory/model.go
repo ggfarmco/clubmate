@@ -92,6 +92,7 @@ const (
 	stateParts            = "parts"
 	stateCouncil          = "council"
 	stateWaitsForCard     = "waitsForCard"
+	stateEpic             = "epic"
 )
 
 const (
@@ -264,6 +265,8 @@ type Card struct {
 	Risk         *CardRisk      `json:"risk,omitempty"`
 	Split        *Split         `json:"split,omitempty"`
 	Part         *Part          `json:"part,omitempty"`
+	Epic         *Epic          `json:"epic,omitempty"`
+	InEpic       *InEpic        `json:"inEpic,omitempty"`
 	SkipExperts  []ExpertSkip   `json:"skipExperts,omitempty"`
 	ResultRun    string         `json:"resultRun,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
@@ -292,6 +295,75 @@ type CardWait struct {
 	EndAt time.Time `json:"endAt,omitzero"`
 	EndBy Address   `json:"endBy,omitempty"`
 	Told  string    `json:"told,omitempty"`
+	// Epic says that Factory wrote this wait: Accept and land waits for a card of its epic. It counts in no limit, and nobody takes it off by hand.
+	Epic bool `json:"epic,omitempty"`
+}
+
+// Epic is on a card that became an epic: it has no code, and the cards of its list do the work.
+type Epic struct {
+	// Name is short and in English, for the branch.
+	Name  string `json:"name"`
+	Lands string `json:"lands"`
+	// Branch is the shared branch; empty when each card lands by itself.
+	Branch string `json:"branch,omitempty"`
+	// Base is where the result of the epic lands. It is taken at Approve and, as a fixed Card.Base, empty means the default branch of the repo.
+	Base        string    `json:"base,omitempty"`
+	Asked       time.Time `json:"asked,omitzero"`
+	BranchReady bool      `json:"branchReady,omitempty"`
+	// Cards are all lines in order, those of a later check too. A line has its id and number before its card is stored.
+	Cards   []CutCard    `json:"cards,omitempty"`
+	Next    string       `json:"next,omitempty"`
+	Checks  int          `json:"checks,omitempty"`
+	Result  string       `json:"result,omitempty"`
+	Closing *EpicClosing `json:"closing,omitempty"`
+	// TaskEnd is the time of the last end of the backlog task that was handled. The backlog sends one end many times.
+	TaskEnd time.Time `json:"taskEnd,omitzero"`
+}
+
+// InEpic is on a card of an epic. Shared and Last stand here, so a rule about the card needs no other card; the way to land never changes after the start.
+type InEpic struct {
+	ID      string    `json:"id"`
+	Why     string    `json:"why,omitempty"`
+	By      Address   `json:"by,omitempty"`
+	At      time.Time `json:"at,omitzero"`
+	Shared  bool      `json:"shared,omitempty"`
+	Last    bool      `json:"last,omitempty"`
+	FromCut bool      `json:"fromCut,omitempty"`
+}
+
+// CutCard is one line of the list of an epic. After holds keys of the same list.
+type CutCard struct {
+	ID         string   `json:"id,omitempty"`
+	Number     int      `json:"number,omitempty"`
+	Key        string   `json:"key"`
+	Title      string   `json:"title"`
+	Text       string   `json:"text,omitempty"`
+	AcceptWhen string   `json:"acceptWhen,omitempty"`
+	Files      []string `json:"files,omitempty"`
+	Lines      int      `json:"lines,omitempty"`
+	After      []string `json:"after,omitempty"`
+	Why        string   `json:"why,omitempty"`
+	Last       bool     `json:"last,omitempty"`
+}
+
+// Cut is on a gate request that asks the user about a list of cards, not about the result of a step. End says that the end check of an epic found the list, or that only its end is asked when the list is empty.
+type Cut struct {
+	Name     string    `json:"name,omitempty"`
+	Lands    string    `json:"lands"`
+	LandsWhy string    `json:"landsWhy,omitempty"`
+	Next     string    `json:"next,omitempty"`
+	Cards    []CutCard `json:"cards,omitempty"`
+	// Branch is the name that the shared branch gets, and Base is where the result lands.
+	Branch string `json:"branch,omitempty"`
+	Base   string `json:"base,omitempty"`
+	End    bool   `json:"end,omitempty"`
+}
+
+// EpicClosing is the intent to close an epic with its open cards. It is stored before the first card closes, so a restart goes on with it, and it stays on the closed epic for Bring back.
+type EpicClosing struct {
+	End Ended `json:"end"`
+	// Cards were open then. They close with the epic and come back with it.
+	Cards []string `json:"cards,omitempty"`
 }
 
 type YesGone struct {
@@ -302,22 +374,13 @@ type YesGone struct {
 	Card string    `json:"card"`
 	No   int       `json:"no"`
 	Why  string    `json:"why"`
+	// Joined says that the card came into the epic after the yes, which was not for it.
+	Joined bool `json:"joined,omitempty"`
 }
 
 type Split struct {
-	Plan []PlanPart `json:"plan,omitempty"`
-	Made bool       `json:"made,omitempty"`
-	Done bool       `json:"done,omitempty"`
-}
-
-type PlanPart struct {
-	Key   string   `json:"key"`
-	Title string   `json:"title"`
-	Text  string   `json:"text,omitempty"`
-	Files []string `json:"files"`
-	After []string `json:"after,omitempty"`
-	Lines int      `json:"lines"`
-	Why   string   `json:"why,omitempty"`
+	Made bool `json:"made,omitempty"`
+	Done bool `json:"done,omitempty"`
 }
 
 type Part struct {
@@ -333,11 +396,9 @@ type Part struct {
 }
 
 type PartSize struct {
-	Lines  int     `json:"lines"`
-	Tip    string  `json:"tip,omitempty"`
-	Over   string  `json:"over,omitempty"`
-	By     Address `json:"by,omitempty"`
-	Landed *int    `json:"landed,omitempty"`
+	Lines  int    `json:"lines"`
+	Over   string `json:"over,omitempty"`
+	Landed *int   `json:"landed,omitempty"`
 }
 
 type PartLeft struct {
@@ -376,6 +437,8 @@ type Landing struct {
 	RevertRun  string    `json:"revertRun,omitempty"`
 	RevertBy   string    `json:"revertBy,omitempty"`
 	Over       bool      `json:"over,omitempty"`
+	// Let is set from the last yes of factory.may-land until the landing ends. The commit follows at once, so no card joins the epic then.
+	Let time.Time `json:"let,omitzero"`
 }
 
 type PullRequest struct {
@@ -585,22 +648,44 @@ func (c Card) clone() Card {
 	}
 	if c.Split != nil {
 		split := *c.Split
-		split.Plan = slices.Clone(split.Plan)
-		for i := range split.Plan {
-			split.Plan[i].Files = slices.Clone(split.Plan[i].Files)
-			split.Plan[i].After = slices.Clone(split.Plan[i].After)
-		}
 		c.Split = &split
 	}
 	if c.Part != nil {
 		part := c.Part.clone()
 		c.Part = &part
 	}
+	c.Epic = c.Epic.clone()
+	if c.InEpic != nil {
+		in := *c.InEpic
+		c.InEpic = &in
+	}
 	if c.Kept != nil {
 		kept := *c.Kept
 		c.Kept = &kept
 	}
 	return c
+}
+
+func (e *Epic) clone() *Epic {
+	if e == nil {
+		return nil
+	}
+	out := *e
+	out.Cards = cloneCut(e.Cards)
+	if e.Closing != nil {
+		closing := *e.Closing
+		closing.Cards = slices.Clone(closing.Cards)
+		out.Closing = &closing
+	}
+	return &out
+}
+
+func cloneCut(cards []CutCard) []CutCard {
+	cards = slices.Clone(cards)
+	for i := range cards {
+		cards[i].Files, cards[i].After = slices.Clone(cards[i].Files), slices.Clone(cards[i].After)
+	}
+	return cards
 }
 
 func (p Part) clone() Part {

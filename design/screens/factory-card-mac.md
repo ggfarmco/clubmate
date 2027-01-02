@@ -12,8 +12,8 @@ One column, at most 720 pt wide, in the middle of the window. ⌘B shows the ses
 |---|---|
 | "#‹n›", "Epic #‹n›" (a link; no gap without one), state word (Needs you, Stuck, Waits for a card, At usage limit, Queued, In progress, Draft, Done, Won't do and its reason); "Part of #‹n›" on a part | header |
 | •••: Details, Send back (B), Ask in thread (Q), Open session (O), Review changes (R) | header |
-| •••: Move (S), Edit (E), Priority (P), Wait for a card (H), Attach (L), Copy link (⇧L); a part has only Edit there. While the step of a part waits for you and no agent asks, its question block has Move (S), with the steps of the part without Done | header |
-| •••: Revert on a card that landed; Leave out on a part (W); Won't do (W) | header |
+| •••: Move (S), Edit (E), Priority (P), Wait for a card (H), Attach (L), Copy link (⇧L); none of them on a part, which is only read | header |
+| •••: Revert on a card that landed; Won't do (W), not on a part; on Accept and land of an epic it opens the sheet of the epic (`factory-epic.md`) | header |
 | Question: "‹agent› asks" with Open session, options ⌥1…9, Other, Next, Ask in a doc ⌥D at the left, Send ⌘↩ at the right; "Move" when the step asks with no question | first on the page |
 | Ask doc: Open doc ⌥Q; Undo ⌘Z and Send now while the answers are held; Say why, Reopen; Ask again ⌥1, Answer here ⌥2 | first on the page |
 | Stuck: the reason, Try again ⌘↩, Take it by hand, To the Analyst, Move; with a branch that is gone also Another branch or Branches | first on the page |
@@ -31,7 +31,9 @@ One column, at most 720 pt wide, in the middle of the window. ⌘B shows the ses
 | A gate that was given back while the card is at another step: its question with Decide | first on the page |
 | Queued: the cards that hold the agent, at most ten and "Show ‹n› more"; the offer to raise the count of cards | page |
 | Waits for: each card with Change and Start now; Awaited by: cards that wait for this one | page |
-| "Merges into ‹branch›, not ‹branch›" when the card has its own branch | page |
+| "Added by ‹name› · ‹reason›" on a card of an epic that is not from the first list | page |
+| At the acceptance of a list of cards: the cards in their order, where they land and why, Approve; at the last check of an epic also Add card and "Close the epic as it is" | page |
+| "Merges into ‹branch›, not ‹branch›" when the card has its own branch; in an epic with a shared branch the second one is the base of the epic | page |
 | Votes and opinions of experts: a row opens and folds; Show session (O), Continue without ‹expert›… (X); Decide it yourself (V) | page |
 | Question of an agent to a person: name of the agent, the question, "Waiting for @‹handle› since ‹time›" and Take back (the owner; a person for their own question). One card for each while the step waits for it; the thread leaves it out then | body, else Thread and Timeline |
 | "Waits for ‹name› and ‹name›" while the step waits for people: no warning colour | tile, header, state line, route |
@@ -46,7 +48,7 @@ Groups that open in place. This Mac keeps which ones are open. A group with noth
 | Today | Place |
 |---|---|
 | "Details" with "#‹n›", state and •••; "‹ #‹n›" back to the card (Esc, ⌘[); the title | header, top of the page |
-| Parts: ↩ opens the part or the finished parts; Answer, Try again ⌘↩, Leave out; Go on with the parts; a planned part opens its text. On a part: Lines, Builds on, Needed by, Files | Parts |
+| Parts of an old card, only to read: ↩ opens the part or the finished parts. On a part: Lines, Builds on, Needed by, Files | Parts |
 | Decisions · ‹n›: a row opens the question, the answer, the reason, what was rejected, its files, Show in thread; "Show ‹n› more decisions" | body |
 | Thread: Write to thread (T, ⇧@), ⌘↩ posts, the draft stays; the last post and each one that waits for an answer; Ask or Ask again (⇧Q), Ask someone else; the talk about the decision | Thread |
 | Timeline (F): the newest entries; Moves only; Show earlier opens the page Timeline | Timeline |
@@ -60,12 +62,12 @@ Groups that open in place. This Mac keeps which ones are open. A group with noth
 
 | Today | Place |
 |---|---|
-| Move to a step: the steps of the board, each under its own name, "Why (optional)", what stops when the card has parts at work; Move ⌘↩, Cancel | on the card, above the state |
+| Move to a step: the steps of the board, each under its own name, "Why (optional)"; Move ⌘↩, Cancel | on the card, above the state |
 | Edit: Title, Text, Merge into (a list of branches, Another branch opens a text field); fixed when work has started; Save ⌘↩, Cancel | on the card, above the state |
 | Priority: No priority, Low, Normal, High; a pick saves | on the card, above the state |
 | Wait for a card: filter, at most ‹n› open cards; then Card, From ‹step›, what happens; Wait ⌘↩. With waits: check list, Add, Save | on the card |
 | Attach card #‹n› to: search, Mentioned in this card, Recent wiki pages; with a search Wiki pages, Cards, Tasks; "Show more"; a row that cannot be picked says why | on the card |
-| Stop work on #‹n›?: Stop and close; Leave out ‹part›?; Continue without ‹expert›? | on the card |
+| Stop work on #‹n›?: Stop and close; Continue without ‹expert›? | on the card |
 | Ask: the comment, the agents that worked on the card ⌥1…9, Ask ⌘↩ | in place of the page's buttons, or under the post in Thread |
 | Discuss: agent, model, effort, what to discuss; Discuss ⌘↩ | on the card |
 | Review: the whole change and each saved view | on the card |
@@ -74,7 +76,7 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 
 ## Acceptance
 
-It stands on the page of the card. A link to the gate page of before opens the card.
+It stands on the page of the card. A link to the gate page of before opens the card. Only an epic that asks is answered at that address; its page has the row Decide (`factory-epic.md`).
 
 | Today | Place |
 |---|---|

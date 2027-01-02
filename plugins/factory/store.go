@@ -147,8 +147,9 @@ func (s *store) card(ws, id string) (Card, bool) {
 	return c.clone(), ok
 }
 
+// cards gives the ordinary cards: what a board shows and counts. An empty board means every board.
 func (s *store) cards(ws, board string) []Card {
-	return s.cardsWhere(ws, func(c Card) bool { return c.Part == nil && (board == "" || c.Board == board) })
+	return s.cardsWhere(ws, func(c Card) bool { return c.Epic == nil && c.Part == nil && (board == "" || c.Board == board) })
 }
 
 func (s *store) addBoard(ctx context.Context, ws string, b Board, by Editor) (Board, error) {
@@ -212,7 +213,7 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, 
 		return Board{}, nil, err
 	}
 	before := b.clone()
-	changed, err := fn(&b, s.cards(ws, id))
+	changed, err := fn(&b, s.cardsAll(ws, id))
 	if err != nil {
 		return Board{}, nil, err
 	}
@@ -238,7 +239,7 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, 
 
 // mayFree asks for the team key when an edit of the board would start an agent on a card that waits for the owner's start. Changed are the cards that the edit moves.
 func (s *store) mayFree(ctx context.Context, ws string, before, after Board, changed []Card) error {
-	was := s.cards(ws, before.ID)
+	was := s.cardsAll(ws, before.ID)
 	now := slices.Clone(was)
 	for _, c := range changed {
 		if i := slices.IndexFunc(now, func(o Card) bool { return o.ID == c.ID }); i >= 0 {
@@ -278,6 +279,9 @@ func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) er
 	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
 		return Card{}, err
 	}
+	if c.Part != nil {
+		return Card{}, errPartHistory
+	}
 	if err := fn(&c); err != nil {
 		return Card{}, err
 	}
@@ -288,17 +292,6 @@ func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) er
 	}
 	s.touched(ws, id, "")
 	return c, nil
-}
-
-func (s *store) dropCardLocked(ctx context.Context, ws, id string) error {
-	if err := s.h.StorageDelete(ctx, cardKey(ws, id)); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.state[ws].cards, id)
-	delete(s.state[ws].logs, id)
-	return nil
 }
 
 func (s *store) addCard(ctx context.Context, ws string, c Card) (Card, error) {
@@ -316,17 +309,36 @@ func (s *store) addCardLocked(ctx context.Context, ws string, c Card) (Card, err
 	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
 		return Card{}, err
 	}
-	s.mu.RLock()
-	next := s.state[ws].seq + 1
-	s.mu.RUnlock()
-	if err := s.h.StorageSet(ctx, seqKey(ws), next); err != nil {
+	var err error
+	if c.Number, err = s.reserveNumbersLocked(ctx, ws, 1); err != nil {
 		return Card{}, err
 	}
+	return s.putNewLocked(ctx, ws, c)
+}
+
+// reserveNumbersLocked takes the next n card numbers and gives the first one. No other card gets them, also when a card with one is never stored.
+func (s *store) reserveNumbersLocked(ctx context.Context, ws string, n int) (int, error) {
+	s.mu.RLock()
+	seq := s.state[ws].seq
+	s.mu.RUnlock()
+	if err := s.h.StorageSet(ctx, seqKey(ws), seq+n); err != nil {
+		return 0, err
+	}
 	s.mu.Lock()
-	s.state[ws].seq = next
+	s.state[ws].seq = seq + n
 	s.mu.Unlock()
+	return seq + 1, nil
+}
+
+// putNewLocked stores a new card under the number it has. A card with the same id comes back as it is stored.
+func (s *store) putNewLocked(ctx context.Context, ws string, c Card) (Card, error) {
+	if old, ok := s.card(ws, c.ID); ok {
+		return old, nil
+	}
+	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
+		return Card{}, err
+	}
 	c.ID = cmp.Or(c.ID, id.New(cardIDPrefix))
-	c.Number = next
 	c.Unstarted = isPerson(c.BroughtBy)
 	if c.Since.IsZero() {
 		c.Since = s.now()
@@ -577,3 +589,41 @@ func sortCards(cards []Card) {
 }
 
 func boardRef(ws, board string) string { return ws + "/" + board }
+
+// cardsAll gives the ordinary cards and the epics, for what names, links or searches a card. Parts are never in it: partsOf gives those of one card.
+func (s *store) cardsAll(ws, board string) []Card {
+	return s.cardsWhere(ws, func(c Card) bool { return c.Part == nil && (board == "" || c.Board == board) })
+}
+
+// withPartsOf puts the parts of a cut card after it. The time and the spend of a closed card are in its parts.
+func (s *store) withPartsOf(ws string, cards []Card) []Card {
+	out := make([]Card, 0, len(cards))
+	for _, c := range cards {
+		out = append(out, c)
+		if c.Split != nil {
+			out = append(out, s.partsOf(ws, c.ID)...)
+		}
+	}
+	return out
+}
+
+func (s *store) partsOf(ws, parent string) []Card {
+	return s.cardsWhere(ws, func(c Card) bool { return c.Part != nil && c.Part.Parent == parent })
+}
+
+func (s *store) cardsWhere(ws string, keep func(Card) bool) []Card {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	out := make([]Card, 0, len(st.cards))
+	for _, c := range st.cards {
+		if keep(c) {
+			out = append(out, c.clone())
+		}
+	}
+	sortCards(out)
+	return out
+}

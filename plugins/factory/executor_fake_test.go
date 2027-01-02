@@ -17,35 +17,39 @@ import (
 )
 
 type fakeExecutor struct {
-	mu         sync.Mutex
-	Starts     []StepStart
-	Delivers   []Delivery
-	Reopens    []string
-	OnReopen   func()
-	OnDeliver  func()
-	DeliverErr error
-	OpenErr    error
-	Answers    []fakeAnswer
-	Lands      []string
-	LandMore   []string
-	Needs      map[string][]Need
-	Said       *StepResult
-	NeedSets   int
-	StartErr   error
-	Stops      []string
-	StopErr    error
-	Caps       map[string]CapacityState
-	Rts        []RuntimeInfo
-	RtsCold    bool
-	Opens      []string
-	Links      map[string]Link
-	Diffs      map[string]DiffStat
-	Lists      map[dossier.Span]dossier.FileList
-	Callers    map[string]string
-	Tells      []string
-	Questions  map[string]agentsapi.Question
-	PersonErr  error
-	Resting    map[string]bool
+	mu          sync.Mutex
+	Starts      []StepStart
+	Delivers    []Delivery
+	Reopens     []string
+	OnReopen    func()
+	OnDeliver   func()
+	DeliverErr  error
+	OpenErr     error
+	Made        []EpicBase
+	MakeBaseErr error
+	Unmerged    map[string]bool
+	MergedErr   error
+	Answers     []fakeAnswer
+	Lands       []string
+	LandMore    []string
+	Needs       map[string][]Need
+	Said        *StepResult
+	NeedSets    int
+	StartErr    error
+	Stops       []string
+	StopErr     error
+	Caps        map[string]CapacityState
+	Rts         []RuntimeInfo
+	RtsCold     bool
+	Opens       []string
+	Links       map[string]Link
+	Diffs       map[string]DiffStat
+	Lists       map[dossier.Span]dossier.FileList
+	Callers     map[string]string
+	Tells       []string
+	Questions   map[string]agentsapi.Question
+	PersonErr   error
+	Resting     map[string]bool
 
 	Turns     map[string]int
 	TurnsOver map[string]bool
@@ -402,8 +406,20 @@ func (f *fakeExecutor) Stop(_ context.Context, run string) error {
 	return f.StopErr
 }
 
-func (f *fakeExecutor) Measure(context.Context, string, string) (Measure, error) {
-	return Measure{}, nil
+func (f *fakeExecutor) MakeBase(_ context.Context, b EpicBase) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.MakeBaseErr != nil {
+		return f.MakeBaseErr
+	}
+	f.Made = append(f.Made, b)
+	return nil
+}
+
+func (f *fakeExecutor) Merged(_ context.Context, _, card, _ string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.Unmerged[card], f.MergedErr
 }
 
 func (f *fakeExecutor) RemoveWorktree(context.Context, string) error { return nil }
@@ -495,7 +511,7 @@ func (f *fakeExecutor) Rests(run string) bool {
 
 func (f *fakeExecutor) Prompt(context.Context, string, string, string) error { return nil }
 
-func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need, _ []string) error {
+func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Needs[ws] = append([]Need(nil), needs...)
@@ -630,4 +646,10 @@ func (f *fakeExecutor) Look(string) {}
 
 func (f *fakeExecutor) Findings(context.Context, string, []string) ([]dayretro.Finding, error) {
 	return nil, nil
+}
+
+func (f *fakeExecutor) set(change func(*fakeExecutor)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change(f)
 }

@@ -45,9 +45,6 @@ const (
 	gitBusyPause         = 500 * time.Millisecond
 	diffTimeout          = 20 * time.Second
 	changedTimeout       = 5 * time.Second
-	measureTimeout       = 5 * time.Second
-	measureFiles         = 200
-	generatedHeader      = `^[^[:alnum:]]{0,8}Code generated .* DO NOT EDIT`
 	putResultTimeout     = 10 * time.Second
 	resultTimeout        = 45 * time.Second
 	resultTTL            = 30 * time.Second
@@ -115,6 +112,8 @@ var (
 	errNeedsForm      = errors.New("one text can not answer this question; open its session in Agents and answer there")
 
 	noSessionText = "unknown agent session"
+	// treeGoneText is in the refusal of agents.prompt for a session whose worktree git removed. git_land also removes it when there was nothing to land.
+	treeGoneText = "worktree was removed"
 )
 
 var (
@@ -518,6 +517,9 @@ func (e *localExecutor) Land(ctx context.Context, run, into, more string) error 
 	}
 	text := sections(fmt.Sprintf(landText, into), more)
 	if err := e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]any{"session": rec.Session, "text": text, "cardLand": true}, nil); err != nil {
+		if strings.Contains(err.Error(), treeGoneText) {
+			return errUnknownRun
+		}
 		return err
 	}
 	rec = e.update(run, func(st *runState) { st.Landing, st.Busy, st.queued = true, false, "" })
@@ -1116,7 +1118,7 @@ func (e *localExecutor) Result(_ context.Context, run string) (StepResult, error
 	return *entry.said, nil
 }
 
-func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error {
+func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
 		entry := agentsapi.NeedEntry{ID: n.ID, To: n.To, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Answered: n.Answered, Reply: n.Reply, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy, Doc: n.Doc, Held: n.Held, Talk: n.Talk, Closing: n.Closing}
@@ -1128,7 +1130,7 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, n
 		}
 		entries = append(entries, entry)
 	}
-	return e.call(ctx, cmdid.AgentsNeedsSet, ws, agentsapi.NeedsSet{Home: factoryHome, Entries: entries, NoChat: noChat}, nil)
+	return e.call(ctx, cmdid.AgentsNeedsSet, ws, agentsapi.NeedsSet{Home: factoryHome, Entries: entries}, nil)
 }
 
 func (e *localExecutor) Agents(ctx context.Context, ws string) (agentpick.Catalog, error) {
@@ -2040,17 +2042,21 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 			return "", err
 		}
 	}
+	return path, e.keepTree(ctx, s, repo, path)
+}
+
+func (e *localExecutor) keepTree(ctx context.Context, s StepStart, repo, path string) error {
 	rec := cardRecord{Workspace: s.Workspace, Repo: repo, Branch: s.Branch, Worktree: path, Base: s.Base}
 	if s.Remote != "" {
 		rec.Base = remoteOrigin + "/" + s.Remote
 	}
 	if err := e.h.StorageSet(ctx, execCardKey(s.Workspace, s.Card), rec); err != nil {
-		return "", err
+		return err
 	}
 	e.mu.Lock()
 	e.cards[s.Card] = rec
 	e.mu.Unlock()
-	return path, nil
+	return nil
 }
 
 func (e *localExecutor) newWorktree(ctx context.Context, s StepStart) (string, string, error) {
@@ -2060,10 +2066,6 @@ func (e *localExecutor) newWorktree(ctx context.Context, s StepStart) (string, s
 	}
 	args := map[string]any{"repo": repo, "branch": s.Branch, "switch": false}
 	switch {
-	case s.Under.Card != "":
-		if args["from"], err = e.treeAbove(ctx, s); err != nil {
-			return "", "", fmt.Errorf("the branch of the card: %w", err)
-		}
 	case s.Remote != "":
 		row, err := e.treeOf(ctx, s.Workspace, repo, cmp.Or(s.Base, s.Remote))
 		if err != nil {
@@ -2090,14 +2092,6 @@ func (e *localExecutor) newWorktree(ctx context.Context, s StepStart) (string, s
 		return "", "", fmt.Errorf("make the worktree: %w", err)
 	}
 	return path, repo, nil
-}
-
-func (e *localExecutor) treeAbove(ctx context.Context, s StepStart) (string, error) {
-	row, err := e.treeOf(ctx, s.Workspace, s.Repo, s.Under.Branch)
-	if err != nil || row.Path != "" {
-		return row.Path, err
-	}
-	return e.worktreeFor(ctx, StepStart{Workspace: s.Workspace, Repo: s.Repo, Card: s.Under.Card, Branch: s.Under.Branch, Base: s.Under.Base, Remote: s.Under.Remote})
 }
 
 func (e *localExecutor) OpenBase(ctx context.Context, ws, repo, base string) (Place, error) {
@@ -2265,62 +2259,6 @@ func (e *localExecutor) diffLater(card string) {
 		defer e.wg.Done()
 		e.oneAtATime(card, func() { e.diffOnce(card) })
 	}()
-}
-
-func (e *localExecutor) Measure(ctx context.Context, card, commit string) (Measure, error) {
-	e.mu.Lock()
-	rec, ok := e.cards[card]
-	e.mu.Unlock()
-	if !ok || rec.Worktree == "" {
-		return Measure{}, errors.New("the card has no worktree")
-	}
-	ctx, cancel := context.WithTimeout(ctx, measureTimeout)
-	defer cancel()
-	m := Measure{Tip: commit}
-	span := []string{commit + "^", commit}
-	if commit == "" {
-		tip, err := e.git(ctx, rec.Worktree, "rev-parse", "HEAD")
-		if err != nil {
-			return Measure{}, err
-		}
-		m.Tip = strings.TrimSpace(string(tip))
-		span = []string{sinceBase(rec.Base, m.Tip)}
-	}
-	raw, err := e.git(ctx, rec.Worktree, append([]string{"diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--end-of-options"}, span...)...)
-	if err != nil {
-		return Measure{}, err
-	}
-	if len(raw) >= patchBytes {
-		return Measure{}, errors.New("the diff has too many files")
-	}
-	added := map[string]int{}
-	var code []string
-	for row := range strings.SplitSeq(string(raw), "\x00") {
-		cols := strings.SplitN(row, "\t", 3)
-		if len(cols) != 3 {
-			continue
-		}
-		m.Files = append(m.Files, cols[2])
-		if n, err := strconv.Atoi(cols[0]); err == nil && n > 0 && codeFile(cols[2]) {
-			added[cols[2]] = n
-			code = append(code, cols[2])
-		}
-	}
-	for some := range slices.Chunk(code, measureFiles) {
-		args := append([]string{"--literal-pathspecs", "grep", "-lzE", generatedHeader, m.Tip, "--"}, some...)
-		out, err := e.git(ctx, rec.Worktree, args...)
-		var exit *exec.ExitError
-		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
-			return Measure{}, err
-		}
-		for name := range strings.SplitSeq(string(out), "\x00") {
-			delete(added, strings.TrimPrefix(name, m.Tip+":"))
-		}
-	}
-	for _, n := range added {
-		m.Lines += n
-	}
-	return m, nil
 }
 
 func (e *localExecutor) resultLater(run string) {

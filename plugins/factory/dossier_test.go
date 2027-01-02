@@ -131,7 +131,7 @@ func TestVersionsOfADocumentKeepTheirBytesAfterARewriteAndARestart(t *testing.T)
 	require.NotEqual(t, atGate[0].Path, kept[0].Path)
 	require.FileExists(t, kept[0].Path)
 	current, _ := e.a.store.card(testWS, c.ID)
-	r, ok := e.a.openGateOf(testWS, current)
+	r, ok := e.a.store.openGateOf(testWS, current)
 	require.True(t, ok)
 	params := sdui.Params{paramCard: c.ID, "request": r.ID}
 	sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenGate, Params: params})

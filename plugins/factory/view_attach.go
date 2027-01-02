@@ -119,7 +119,7 @@ func (a *app) attachSource(ws string, c Card, query string) []attachGroup {
 		return queryNumber(query) != 0 || !attachMatches(query, 0, r.Label, r.Place)
 	})
 	cards := attachGroup{Kind: placeCard, Title: "Cards"}
-	all := a.store.cards(ws, "")
+	all := a.store.cardsAll(ws, "")
 	slices.SortStableFunc(all, func(x, y Card) int {
 		return cmp.Or(cmp.Compare(endedLast(closed(x.State)), endedLast(closed(y.State))), cmp.Compare(y.Number, x.Number))
 	})
@@ -488,7 +488,7 @@ func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui
 		}
 	case r.Why != "":
 	case p.Kind == placeCard:
-		item.Activity = pageActivity(cardPage(r.Ref))
+		item.Activity = pageActivity(a.cardTarget(ws, r.Ref))
 	case p.Kind == placeWiki:
 		item.Activity = wikiActivity + p.Ref
 	case p.Kind == placeTask:
@@ -524,7 +524,7 @@ func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref str
 		if _, ok := a.store.card(ws, ref); !ok {
 			return nil, errCardNotFound
 		}
-		return a.show(ctx, ws, cardPage(ref), mac)
+		return a.show(ctx, ws, a.cardTarget(ws, ref), mac)
 	}
 	if guest {
 		return nil, errOwnerOpensHere

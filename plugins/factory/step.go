@@ -48,6 +48,8 @@ const (
 var (
 	errNotStepRun    = errors.New("only the run of the card's current step can end the step")
 	errNextNeeded    = errors.New("invalid_params: next or close is required")
+	errCardsAlone    = errors.New("invalid_params: give next, close or cards, not two of them")
+	errPartsGone     = errors.New("invalid_params: parts are gone: give cards, the card becomes an epic")
 	errNotesLong     = fmt.Errorf("invalid_params: notes are longer than %d characters", maxText)
 	errResultStep    = errors.New("only the Developer's step gives changed, check, notDone and shots: write it in the notes")
 	errChangedNeeded = errors.New("invalid_params: changed is required with check, notDone or shots: what is different now, in the user's words")
@@ -69,9 +71,18 @@ type stepDoneArgs struct {
 	Conditions []string `json:"conditions"`
 	ResultWords
 	briefArgs
-	Close string      `json:"close"`
-	Parts *[]PlanPart `json:"parts"`
-	Over  string      `json:"over"`
+	Close string `json:"close"`
+
+	// Parts and Over cut a card into parts before. They are read only to name what came in their place.
+	Parts any    `json:"parts"`
+	Over  string `json:"over"`
+
+	// Cards makes the card an epic. The other four say how: its short name, the way its cards land and why, and what comes after them.
+	Cards     *[]CutCard `json:"cards"`
+	EpicName  string     `json:"epicName"`
+	Lands     string     `json:"lands"`
+	LandsWhy  string     `json:"landsWhy"`
+	NextStage string     `json:"nextStage"`
 
 	SkipExperts *[]ExpertSkip `json:"skipExperts"`
 
@@ -101,27 +112,20 @@ func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Ste
 		return stepWork{}, err
 	}
 	pages := a.readPages(ctx, ws, ag.Knowledge)
-	swarm, err := a.swarmPrompt(ctx, ws, b, c, step)
-	if err != nil {
-		return stepWork{}, err
-	}
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
 	var unread comments
 	if !c.Draft {
 		unread = unreadPosts(entries, a.store.deliveriesOf(ws, c.ID), commentChars)
 	}
-	experts := councilSections(c, entries)
-	if swarm != "" && experts != "" {
-		experts = "\n" + experts
-	}
-	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), entries, unread, pages, place, swarm+experts, a.dossierLines(ctx, ws, c))
+	sections := slices.DeleteFunc([]string{a.store.epicLines(ws, b, c, step), councilSections(c, entries)}, func(s string) bool { return s == "" })
+	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), entries, unread, pages, place, strings.Join(sections, "\n"), a.dossierLines(ctx, ws, c))
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
 	if cl.Moved {
 		prompt += movedLine + "\n"
 	}
-	if facts := a.waitFacts(ws, c, b, cl.Run); facts != "" {
+	if facts := a.store.waitFacts(ws, c, b, cl.Run); facts != "" {
 		prompt += "\n" + facts + "\n"
 	}
 	return stepWork{prompt: prompt, place: place, pages: pages, told: unread}, nil
@@ -158,7 +162,6 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step St
 		Base:      startBase(c, b),
 		Repo:      b.Repo,
 		Worktree:  work.place.Path,
-		Under:     a.under(ws, c),
 		Knowledge: work.pages,
 		Run:       cl.Run,
 		Runtime:   cmp.Or(ag.Runtime, legacyRuntime),
@@ -186,6 +189,11 @@ func (a *app) stepPlace(ctx context.Context, ws string, c Card, b Board, step St
 	switch {
 	case base == "":
 		return Place{}, nil
+	case c.Epic != nil && mergedRef(a.store.membersOf(ws, c.ID), b) != "":
+		return Place{Branch: base}, nil
+	case c.Epic != nil:
+		// Its code is that of its cards, also when the card had a branch before it became an epic.
+		return a.openBase(ctx, ws, c, b)
 	case !step.Code:
 		place, err := a.openBase(ctx, ws, c, b)
 		place.Change = a.changeOf(c)
@@ -240,14 +248,14 @@ func (p Place) reads() []string {
 }
 
 func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args stepDoneArgs) (any, error) {
-	reason := strings.TrimSpace(args.Close)
-	switch next := strings.TrimSpace(args.Next); {
-	case next == "" && reason == "":
-		return nil, errNextNeeded
-	case next != "" && reason != "":
-		return nil, errNextOrClose
-	case len([]rune(reason)) > maxCloseReason:
-		return nil, errCloseReason
+	ws := cmd.WorkspaceID
+	if args.Parts != nil || args.Over != "" {
+		return nil, errPartsGone
+	}
+	c, ok := a.store.card(ws, args.Card)
+	reason, err := args.end(c.Epic != nil)
+	if err != nil {
+		return nil, err
 	}
 	if len([]rune(args.Notes)) > maxText {
 		return nil, errNotesLong
@@ -256,21 +264,11 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, errConditionArgs
 	}
-	ws := cmd.WorkspaceID
-	run, ok := a.runOfCaller(ctx, cmd)
-	cl, held := a.store.claim(ws, args.Card)
-	if ok && (!held || cl.Run != run) {
-		if role, seated := a.seatOfRun(ws, args.Card, run); seated && role != "" {
-			return nil, errGiveOpinion
-		}
+	cl, err := a.endingClaim(ctx, cmd, args.Card)
+	if err != nil {
+		return nil, err
 	}
-	if ok && a.parked(ws, args.Card, run) {
-		return nil, a.parkedStep(ws, args.Card)
-	}
-	if !ok || !held || cl.Run != run {
-		return nil, errNotStepRun
-	}
-	c, ok := a.store.card(ws, args.Card)
+	run := cl.Run
 	if !ok {
 		return nil, errCardNotFound
 	}
@@ -278,10 +276,10 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	if c.Part != nil && reason != "" {
-		return nil, errPartClose
+	if err := c.staysOpen(); reason != "" && err != nil {
+		return nil, err
 	}
-	if _, ok := allowed(b, c.Step, args.Next); !ok && reason == "" {
+	if _, ok := allowed(b, c.Step, args.Next); !ok && strings.TrimSpace(args.Next) != "" {
 		return nil, ErrNotAllowed
 	}
 	skips, err := checkSkips(b, c, args.SkipExperts)
@@ -298,7 +296,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if len([]rune(post)) > maxText {
 		return nil, errPostLong
 	}
-	named, short, err := args.short(b, c, reason != "")
+	named, short, err := args.short(b, c, reason != "" || args.Cards != nil || c.Epic != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -306,13 +304,8 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	parts, err := checkCut(b, c, args.Parts)
-	if err != nil {
-		return nil, err
-	}
-	var size *PartSize
-	if reason == "" {
-		if size, err = a.measured(ctx, ws, c, b, strings.TrimSpace(args.Over)); err != nil {
+	if args.Cards != nil && c.Epic == nil {
+		if _, err := a.store.cutOf(ws, b, c, args, run); err != nil {
 			return nil, err
 		}
 	}
@@ -324,11 +317,10 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	var told string
 	var recorded dossier.Recorded
 	leave := func(c *Card) ([]Entry, error) {
-		if a.parked(ws, c.ID, run) {
-			return nil, a.parkedStep(ws, c.ID)
+		if a.store.parked(ws, c.ID, run) {
+			return nil, a.store.parkedStep(ws, c.ID)
 		}
 		cur, ok := a.store.claim(ws, c.ID)
 		if !ok || cur.Run != run || cur.Step != c.Step {
@@ -341,11 +333,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if err != nil {
 			return nil, err
 		}
-		for _, cond := range conditions {
-			if !slices.Contains(c.Conditions, cond) {
-				c.Conditions = append(c.Conditions, cond)
-			}
-		}
+		c.addConditions(conditions)
 		if args.SkipExperts != nil {
 			c.SkipExperts = skips
 		}
@@ -366,35 +354,83 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if post != "" {
 			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: post, Run: run})
 		}
-		if cut := setCut(c, b, args.Parts != nil, parts); cut != "" {
-			entries = append(entries, Entry{Kind: entryMark, By: cur.Agent, Step: c.Step, Text: cut})
-		}
-		if size != nil {
-			size.By = cur.Agent
-			told = size.fact(c.Part.Size)
-			c.Part.Size = size
-		}
 		return entries, nil
 	}
 	var done Card
 	var entries []Entry
-	if reason != "" {
+	switch {
+	case c.Epic != nil:
+		done, entries, err = a.epicStepDone(ctx, ws, c, args, leave)
+	case args.Cards != nil:
+		done, entries, err = a.proposeCut(ctx, ws, c, args, leave)
+	case reason != "":
 		done, entries, err = a.suggestClosing(ctx, ws, args.Card, reason, leave)
-	} else {
+	default:
 		done, entries, err = a.advanceWith(ctx, ws, args.Card, args.Next, cl.Agent, "", leave)
 	}
 	if err != nil {
 		return nil, err
 	}
 	a.endedAsk(ctx, ws, args.Card, run)
-	if told != "" {
-		a.tellParent(ctx, ws, done, cl.Agent, told)
-	}
 	a.poke(ws)
 	if entries == nil {
 		entries = []Entry{}
 	}
 	return stepDoneReply{moveReply: moveReply{Card: a.withColumn(ws, done), Entries: entries}, Documents: recorded.Lines, Decisions: recorded.Decisions}, nil
+}
+
+// end gives the reason to close the card, if the step ends so. On an epic the step has neither a next step nor a reason to close.
+func (args stepDoneArgs) end(epic bool) (string, error) {
+	reason, next := strings.TrimSpace(args.Close), strings.TrimSpace(args.Next)
+	switch {
+	case next != "" && reason != "":
+		return "", errNextOrClose
+	case args.Cards != nil && (next+reason != ""):
+		return "", errCardsAlone
+	case args.Cards == nil && !epic && args.EpicName+args.Lands+args.LandsWhy+args.NextStage != "":
+		return "", errCutWords
+	case epic || args.Cards != nil:
+	case next == "" && reason == "":
+		return "", errNextNeeded
+	case len([]rune(reason)) > maxCloseReason:
+		return "", errCloseReason
+	}
+	return reason, nil
+}
+
+// staysOpen says why an agent can not suggest to close this card.
+func (c Card) staysOpen() error {
+	if c.endsEpic() {
+		return errEndsEpic
+	}
+	return nil
+}
+
+func (c *Card) addConditions(names []string) {
+	for _, name := range names {
+		if !slices.Contains(c.Conditions, name) {
+			c.Conditions = append(c.Conditions, name)
+		}
+	}
+}
+
+// endingClaim gives the claim of the run that ends its step. Every other caller is told what it does in place of that.
+func (a *app) endingClaim(ctx context.Context, cmd pluginsdk.CommandRun, card string) (claim, error) {
+	ws := cmd.WorkspaceID
+	run, ok := a.runOfCaller(ctx, cmd)
+	cl, held := a.store.claim(ws, card)
+	if ok && (!held || cl.Run != run) {
+		if role, seated := a.store.seatOfRun(ws, card, run); seated && role != "" {
+			return claim{}, errGiveOpinion
+		}
+	}
+	if ok && a.store.parked(ws, card, run) {
+		return claim{}, a.store.parkedStep(ws, card)
+	}
+	if !ok || !held || cl.Run != run {
+		return claim{}, errNotStepRun
+	}
+	return cl, nil
 }
 
 func (args stepDoneArgs) checkResult(writes bool) error {
@@ -445,7 +481,7 @@ func (a *app) putResult(ctx context.Context, run string, words ResultWords) (str
 	return run, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, unread comments, pages []Page, place Place, swarm, known string) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, unread comments, pages []Page, place Place, cut, known string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -461,7 +497,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 			line("%s of this branch is open: %s. Run git fetch origin, then merge origin/%s first, since reviewers can push to it; then merge %s. Do not push and do not rebase: your commits go to the %s after the user approves again.", prName(*c.PR), c.PR.URL, c.Branch, originRef(c.PR.Base), c.PR.words().Long)
 		}
 	}
-	mayName := mayNameBase(c, b, step)
+	mayName := c.Epic == nil && mayNameBase(c, b, step)
 	if mayName && place.Branch == "" {
 		line(promptLands, landsIn(c, b))
 	}
@@ -471,28 +507,10 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 	if mayName {
 		line(promptMayName, c.ID)
 	}
-	line("")
-	line("## Next steps you may pick")
-	for _, m := range b.Moves {
-		if m.From != step.ID {
-			continue
-		}
-		next, _ := stepOf(b, m.To)
-		text := fmt.Sprintf("- %s (%s)", m.To, cmp.Or(next.Title, m.To))
-		if m.Back {
-			text += fmt.Sprintf(": back, %d of %d rounds left", max(0, m.Cap-c.Loops[m.From+">"+m.To]), m.Cap)
-		}
-		line("%s", text)
-	}
-	if conds := gateConditions(b); len(conds) > 0 {
-		line("Gates of this board apply only when a card has one of these conditions: %s. Add the ones that are true with conditions.", strings.Join(conds, ", "))
-	}
-	if labels := riskLabels(b.Risk); len(labels) > 0 {
-		line("On this board only the user approves the merge of a card with one of these labels: %s. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.", strings.Join(labels, ", "))
-	}
-	if swarm != "" {
+	writeWays(line, b, c, step)
+	if cut != "" {
 		line("")
-		p.WriteString(swarm)
+		p.WriteString(cut)
 	}
 	if c.Kept != nil {
 		line("")
@@ -518,7 +536,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 		line("## Knowledge: %s", page.Path)
 		line("%s", page.Text)
 	}
-	if later := laterExperts(b, step); len(later) > 0 {
+	if later := laterExperts(b, step); c.Epic == nil && len(later) > 0 {
 		line("")
 		line("## Experts of later steps")
 		line("They look at every card there, each in a session of its own. When this card has nothing for one of them, leave it out with skipExperts: [{role: \"<role id>\", why: \"<the reason, for the user>\"}] in factory_step_done.")
@@ -542,40 +560,68 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 	}
 	writeThread(line, unread.without(entries))
 	line("")
+	if c.Epic != nil {
+		line("End your step with factory_step_done {card: %q, notes: \"<what the epic gives now>\"}, and with cards when something is missing. Give no next and no close.", c.ID)
+		return p.String()
+	}
 	if step.Gate != nil && step.Gate.Committee != nil {
 		line("The experts vote on your result at the gate after this step and read your notes there; the user reads them when the vote does not decide: write the notes of factory_step_done in the language of the card's text.")
-	} else if userReadsNotes(b, step) {
+	} else if userReadsNotes(b, c, step) {
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
 	line("When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the card then shows it at its gate as a row that opens it.")
 	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID {
-		if c.Part == nil {
-			line("%s", resultPrompt)
-		}
+		line("%s", resultPrompt)
 		line(wikiPrompt)
 	}
 	line("%s", briefPrompt(b, c, step))
-	if c.Part == nil && step.ID == analystStep(b).ID {
+	if step.ID == analystStep(b).ID {
 		line(waitRuleAnalyst)
 	}
 	if !prIsOpen(c.PR) {
 		line("%s", waitRule(b, c, step))
 	}
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\", now: \"<where the card stands>\"}.", c.ID)
-	if c.Part != nil {
+	if c.staysOpen() != nil {
 		return p.String()
 	}
 	line("When nobody needs this card any more (the work is done already, another card covers it, its reason is gone), end the step with close: \"<the reason>\" in place of next. Give the main fact first, in 1 or 2 sentences of %d characters at most, in the language of the card's text. Only the user closes the card: it waits for the answer and no session starts before that.", maxCloseReason)
 	return p.String()
 }
 
-func userReadsNotes(b Board, step Step) bool {
+// writeWays names the steps that may come next and the conditions that change the way. An epic has neither.
+func writeWays(line func(string, ...any), b Board, c Card, step Step) {
+	if c.Epic != nil {
+		return
+	}
+	line("")
+	line("## Next steps you may pick")
+	for _, m := range b.Moves {
+		if m.From != step.ID {
+			continue
+		}
+		next, _ := stepOf(b, m.To)
+		text := fmt.Sprintf("- %s (%s)", m.To, cmp.Or(next.Title, m.To))
+		if m.Back {
+			text += fmt.Sprintf(": back, %d of %d rounds left", max(0, m.Cap-c.Loops[m.From+">"+m.To]), m.Cap)
+		}
+		line("%s", text)
+	}
+	if conds := gateConditions(b); len(conds) > 0 {
+		line("Gates of this board apply only when a card has one of these conditions: %s. Add the ones that are true with conditions.", strings.Join(conds, ", "))
+	}
+	if labels := riskLabels(b.Risk); len(labels) > 0 {
+		line("On this board only the user approves the merge of a card with one of these labels: %s. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.", strings.Join(labels, ", "))
+	}
+}
+
+func userReadsNotes(b Board, c Card, step Step) bool {
 	if step.Gate != nil && isHuman(step.Gate.Decider) {
 		return true
 	}
 	return slices.ContainsFunc(b.Moves, func(m Move) bool {
 		next, ok := stepOf(b, m.To)
-		return ok && m.From == step.ID && !m.Back && next.Gate != nil && next.Gate.Final && isHuman(next.Gate.Decider)
+		return ok && m.From == step.ID && !m.Back && next.Gate != nil && next.Gate.Final && !c.landsShared() && isHuman(next.Gate.Decider)
 	})
 }
 

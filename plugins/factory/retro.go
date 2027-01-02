@@ -778,7 +778,7 @@ func (a *app) workedOn(ws string, c Card) []Agent {
 
 func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
 	var best Card
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		worked := slices.ContainsFunc(a.store.pastRuns(ws, c.ID), func(p pastRun) bool { return p.Agent == agent })
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == agent {
 			worked = true
@@ -786,9 +786,6 @@ func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
 		if worked && (best.ID == "" || c.Updated.After(best.Updated)) {
 			best = c
 		}
-	}
-	if parent, part := a.parentOf(ws, best); part {
-		return parent.ID, true
 	}
 	return best.ID, best.ID != ""
 }

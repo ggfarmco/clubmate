@@ -7,6 +7,9 @@ extension ScreenSeat {
     /// Resolve only targets identified by this copy. A gate needs the request
     /// chosen by Factory and must never fall back to the ordinary card.
     static func factoryMove(_ link: String, action: String, node: SDUINode?, ref: ScreenRef) -> Move? {
+        if node?.type == "board", action == "open", let epic = node?.board()?.columns.lazy.flatMap(\.cards).compactMap(\.epic).first(where: { $0.activity == link }) {
+            return .push(Destination(route: FactoryEpics.page, params: ["card": epic.id]))
+        }
         guard !link.isEmpty, let node, node.string("action") == action else { return nil }
         switch (node.type, action) {
         case ("tabs", "view"):

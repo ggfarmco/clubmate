@@ -48,6 +48,14 @@ type cardAddArgs struct {
 	Base    string `json:"base"`
 
 	After []addAfter `json:"after"`
+
+	// Epic is the number or the id of the epic that gets the card, Why the reason, and Card an existing card in place of title and text.
+	Epic string `json:"epic,omitempty"`
+	Why  string `json:"why,omitempty"`
+	Card string `json:"card,omitempty"`
+
+	// talk says that the card is a draft of a talk with the Analyst.
+	talk bool
 }
 
 type automationArgs struct {
@@ -65,18 +73,16 @@ type cardAdded struct {
 }
 
 func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardAddArgs) (any, error) {
+	if a.store.joins(cmd.WorkspaceID, &args) {
+		return a.joinEpic(ctx, cmd, args)
+	}
 	by, automation, err := origin(ctx, cmd, args)
 	if err != nil {
 		return nil, err
 	}
-	title := strings.TrimSpace(args.Title)
-	switch {
-	case title == "":
-		return nil, errTitleNeeded
-	case len([]rune(title)) > maxTitle:
-		return nil, errTitleLong
-	case len([]rune(args.Text)) > maxText:
-		return nil, errTextLong
+	title, err := args.titled()
+	if err != nil {
+		return nil, err
 	}
 	ws, made := cmd.WorkspaceID, madeBy(cardIDPrefix, cmd)
 	at, ok := a.store.board(ws, args.Board)
@@ -98,7 +104,7 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, err
 	}
 	who := waitCaller{By: by, User: isHuman(by)}
-	asks, err := a.afterAsks(ctx, ws, args.After, who)
+	asks, err := a.store.afterAsks(ctx, ws, args.After, who)
 	if err != nil {
 		return nil, err
 	}
@@ -117,25 +123,13 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	day := a.now().Format(time.DateOnly)
 	taken := 0
 	if automation {
-		if taken, err = a.checkAutomation(ctx, ws, b, day); err != nil {
+		if taken, err = a.store.checkAutomation(ctx, ws, b, day); err != nil {
 			return nil, err
 		}
 	}
-	card := Card{
-		ID:           made,
-		Board:        b.ID,
-		Title:        title,
-		Text:         args.Text,
-		Base:         base,
-		Step:         b.Steps[0].ID,
-		State:        stateQueued,
-		Requester:    actorOf(ctx),
-		BroughtBy:    by,
-		From:         from,
-		BoardVersion: b.Version,
-		Since:        a.now(),
-	}
-	done, err := a.recordAfter(ws, &card, b, who, asks)
+	card := args.card(ctx, title, by)
+	card.ID, card.From, card.Step, card.BoardVersion, card.Since = made, from, b.Steps[0].ID, b.Version, a.now()
+	done, err := a.store.recordAfter(ws, &card, b, who, asks)
 	if err != nil {
 		return nil, err
 	}
@@ -144,27 +138,71 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, err
 	}
 	if automation {
-		if err := a.store.setAutoCount(ctx, ws, b.ID, day, taken+1); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: store the automation count of %s: %v\n", b.ID, err)
-		}
+		a.store.countAutomation(ctx, ws, b.ID, day, taken+1)
 	}
 	unlock()
 	if len(asks) == 0 {
 		return c, nil
 	}
 	a.tellWaits(ctx, ws, c, b, by, c.After)
-	reply := a.waitReply(ws, c, b, who, done)
+	reply := a.waitReply(ctx, ws, c, b, who, done)
 	return cardAdded{Card: c, Text: reply.Text, Done: reply.Done}, nil
 }
 
-func (a *app) checkAutomation(ctx context.Context, ws string, b Board, day string) (int, error) {
-	if !b.Live {
-		return 0, errDraftBoard
+func (args cardAddArgs) titled() (string, error) {
+	title := strings.TrimSpace(args.Title)
+	switch {
+	case title == "":
+		return "", errTitleNeeded
+	case len([]rune(title)) > maxTitle:
+		return "", errTitleLong
+	case len([]rune(args.Text)) > maxText:
+		return "", errTextLong
 	}
-	if !b.Automation.On {
-		return 0, errAutomationOff
+	return title, nil
+}
+
+// card is the new card that the call asks for. Its step comes from the board, which is read under the lock.
+func (args cardAddArgs) card(ctx context.Context, title string, by Address) Card {
+	return Card{
+		Board:     args.Board,
+		Title:     title,
+		Text:      args.Text,
+		Base:      strings.TrimSpace(args.Base),
+		State:     stateQueued,
+		Requester: actorOf(ctx),
+		BroughtBy: by,
+		From:      strings.TrimSpace(args.From),
 	}
-	taken, err := a.store.autoCount(ctx, ws, b.ID, day)
+}
+
+// takesAutomation refuses cards that no person adds.
+func (b Board) takesAutomation() error {
+	switch {
+	case !b.Live:
+		return errDraftBoard
+	case !b.Automation.On:
+		return errAutomationOff
+	}
+	return nil
+}
+
+func (s *store) countAutomation(ctx context.Context, ws, board, day string, n int) {
+	if err := s.setAutoCount(ctx, ws, board, day, n); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: store the automation count of %s: %v\n", board, err)
+	}
+}
+
+func (s *store) checkAutomation(ctx context.Context, ws string, b Board, day string) (int, error) {
+	if err := b.takesAutomation(); err != nil {
+		return 0, err
+	}
+	return s.automationLeft(ctx, ws, b, day)
+}
+
+// automationLeft gives how many cards automation added today, and refuses one more over the limit of the board.
+func (s *store) automationLeft(ctx context.Context, ws string, b Board, day string) (int, error) {
+	taken, err := s.autoCount(ctx, ws, b.ID, day)
 	if err != nil {
 		return 0, err
 	}
@@ -172,7 +210,7 @@ func (a *app) checkAutomation(ctx context.Context, ws string, b Board, day strin
 		return 0, fmt.Errorf("this board took its %d automation cards today", b.Automation.PerDay)
 	}
 	if taken == 0 {
-		a.store.pruneAuto(ctx, ws, b.ID, day)
+		s.pruneAuto(ctx, ws, b.ID, day)
 	}
 	return taken, nil
 }

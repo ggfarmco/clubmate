@@ -1,6 +1,6 @@
 # Factory home (list of pages), Mac, iPhone and iPad
 
-Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`), `view_day.go` (`dayRow`), `plugins/factory/plugin.json`; `docs/factory.md` § Screen.
+Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`), `view_day.go` (`dayRow`), `view_epics.go` (`epicsEntry`), `plugins/factory/plugin.json`; `docs/factory.md` § Screen.
 
 ‹…› is a value. On the Mac it is the sidebar of Factory, on the iPhone the first page of the Factory tab, on the iPad the sidebar of the tab.
 
@@ -15,6 +15,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 | Needs you, with the count in amber; no count at zero. It is always there | first row |
 | Stuck, with the count in red; only while a card is stuck on a board where the reader may act. It opens Needs you at the stuck cards | Mac: under Needs you. iPhone and iPad: no row, the cards are in Needs you |
 | Daily retro, with its news ("asks you", "‹n› notes"…); only while there is news. The day on the iPhone and the iPad: `factory-day-companion.md` | under Needs you |
+| Epics, "‹n› active": the epics that are not closed, on the boards that the reader sees; no number when there is none. It is there when the reader has a board. It stays marked on the page of an epic and on a card opened from it. `factory-epics.md` | under Daily retro, over the boards |
 | "Boards" | section title |
 | One row for each board of this Mac, by title; it opens the Board view. It stays marked on Team, Workflow, Journal and a card opened from that board | under Boards |
 | "‹n› working" beside a board that has cards at work | iPhone, iPad |

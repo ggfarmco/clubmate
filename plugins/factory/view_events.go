@@ -61,7 +61,7 @@ func waitMark(e Entry) bool {
 }
 
 func landingMark(text string) bool {
-	return prMarked(text) || strings.HasPrefix(text, markLanded) || strings.HasPrefix(text, markRefused) || strings.HasPrefix(text, markRevertLanded) || text == markReverted
+	return prMarked(text) || strings.HasPrefix(text, markLanded) || strings.HasPrefix(text, markRefused) || strings.HasPrefix(text, strings.TrimSpace(markRevertLanded)) || text == markReverted
 }
 
 func prMarked(text string) bool {
@@ -71,7 +71,20 @@ func prMarked(text string) bool {
 	})
 }
 
+// readable gives the entries as this person may read them.
+func (a *app) readable(entries ...Entry) []Entry {
+	if a.seesWork() {
+		return entries
+	}
+	out := make([]Entry, len(entries))
+	for i, e := range entries {
+		out[i] = e.withoutWork()
+	}
+	return out
+}
+
 func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
+	e = a.readable(e)[0]
 	who := a.entryWho(ws, e)
 	if e.Kind == entryPost {
 		who += a.handleOf(ws, e.By)

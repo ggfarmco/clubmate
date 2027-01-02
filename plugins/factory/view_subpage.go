@@ -42,11 +42,8 @@ type cardSubpage struct {
 func (p cardSubpage) node() sdui.Node {
 	header := sdui.Header(p.title, sdui.HeaderProps{Number: "#" + cardNo(p.card), Meta: p.card.Title, Large: true}, p.buttons...)
 	if !p.mac {
-		nodes := []sdui.Node{header, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(p.body...), sectionGap), sdui.InsetPage))}
-		if len(p.foot) > 0 {
-			nodes = append(nodes, sdui.VStack(append([]sdui.Node{sdui.Divider()}, p.foot...)...))
-		}
-		return pageKeys(p.id, p.actions, sdui.VStack(nodes...))
+		body := sdui.WithInset(sdui.WithGap(sdui.VStack(p.body...), sectionGap), sdui.InsetPage)
+		return pageKeys(p.id, p.actions, touchPage(header, body, p.foot...))
 	}
 	header = sdui.WithInline(sdui.Header(p.title, sdui.HeaderProps{Large: true}, append(p.buttons, p.beside...)...))
 	title := sdui.WithLines(sdui.TitleText(cardTitle(p.card)), headingLines)

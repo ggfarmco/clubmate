@@ -87,12 +87,12 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 		in.State, in.Role = stateAsksYou, c.expertOf(asked.Run)
 	}
 	cl, claimed := a.store.claim(ws, c.ID)
-	in.Parts = a.partsWords(ws, b, c)
+	in.Parts = a.partsWords(ws, c)
 	if claimed && c.State == stateWorking {
 		in.Since = cl.At
 	}
 	talk, talks := a.openTalkOf(ws, c)
-	if s, ok := a.exec.CardSession(c.ID); ok && c.State != stateParts {
+	if s, ok := a.exec.CardSession(c.ID); ok {
 		in.Session = &s
 		in.Of.Step, in.Of.Role = lineStep(b, a.stepOfRun(ws, c, s.Run))
 		if k := c.atWork(); k != nil {

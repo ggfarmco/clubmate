@@ -200,11 +200,10 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return err
 	}
-	errs := []error{a.waitPass(ctx, ws), a.swarmPass(ctx, ws), a.requeueOrphans(ctx, ws), a.councilPass(ctx, ws)}
+	errs := []error{a.restoreEpics(ctx, ws), a.waitPass(ctx, ws), a.epicPass(ctx, ws), a.store.endParts(ctx, ws), a.store.requeueOrphans(ctx, ws), a.councilPass(ctx, ws)}
 	for _, cl := range a.store.claimList(ws) {
 		switch {
-		case a.claimHalted(ws, cl):
-		case a.staleClaim(ws, cl):
+		case a.store.staleClaim(ws, cl):
 			errs = append(errs, a.dropStale(ctx, ws, cl))
 		case !cl.Started && !a.backingOff(cl.Run):
 			a.launch(ws, cl)
@@ -213,7 +212,7 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	rts := a.runtimeReader(ctx, ws)
 	errs = append(errs, a.handingPass(ctx, ws), a.moveLimited(ctx, ws, rts))
 	seen := map[string]bool{}
-	for _, line := range a.pullLines(ws) {
+	for _, line := range a.store.pullLines(ws) {
 		fairQueue(line, func(item pullItem, first bool) bool {
 			seen[item.Card.ID] = true
 			later, err := a.take(ctx, ws, item, rts, first)
@@ -223,29 +222,50 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 			return later
 		})
 	}
-	errs = append(errs, a.dropOldWaits(ctx, ws, seen))
+	errs = append(errs, a.store.dropOldWaits(ctx, ws, seen))
 	return errors.Join(errs...)
 }
 
-func (a *app) dropOldWaits(ctx context.Context, ws string, seen map[string]bool) error {
+func (s *store) dropOldWaits(ctx context.Context, ws string, seen map[string]bool) error {
 	var errs []error
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range s.cardsAll(ws, "") {
 		if seen[c.ID] || c.State != stateQueued || c.Waits == "" {
 			continue
 		}
-		errs = append(errs, a.setWaits(ctx, ws, c, "", nil))
+		errs = append(errs, s.setWaits(ctx, ws, c, "", nil))
 	}
 	return errors.Join(errs...)
 }
 
-func (a *app) requeueOrphans(ctx context.Context, ws string) error {
+// endParts stops what an older Clubmate still built in parts inside a card, since nothing starts or lands a part now. The card stands as stuck: Try again gives what is left to one developer, in the branch of the card.
+func (s *store) endParts(ctx context.Context, ws string) error {
 	var errs []error
-	for _, c := range a.store.cardsAll(ws) {
-		if !a.orphaned(ws, c) {
+	for _, c := range s.cardsWhere(ws, func(c Card) bool { return c.State == stateParts }) {
+		_, err := s.mutateCard(ctx, ws, c.ID, func(c *Card) error {
+			if c.State != stateParts {
+				return errNoChange
+			}
+			c.State, c.Why = stateBlocked, whyPartsGone
+			return nil
+		})
+		errs = append(errs, ignoreNoChange(err))
+	}
+	for _, cl := range s.claimList(ws) {
+		if c, ok := s.card(ws, cl.Card); ok && c.Part != nil {
+			s.dropClaimIf(ctx, ws, cl.Card, cl.Run)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *store) requeueOrphans(ctx context.Context, ws string) error {
+	var errs []error
+	for _, c := range s.cardsAll(ws, "") {
+		if !s.orphaned(ws, c) {
 			continue
 		}
-		_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
-			if !a.orphaned(ws, *cur) {
+		_, err := s.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
+			if !s.orphaned(ws, *cur) {
 				return errNoChange
 			}
 			cur.State = stateQueued
@@ -258,14 +278,14 @@ func (a *app) requeueOrphans(ctx context.Context, ws string) error {
 	return errors.Join(errs...)
 }
 
-func (a *app) orphaned(ws string, c Card) bool {
+func (s *store) orphaned(ws string, c Card) bool {
 	if c.State != stateWorking || c.Landing != nil && c.Landing.Asked {
 		return false
 	}
-	if _, held := a.store.claim(ws, c.ID); held {
+	if _, held := s.claim(ws, c.ID); held {
 		return false
 	}
-	_, waits := a.waitingGate(ws, c)
+	_, waits := s.waitingGate(ws, c)
 	return !waits
 }
 
@@ -294,7 +314,7 @@ func (a *app) take(ctx context.Context, ws string, item pullItem, rts *runtimeRe
 		case decideUser:
 			return false, a.handToUser(ctx, ws, c.ID, d.Step, d.Role.Filler)
 		case decideWait, decideNobody, decideSignIn:
-			return false, a.setWaits(ctx, ws, c, d.Why, d.Busy)
+			return false, a.store.setWaits(ctx, ws, c, d.Why, d.Busy)
 		case decideLimit:
 			return false, a.holdForLimit(ctx, ws, c.ID, d.Step.ID, d.Route)
 		case decideBlock:
@@ -357,6 +377,9 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step string, r route
 }
 
 func (a *app) handToUser(ctx context.Context, ws, cardID string, step Step, who Address) error {
+	if c, ok := a.store.card(ws, cardID); ok && c.Epic != nil {
+		return a.askEpicEnd(ctx, ws, cardID, step, who)
+	}
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
 		if c.State != stateQueued || c.Step != step.ID || c.Landing != nil || !a.stillFills(ws, c.Board, step.ID, who) {
 			return errNoChange
@@ -376,12 +399,12 @@ func (a *app) handToUser(ctx context.Context, ws, cardID string, step Step, who 
 	return err
 }
 
-func (a *app) heldForLimit(ws string, cards []Card) []Card {
+func (s *store) heldForLimit(ws string, cards []Card) []Card {
 	return slices.DeleteFunc(slices.Clone(cards), func(c Card) bool {
 		if c.State != stateWaitsForLimit || c.Draft {
 			return true
 		}
-		_, held := a.store.claim(ws, c.ID)
+		_, held := s.claim(ws, c.ID)
 		return held
 	})
 }
@@ -394,7 +417,7 @@ func (a *app) limitedFor(runtime, model string) (bool, *time.Time) {
 func (a *app) candidates(ws string, b Board, c Card, step Step, role Role, open loads) []Agent {
 	out := a.fillers(ws, b, step, role)
 	prev, _ := a.store.pastOpen(ws, c.ID, step.ID, "")
-	same, _ := a.sameAgent(ws, b, c, step)
+	same, _ := a.store.sameAgent(ws, b, c, step)
 	rank := func(ag Agent) int {
 		switch ag.address() {
 		case prev.Agent:
@@ -410,8 +433,8 @@ func (a *app) candidates(ws string, b Board, c Card, step Step, role Role, open 
 	return out
 }
 
-func (a *app) sameAgent(ws string, b Board, c Card, step Step) (Address, Step) {
-	if p, ok := a.store.parkedRun(ws, c.ID, step.ID); ok {
+func (s *store) sameAgent(ws string, b Board, c Card, step Step) (Address, Step) {
+	if p, ok := s.parkedRun(ws, c.ID, step.ID); ok {
 		return p.Agent, step
 	}
 	if step.SameAgentAs == "" {
@@ -421,22 +444,22 @@ func (a *app) sameAgent(ws string, b Board, c Card, step Step) (Address, Step) {
 	if !ok {
 		return "", Step{}
 	}
-	p, ok := a.store.pastOfStep(ws, c.ID, did.ID)
+	p, ok := s.pastOfStep(ws, c.ID, did.ID)
 	if !ok {
 		return "", Step{}
 	}
 	return p.Agent, did
 }
 
-func (a *app) setWaits(ctx context.Context, ws string, c Card, text string, busy []busyAgent) error {
+func (s *store) setWaits(ctx context.Context, ws string, c Card, text string, busy []busyAgent) error {
 	if c.Waits == text && councils.SameBusy(c.WaitsFor, busy) {
 		return nil
 	}
-	_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
+	_, err := s.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
 		if cur.State != stateQueued || cur.Step != c.Step || cur.Waits == text && councils.SameBusy(cur.WaitsFor, busy) {
 			return errNoChange
 		}
-		if _, held := a.store.claim(ws, cur.ID); held {
+		if _, held := s.claim(ws, cur.ID); held {
 			return errNoChange
 		}
 		cur.Waits, cur.WaitsFor = text, busy
@@ -448,38 +471,37 @@ func (a *app) setWaits(ctx context.Context, ws string, c Card, text string, busy
 	return err
 }
 
+// standsFree says that the card waits at this step and that nothing of its own keeps an agent away. It runs under the lock of the workspace.
+func (s *store) standsFree(ws string, b Board, c Card, step Step) bool {
+	if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
+		return false
+	}
+	if _, held := s.claim(ws, c.ID); held {
+		return false
+	}
+	if _, waits := s.waitingGate(ws, c); waits {
+		return false
+	}
+	return !s.epicHolds(ws, b, c) && !needsCouncil(c, step) && !c.opinionsUnposted()
+}
+
 func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, step Step, addr Address, r route, from branchFrom) (claim, bool, error) {
 	var cl claim
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
-		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
-			return errNoChange
-		}
-		if _, held := a.store.claim(ws, c.ID); held || b.Live && splits(b, *c) {
-			return errNoChange
-		}
-		if _, waits := a.waitingGate(ws, *c); waits {
+		if !a.store.standsFree(ws, b, *c, step) {
 			return errNoChange
 		}
 		ag, ok := a.fillerOf(ws, b, step, addr)
 		if !ok || !a.stillFills(ws, c.Board, step.ID, addr) || !mayTake(ag, a.store.openClaims(ws)[addr], c.Board) {
 			return errNoChange
 		}
-		if c.Part != nil {
-			if !a.partReady(ws, *c) {
-				return errNoChange
-			}
-			c.Part.Started = cmp.Or(c.Part.Started, a.now())
-		}
 		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1, Runtime: r.Runtime, Model: r.Model, Effort: r.Effort}
-		if needsCouncil(*c, step) || c.opinionsUnposted() {
-			return errNoChange
-		}
 		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, legacyRuntime) == r.Runtime {
 			cl.Run, cl.Reuse, cl.BoardTexts = past.Run, true, past.BoardTexts
 		} else if err := a.store.forgetParkedLocked(ctx, ws, c.ID, step.ID); err != nil {
 			return err
 		}
-		if err := a.nameBranch(ws, c, step, from); err != nil {
+		if err := a.store.nameBranch(ws, c, step, from); err != nil {
 			return err
 		}
 		c.State, c.Ask, c.Why, c.LimitBack = stateWorking, "", "", nil
@@ -510,11 +532,11 @@ type branchFrom struct {
 	taken []string
 }
 
-func (a *app) nameBranch(ws string, c *Card, step Step, from branchFrom) error {
+func (s *store) nameBranch(ws string, c *Card, step Step, from branchFrom) error {
 	if !step.Code || c.Branch != "" {
 		return nil
 	}
-	now, ok := a.store.board(ws, c.Board)
+	now, ok := s.board(ws, c.Board)
 	if !ok {
 		return errBoardNotFound
 	}
@@ -539,7 +561,7 @@ func (a *app) readBranches(ctx context.Context, ws string, b Board, c Card, step
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: branches for card #%s: %v\n", cardNo(c), err)
-		return branchFrom{}, false, a.setWaits(ctx, ws, c, waitsForBranches, nil)
+		return branchFrom{}, false, a.store.setWaits(ctx, ws, c, waitsForBranches, nil)
 	}
 	base := startBase(c, b)
 	if c.Branch == "" && base != "" && endsOf(b, c) != endsPR && !slices.Contains(list.Local, base) {
@@ -612,7 +634,7 @@ func (a *app) afterStart(ws string, cl claim, told comments, err error) {
 	defer cancel()
 	if err == nil {
 		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
-		a.toldWaits(ctx, ws, cl.Card, cl.Run)
+		a.store.toldWaits(ctx, ws, cl.Card, cl.Run)
 		a.markTold(ctx, ws, cl, told)
 		if board, ok := a.boardOf(ws, cl.Card); ok {
 			a.prs.baseBack(boardRef(ws, liveBoard(board)))
@@ -692,8 +714,8 @@ func (a *app) backingOff(run string) bool {
 	return ok && a.now().Sub(at) < pullTick
 }
 
-func (a *app) staleClaim(ws string, cl claim) bool {
-	c, ok := a.store.card(ws, cl.Card)
+func (s *store) staleClaim(ws string, cl claim) bool {
+	c, ok := s.card(ws, cl.Card)
 	if !ok || c.Step != cl.Step {
 		return true
 	}
@@ -713,7 +735,7 @@ func (a *app) dropStale(ctx context.Context, ws string, cl claim) error {
 	}
 	_, err := a.store.mutateCard(ctx, ws, cl.Card, func(c *Card) error {
 		cur, ok := a.store.claim(ws, c.ID)
-		if !ok || cur.Run != cl.Run || !a.staleClaim(ws, cur) {
+		if !ok || cur.Run != cl.Run || !a.store.staleClaim(ws, cur) {
 			return errNoChange
 		}
 		return a.store.dropClaimLocked(ctx, ws, c.ID)
@@ -799,7 +821,7 @@ func (a *app) touchDates(ws string) {
 	soon := func(at *time.Time) bool {
 		return at != nil && at.Sub(now) <= dateAhead && at.Sub(now) > dateAhead-2*pullTick
 	}
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		if r, ok := a.waitingRequest(ws, c); ok && (soon(r.Deadline) || soon(r.LimitBack)) {
 			a.touch(ws, c.ID, c.Board)
 		}
@@ -935,7 +957,7 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 	case execLanded:
 		err = a.landed(ctx, ev)
 	case execLandWaits:
-		err = a.landWaits(ctx, ev)
+		err = a.store.landWaits(ctx, ev)
 	case execLandRefused:
 		err = a.landRefused(ctx, ev)
 	case execFailed:
@@ -980,8 +1002,8 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 		if held && cl.Run == ev.Run && cl.Reuse && !cl.Started && ev.Request == "" && ev.Doc == nil {
 			return errNoChange
 		}
-		_, seated := a.seatOfRun(ev.Workspace, c.ID, ev.Run)
-		_, closing := a.closingOf(ev.Workspace, c.ID)
+		_, seated := a.store.seatOfRun(ev.Workspace, c.ID, ev.Run)
+		_, closing := a.store.closingOf(ev.Workspace, c.ID)
 		own := !seated && !closing && c.atWork() == nil && (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
 		q, ok := openQuestion(a.store.requestsOf(ev.Workspace, c.ID), ev.Run)
 		if ev.Doc != nil && ev.Doc.State == agentsapi.AskWaitHeld {
@@ -1008,7 +1030,7 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 			}
 			if held && cl.Run == ev.Run {
 				q.From = cl.Agent
-			} else if agent, known := a.cardRun(ev.Workspace, c.ID, ev.Run); known {
+			} else if agent, known := a.store.cardRun(ev.Workspace, c.ID, ev.Run); known {
 				q.From = agent
 			}
 			if fb := a.questionFallback(ev.Workspace, *c, q.From); fb != nil && doc == nil {
@@ -1112,7 +1134,7 @@ func (a *app) quiet(ctx context.Context, ev ExecEvent) bool {
 func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 	_, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
 		cl, held := a.store.claim(ev.Workspace, c.ID)
-		gate, waits := a.waitingGate(ev.Workspace, *c)
+		gate, waits := a.store.waitingGate(ev.Workspace, *c)
 		waits = waits && !held
 		switch {
 		case held && !cl.holds(ev), c.atWork() != nil, waits && ev.Kind == execLimit:
@@ -1352,7 +1374,7 @@ func (s *store) openClaims(ws string) loads {
 		c, _ := s.card(ws, cl.Card)
 		out.add(cl.Agent, c.Board, cl.Card)
 	}
-	for _, c := range s.cardsAll(ws) {
+	for _, c := range s.cardsAll(ws, "") {
 		if k := c.atWork(); k != nil {
 			for _, w := range k.Seats {
 				if w.State == seatWorking {
@@ -1373,7 +1395,7 @@ func (a *app) busyWith(ws string, b Board, ag Agent, l agentLoad) busyAgent {
 		}
 	}
 	slices.SortFunc(held, func(x, y Card) int {
-		return cmp.Or(cmp.Compare(x.Number, y.Number), cmp.Compare(x.part(), y.part()), strings.Compare(x.ID, y.ID))
+		return cmp.Or(cmp.Compare(x.Number, y.Number), strings.Compare(x.ID, y.ID))
 	})
 	for _, c := range slices.CompactFunc(held, func(x, y Card) bool { return x.ID == y.ID }) {
 		card := busyCard{Card: c.ID, No: cardNo(c)}
@@ -1400,7 +1422,7 @@ func (a *app) waitsChanged(ws string, cards map[string]bool) bool {
 			return !ok || state != held.State || !councils.SameTime(back, held.Back)
 		})
 	}
-	for _, q := range a.store.cardsAll(ws) {
+	for _, q := range a.store.cardsAll(ws, "") {
 		if slices.ContainsFunc(q.waitsForAll(), old) {
 			return true
 		}
@@ -1558,7 +1580,7 @@ func pastKey(ws, card string) string {
 
 func (a *app) tellAsking(ws string) {
 	runs := map[string]bool{}
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		for _, r := range a.store.requestsOf(ws, c.ID) {
 			if r.Kind == requestQuestion && r.Verdict == nil && r.Run != "" {
 				runs[r.Run] = true
@@ -1579,4 +1601,26 @@ func (a *app) tell(runs map[string]bool) {
 			a.exec.Tell(a.pl.bg, run)
 		}
 	}()
+}
+
+// pullLines gives the cards that an agent may take, the most important line first.
+func (s *store) pullLines(ws string) [][]pullItem {
+	lines := make([][]pullItem, 2)
+	for _, b := range s.boards(ws) {
+		cards := s.cardsAll(ws, b.ID)
+		lines[0] = append(lines[0], s.pullItems(ws, b, pullable(cards))...)
+		lines[1] = append(lines[1], s.pullItems(ws, b, s.heldForLimit(ws, cards))...)
+	}
+	return lines
+}
+
+func (s *store) pullItems(ws string, b Board, cards []Card) []pullItem {
+	var out []pullItem
+	for _, c := range cards {
+		if !b.Live && !c.Draft || s.epicHolds(ws, b, c) {
+			continue
+		}
+		out = append(out, pullItem{Board: b, Card: c})
+	}
+	return out
 }

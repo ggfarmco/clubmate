@@ -307,7 +307,7 @@ func (a *app) takeQuestion(ctx context.Context, ev ExecEvent, q agentsapi.Questi
 		return nil
 	}
 	_, _, err := a.store.mutateGate(ctx, ws, ev.Card, func(c *Card, put func(Request) Request) error {
-		agent, works := a.cardRun(ws, c.ID, ev.Run)
+		agent, works := a.store.cardRun(ws, c.ID, ev.Run)
 		request := hashID(requestPrefix, q.ID)
 		if _, kept := a.store.request(ws, request); kept || !works {
 			return errNoChange

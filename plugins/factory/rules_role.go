@@ -29,8 +29,11 @@ func deciderOf(b Board, s Step) Address {
 	return userLocal
 }
 
-// gateDecider is deciderOf for a card. Before a pull request only the owner answers.
+// gateDecider is deciderOf for a card. Before a pull request only the owner answers. Nobody answers before a landing in the shared branch of an epic: the final gate of Accept and land asks for all of it.
 func gateDecider(b Board, c Card, s Step) Address {
+	if isFinal(s) && c.landsShared() {
+		return ""
+	}
 	if isFinal(s) && endsOf(b, c) == endsPR {
 		return userLocal
 	}

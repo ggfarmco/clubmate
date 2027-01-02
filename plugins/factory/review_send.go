@@ -196,7 +196,7 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	if r, waits := a.waitingGate(ws, c); waits {
+	if r, waits := a.store.waitingGate(ws, c); waits {
 		if !isHuman(r.To) {
 			return nil, errGateWaits
 		}
@@ -208,7 +208,7 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 		if err := stillAt(b, *cur, args.From); err != nil {
 			return err
 		}
-		if _, waits := a.waitingGate(ws, *cur); waits {
+		if _, waits := a.store.waitingGate(ws, *cur); waits {
 			return errGateWaits
 		}
 		if !mayReturn(b, cur.Step, args.Step, false, nil) {
@@ -248,7 +248,7 @@ func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args factorya
 		if err := stillAt(b, cur, args.From); err != nil {
 			return Request{}, err
 		}
-		if r, ok := a.waitingGate(ws, cur); ok && isHuman(r.To) {
+		if r, ok := a.store.waitingGate(ws, cur); ok && isHuman(r.To) {
 			return r, a.mayAnswer(ctx, ws, b, r)
 		}
 		return Request{}, errNoOpenGate

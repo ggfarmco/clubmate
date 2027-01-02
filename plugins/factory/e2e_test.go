@@ -655,6 +655,17 @@ func (f *flow) waitOnlyCardNeedsYou(card string) {
 	}, flowWait)
 }
 
+func (f *flow) git(args ...string) string {
+	f.t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", f.repo}, args...)...).CombinedOutput()
+	require.NoError(f.t, err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+func (f *flow) land(s flowRow, message string) error {
+	return f.as(s.ID, "git.land", map[string]any{"path": s.Worktree, "message": message}, nil)
+}
+
 func (f *flow) commit(worktree, file, text string) {
 	f.t.Helper()
 	require.NoError(f.t, os.WriteFile(filepath.Join(worktree, file), []byte(text), 0o600))

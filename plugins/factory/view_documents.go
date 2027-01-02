@@ -123,7 +123,7 @@ func foldPage(node string, mac bool) string {
 
 func (a *app) decidedFacts(ws string, b Board, c Card) decidedFacts {
 	return decidedFacts{
-		Board: b, Requests: a.store.requestsOf(ws, c.ID), Entries: a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), Dossier: a.dossierOf(ws, c.ID),
+		Board: b, Requests: a.store.requestsOf(ws, c.ID), Entries: a.readable(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))...), Dossier: a.dossierOf(ws, c.ID),
 		Now: a.now(), You: a.whoDid(ws, userLocal), ForYou: a.decidedBadge(), Who: func(by Address) string { return a.whoName(ws, by) }, Private: a.watches(),
 	}
 }

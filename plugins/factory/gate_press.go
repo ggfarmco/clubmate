@@ -30,12 +30,13 @@ type gateHandler func(p gatePress, ctx context.Context) (any, error)
 
 func gateHandlers() map[string]gateHandler {
 	return map[string]gateHandler{
-		actionApprove:  gatePress.approve,
-		actionAsk:      gatePress.ask,
-		actionSendBack: gatePress.sendBack,
-		actionAskOpen:  gatePress.openAsk,
-		actionBackOpen: gatePress.openBack,
-		actionStepDoc:  gatePress.stepDoc,
+		actionApprove:   gatePress.approve,
+		actionAsk:       gatePress.ask,
+		actionSendBack:  gatePress.sendBack,
+		actionCloseEpic: gatePress.closeEpic,
+		actionAskOpen:   gatePress.openAsk,
+		actionBackOpen:  gatePress.openBack,
+		actionStepDoc:   gatePress.stepDoc,
 	}
 }
 
@@ -90,12 +91,23 @@ func (p gatePress) approve(ctx context.Context) (any, error) {
 	return p.answer(ctx, gateAnswerArgs{Verdict: verdictApprove})
 }
 
+// closeEpic answers the end check of an epic without the cards that it lists.
+func (p gatePress) closeEpic(ctx context.Context) (any, error) {
+	if !p.r.Cut.closes() {
+		return nil, pluginsdk.ErrGone
+	}
+	return p.answer(ctx, gateAnswerArgs{Verdict: verdictClose})
+}
+
 func (p gatePress) ask(ctx context.Context) (any, error) {
 	return p.answer(ctx, gateAnswerArgs{Verdict: answerAsk})
 }
 
 func (p gatePress) sendBack(ctx context.Context) (any, error) {
 	list := p.returnList(p.ws, p.id, p.b, p.c, p.s.ID)
+	if !p.r.goesBack(p.b, p.s) {
+		return nil, errNoPlace
+	}
 	if !p.stale() && p.staleNote(p.ws, p.id, p.r.noteRev(), p.visit.rev) {
 		return nil, p.r.Discuss.moved()
 	}
@@ -139,7 +151,7 @@ func (p gatePress) answer(ctx context.Context, args gateAnswerArgs) (any, error)
 	if err != nil || p.mac {
 		return nil, err
 	}
-	return gateAnswered(p.r.ID, Verdict{Kind: args.Verdict, To: args.Step}.ownStep(p.b, p.s.ID), p.b), nil
+	return gateAnswered(p.r, Verdict{Kind: args.Verdict, To: args.Step}.ownStep(p.b, p.s.ID), p.b), nil
 }
 
 func (p gatePress) closeAnswered(ctx context.Context, verdict string) error {
@@ -164,7 +176,7 @@ func (p gatePress) openBack(ctx context.Context) (any, error) {
 	if shutsDialog(p.ev) {
 		return nil, p.endDialog(ctx, p.ws, p.id, formBack, p.mac)
 	}
-	if !goesBack(p.b, p.s) {
+	if !p.r.goesBack(p.b, p.s) {
 		return nil, nil
 	}
 	p.setForm(p.ws, p.id, p.backForm(p.ws, p.b, p.c, p.r.ID))
@@ -191,11 +203,18 @@ func (p gatePress) shutForm(ctx context.Context) error {
 	return p.focusKeys(ctx, p.ws, p.id)
 }
 
-func gateAnswered(request string, v Verdict, b Board) any {
+func gateAnswered(r Request, v Verdict, b Board) any {
 	word := ""
+	if r.Cut != nil {
+		_, word = r.Cut.answered(v.Kind)
+	}
 	switch v.Kind {
 	case verdictApprove:
-		word = "Approved"
+		word = cmp.Or(word, "Approved")
+	case verdictClose:
+		if word == "" {
+			return nil
+		}
 	case verdictRevise:
 		word = "Sent for another pass"
 	case verdictSendBack:
@@ -203,7 +222,7 @@ func gateAnswered(request string, v Verdict, b Board) any {
 	default:
 		return nil
 	}
-	return agentsapi.Answered(agentsapi.CardNeedKey(request), word)
+	return agentsapi.Answered(agentsapi.CardNeedKey(r.ID), word)
 }
 
 func titleOfStep(b Board, step string) string {
@@ -219,9 +238,9 @@ func (a *app) requestOfNode(ws, node string) (Request, bool) {
 func (a *app) decidedWords(ws, card, request string) error {
 	r, _ := a.store.request(ws, request)
 	c, ok := a.store.card(ws, card)
-	if !ok || r.Verdict == nil || verdictWords[r.Verdict.Kind] == "" {
+	if !ok || r.Verdict == nil || r.answerWord() == "" {
 		return errRequestDecided
 	}
 	who := a.whoName(ws, r.Verdict.By)
-	return fmt.Errorf("#%d is already decided: %s chose %s", c.Number, who, verdictWords[r.Verdict.Kind])
+	return fmt.Errorf("#%d is already decided: %s chose %s", c.Number, who, r.answerWord())
 }

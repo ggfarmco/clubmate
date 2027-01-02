@@ -9,16 +9,8 @@ import (
 var haltedKinds = []string{execAsks, execLimit, execLimitOver, execFailed, execLandWaits, execLandRefused}
 
 func (a *app) halted(ws, card, run string) bool {
-	if c, ok := a.store.card(ws, card); ok && a.partHalted(ws, c) {
-		return true
-	}
 	cl, held := a.store.claim(ws, card)
-	return held && cl.Run == run && a.staleClaim(ws, cl)
-}
-
-func (a *app) claimHalted(ws string, cl claim) bool {
-	c, ok := a.store.card(ws, cl.Card)
-	return ok && a.partHalted(ws, c)
+	return held && cl.Run == run && a.store.staleClaim(ws, cl)
 }
 
 func (a *app) stopRun(ctx context.Context, ws, card, run string) error {

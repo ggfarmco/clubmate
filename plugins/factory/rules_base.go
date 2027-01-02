@@ -11,11 +11,15 @@ const (
 	stuckNoBranch  = "noBranch"
 	stuckNotOpened = "notOpened"
 
-	markBranch   = "set the branch: %s → %s"
-	whyNoBranch  = "there is no branch %s on this Mac any more"
-	whyNotOpened = "Clubmate could not open %s in a folder of its own: %v"
-	whyNotLanded = "the card did not land: "
-	baseIsFixed  = "invalid_params: The code of this card already started from %s, so it lands there."
+	markBranch       = "set the branch: %s → %s"
+	whyNoBranch      = "there is no branch %s on this Mac any more"
+	whyNotOpened     = "Clubmate could not open %s in a folder of its own: %v"
+	whyPartsGone     = "Clubmate no longer builds a card in parts. Try again: one developer builds what is left, in the same branch"
+	whyNotLanded     = "the card did not land: "
+	baseOfEpic       = "invalid_params: this card is in an epic, and the epic says where its cards land: %s"
+	baseOfEpicPlain  = "invalid_params: this card is in an epic, and the epic says where its cards land"
+	baseIsFixedPlain = "invalid_params: The code of this card already started from another branch, so it lands there."
+	baseIsFixed      = "invalid_params: The code of this card already started from %s, so it lands there."
 )
 
 type Stuck struct {
@@ -51,6 +55,9 @@ func setBase(c *Card, b Board, base string) (string, error) {
 	if base == c.Base {
 		return "", nil
 	}
+	if c.InEpic != nil {
+		return "", elsewhere{text: fmt.Sprintf(baseOfEpic, landsIn(*c, b)), plain: baseOfEpicPlain}
+	}
 	if c.Branch != "" {
 		return "", errBaseFixed(*c, b)
 	}
@@ -65,11 +72,11 @@ func setBase(c *Card, b Board, base string) (string, error) {
 }
 
 func mayNameBase(c Card, b Board, step Step) bool {
-	return c.Branch == "" && c.Part == nil && step.ID == analystStep(b).ID && slices.ContainsFunc(b.Steps, func(s Step) bool { return s.Code })
+	return c.Branch == "" && c.InEpic == nil && step.ID == analystStep(b).ID && slices.ContainsFunc(b.Steps, func(s Step) bool { return s.Code })
 }
 
 func errBaseFixed(c Card, b Board) error {
-	return fmt.Errorf(baseIsFixed, landsIn(c, b))
+	return elsewhere{text: fmt.Sprintf(baseIsFixed, landsIn(c, b)), plain: baseIsFixedPlain}
 }
 
 func unstick(c *Card, b Board) bool {

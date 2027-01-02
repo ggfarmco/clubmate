@@ -24,7 +24,7 @@ type promptCard struct {
 	thread  []Entry
 	unread  comments
 	place   Place
-	swarm   string
+	cut     string
 	known   string
 	council *council
 	seat    seat
@@ -42,7 +42,7 @@ func TestThePromptsOfFixedCardsStay(t *testing.T) {
 		require.True(t, ok, pc.step)
 		who := participant{Name: pc.agent.Name, Instructions: pc.agent.Instructions, Memory: pc.notes}
 		for kind, got := range map[string]string{
-			"step":    stepPrompt(pc.card, b, step, pc.agent, pc.had, pc.notes, pc.thread, pc.unread, pc.pages, pc.place, pc.swarm, pc.known),
+			"step":    stepPrompt(pc.card, b, step, pc.agent, pc.had, pc.notes, pc.thread, pc.unread, pc.pages, pc.place, pc.cut, pc.known),
 			"expert":  expertPrompt(expertInput{Place: pc.place, Card: pc.card, Board: b, Step: step, Council: pc.council, Seat: pc.seat, Agent: pc.agent, Notes: pc.notes, Pages: pc.pages, Thread: pc.thread, Stat: pc.stat, Patch: pc.patch}),
 			"decider": deciderPrompt(deciderInput{Request: pc.request, Card: pc.card, Board: b, Step: step, Who: who, Thread: pc.thread, Stat: pc.stat, Patch: pc.patch, ForUser: pc.forUser, Place: pc.place}),
 		} {
@@ -90,10 +90,12 @@ func promptCards() []promptCard {
 		{ID: "fe_4", Kind: entryPost, By: "agent:fa_1", Step: dev.ID, At: at.Add(3 * time.Minute), Text: "The field is there"},
 		{ID: "fe_5", Kind: entryMark, By: userLocal, Step: dev.ID, At: at.Add(4 * time.Minute), Text: "blocked"},
 	}
+	plain := Card{ID: "fc_1", Number: 3, Title: "Add a login", Step: first}
 	return []promptCard{
 		{
 			name:    "plain",
-			card:    Card{ID: "fc_1", Number: 3, Title: "Add a login", Step: first},
+			card:    plain,
+			cut:     cutLines(promptBoard(), plain, nil),
 			step:    first,
 			agent:   Agent{ID: "fa_2", Name: "Ann", Roles: []string{"analyst"}},
 			council: promptCouncil(councilOpinions, "", "designer"),
@@ -116,7 +118,7 @@ func promptCards() []promptCard {
 			thread:  thread,
 			unread:  comments{In: thread[:1]},
 			place:   Place{Branch: "main", Path: "/work/shop/.worktrees/4-login", Docs: "/work/shop", Change: Change{Branch: "factory/4-login", Path: "/work/shop/.worktrees/4-login"}},
-			swarm:   "Two helpers may work beside you.\n",
+			cut:     "Two helpers may work beside you.\n",
 			known:   "## Decisions and documents\nNo new colours\n",
 			council: promptCouncil(councilVotes, ruleMajority, "designer", "qa", "security"),
 			seat:    seat{Role: "designer", Title: "Designer", BoardTexts: true},
@@ -126,10 +128,10 @@ func promptCards() []promptCard {
 			patch:   "+login",
 		},
 		{
-			name: "part",
+			name: "kept",
 			card: Card{
-				ID: "fc_2.1", Number: 4, Title: "The field", Text: "One field", Step: dev.ID, Branch: "factory/4.1-field", Base: "factory/4-login",
-				Part: &Part{Parent: "fc_2", N: 1, Files: []string{"login"}, Lines: 200}, Kept: &Kept{Request: "fr_9", Note: "still needed", At: at},
+				ID: "fc_3", Number: 5, Title: "The field", Text: "One field", Step: dev.ID, Branch: "factory/5-field", Base: "factory/4-login",
+				Kept: &Kept{Request: "fr_9", Note: "still needed", At: at},
 			},
 			step:    dev.ID,
 			agent:   Agent{ID: "fa_1", Name: "Dev", Roles: []string{"developer"}},

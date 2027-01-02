@@ -5,7 +5,7 @@ Source: `plugins/factory/view_board.go`, `view_boardmenu.go`, `rules_tile.go`, `
 | Today | Place |
 |---|---|
 | Search (Filter boards) | pages list |
-| Needs you, Daily retro, boards with "N working", New board | pages list |
+| Needs you, Daily retro, Epics, boards with "N working", New board | pages list |
 | New Card (+) | top of the list, or the Board header when the list is hidden. Add card closes the sheet and pushes the result. Back returns to the source |
 | Board · Team · Workflow · Journal | in the line of the title on the Mac, on all four pages; under the header on the iPhone and the iPad. Each tab replaces the current view locally and opens its saved copy offline |
 | No cards yet, on an empty board | board |
@@ -45,3 +45,19 @@ On Mac, iPhone and iPad the board capability includes its column children. On re
 | Column Needs you | Only cards that wait for the reader. A card that waits for somebody else stays in its own column with "waits for ‹name›" and no warning colour |
 | No right to change boards | ••• has no automation, export or Switch it off; Observer has no New card |
 | Boards in the list | Only those the reader may see |
+
+## Tile of a card
+
+Source: `plugins/factory/view_board.go` (`boardCard`), `rules_tile.go`, `view_lands.go` (`landNote`), `client/Clubmate/SDUI/BoardNodeView.swift`, `client/Companion/SDUI/BoardNode.swift`, `ClubmateProtocol/Board.swift`.
+
+| Today | Place |
+|---|---|
+| Title, whole, on all three devices | first line of an ordinary tile |
+| "#‹n› · ‹state›": step and agent, or the reason of a wait | under the title |
+| A question or "Stuck · ‹reason›", whole, takes the first line; "#‹n› · ‹title›" goes under it, whole | tile that waits or is stuck |
+| One extra only, in this order: none when a reason shows; the live line of the agent (green dot); the marks (decided for you, skipped by hand, draft); "merges into ‹branch›", cut in the middle at 22 characters | under the state |
+| "Epic #‹n›", a link of its own: it opens the epic, the rest of the tile opens the card. VoiceOver has it as an action of the tile | after the number; the rest of the line goes under it when it does not fit |
+| "Into epic/‹n›-‹name›", whole, for a card in In progress that lands in the shared branch; in other columns it is in the tooltip. Not for a reader with no right to read code and sessions | a line of its own, also beside the live line |
+| Who asks, the rule or the time of the fallback, and the action word with an arrow | bottom of a tile that waits |
+| Everything that is cut or left out | tooltip on the Mac, VoiceOver on iPhone and iPad |
+| The tile is one button, and the link to the epic is the only other one on it. No menu. The step dots are sent and not drawn | tile |

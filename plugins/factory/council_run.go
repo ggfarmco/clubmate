@@ -68,7 +68,7 @@ func seatRef(ws, card string, k *council) councils.Ref {
 }
 
 func needsCouncil(c Card, step Step) bool {
-	return c.State == stateQueued && !c.Draft && c.Landing == nil && len(step.Experts) > 0 &&
+	return c.State == stateQueued && !c.Draft && c.Epic == nil && c.Landing == nil && len(step.Experts) > 0 &&
 		(c.council == nil || c.council.Over || c.council.Step != c.Step)
 }
 
@@ -93,7 +93,7 @@ func (a *app) councilPass(ctx context.Context, ws string) error {
 }
 
 func (a *app) passSeats(ctx context.Context, ws, card string) error {
-	if err := a.leaveCouncils(ctx, ws, card); err != nil {
+	if err := a.store.leaveCouncils(ctx, ws, card); err != nil {
 		return err
 	}
 	c, _ := a.store.card(ws, card)
@@ -111,14 +111,14 @@ func (a *app) launchSeats(ws, key string, run func(ctx context.Context) error) {
 	a.launchAsync(ws, key, run, func(error, int) {})
 }
 
-func (a *app) leaveCouncils(ctx context.Context, ws, card string) error {
+func (s *store) leaveCouncils(ctx context.Context, ws, card string) error {
 	gone := func(c Card) []*council {
 		return slices.DeleteFunc(c.councils(), func(k *council) bool { return !k.Open() || c.live(k) })
 	}
-	if c, _ := a.store.card(ws, card); len(gone(c)) == 0 {
+	if c, _ := s.card(ws, card); len(gone(c)) == 0 {
 		return nil
 	}
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		left := gone(*c)
 		if len(left) == 0 {
 			return errNoChange
@@ -199,7 +199,7 @@ func (a *app) moveSeat(ws string, b Board, c Card, k *council, s seat) bool {
 	}
 	open := a.store.openClaims(ws)
 	open.drop(s.Agent, c.Board)
-	d := a.pick(ws, b, decision{Step: step, Role: role}, a.seatFillers(ws, c, k, role, nil), "", Step{}, func() []RuntimeInfo { return infos }, open)
+	d := a.pick(ws, b, decision{Step: step, Role: role}, a.store.seatFillers(ws, c, k, role, nil), "", Step{}, func() []RuntimeInfo { return infos }, open)
 	return d.Kind == decideClaim && d.Route.Runtime != cmp.Or(s.Runtime, legacyRuntime)
 }
 
@@ -213,7 +213,7 @@ func seatStep(b Board, k *council, name string) (Step, Role, bool) {
 }
 
 func (a *app) openCouncil(ctx context.Context, ws string, b Board, c Card, step Step) error {
-	if len(a.strays(ws, c)) > 0 {
+	if len(a.store.strays(ws, c)) > 0 {
 		return nil
 	}
 	var from branchFrom
@@ -234,7 +234,7 @@ func (a *app) openCouncil(ctx context.Context, ws string, b Board, c Card, step 
 		k := &council{Council: councils.Council{ID: id.New("fk"), Opened: a.now(), Seats: a.seatsFor(ws, b, *c, step, step.Experts)}, Kind: councilOpinions, Step: step.ID}
 		c.council, c.State, c.Ask, c.Why, c.LimitBack = k, stateCouncil, "", "", nil
 		c.noWait()
-		if err := a.nameBranch(ws, c, step, from); err != nil {
+		if err := a.store.nameBranch(ws, c, step, from); err != nil {
 			return err
 		}
 		c.settleSeats(k)
@@ -256,7 +256,7 @@ func (a *app) seatsFor(ws string, b Board, c Card, step Step, roles []string) []
 		s := councils.NewSeat(name, cmp.Or(role.Title, name))
 		if skip, skipped := skipOf(c, step, name); skipped {
 			s.LeaveOut(skip.Why)
-		} else if !ok || len(a.roleAgents(ws, role)) == 0 {
+		} else if !ok || len(a.store.roleAgents(ws, role)) == 0 {
 			s.Miss(whyNobody)
 		}
 		out = append(out, s)
@@ -264,17 +264,17 @@ func (a *app) seatsFor(ws string, b Board, c Card, step Step, roles []string) []
 	return out
 }
 
-func (a *app) roleAgents(ws string, role Role) []Agent {
+func (s *store) roleAgents(ws string, role Role) []Agent {
 	if kind, _, err := ParseAddress(string(role.Filler)); err == nil && kind == addrModel {
 		return []Agent{modelFiller(role.Filler, role)}
 	}
-	return slices.DeleteFunc(a.store.agents(ws), func(ag Agent) bool { return !fills(ag, role) })
+	return slices.DeleteFunc(s.agents(ws), func(ag Agent) bool { return !fills(ag, role) })
 }
 
-func (a *app) seatFillers(ws string, c Card, k *council, role Role, open loads) []Agent {
-	out := a.roleAgents(ws, role)
+func (s *store) seatFillers(ws string, c Card, k *council, role Role, open loads) []Agent {
+	out := s.roleAgents(ws, role)
 	var prev Address
-	for _, p := range slices.Backward(a.store.pastRuns(ws, c.ID)) {
+	for _, p := range slices.Backward(s.pastRuns(ws, c.ID)) {
 		if p.Seat == role.ID && p.Step == k.Step {
 			prev = p.Agent
 			break
@@ -311,7 +311,7 @@ func (a *app) takeSeat(ctx context.Context, ws string, b Board, c Card, k *counc
 	for {
 		d := decision{Kind: decideNobody}
 		if ok {
-			d = a.pick(ws, b, decision{Step: step, Role: role}, a.seatFillers(ws, c, k, role, open), "", Step{}, func() []RuntimeInfo { return rts.of(b.Repo) }, open)
+			d = a.pick(ws, b, decision{Step: step, Role: role}, a.store.seatFillers(ws, c, k, role, open), "", Step{}, func() []RuntimeInfo { return rts.of(b.Repo) }, open)
 		}
 		if d.Kind != decideClaim {
 			return false, a.holdSeat(ctx, ws, c.ID, k, s, d)
@@ -389,7 +389,7 @@ func (a *app) startSeat(ctx context.Context, ref councils.Ref, s seat) error {
 	if !ok {
 		return fmt.Errorf("the board has no step %q or no role %q", k.Step, s.Role)
 	}
-	ag, ok := a.seatAgent(ws, r, s.Agent)
+	ag, ok := a.store.seatAgent(ws, r, s.Agent)
 	if !ok {
 		return errAgentNotFound
 	}
@@ -418,7 +418,7 @@ func (a *app) startSeat(ctx context.Context, ref councils.Ref, s seat) error {
 	shown.Role, shown.Expert = s.Title, true
 	start := StepStart{
 		Workspace: ws, Card: c.ID, Ref: shown, Step: step.ID, Kind: kindReview, Size: sizeOther, Model: s.Model, Effort: s.Effort,
-		Prompt: prompt, Base: startBase(c, b), Repo: b.Repo, Worktree: place.Path, Under: a.under(ws, c), Knowledge: pages, Run: run, Runtime: cmp.Or(s.Runtime, legacyRuntime),
+		Prompt: prompt, Base: startBase(c, b), Repo: b.Repo, Worktree: place.Path, Knowledge: pages, Run: run, Runtime: cmp.Or(s.Runtime, legacyRuntime),
 	}
 	if step.Code {
 		start.onBranch(b, c)
@@ -427,7 +427,7 @@ func (a *app) startSeat(ctx context.Context, ref councils.Ref, s seat) error {
 	return err
 }
 
-func (a *app) seatAgent(ws string, r Role, addr Address) (Agent, bool) {
+func (s *store) seatAgent(ws string, r Role, addr Address) (Agent, bool) {
 	kind, ref, err := ParseAddress(string(addr))
 	switch {
 	case err != nil:
@@ -435,11 +435,11 @@ func (a *app) seatAgent(ws string, r Role, addr Address) (Agent, bool) {
 	case kind == addrModel:
 		return modelFiller(addr, r), true
 	}
-	return a.store.agent(ws, ref)
+	return s.agent(ws, ref)
 }
 
 func (a *app) wakeSeat(ctx context.Context, ws, card, run, text string) error {
-	if !a.runOpen(ws, card, run) {
+	if !a.store.runOpen(ws, card, run) {
 		if err := a.exec.Reopen(ctx, run); err != nil {
 			return fmt.Errorf("reopen its session: %w", err)
 		}
@@ -591,12 +591,12 @@ func (a *app) postCouncil(ctx context.Context, ws string, c Card, k *council) er
 	return ignoreNoChange(err)
 }
 
-func (a *app) strays(ws string, c Card) []pastRun {
+func (s *store) strays(ws string, c Card) []pastRun {
 	ks := c.councils()
 	if len(ks) == 0 {
 		return nil
 	}
-	return slices.DeleteFunc(a.store.pastRuns(ws, c.ID), func(p pastRun) bool { return p.Seat == "" || p.Ended || p.Woken || !strayRun(c, ks, p) })
+	return slices.DeleteFunc(s.pastRuns(ws, c.ID), func(p pastRun) bool { return p.Seat == "" || p.Ended || p.Woken || !strayRun(c, ks, p) })
 }
 
 func strayRun(c Card, ks []*council, p pastRun) bool {
@@ -627,7 +627,7 @@ func (a *app) stopStrays(ctx context.Context, ws, card string) error {
 		return nil
 	}
 	var errs []error
-	for _, p := range a.strays(ws, c) {
+	for _, p := range a.store.strays(ws, c) {
 		if a.isStarting(seatKey(p.Run)) {
 			continue
 		}
@@ -640,8 +640,8 @@ func (a *app) stopStrays(ctx context.Context, ws, card string) error {
 	return errors.Join(errs...)
 }
 
-func (a *app) seatOfRun(ws, card, run string) (string, bool) {
-	for _, p := range a.store.pastRuns(ws, card) {
+func (s *store) seatOfRun(ws, card, run string) (string, bool) {
+	for _, p := range s.pastRuns(ws, card) {
 		if p.Run == run {
 			return p.Seat, p.Seat != ""
 		}
@@ -651,7 +651,7 @@ func (a *app) seatOfRun(ws, card, run string) (string, bool) {
 
 func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 	ws := ev.Workspace
-	if _, ok := a.seatOfRun(ws, ev.Card, ev.Run); !ok || ev.Kind == execLanded {
+	if _, ok := a.store.seatOfRun(ws, ev.Card, ev.Run); !ok || ev.Kind == execLanded {
 		return false
 	}
 	var err error

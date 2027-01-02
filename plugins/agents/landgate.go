@@ -907,6 +907,11 @@ func (a *app) landGate(ctx context.Context, cmd pluginsdk.CommandRun, args landG
 		return res, err
 	}
 	r.Neighbours = a.landNeighbours(ctx, args)
+	// A review can take long, so the Factory answers again as the last thing before git commits.
+	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args, true); !ok {
+		a.leaveQueues(ctx, args.Session, "")
+		return landGateResult{State: queueStateRefuse, Text: text}, nil
+	}
 	return r, nil
 }
 
@@ -941,7 +946,7 @@ func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if err := pluginsdk.NeedsKey(args.by, doingLand); err != nil {
 		return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
 	}
-	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args); !ok {
+	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args, false); !ok {
 		a.leaveQueues(ctx, args.Session, "")
 		return landGateResult{State: queueStateRefuse, Text: text}, nil
 	}

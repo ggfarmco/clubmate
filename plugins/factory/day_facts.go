@@ -8,6 +8,9 @@ import (
 	"clubmate/plugins/factory/internal/dayretro"
 )
 
+// belowChanged was written in the thread of a part when a part below it landed.
+const belowChanged = "#%s landed and changed what this part builds on: %s. Merge %s into your branch before you end the step."
+
 var dayWaits = map[string]string{
 	partWaited:  "it waited for an answer or a decision",
 	partQueued:  "it waited for a free agent",
@@ -45,7 +48,7 @@ func (a *app) doneCards(ws string, boards []Board) []dayretro.DoneCard {
 		}
 	}
 	var out []dayretro.DoneCard
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.withPartsOf(ws, a.store.cards(ws, "")) {
 		out = append(out, dayretro.DoneCard{
 			ID: c.ID, At: c.Updated, Done: c.State == stateDone, WontDo: c.State == stateWontDo, Part: c.Part != nil, Retro: retro[c.ID],
 			Here: slices.ContainsFunc(boards, func(b Board) bool { return b.ID == liveBoard(c.Board) }),

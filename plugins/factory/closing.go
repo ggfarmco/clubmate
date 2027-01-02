@@ -60,8 +60,8 @@ func openClose(reqs []Request) (Request, bool) {
 	return Request{}, false
 }
 
-func (a *app) closingOf(ws, card string) (Request, bool) {
-	return openClose(a.store.requestsOf(ws, card))
+func (s *store) closingOf(ws, card string) (Request, bool) {
+	return openClose(s.requestsOf(ws, card))
 }
 
 func closeAsked(c Card, reqs []Request) (Request, bool) {
@@ -69,8 +69,8 @@ func closeAsked(c Card, reqs []Request) (Request, bool) {
 	return r, ok && c.State == stateAsksYou
 }
 
-func (a *app) closeAsk(ws string, c Card) (Request, bool) {
-	return closeAsked(c, a.store.requestsOf(ws, c.ID))
+func (s *store) closeAsk(ws string, c Card) (Request, bool) {
+	return closeAsked(c, s.requestsOf(ws, c.ID))
 }
 
 func (a *app) suggestClosing(ctx context.Context, ws, cardID, reason string, leave func(*Card) ([]Entry, error)) (Card, []Entry, error) {
@@ -127,11 +127,11 @@ func closeAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 func (a *app) keepCard(ctx context.Context, ws, cardID, request, note string) error {
 	now := a.now()
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
-		r, ok := a.closingOf(ws, c.ID)
+		r, ok := a.store.closingOf(ws, c.ID)
 		if !ok || r.ID != request {
 			return errNoChange
 		}
-		if !a.stepStands(ws, *c) {
+		if !a.store.stepStands(ws, *c) {
 			return errStepGone
 		}
 		r.Verdict = &Verdict{Kind: verdictKeep, Notes: note, By: actorOf(ctx), At: now}
@@ -152,8 +152,8 @@ func (a *app) keepCard(ctx context.Context, ws, cardID, request, note string) er
 	return err
 }
 
-func (a *app) stepStands(ws string, c Card) bool {
-	b, ok := a.store.board(ws, c.Board)
+func (s *store) stepStands(ws string, c Card) bool {
+	b, ok := s.board(ws, c.Board)
 	if !ok {
 		return false
 	}
@@ -164,7 +164,7 @@ func (a *app) stepStands(ws string, c Card) bool {
 func (a *app) dropAsks(ctx context.Context, ws, cardID string, b Board) {
 	_, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
 		dropped := a.putClosingDropped(ws, c.ID, put, askBoardChanged)
-		if r, ok := a.waitingGate(ws, *c); ok && !hasStep(b, c.Step) {
+		if r, ok := a.store.waitingGate(ws, *c); ok && !hasStep(b, c.Step) {
 			r.Verdict = &Verdict{Kind: verdictDropped, Notes: askBoardChanged, By: userLocal, At: a.now()}
 			put(r)
 			dropped = true
@@ -180,7 +180,7 @@ func (a *app) dropAsks(ctx context.Context, ws, cardID string, b Board) {
 }
 
 func (a *app) putClosingDropped(ws, card string, put func(Request) Request, why string) bool {
-	r, ok := a.closingOf(ws, card)
+	r, ok := a.store.closingOf(ws, card)
 	if !ok {
 		return false
 	}

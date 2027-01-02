@@ -35,10 +35,25 @@ const (
 
 var verdictWords = map[string]string{verdictApprove: "Approve", verdictRevise: "Send back", verdictSendBack: "Send back"}
 
+// answerWord is the label of the button that gave the verdict.
+func (r Request) answerWord() string {
+	if r.Cut != nil {
+		if label, _ := r.Cut.answered(r.Verdict.Kind); label != "" {
+			return label
+		}
+	}
+	return verdictWords[r.Verdict.Kind]
+}
+
+// goesBack says that the card can go back from this request. The end check of an epic has no step to go back to.
+func (r Request) goesBack(b Board, s Step) bool {
+	return (r.Cut == nil || !r.Cut.End) && goesBack(b, s)
+}
+
 func (a *app) gateCards(ws string, b Board, step string) []Card {
 	var out []Card
-	for _, c := range a.store.cards(ws, b.ID) {
-		if r, ok := a.openGateOf(ws, c); ok && r.Step == step {
+	for _, c := range a.store.cardsAll(ws, b.ID) {
+		if r, ok := a.store.openGateOf(ws, c); ok && r.Step == step {
 			out = append(out, c)
 		}
 	}
@@ -90,7 +105,7 @@ func (a *app) gateQueue(ws, id string, b Board, cards []Card, selected string) s
 	rows := make([]sdui.Item, 0, len(cards))
 	for _, c := range cards {
 		target := cardPage(c.ID)
-		r, _ := a.openGateOf(ws, c)
+		r, _ := a.store.openGateOf(ws, c)
 		_, reply := a.answeredAt(ws, r)
 		words, _ := a.cardWords(ws, c)
 		caption, icon := joinRow(upperFirst(reply), words.Badge), "checkmark.shield"
@@ -102,7 +117,7 @@ func (a *app) gateQueue(ws, id string, b Board, cards []Card, selected string) s
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen)).WithMarked(selected)
 }
 
-func (r Request) merges(s Step) bool { return isFinal(s) && !r.GivenBack }
+func (r Request) merges(s Step) bool { return r.Cut == nil && isFinal(s) && !r.GivenBack }
 
 func (a *app) conditionNodes(lines []agentsapi.DecisionLine) []sdui.Node {
 	nodes := make([]sdui.Node, 0, len(lines))
@@ -169,6 +184,9 @@ func (a *app) summaryNodes(ws string, b Board, c Card, step string) []sdui.Node 
 }
 
 func (a *app) deciderName(ws string, b Board, s Step) string {
+	if s.Gate == nil {
+		return a.whom()
+	}
 	if isHuman(s.Gate.Decider) && s.Gate.Committee == nil {
 		return a.forGate(ws, b, s).whom()
 	}

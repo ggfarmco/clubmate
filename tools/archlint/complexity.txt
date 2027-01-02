@@ -41,12 +41,12 @@ plugins/agents (*listIndex).phoneGroups 27 debt # on the branch before this chec
 plugins/agents (*listIndex).pickPart 38 debt # on the branch before this check
 plugins/agents (listRoutes).sessionsScreen 34 debt # on the branch before this check
 plugins/factory (*app).applyEvent 30 debt # on the branch before this check
-plugins/factory (*app).cardScene 32 debt # on the branch before this check
+plugins/factory (*app).cardScene 29 debt # on the branch before this check
 plugins/factory (*app).decisionNodes 27 debt # on the branch before this check
 plugins/factory (*app).eventRow 41 debt # on the branch before this check
-plugins/factory (*app).lineOf 38 debt # on the branch before this check
+plugins/factory (*app).lineOf 37 debt # on the branch before this check
 plugins/factory (*app).mergeAct 36 debt # on the branch before this check
-plugins/factory (*app).moveByHand 36 debt # on the branch before this check
+plugins/factory (*app).moveByHand 35 debt # on the branch before this check
 plugins/factory (*app).profileRows 30 debt # on the branch before this check
 plugins/factory (*app).routePicture 28 debt # on the branch before this check
 plugins/factory (*app).settle 35 debt # on the branch before this check
@@ -55,7 +55,7 @@ plugins/factory (*store).restBoard 31 debt # on the branch before this check
 plugins/factory (decidedFacts).answerRow 31 debt # on the branch before this check
 plugins/factory cardNodesFor 36 debt # on the branch before this check
 plugins/factory gateAnswerCommand 30 debt # on the branch before this check
-plugins/factory threadPostCommand 31 debt # on the branch before this check
+plugins/factory threadPostCommand 29 debt # on the branch before this check
 plugins/factory/internal/dossier pageText 26 debt # on the branch before this check
 plugins/git changeFingerprint 26 debt # on the branch before this check
 plugins/internal/bashcmd (*parser).commands 63 debt # on the branch before this check

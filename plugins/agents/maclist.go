@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -314,7 +315,7 @@ func (d macDraw) needsGroup(needs []sdui.TreeItem) []sdui.TreeItem {
 		return nil
 	}
 	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", needs, true)
-	group.Count, group.Detail, group.DetailTone, group.Help = count, thousands(count), toneWarning, inboxNeedsHelp
+	group.Count, group.Detail, group.DetailTone, group.Help = count, texts.Thousands(count), toneWarning, inboxNeedsHelp
 	return []sdui.TreeItem{group}
 }
 
@@ -355,7 +356,7 @@ func (d macDraw) listItem(l macList, rows, below []sdui.TreeItem) (sdui.TreeItem
 	}
 	item := l.group(string(l.Key), macTitles[l.Key], macIcons[l.Key], slices.Concat(rows, below))
 	if own {
-		item.Detail = thousands(l.Count)
+		item.Detail = texts.Thousands(l.Count)
 	}
 	if slices.Contains(macLists, l.Key) {
 		item.OpensList, item.Count = true, l.Count
@@ -459,7 +460,7 @@ func (d macDraw) board(b macBoard) sdui.TreeItem {
 		cards = append(cards, card)
 	}
 	board := b.group(b.Key, cmp.Or(b.Title, boardLabel), "", cards)
-	board.Detail = thousands(b.Count)
+	board.Detail = texts.Thousands(b.Count)
 	return board
 }
 
@@ -550,14 +551,6 @@ func (d macDraw) landing(needs []sdui.TreeItem) []sdui.TreeItem {
 		out = append(out, item)
 	}
 	return out
-}
-
-func thousands(n int) string {
-	s := strconv.Itoa(n)
-	for at := len(s) - 3; at > 0; at -= 3 {
-		s = s[:at] + "," + s[at:]
-	}
-	return s
 }
 
 // tree draws the reply. The client only folds it and adds the parts to the base.

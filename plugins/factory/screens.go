@@ -35,6 +35,7 @@ const (
 
 	pageNeeds   = "needs"
 	pageIdea    = "idea"
+	pageEpics   = "epics"
 	kindBoard   = "board"
 	kindCard    = "card"
 	kindGate    = "gate"
@@ -43,6 +44,7 @@ const (
 	kindHowto   = "howto"
 	kindJournal = "journal"
 	kindDay     = "day"
+	kindEpic    = "epic"
 	kindDayTalk = "daytalk"
 	// kindDayTopic is the page of one agreed problem. A phone opens it; the Mac unfolds the problem in the day.
 	kindDayTopic = "daytopic"
@@ -168,7 +170,7 @@ func (u *screenUI) pages(ws string) *pagesUI {
 
 func pageOf(id string) (kind, ref string) {
 	switch id {
-	case pageNeeds, pageIdea, kindDay:
+	case pageNeeds, pageIdea, pageEpics, kindDay:
 		return id, ""
 	case "morning", "mine":
 		return pageNeeds, ""
@@ -187,7 +189,7 @@ func pageOf(id string) (kind, ref string) {
 		return kindDay, ref
 	}
 	switch kind {
-	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindDay, kindDayTalk, kindDayTopic, kindDayTidy, kindTimeline, kindText, kindSteps, kindDetails, kindSpend:
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindDay, kindDayTalk, kindDayTopic, kindDayTidy, kindTimeline, kindText, kindSteps, kindDetails, kindSpend, kindEpic:
 		return kind, ref
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")
@@ -229,6 +231,14 @@ func boardPage(board string) string {
 
 func blockedPage(board string) string {
 	return boardPage(board) + "?" + atParam + "=" + columnBlocked
+}
+
+func gatePage(board, step, card string) string {
+	id := kindGate + ":" + board + ":" + step
+	if card != "" {
+		id += "?card=" + card
+	}
+	return id
 }
 
 func pageActivity(id string) string {
@@ -563,7 +573,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		if err != nil {
 			return nil, err
 		}
-		return a.show(ctx, ev.WorkspaceID, cardPage(card), mac)
+		return a.show(ctx, ev.WorkspaceID, a.cardTarget(ev.WorkspaceID, card), mac)
 	}
 	board := viewBoard(id)
 	switch {

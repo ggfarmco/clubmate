@@ -23,7 +23,7 @@ struct SectionRoute: Equatable {
     static let ofCard: Set = ["factory.card", "factory.gate", "factory.doc"]
     /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
     /// The parameter is the object of the page, since a form or a view of it is the same page.
-    private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
+    private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent", FactoryEpics.page: "card"]
     /// A view of a page that is such a page, while the page itself is not: Time and cost shares the route of the History tab of a board.
     private static let detailViews = ["factory.history": (view: "spend", param: "board")]
 
@@ -289,6 +289,7 @@ extension WorkspaceScreens: RoutedSections {
 
     /// A card has no board in its address, so the board that it was opened from keeps its mark.
     private func row(of page: PageRoute, in section: SectionRoute, now: String?) -> String? {
+        if section.id == FactorySection.id, let epics = FactoryEpics.row(over: pages(section).map(\.route)) { return epics }
         guard section.id == FactorySection.id, SectionRoute.ofCard.contains(page.route) else { return section.row(of: page) }
         return pages(section).last { $0.params[section.param] != nil }?.params[section.param] ?? now ?? section.row(of: page)
     }

@@ -25,6 +25,7 @@ const (
 	labelAgain    = "Try again"
 	labelAnother  = "Another branch"
 	textEveryStep = "Every step works on the code of this branch, and the card merges into it."
+	textOfEpic    = "Fixed: the epic of this card says where its cards land."
 	textFixed     = "Fixed: the code of this card already started from "
 )
 
@@ -72,7 +73,7 @@ func (a *app) branchRows(ws string, b Board) ([]string, bool) {
 		list, read = a.ui.pages(ws).branches[b.Repo]
 		a.ui.mu.Unlock()
 	}
-	return branchChoices(b, a.store.cardsAll(ws), list, read)
+	return branchChoices(b, a.store.cardsAll(ws, ""), list, read)
 }
 
 func (f branchField) node(p branchPick) sdui.Node {
@@ -155,6 +156,8 @@ func (a *app) editRows(ws, id string, b Board, c Card) []sdui.Node {
 	switch {
 	case c.Part != nil:
 		return nil
+	case c.InEpic != nil:
+		return []sdui.Node{section(labeled(labelLandsIn, sdui.Text(landsIn(c, b))), sdui.MutedText(textOfEpic))}
 	case c.Branch != "":
 		return []sdui.Node{section(labeled(labelLandsIn, sdui.Text(landsIn(c, b))), sdui.MutedText(textFixed+landsIn(c, b)+"."))}
 	}
@@ -199,14 +202,14 @@ func (a *app) focusField(ctx context.Context, ws, id, node string) error {
 	return a.focusNode(ctx, ws, id, strings.TrimPrefix(node, id+"/"))
 }
 
-func (a *app) landsLine(b Board, c Card) (sdui.Node, bool) {
+func (a *app) landsLine(ws string, b Board, c Card) (sdui.Node, bool) {
 	if a.watches() || !ownTarget(c, b) || c.State == stateWontDo {
 		return sdui.Node{}, false
 	}
 	if c.Landing != nil && c.Landing.Commit != "" {
 		return sdui.Markdown("Merged into " + boldBranch(landsIn(c, b))), true
 	}
-	return sdui.Markdown("Merges into " + boldBranch(landsIn(c, b)) + ", not " + branchText.Replace(baseOf(b))), true
+	return sdui.Markdown("Merges into " + boldBranch(landsIn(c, b)) + ", not " + branchText.Replace(a.store.wholeBase(ws, b, c))), true
 }
 
 func (a *app) landNote(b Board, c Card) string {

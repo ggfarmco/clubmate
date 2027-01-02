@@ -638,7 +638,7 @@ func (s scene) openLine(ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, e
 	}
 	r := rows[i]
 	if r.e.Kind != entryRetro || r.e.Run == "" || s.watches() {
-		return s.goTo(cardPage(r.card.ID))
+		return s.goTo(s.cardTarget(s.ws, r.card.ID))
 	}
 	return s.sessionOf(r.e.Run)
 }

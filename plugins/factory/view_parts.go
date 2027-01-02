@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -12,33 +11,277 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/internal/agentsapi"
 )
+
+// Cards were once built in parts inside the card. Nothing builds them now: this file reads what is stored about them.
 
 const (
 	actionPartOpen = "partOpen"
-	actionPartAct  = "partAct"
-	actionLeaveOut = "leaveOut"
-	actionTryAgain = "tryAgain"
-
-	partActOpen  = "open"
-	partActRetry = "retry"
-	partActLeave = "leave"
-	partActGoOn  = "goon"
-
-	formLeaveOut = "leaveOut"
 
 	partsSuffix  = "/parts"
 	finishedRow  = "done"
 	finishedPart = "done"
-	plannedPart  = "plan"
 
 	partsFoot = "Lines of code without tests, docs and generated files."
+
+	partNotes      = 1000
+	retroPartPosts = 3
 )
+
+const (
+	wordDone = "done"
+	wordWait = "wait"
+	wordStop = "stop"
+	wordLeft = "drop"
+
+	partNotStarted = "Not started"
+)
+
+// isPart says that a command names a part as its card.
+func (s *store) isPart(cmd pluginsdk.CommandRun) bool {
+	var at struct {
+		Card any `json:"card"`
+	}
+	if json.Unmarshal(cmd.Args, &at) != nil {
+		return false
+	}
+	id, _ := at.Card.(string)
+	c, ok := s.card(cmd.WorkspaceID, id)
+	return ok && c.Part != nil
+}
+
+type partRow struct {
+	ID     string   `json:"id"`
+	Number string   `json:"number"`
+	Title  string   `json:"title"`
+	State  string   `json:"state"`
+	Step   string   `json:"step"`
+	Word   string   `json:"word"`
+	Lines  int      `json:"lines"`
+	Size   int      `json:"size,omitempty"`
+	Landed int      `json:"landed,omitempty"`
+	Over   string   `json:"over,omitempty"`
+	Why    string   `json:"why,omitempty"`
+	After  []string `json:"after,omitempty"`
+	Commit string   `json:"commit,omitempty"`
+}
+
+func (a *app) partRows(ws string, parent Card) []partRow {
+	var out []partRow
+	for _, p := range a.store.partsOf(ws, parent.ID) {
+		row := partRow{
+			ID: p.ID, Number: cardNo(p), Title: p.Title, State: p.State, Step: p.Step, Word: a.wordOf(ws, parent, p).Text,
+			Lines: p.Part.Lines, Why: cmp.Or(p.Why, p.Part.Why), After: p.Part.After,
+		}
+		if size := p.Part.Size; size != nil {
+			row.Size, row.Over = size.Lines, size.Over
+			if size.Landed != nil {
+				row.Landed = *size.Landed
+			}
+		}
+		if p.Landing != nil {
+			row.Commit = p.Landing.Commit
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+type partWord struct{ Kind, Text string }
+
+// wordOf says how a part of this card ended.
+func (a *app) wordOf(ws string, parent, part Card) partWord {
+	p := part.Part
+	switch {
+	case p.over() && p.Left.By == "":
+		return partWord{wordLeft, "Built with the rest of #" + cardNo(parent)}
+	case p.over():
+		return partWord{wordLeft, "Left out" + keySeparator + a.whoName(ws, p.Left.By) + ", " + clockOrDate(p.Left.At, a.now())}
+	case part.State == stateDone:
+		return partWord{wordDone, "Done, in the branch of #" + cardNo(parent)}
+	case p.Started.IsZero():
+		return partWord{wordWait, partNotStarted}
+	}
+	return partWord{wordStop, "Stopped"}
+}
+
+func (a *app) partsTime(ws string, b Board, c Card) []cardTime {
+	if c.Split == nil {
+		return nil
+	}
+	var out []cardTime
+	derived := partBoard(b, c)
+	for _, p := range a.store.partsOf(ws, c.ID) {
+		out = append(out, cardTimes(derived, p, a.store.log(ws, p.ID), nil, a.store.requestsOf(ws, p.ID), a.now()))
+	}
+	return out
+}
+
+func (t cardTime) withParts(parts []cardTime) cardTime {
+	if len(parts) == 0 {
+		return t
+	}
+	for i := range t.Visits {
+		var out []timePart
+		for _, p := range t.Visits[i].Parts {
+			if p.Kind != partParts {
+				out = append(out, p)
+				continue
+			}
+			t.Took += p.To.Sub(p.From)
+			for _, span := range partsSpan(p.From, p.To, parts) {
+				span.Step = p.Step
+				out = append(out, span)
+			}
+		}
+		t.Visits[i].Parts = joinParts(out)
+	}
+	return t
+}
+
+func (a *app) inParts(ws string, b Board, c Card) (note, step string) {
+	code, ok := developerStep(b)
+	if c.Split == nil || !ok {
+		return "", ""
+	}
+	n := wholeParts(a.store.partsOf(ws, c.ID))
+	if n == 0 {
+		return "", ""
+	}
+	return "in " + countNoun(n, "part"), code.ID
+}
+
+func partsSpan(from, to time.Time, parts []cardTime) []timePart {
+	order := []string{partWork, partWaited, partLimit, partBlocked, partCard, partQueued}
+	cuts := []time.Time{from, to}
+	var spans []timePart
+	for _, t := range parts {
+		for _, v := range t.Visits {
+			for _, p := range v.Parts {
+				p.From, p.To = later(p.From.Truncate(time.Minute), from), earlier(p.To.Truncate(time.Minute), to)
+				if p.To.After(p.From) {
+					spans = append(spans, p)
+					cuts = append(cuts, p.From, p.To)
+				}
+			}
+		}
+	}
+	slices.SortFunc(cuts, time.Time.Compare)
+	var out []timePart
+	for i := 1; i < len(cuts); i++ {
+		at, end := cuts[i-1], cuts[i]
+		if !end.After(at) {
+			continue
+		}
+		rank := len(order) - 1
+		for _, p := range spans {
+			if k := slices.Index(order, p.Kind); k >= 0 && k < rank && !p.From.After(at) && !p.To.Before(end) {
+				rank = k
+			}
+		}
+		out = append(out, timePart{Kind: order[rank], From: at, To: end})
+	}
+	return joinParts(out)
+}
+
+func partsWork(parts []cardTime) time.Duration {
+	var d time.Duration
+	for _, t := range parts {
+		d += t.sums()[partWork]
+	}
+	return d
+}
+
+func (a *app) spendSessions(ws string, b Board, c Card) []spendSession {
+	out := a.store.spending(ws, c.ID).Sessions
+	code, ok := developerStep(b)
+	if c.Split == nil || !ok {
+		return out
+	}
+	seen := map[string]bool{}
+	for _, s := range out {
+		seen[s.Session] = true
+	}
+	for _, p := range a.store.partsOf(ws, c.ID) {
+		for _, s := range a.store.spending(ws, p.ID).Sessions {
+			if seen[s.Session] {
+				continue
+			}
+			seen[s.Session] = true
+			s.Step, s.Group = code.ID, groupCode
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func partsNote(took, work time.Duration) string {
+	if took < time.Minute || work <= took {
+		return ""
+	}
+	return fmt.Sprintf("The parts took %s. One after another they would add up to %s.", awayDuration(took), awayDuration(work))
+}
+
+func (a *app) retroParts(ws string, c Card) string {
+	if c.Split == nil {
+		return ""
+	}
+	var p strings.Builder
+	p.WriteString("## Its parts\nThe card was built in parts at the same time; each landed in the card's branch.\n")
+	var grew []string
+	for _, part := range a.store.partsOf(ws, c.ID) {
+		returns := 0
+		for _, n := range part.Loops {
+			returns += n
+		}
+		fmt.Fprintf(&p, "- %s · planned %s lines · sent back %s", partLine(part), texts.Thousands(part.Part.Lines), countNoun(returns, "time"))
+		if size := part.Part.Size; size != nil && size.Landed != nil {
+			fmt.Fprintf(&p, " · landed with %s lines", texts.Thousands(*size.Landed))
+			if size.Lines <= maxCardLines && *size.Landed > maxCardLines {
+				grew = append(grew, cardNo(part))
+			}
+		}
+		p.WriteByte('\n')
+		var posts []Entry
+		for _, e := range a.tl.list(ws, part.ID, 0, a.tl.count(ws, part.ID)) {
+			if e.Kind == entryPost {
+				posts = append(posts, e)
+			}
+		}
+		for _, e := range posts[max(0, len(posts)-retroPartPosts):] {
+			fmt.Fprintf(&p, "  - %s\n", clip(entryLine(e), partNotes))
+		}
+	}
+	if len(grew) > 0 {
+		fmt.Fprintf(&p, "%s passed the limit of %s lines only while landing. Find out why, and say if the plan or the review could have seen it.\n", texts.And(grew), texts.Thousands(maxCardLines))
+	}
+	p.WriteString("Look at the cut too: was the longest chain short, did a part wait for no reason, did two parts touch one file, were the estimates right.\n")
+	return p.String()
+}
+
+func partLine(part Card) string {
+	row := cardTitle(part)
+	switch {
+	case part.State == stateDone && part.Landing != nil:
+		row += " · commit " + short(part.Landing.Commit)
+	case part.Part.Left != nil && part.Part.Left.By != "":
+		return row + " · left out by the user, branch " + part.Branch
+	default:
+		return row + " · not in the branch; work may be in " + part.Branch
+	}
+	size := part.Part.Size
+	if size == nil {
+		return row
+	}
+	row += " · " + texts.Thousands(size.Lines) + " lines"
+	if size.Over != "" {
+		row += " · over the limit because: " + size.Over
+	}
+	return row
+}
 
 type partSpot struct {
 	Card Card
@@ -48,14 +291,12 @@ type partSpot struct {
 type partsView struct {
 	node  sdui.Node
 	picks []string
-	rows  map[string]Card
-	kinds map[string]string
 	at    string
 	open  bool
-	plan  bool
 }
 
-func partOrder(parts []Card, hot func(Card) bool) []partSpot {
+// partOrder puts each part under the last one that it builds on.
+func partOrder(parts []Card) []partSpot {
 	in := map[string]Card{}
 	for _, p := range parts {
 		in[p.ID] = p
@@ -69,30 +310,7 @@ func partOrder(parts []Card, hot func(Card) bool) []partSpot {
 		}
 		return best, best.Part != nil
 	}
-	root := func(p Card) string {
-		for {
-			up, ok := above(p)
-			if !ok {
-				return p.ID
-			}
-			p = up
-		}
-	}
-	hotRoots := map[string]bool{}
-	for _, p := range parts {
-		if hot(p) {
-			hotRoots[root(p)] = true
-		}
-	}
-	sorted := slices.SortedStableFunc(slices.Values(parts), func(x, y Card) int {
-		if hx, hy := hotRoots[root(x)], hotRoots[root(y)]; hx != hy {
-			if hx {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Compare(x.Part.N, y.Part.N)
-	})
+	sorted := slices.SortedFunc(slices.Values(parts), func(x, y Card) int { return cmp.Compare(x.Part.N, y.Part.N) })
 	var out []partSpot
 	var walk func(from string)
 	walk = func(from string) {
@@ -134,34 +352,21 @@ func partRange(parts []Card) string {
 func partsSummary(words []partWord) string {
 	n := map[string]int{}
 	total := 0
-	notStarted := false
 	for _, w := range words {
 		if w.Kind == wordLeft {
 			continue
 		}
 		total++
 		n[w.Kind]++
-		notStarted = notStarted || w.Text == partNotStarted
 	}
 	var out []string
-	add := func(kind, one, many string) {
-		switch n[kind] {
-		case 0:
-		case 1:
-			out = append(out, "1 "+one)
-		default:
-			out = append(out, strconv.Itoa(n[kind])+" "+many)
+	add := func(kind, word string) {
+		if n[kind] > 0 {
+			out = append(out, strconv.Itoa(n[kind])+" "+word)
 		}
 	}
-	add(wordAsk, "asks you", "ask you")
-	add(wordBad, "stuck", "stuck")
-	add(wordStop, "stopped", "stopped")
-	add(wordWork, "at work", "at work")
-	if notStarted {
-		add(wordWait, "not started", "not started")
-	} else {
-		add(wordWait, "waits", "wait")
-	}
+	add(wordStop, "stopped")
+	add(wordWait, "not started")
 	switch {
 	case total == 0:
 		out = append(out, "All parts left out")
@@ -186,16 +391,16 @@ func builtLines(p Card) int {
 
 func overWords(p Card) string {
 	n := builtLines(p)
-	if n <= maxPartLines {
+	if n <= maxCardLines {
 		return ""
 	}
-	text := thousands(n-maxPartLines) + " over the limit of " + thousands(maxPartLines) + " lines."
+	text := texts.Thousands(n-maxCardLines) + " over the limit of " + texts.Thousands(maxCardLines) + " lines."
 	size := p.Part.Size
 	switch {
 	case size.Over != "":
 		return text + " " + size.Over
 	case n > size.Lines:
-		return text + " Fixes during its merge added " + thousands(n-size.Lines) + "."
+		return text + " Fixes during its merge added " + texts.Thousands(n-size.Lines) + "."
 	}
 	return text
 }
@@ -204,44 +409,11 @@ func linesText(n int) string {
 	if n == 0 {
 		return ""
 	}
-	return thousands(n)
+	return texts.Thousands(n)
 }
 
 func openParts(parts []Card) []Card {
 	return slices.DeleteFunc(slices.Clone(parts), partClosed)
-}
-
-func wayOut(parent, part Card, parts []Card) string {
-	open := openParts(parts)
-	var on []string
-	for _, p := range open {
-		if slices.Contains(p.Part.After, part.ID) {
-			on = append(on, cardNo(p))
-		}
-	}
-	if len(on) == 0 {
-		return fmt.Sprintf("The other parts go on. #%s is finished only when this one is done or left out.", cardNo(parent))
-	}
-	verb, rest := "build", "the "+strconv.Itoa(len(open))+" open parts"
-	if len(on) == 1 {
-		verb = "builds"
-	}
-	if len(open) == 2 {
-		rest = "both"
-	}
-	return fmt.Sprintf("%s %s on it, so it cannot be left out. If it stays stuck, move #%s back to the plan: one developer then builds %s.", texts.And(on), verb, cardNo(parent), rest)
-}
-
-func leaveWords(parent, part Card) (title, message string) {
-	return fmt.Sprintf("Leave out %s “%s”?", cardNo(part), part.Title), fmt.Sprintf("#%s goes on without it. The branch of %s and its work are kept.", cardNo(parent), cardNo(part))
-}
-
-func blockedWhy(p Card) string {
-	why := shownWhy(p.Why)
-	if p.State == stateCapReached {
-		why = cmp.Or(why, markCapReached)
-	}
-	return capital(cmp.Or(why, "no reason given"))
 }
 
 func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) (partsView, bool) {
@@ -250,16 +422,13 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 	}
 	parts := a.store.partsOf(ws, c.ID)
 	if len(parts) == 0 {
-		if len(c.Split.Plan) == 0 || c.Split.Done || closed(c.State) {
-			return partsView{}, false
-		}
-		return a.plannedParts(ws, id, b, c, q, mac), true
+		return partsView{}, false
 	}
 	code, _ := developerStep(b)
 	words := map[string]partWord{}
 	all := make([]partWord, 0, len(parts))
 	for _, p := range parts {
-		words[p.ID] = a.wordOf(ws, c, p, a.now())
+		words[p.ID] = a.wordOf(ws, c, p)
 		all = append(all, words[p.ID])
 	}
 	var done, left []Card
@@ -271,29 +440,20 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 			done = append(done, p)
 		}
 	}
-	v := partsView{rows: map[string]Card{}, kinds: map[string]string{finishedRow: finishedPart}, open: q.Get(finishedPart) != ""}
+	v := partsView{open: q.Get(finishedPart) != ""}
 	props := sdui.PartsProps{
 		Title: "Parts", Summary: partsSummary(all), Columns: []string{"Lines planned", "written", "Lines written", "plan"},
-		Open: actionPartOpen, Act: actionPartAct,
+		Open:   actionPartOpen,
 		Folded: c.Split.Done && c.Step != code.ID,
 	}
-	switch {
-	case props.Folded:
+	if props.Folded {
 		props.Summary = foldedSummary(done)
-	case c.assembled(b):
-		props.Summary = fmt.Sprintf("All %d done", len(done))
-		if cl, ok := a.store.claim(ws, c.ID); ok {
-			props.Summary += keySeparator + a.whoName(ws, cl.Agent) + " puts them together"
-		}
-	case c.State != stateParts && !c.Split.Done && !closed(c.State) && c.Step != code.ID && len(openParts(parts)) > 0:
-		props.Note = a.movedAway(ws, b, c, code.ID, parts)
-		props.Acts = []sdui.PartAct{{ID: partActGoOn, Label: "Go on with the parts"}}
 	}
-	lines := partOrder(openParts(parts), func(p Card) bool { return words[p.ID].Kind == wordAsk || words[p.ID].Kind == wordBad })
+	lines := partOrder(openParts(parts))
 	for _, l := range lines {
 		v.picks = append(v.picks, l.Card.ID)
 	}
-	finished := partOrder(done, func(Card) bool { return false })
+	finished := partOrder(done)
 	if len(done) > 0 {
 		v.picks = append(v.picks, finishedRow)
 		if v.open {
@@ -307,7 +467,6 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 	}
 	closedParts := map[string]bool{}
 	for _, p := range parts {
-		v.rows[p.ID], v.kinds[p.ID] = p, words[p.ID].Kind
 		closedParts[p.ID] = p.State == stateDone && !p.Part.over()
 	}
 	if a.form(ws, id).Kind == formReview {
@@ -317,34 +476,15 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 		v.at = a.partAt(ws, c, v.picks, closedParts)
 		props.Selected = v.at
 	}
-	key := func(row, combo string) string {
-		if row == v.at {
-			return combo
-		}
-		return ""
-	}
 	row := func(l partSpot) sdui.PartRow {
 		p := l.Card
 		return sdui.PartRow{
 			ID: p.ID, Kind: sdui.PartRowPart, Number: cardNo(p), Title: p.Title, State: words[p.ID].Text, Tone: words[p.ID].Kind,
-			Planned: linesText(p.Part.Lines), Written: linesText(builtLines(p)), From: l.From, Over: builtLines(p) > maxPartLines,
+			Planned: linesText(p.Part.Lines), Written: linesText(builtLines(p)), From: l.From, Over: builtLines(p) > maxCardLines,
 		}
 	}
 	for _, l := range lines {
-		r := row(l)
-		switch words[l.Card.ID].Kind {
-		case wordAsk:
-			r.Detail = a.cardAsk(ws, l.Card)
-			r.Acts = []sdui.PartAct{{ID: partActOpen, Label: "Answer", Key: key(r.ID, "↩")}}
-		case wordBad:
-			r.Detail, r.Way = blockedWhy(l.Card), wayOut(c, l.Card, parts)
-			r.Acts = []sdui.PartAct{{ID: partActRetry, Label: "Try again", Icon: "arrow.clockwise", Key: key(r.ID, "⌘↩")}}
-			if a.mayLeaveOut(ws, l.Card) == nil {
-				title, message := leaveWords(c, l.Card)
-				r.Acts = append(r.Acts, sdui.PartAct{ID: partActLeave, Label: "Leave out", Confirm: title, Message: message})
-			}
-		}
-		props.Rows = append(props.Rows, r)
+		props.Rows = append(props.Rows, row(l))
 	}
 	if len(done) > 0 {
 		r := sdui.PartRow{ID: finishedRow, Kind: sdui.PartRowFinished, Title: partRange(done), State: "Done, in the branch of #" + cardNo(c), Tone: sdui.PartDone, Opened: v.open}
@@ -383,113 +523,22 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 	return v, true
 }
 
-func (a *app) plannedParts(ws, id string, b Board, c Card, q url.Values, mac bool) partsView {
-	v := partsView{rows: map[string]Card{}, kinds: map[string]string{}, plan: true}
-	plans := map[string]PlanPart{}
-	parts := make([]Card, 0, len(c.Split.Plan))
-	ids := map[string]string{}
-	for i, p := range c.Split.Plan {
-		ids[p.Key] = agentsapi.PartID(c.ID, i+1)
-		plans[ids[p.Key]] = p
-	}
-	for i, p := range c.Split.Plan {
-		var after []string
-		for _, key := range p.After {
-			after = append(after, ids[key])
-		}
-		parts = append(parts, Card{ID: ids[p.Key], Number: c.Number, Title: p.Title, Part: &Part{Parent: c.ID, N: i + 1, After: after, Lines: p.Lines}})
-	}
-	numbers := map[string]string{}
-	for _, p := range parts {
-		numbers[p.ID], v.kinds[p.ID] = cardNo(p), plannedPart
-	}
-	props := sdui.PartsProps{
-		Title: "Parts", Summary: fmt.Sprintf("%d planned · %d at a time", len(parts), partsAtOnce), Columns: []string{"Lines planned", "", "Lines planned", ""},
-		Open: actionPartOpen, Act: actionPartAct,
-	}
-	if code, ok := developerStep(b); ok && c.Step != code.ID {
-		order := routeOrder(b)
-		if i := slices.Index(order, code.ID); i > 0 {
-			before, _ := stepOf(b, order[i-1])
-			props.Note = fmt.Sprintf("They start by themselves after “%s”. To change them, write to @%s in the thread.", cmp.Or(before.Title, roleTitle(b, before)), roleTitle(b, code))
-		}
-	}
-	lines := partOrder(parts, func(Card) bool { return false })
-	for _, l := range lines {
-		v.picks = append(v.picks, l.Card.ID)
-	}
-	if mac {
-		v.at = a.partAt(ws, c, v.picks, nil)
-		props.Selected = v.at
-	}
-	for _, l := range lines {
-		r := sdui.PartRow{ID: l.Card.ID, Kind: sdui.PartRowPart, Number: cardNo(l.Card), Title: l.Card.Title, State: "Goes first", Tone: sdui.PartWait, Planned: linesText(l.Card.Part.Lines), From: l.From}
-		if len(l.Card.Part.After) > 0 {
-			var after []string
-			for _, id := range l.Card.Part.After {
-				after = append(after, numbers[id])
-			}
-			r.State = "After " + texts.And(after)
-		}
-		if q.Get(plannedPart) == r.ID {
-			r.Detail = clip(plans[r.ID].Text, partNotes/6)
-		}
-		props.Rows = append(props.Rows, r)
-	}
-	v.node = sdui.Parts(id+partsSuffix, props)
-	return v
-}
-
 func foldedSummary(done []Card) string {
 	lines, over := 0, 0
 	for _, p := range done {
 		lines += builtLines(p)
-		if builtLines(p) > maxPartLines {
+		if builtLines(p) > maxCardLines {
 			over++
 		}
 	}
 	text := fmt.Sprintf("%d done", len(done))
 	if lines > 0 {
-		text += keySeparator + thousands(lines) + " lines"
+		text += keySeparator + texts.Thousands(lines) + " lines"
 	}
 	if over > 0 {
-		text += keySeparator + countNoun(over, "part") + " over " + thousands(maxPartLines)
+		text += keySeparator + countNoun(over, "part") + " over " + texts.Thousands(maxCardLines)
 	}
 	return text
-}
-
-func (a *app) movedAway(ws string, b Board, c Card, code string, parts []Card) string {
-	at := c.Updated
-	if log := a.store.log(ws, c.ID); len(log) > 0 {
-		at = log[len(log)-1].At
-		for _, s := range slices.Backward(log) {
-			if s.Step != c.Step {
-				break
-			}
-			at = s.At
-		}
-	}
-	step, _ := stepOf(b, c.Step)
-	moved := fmt.Sprintf("%s moved the card to %s at %s.", a.whoMoved(ws, c), cmp.Or(step.Title, roleTitle(b, step)), clockOrDate(at, a.now()))
-	open := len(openParts(parts))
-	order := routeOrder(b)
-	if slices.Index(order, c.Step) > slices.Index(order, code) {
-		return fmt.Sprintf("%s It goes on without %d of its %d parts.", moved, open, wholeParts(parts))
-	}
-	rest := fmt.Sprintf("the %d open parts", open)
-	if open == 1 {
-		rest = "the open part"
-	}
-	return fmt.Sprintf("%s When the plan step ends, one developer builds %s in one go.", moved, rest)
-}
-
-func (a *app) whoMoved(ws string, c Card) string {
-	for _, e := range slices.Backward(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))) {
-		if e.Kind == entryMove && e.To == c.Step && isHuman(e.By) {
-			return a.whoDid(ws, e.By)
-		}
-	}
-	return a.whoDid(ws, userLocal)
 }
 
 func wholeParts(parts []Card) int {
@@ -523,64 +572,25 @@ func partStop(stops []string, cursor string, finished map[string]bool) string {
 }
 
 func (v partsView) keyed() partsKeyFacts {
-	return partsKeyFacts{Picks: len(v.picks) > 0, At: v.at != "", Bad: v.kinds[v.at] == wordBad, Asks: v.kinds[v.at] == wordAsk, Finished: v.at == finishedRow, Opened: v.open}
+	return partsKeyFacts{Picks: len(v.picks) > 0, At: v.at != "", Finished: v.at == finishedRow, Opened: v.open}
 }
 
-func (a *app) partsWords(ws string, b Board, c Card) *stateWords {
-	if parent, ok := a.parentOf(ws, c); ok {
-		if c.State == stateAsksYou {
-			return nil
-		}
-		word := a.wordOf(ws, parent, c, a.now())
-		tone := ""
-		if word.Kind == wordBad {
-			tone = toneDanger
-		}
-		return &stateWords{Plain: word.Text, Tone: tone}
-	}
-	if c.State != stateParts && !c.assembled(b) {
+// partsWords is the state of a part in the words of its card.
+func (a *app) partsWords(ws string, c Card) *stateWords {
+	parent, ok := a.store.parentOf(ws, c)
+	if !ok {
 		return nil
 	}
-	s := a.swarmOf(ws, b, c)
-	return &stateWords{Plain: s.Text, Tone: s.Tone}
-}
-
-func stuckPart(parent, part Card) bool {
-	return parent.State == stateParts && (part.State == stateBlocked || part.State == stateCapReached)
-}
-
-func (a *app) stuckNode(ws, id string, parent, part Card, free bool) sdui.Node {
-	again := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/part/again", "Try again", "arrow.clockwise"), actionTryAgain), sdui.VariantPrimary)
-	leave := a.leaveButton(id+"/part/leave", parent, part)
-	if free {
-		again, leave = sdui.WithShortcut(again, "cmd+return"), sdui.WithYieldsToText(sdui.WithShortcut(leave, "w"))
-	}
-	children := []sdui.Node{sdui.StrongText(a.wordOf(ws, parent, part, a.now()).Text), sdui.Markdown(blockedWhy(part))}
-	if a.mayLeaveOut(ws, part) == nil {
-		return sdui.Card("danger", "exclamationmark.triangle", append(children, sdui.WithGap(sdui.HStack(again, leave), buttonGap))...)
-	}
-	return sdui.Card("danger", "exclamationmark.triangle", append(children, sdui.HStack(again), sdui.MutedText(wayOut(parent, part, a.store.partsOf(ws, parent.ID))))...)
-}
-
-func (a *app) leaveButton(id string, parent, part Card) sdui.Node {
-	title, message := leaveWords(parent, part)
-	return sdui.WithConfirmMessage(sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Leave out", ""), actionLeaveOut), sdui.VariantSecondary), title, message)
-}
-
-func leaveForm(id string, parent, part Card) sdui.Node {
-	title, message := leaveWords(parent, part)
-	yes := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/leave", "Leave out", ""), actionLeaveOut), sdui.VariantPrimary), "cmd+return"))
-	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
-	return sdui.Form(id+"/form", sdui.StrongText(title), sdui.MutedText(message), sdui.WithGap(sdui.HStack(yes, cancel), buttonGap))
+	return &stateWords{Plain: a.wordOf(ws, parent, c).Text}
 }
 
 func (a *app) partFacts(ws string, parent, part Card) []sdui.Node {
 	fact := func(name string, body ...sdui.Node) sdui.Node {
 		return sdui.WithGap(sdui.VStack(append([]sdui.Node{sdui.MutedText(name)}, body...)...), 2)
 	}
-	lines := thousands(part.Part.Lines) + " planned"
+	lines := texts.Thousands(part.Part.Lines) + " planned"
 	if n := builtLines(part); n > 0 {
-		lines = thousands(n) + " written, " + lines
+		lines = texts.Thousands(n) + " written, " + lines
 	}
 	size := []sdui.Node{sdui.Text(lines)}
 	if why := cmp.Or(overWords(part), part.Part.Why); why != "" {
@@ -608,59 +618,6 @@ func (a *app) partFacts(ws string, parent, part Card) []sdui.Node {
 	return out
 }
 
-func (a *app) stopWarning(ws string, b Board, c Card, to string) (sdui.Node, bool) {
-	if c.State != stateParts {
-		return sdui.Node{}, false
-	}
-	parts := a.store.partsOf(ws, c.ID)
-	var work, rest []string
-	started := false
-	for _, p := range openParts(parts) {
-		if a.partWorks(ws, p) {
-			work = append(work, cardNo(p))
-			continue
-		}
-		rest = append(rest, cardNo(p))
-		started = started || !p.Part.Started.IsZero()
-	}
-	title := "No part is at work now."
-	if len(work) > 0 {
-		title = fmt.Sprintf("This stops %s at work: %s.", countNoun(len(work), "part"), texts.And(work))
-	}
-	var who []string
-	switch len(work) {
-	case 0:
-	case 1:
-		who = append(who, "this one")
-	default:
-		who = append(who, fmt.Sprintf("these %d", len(work)))
-	}
-	who = append(who, rest...)
-	names := texts.And(who)
-	if len(rest) > 0 && !started {
-		names += ", which " + map[bool]string{true: "has", false: "have"}[len(rest) == 1] + " not started"
-	}
-	open, done := len(work)+len(rest), 0
-	for _, p := range parts {
-		if p.State == stateDone && !p.Part.over() {
-			done++
-		}
-	}
-	order := routeOrder(b)
-	code, _ := developerStep(b)
-	text := "Their branches and uncommitted work are kept"
-	if slices.Index(order, to) > slices.Index(order, code.ID) {
-		s, _ := stepOf(b, to)
-		text += fmt.Sprintf(". %s gets the card without %d of its %d parts: %s.", stepName(b, s.ID), open, wholeParts(parts), names)
-	} else {
-		if done > 0 {
-			text += fmt.Sprintf(", and the finished %s in the card", map[bool]string{true: "part stays", false: strconv.Itoa(done) + " parts stay"}[done == 1])
-		}
-		text += fmt.Sprintf(". When the plan step ends, one developer builds the other %d in one go: %s.", open, names)
-	}
-	return sdui.Card("", "stop.circle", sdui.StrongText(title), sdui.Text(text)), true
-}
-
 func toggled(id, key, value string) string {
 	kind, ref := pageOf(id)
 	base, q := pageQuery(ref)
@@ -675,108 +632,41 @@ func toggled(id, key, value string) string {
 	return kind + ":" + base + "?" + q.Encode()
 }
 
-func (a *app) openPart(ctx context.Context, ws, id string, v partsView, row string, mac bool) (any, error) {
-	target := cardPage(row)
-	switch kind, ok := v.kinds[row]; {
-	case !ok:
-		return nil, errCardNotFound
-	case row == finishedRow:
-		target = toggled(id, finishedPart, "1")
-	case kind == plannedPart:
-		target = toggled(id, plannedPart, row)
-	default:
-		return a.show(ctx, ws, target, mac)
+// openPart opens the page of a part, or opens and folds the finished parts on the page id.
+func (a *app) openPart(ctx context.Context, ws, id string, c Card, row string, mac bool) (any, error) {
+	if row == finishedRow {
+		page := toggled(id, finishedPart, "1")
+		a.openAnew(ws, page)
+		return replacePage(page), nil
 	}
-	a.openAnew(ws, target)
-	return replacePage(target), nil
-}
-
-func (a *app) partsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q url.Values, mac bool) (any, error) {
-	ws := ev.WorkspaceID
-	b, _ := a.store.board(ws, c.Board)
-	v, ok := a.partsNode(ws, id, b, c, q, mac)
-	if !ok {
+	if p, ok := a.store.card(ws, row); !ok || p.Part == nil || p.Part.Parent != c.ID {
 		return nil, errCardNotFound
 	}
-	if ev.Action == actionPartOpen {
-		row, err := stringValue(ev.Value)
-		if err != nil {
-			return nil, err
-		}
-		if mac {
-			a.moveCursor(ws, cursorPage(id), func(string) string { return row })
-		}
-		return a.openPart(ctx, ws, id, v, row, mac)
-	}
-	var press struct {
-		Part string `json:"part"`
-		Act  string `json:"act"`
-	}
-	if err := json.Unmarshal(ev.Value, &press); err != nil {
-		return nil, fmt.Errorf("invalid_params: %w", err)
-	}
-	if press.Act == partActGoOn {
-		return nil, a.goOn(ctx, ev, b, c)
-	}
-	p, ok := v.rows[press.Part]
-	if !ok {
-		return nil, errCardNotFound
-	}
-	switch press.Act {
-	case partActOpen:
-		return a.show(ctx, ws, cardPage(p.ID), mac)
-	case partActRetry:
-		return nil, a.tryAgain(ctx, ev, p)
-	case partActLeave:
-		return nil, a.leaveOut(ctx, ev, p)
-	}
-	return nil, fmt.Errorf("invalid_params: unknown act %q", press.Act)
+	return a.show(ctx, ws, cardPage(row), mac)
 }
 
-func (a *app) goOn(ctx context.Context, ev pluginsdk.UIEvent, b Board, c Card) error {
-	code, ok := developerStep(b)
-	if !ok {
-		return errors.New("the board has no code step")
+func (a *app) partsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) (any, error) {
+	row, err := stringValue(ev.Value)
+	if err != nil {
+		return nil, err
 	}
-	return discard(a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: code.ID}))
-}
-
-func (a *app) tryAgain(ctx context.Context, ev pluginsdk.UIEvent, p Card) error {
-	return a.breakOut(ctx, ev, p, actMoreRounds)
-}
-
-func (a *app) breakOut(ctx context.Context, ev pluginsdk.UIEvent, c Card, act string) error {
-	return discard(a.run(ctx, ev, cmdid.FactoryBroken, brokenArgs{Card: c.ID, Act: act}))
-}
-
-func (a *app) leaveOut(ctx context.Context, ev pluginsdk.UIEvent, p Card) error {
-	yes := true
-	return discard(a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: p.ID, WontDo: &yes}))
+	if mac {
+		a.moveCursor(ev.WorkspaceID, cursorPage(id), func(string) string { return row })
+	}
+	return a.openPart(ctx, ev.WorkspaceID, id, c, row, mac)
 }
 
 func (a *app) partsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q url.Values, combo string, mac bool) (out any, handled bool, err error) {
-	if !mac {
+	if !mac || combo != gateKey {
 		return nil, false, nil
 	}
 	ws := ev.WorkspaceID
 	b, _ := a.store.board(ws, c.Board)
 	v, ok := a.partsNode(ws, id, b, c, q, mac)
-	if !ok || !slices.Contains(pressedCombos(partsActions(v.keyed(), a.form(ws, id).Kind == "")), combo) {
+	if !ok || !slices.Contains(pressedCombos(partsActions(v.keyed())), combo) {
 		return nil, false, nil
 	}
-	switch combo {
-	case gateKey:
-		a.moveCursor(ws, cursorPage(id), func(string) string { return v.at })
-		out, err = a.openPart(ctx, ws, id, v, v.at, mac)
-	case "cmd+return":
-		err = a.tryAgain(ctx, ev, v.rows[v.at])
-	}
+	a.moveCursor(ws, cursorPage(id), func(string) string { return v.at })
+	out, err = a.openPart(ctx, ws, id, c, v.at, mac)
 	return out, true, err
-}
-
-func partsNote(took, work time.Duration) string {
-	if took < time.Minute || work <= took {
-		return ""
-	}
-	return fmt.Sprintf("The parts took %s. One after another they would add up to %s.", awayDuration(took), awayDuration(work))
 }

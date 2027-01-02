@@ -27,7 +27,7 @@ func (a *app) waitForm(ws, page string, c Card, q url.Values) pageForm {
 	if f.Kind == "" && (isWaitForm(q.Get(queryForm)) || q.Get(queryForm) == formAttach) {
 		f = pageForm{Kind: q.Get(queryForm)}
 	}
-	if f.Kind == formWaits && len(c.openWaits()) == 0 {
+	if f.Kind == formWaits && len(c.handWaits()) == 0 {
 		f.Kind = formWait
 	}
 	return f
@@ -44,7 +44,7 @@ func (a *app) waitChoices(ws string, c Card) []Card {
 		boards[b.ID] = b
 	}
 	var out []Card
-	for _, on := range a.store.cards(ws, "") {
+	for _, on := range a.store.cardsAll(ws, "") {
 		w, had := c.waitOn(on.ID)
 		if _, ok := boards[on.Board]; !ok || on.ID == c.ID || closed(on.State) || had && w.open() {
 			continue
@@ -52,7 +52,7 @@ func (a *app) waitChoices(ws string, c Card) []Card {
 		out = append(out, on)
 	}
 	stuck := func(on Card) int {
-		if a.stuckCard(ws, boards[on.Board], on) {
+		if stopped(on.State) {
 			return 1
 		}
 		return 0
@@ -108,7 +108,7 @@ func (a *app) waitFormNode(ws, id string, b Board, c Card, f pageForm, mac bool)
 	if f.Kind == formWaits {
 		p := sdui.ChoiceProps{Style: "check"}
 		names := stepNames(b, routeOrder(b))
-		for _, w := range c.openWaits() {
+		for _, w := range c.handWaits() {
 			label := waitNames([]CardWait{w})
 			if on, ok := a.store.card(ws, w.Card); ok {
 				label = cardTitle(on)
@@ -181,7 +181,7 @@ func (a *app) openWaitForm(ctx context.Context, ws, id string, c Card, mac bool)
 		return nil, nil
 	}
 	f := pageForm{Kind: formWait}
-	if len(c.openWaits()) > 0 {
+	if len(c.handWaits()) > 0 {
 		f.Kind = formWaits
 	}
 	if !mac {
@@ -264,7 +264,7 @@ func (a *app) saveWaits(ctx context.Context, ev pluginsdk.UIEvent, id string, c 
 		if !ok {
 			return nil, errFormChanged
 		}
-		for _, w := range c.openWaits() {
+		for _, w := range c.handWaits() {
 			if !slices.Contains(kept, w.Card) {
 				args.On = append(args.On, w.Card)
 			}

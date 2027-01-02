@@ -64,7 +64,7 @@ func (a *app) openBallot(ws string, c *Card, b Board, s Step, r Request, now tim
 }
 
 func (a *app) lostBallot(ws string, c Card) bool {
-	r, ok := a.openGateOf(ws, c)
+	r, ok := a.store.openGateOf(ws, c)
 	return ok && isCommittee(r.To) && r.Step == c.Step && c.State == stateWorking && (c.ballot == nil || c.ballot.Over || c.ballot.Request != r.ID)
 }
 
@@ -73,7 +73,7 @@ func (a *app) mendBallot(ctx context.Context, ws, card string) error {
 	if a.lostBallot(ws, c) {
 		b, _ := a.store.board(ws, c.Board)
 		s, ok := stepOf(b, c.Step)
-		r, _ := a.openGateOf(ws, c)
+		r, _ := a.store.openGateOf(ws, c)
 		if !ok || s.Gate == nil || s.Gate.Committee == nil || len(voters(c, s)) < leastSeats || c.ballot != nil && c.ballot.Request == r.ID {
 			return a.voteToUser(ctx, ws, card, r.ID)
 		}
@@ -81,7 +81,7 @@ func (a *app) mendBallot(ctx context.Context, ws, card string) error {
 			if !a.lostBallot(ws, *c) || c.ballot != nil && !c.ballot.Posted {
 				return errNoChange
 			}
-			r, _ := a.openGateOf(ws, *c)
+			r, _ := a.store.openGateOf(ws, *c)
 			a.openBallot(ws, c, b, s, r, a.now())
 			return nil
 		})

@@ -34,17 +34,25 @@ func cardEditOf(args cardSetArgs) (cardEdit, error) {
 	return e, nil
 }
 
-// cardEditFacts are read while the card is locked. LeaveOut and Enter are the refusals of a part that others need and of a step that this person may not start.
+// cardEditFacts are read while the card is locked. Enter is the refusal of a step that this person may not start.
 type cardEditFacts struct {
-	Board           Board
-	OnBoard         bool
-	LeaveOut, Enter error
+	Board   Board
+	OnBoard bool
+	Enter   error
 }
 
 // cardEdited is what the timeline tells of an edit.
 type cardEdited struct {
 	Branch string
 	Back   bool
+}
+
+// why tells the epic of the card that it is open again, when it is.
+func (d cardEdited) why(c Card) string {
+	if !d.Back {
+		return ""
+	}
+	return fmt.Sprintf(whyOpenAgain, cardNo(c))
 }
 
 func (d cardEdited) marks() []string {
@@ -62,9 +70,6 @@ func (e cardEdit) apply(c *Card, f cardEditFacts, now time.Time) (cardEdited, er
 	var done cardEdited
 	if e.Seen != "" && (!f.OnBoard || e.Seen != editRevision(*c, f.Board)) {
 		return done, errFormChanged
-	}
-	if e.WontDo && f.LeaveOut != nil {
-		return done, f.LeaveOut
 	}
 	var err error
 	if done.Branch, err = e.rebase(c, f); err != nil {

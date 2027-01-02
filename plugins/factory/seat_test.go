@@ -34,7 +34,7 @@ func TestFormOfOneViewerStaysThere(t *testing.T) {
 	assert.Equal(t, initial, page(p))
 	require.NoError(t, e.a.answerGate(t, gateAnswerArgs{Card: c.ID, Request: r.ID, Verdict: verdictApprove}))
 	moved, _ := e.a.store.card(testWS, c.ID)
-	last, ok := e.a.waitingGate(testWS, moved)
+	last, ok := e.a.store.waitingGate(testWS, moved)
 	require.True(t, ok)
 	gate := sdui.Params{paramCard: c.ID, "request": last.ID}
 	sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenGate, Params: gate})

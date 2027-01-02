@@ -38,7 +38,7 @@ func (a *app) dossierLines(ctx context.Context, ws string, c Card) string {
 			}
 		}
 	}
-	if parent, ok := a.parentOf(ws, c); ok {
+	if parent, ok := a.store.parentOf(ws, c); ok {
 		if err := a.tl.load(ctx, ws, parent.ID); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: read the decisions of card #%s: %v\n", cardNo(parent), err)
 		}

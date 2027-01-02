@@ -134,6 +134,20 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
     }
 }
 
+/// The pages of epics. The row Epics in the list of Factory stands for all of them.
+public enum FactoryEpics {
+    public static let list = "factory.epics"
+    public static let page = "factory.epic"
+    private static let row = "epics"
+    private static let ofCard: Set = ["factory.card", "factory.gate", "factory.doc", "factory.changes"]
+
+    /// The row to mark for the open pages, the front one last. A page of a card keeps the mark of the page under it.
+    public static func row(over routes: [String]) -> String? {
+        guard let place = routes.last(where: { !ofCard.contains($0) }) else { return nil }
+        return place == list || place == page ? row : nil
+    }
+}
+
 public struct SDUIEpicLink: Sendable, Equatable {
     public let id: String
     public let number: Int

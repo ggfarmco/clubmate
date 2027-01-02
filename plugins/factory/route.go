@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/backlogapi"
@@ -45,6 +45,8 @@ type cardSetArgs struct {
 	Priority *int    `json:"priority"`
 	WontDo   *bool   `json:"wontDo"`
 	Base     *string `json:"base"`
+	// Closes are the open cards that the form showed, for a card whose end closes an epic.
+	Closes []string `json:"closes,omitempty"`
 }
 
 type moveReply struct {
@@ -114,6 +116,15 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 	return a.moveByHand(ctx, cmd.WorkspaceID, args, actOf(cmd), nil)
 }
 
+// reopenByHand opens a closed card that a move took out of the end. It gives the reason why its epic waits for it again.
+func reopenByHand(c *Card, was bool, now time.Time) string {
+	if !was || final(*c) {
+		return ""
+	}
+	reopened(c, now)
+	return fmt.Sprintf(whyOpenAgain, cardNo(*c))
+}
+
 func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act string, check cardCheck) (any, error) {
 	if c, entries, ok, err := a.repeated(ctx, ws, args.Card, act); ok {
 		return moveReply{Card: a.withColumn(ws, c), Entries: entries}, err
@@ -145,6 +156,7 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 	}
 	now := a.now()
 	var entries []Entry
+	var held heldBack
 	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
 		if c.acts.state(act) != "" {
 			return errActTwice
@@ -182,7 +194,7 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 		if len(skipped) > 0 {
 			c.Marks.SkippedByHand = &Skip{By: actorOf(ctx), At: now, Gate: skipped[0]}
 		}
-		a.dropGates(ws, *c, put, now, markMovedByHand)
+		a.store.dropGates(ws, *c, put, now, markMovedByHand)
 		was := final(*c)
 		enter(c, b, args.Step)
 		c.Now = nil
@@ -192,12 +204,14 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 		if c.Landing.asksPR() {
 			a.bind(ws, b, c)
 		}
-		if was && !final(*c) {
-			reopened(c, now)
+		var err error
+		if held, err = a.holdAccept(ctx, ws, *c, reopenByHand(c, was, now), joinAsk{By: actorOf(ctx)}); err != nil {
+			return err
 		}
 		c.acts, entries = c.acts.start(act, entries, now)
 		return nil
 	})
+	a.letGo(ctx, ws, held)
 	if errors.Is(err, errActTwice) {
 		c, entries, _, err := a.repeated(ctx, ws, args.Card, act)
 		return moveReply{Card: a.withColumn(ws, c), Entries: entries}, err
@@ -222,16 +236,34 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
+	if c, _ := a.store.card(cmd.WorkspaceID, args.Card); c.endsEpic() && args.WontDo != nil {
+		return a.setEpic(ctx, cmd.WorkspaceID, c, edit, args.Closes)
+	}
+	return a.setCard(ctx, cmd, args, edit)
+}
+
+func (a *app) setCard(ctx context.Context, cmd pluginsdk.CommandRun, args cardSetArgs, edit cardEdit) (any, error) {
 	ws := cmd.WorkspaceID
 	if err := a.mayEditCard(ctx, ws, args.Card, edit); err != nil {
 		return nil, err
 	}
 	now := a.now()
 	var done cardEdited
+	var held heldBack
+	var joined []Entry
 	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) (err error) {
-		done, err = edit.apply(c, a.cardEditFacts(ctx, ws, *c, edit), now)
+		if done, err = edit.apply(c, a.cardEditFacts(ctx, ws, *c, edit), now); err != nil {
+			return err
+		}
+		ask := joinAsk{By: actorOf(ctx)}
+		if epic := a.store.joinsByBase(ws, *c, done.Branch); epic != "" {
+			held, joined, err = a.comesIn(ctx, ws, c, epic, ask)
+			return err
+		}
+		held, err = a.holdAccept(ctx, ws, *c, done.why(*c), ask)
 		return err
 	})
+	a.letGo(ctx, ws, held.stored(err))
 	if err != nil {
 		return nil, err
 	}
@@ -240,13 +272,16 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return nil, err
 		}
 	}
+	if _, err := a.record(ctx, ws, c, joined); err != nil {
+		return nil, err
+	}
 	switch {
 	case edit.WontDo:
 		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: actorOf(ctx), At: now}, markWontDo, nil); err != nil {
 			return nil, err
 		}
 		c, _ = a.store.card(ws, c.ID)
-	case done.Back:
+	case done.Back, len(joined) > 0:
 		a.poke(ws)
 	}
 	return a.withColumn(ws, c), nil
@@ -255,9 +290,6 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 // mayEditCard asks what needs git or the backlog, so it runs before the card is locked.
 func (a *app) mayEditCard(ctx context.Context, ws, card string, edit cardEdit) error {
 	old, _ := a.store.card(ws, card)
-	if parent, part := a.parentOf(ws, old); part && (edit.Back || edit.Priority != nil) {
-		return partFollows(parent)
-	}
 	if edit.Back {
 		b, _ := a.store.board(ws, old.Board)
 		if err := mayEnter(ctx, b, old.Step); err != nil {
@@ -273,9 +305,6 @@ func (a *app) mayEditCard(ctx context.Context, ws, card string, edit cardEdit) e
 func (a *app) cardEditFacts(ctx context.Context, ws string, c Card, edit cardEdit) cardEditFacts {
 	b, ok := a.store.board(ws, c.Board)
 	f := cardEditFacts{Board: b, OnBoard: ok}
-	if edit.WontDo && c.Part != nil {
-		f.LeaveOut = a.mayLeaveOut(ws, c)
-	}
 	if edit.Back {
 		f.Enter = mayEnter(ctx, b, c.Step)
 	}
@@ -293,10 +322,7 @@ func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([
 			return stored, err
 		}
 		stored = append(stored, saved)
-		if e.Kind == entryMark && c.Part != nil && (c.State == stateBlocked || c.State == stateCapReached) && (c.Why == "" || strings.Contains(e.Text, c.Why)) {
-			a.tellParent(ctx, ws, c, e.By, markPartBlocked+e.Text)
-		}
-		if e.Kind == entryMove && c.Part == nil {
+		if e.Kind == entryMove {
 			a.emit(ctx, topicCardMoved, CardMoved{
 				Workspace: ws,
 				Card:      c.ID,
@@ -314,7 +340,7 @@ func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([
 
 func (a *app) withColumn(ws string, c Card) Card {
 	if b, ok := a.store.board(ws, c.Board); ok {
-		c.Column = a.columnFor(ws, c, b)
+		c.Column = a.cardColumn(ws, c, b)
 	}
 	return c
 }

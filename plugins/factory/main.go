@@ -60,7 +60,6 @@ type appState struct {
 	answers     sync.Map
 	landing     sync.Map
 	waking      sync.Map
-	unsized     sync.Map
 	sending     sync.Map
 	posting     sync.Map
 	asking      sync.Map
@@ -173,6 +172,9 @@ var commands = map[string]commandFunc{
 }
 
 var readOnly = []string{cmdid.FactoryAccessBoards, cmdid.FactoryBoards, cmdid.FactoryBoardsOutside, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence, cmdid.FactoryRefs}
+
+// readsParts are the commands that are not read-only and still take a part: they open its review, name its card in its place, or answer with the refusal in their own form.
+var readsParts = []string{cmdid.FactoryReviewCard, cmdid.FactoryReviewOpen, cmdid.FactoryAttach, cmdid.FactoryDetach, cmdid.FactoryMayLand, cmdid.FactoryMayHandoff}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit, cmdid.FactoryDiscuss: discussLimit}
 
@@ -335,6 +337,9 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if err := mayCommand(ctx, cmd); err != nil {
 		return nil, err
 	}
+	if !reads && !slices.Contains(readsParts, cmd.ID) && a.store.isPart(cmd) {
+		return nil, errPartHistory
+	}
 	on := a
 	if reads {
 		on = a.seenBy(ctx, cmd.WorkspaceID, "")
@@ -343,7 +348,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if err == nil && !reads {
 		a.poke(cmd.WorkspaceID)
 	}
-	return out, err
+	return out, refusalFor(ctx, err)
 }
 
 func (a *app) boardOf(ws, card string) (string, bool) {

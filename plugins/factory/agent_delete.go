@@ -64,7 +64,7 @@ func (a *app) agentUses(ws string, ag Agent) []string {
 			uses = append(uses, "it works on card "+a.cardName(ws, cl.Card))
 		}
 	}
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		if k := c.atWork(); k != nil && slices.ContainsFunc(k.Seats, func(s seat) bool { return s.State == seatWorking && s.Agent == addr }) {
 			uses = append(uses, "it gives an opinion on card "+cardTitle(c))
 		}
@@ -88,7 +88,7 @@ func (a *app) agentUses(ws string, ag Agent) []string {
 			}
 		}
 	}
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		for _, r := range a.store.requestsOf(ws, c.ID) {
 			if r.Verdict == nil && (r.Decider == addr || r.To == addr || r.Fallback != nil && r.Fallback.To == addr) {
 				uses = append(uses, "it decides an open request on card "+cardTitle(c))

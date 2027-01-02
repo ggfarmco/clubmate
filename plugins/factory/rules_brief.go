@@ -61,10 +61,10 @@ type shortTexts struct {
 	Now   string
 }
 
-// short checks the short texts of a step with its documents, since a plan asks for a new How. A step that suggests closing the card gives none.
-func (args stepDoneArgs) short(b Board, c Card, closes bool) ([]dossier.Source, shortTexts, error) {
+// short checks the short texts of a step with its documents, since a plan asks for a new How. A step that suggests closing the card, gives the cards of an epic or checks one gives none.
+func (args stepDoneArgs) short(b Board, c Card, without bool) ([]dossier.Source, shortTexts, error) {
 	named, err := dossier.CleanSources(args.Docs)
-	if err != nil || closes {
+	if err != nil || without {
 		return named, shortTexts{}, err
 	}
 	plan := slices.ContainsFunc(named, func(s dossier.Source) bool { return s.Kind == dossier.KindPlan })

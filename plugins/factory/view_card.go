@@ -26,6 +26,7 @@ const (
 	actionAnswer      = "answer"
 	actionAgents      = "agents"
 	actionCardSession = "openCardSession"
+	actionTryAgain    = "tryAgain"
 	actionReview      = "review"
 	actionMove        = "move"
 	actionSave        = "save"
@@ -173,18 +174,15 @@ func (a *app) openForm(ctx context.Context, ws, id, kind string, mac bool) error
 // shownForm is the open form, without one that has nothing to show here now.
 func (a *app) shownForm(ws, id string, c Card, q url.Values, mac bool) pageForm {
 	f := a.waitForm(ws, id, c, q)
-	if !mac && f.Kind == formReview || f.Kind == formMove && c.Part != nil && len(a.partMovesOf(ws, c)) == 0 {
+	if !mac && f.Kind == formReview || changesCard(f.Kind) && c.Part != nil {
 		return pageForm{}
 	}
 	return f
 }
 
-// openMove refuses a part that does not wait for the user: its page has no Move then, but an old page or the key S can still ask.
-func (a *app) openMove(ctx context.Context, ws, id string, c Card, mac bool) error {
-	if parent, part := a.parentOf(ws, c); part && len(a.partMovesOf(ws, c)) == 0 {
-		return partFollows(parent)
-	}
-	return a.openForm(ctx, ws, id, formMove, mac)
+// changesCard says that this form ends in a change of the card. The page of a part has none, but an old page can still ask for one.
+func changesCard(form string) bool {
+	return slices.Contains([]string{formMove, formEdit, formPriority, formStop}, form)
 }
 
 func priorityItems() []sdui.Item {
@@ -277,13 +275,13 @@ func (a *app) headState(ws string, b Board, c Card, line lineWords) *sdui.Header
 		return state(cmp.Or(endStates[endedWhy(c)], "Won't do"), "")
 	case c.State == stateDraft:
 		return state("Draft", "")
-	case a.stuckCard(ws, b, c), mergeGroup(c) == groupStuck:
+	case stopped(c.State), mergeGroup(c) == groupStuck:
 		return state("Stuck", toneDanger)
 	case a.cardNeedsYou(ws, c), line.Primary:
 		return state(a.voice("Needs you", "Waits for %s"), a.alert(toneWarning))
 	case line.People:
 		return state(line.Text, "")
-	case a.waitsForCard(ws, b, c):
+	case c.State == stateWaitsForCard:
 		return state("Waits for a card", "")
 	case c.State == stateWaitsForLimit:
 		return state("At usage limit", "")
@@ -326,9 +324,6 @@ func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.
 	if !ok {
 		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
 		ask := sdui.Markdown(cmp.Or(a.cardAsk(ws, c), a.voice("This step waits for you", "This step waits for %s")))
-		if c.Part != nil && len(a.partMovesOf(ws, c)) == 0 {
-			return ask
-		}
 		return sdui.WithGap(sdui.VStack(ask, sdui.HStack(move)), answerGap)
 	}
 	_, linked := a.exec.TranscriptLink(q.Run)
@@ -422,9 +417,6 @@ func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend s
 			}
 		}
 		if inParts != "" && stepID == codeStep {
-			if c.State == stateParts {
-				notes = nil
-			}
 			notes = append(notes, inParts)
 		}
 		if skip := c.Marks.SkippedByHand; skip != nil && skip.Gate == stepID {
@@ -517,7 +509,7 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm, mac bool) sdu
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
 	switch f.Kind {
 	case formMove:
-		items := stepItems(b, a.movesOf(ws, b, c))
+		items := stepItems(b, slices.DeleteFunc(routeOrder(b), func(step string) bool { return step == c.Step }))
 		pick := cmp.Or(f.Step, firstID(items))
 		a.cardStateDefault(moveStep, "string", pick)
 		list := sdui.List(id+"/form/steps", items, pick)
@@ -525,20 +517,9 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm, mac bool) sdu
 		list.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoSet, State: moveStep, Value: sdui.X("item.id")}}
 		why := sdui.TextField(id+"/form/why", "", "Why (optional)")
 		move := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/move", "Move", ""), actionMove), sdui.VariantPrimary), "cmd+return"))
-		rows := []sdui.Node{sdui.StrongText("Move to a step"), sdui.MutedText("A move past a gate is recorded as skipped by hand."), list}
-		for _, item := range items {
-			if warn, ok := a.stopWarning(ws, b, c, item.ID); ok {
-				warn.ShowIf = sdui.Expr(moveStep + " == '" + item.ID + "'")
-				rows = append(rows, warn)
-			}
-		}
-		return sdui.WithAction(sdui.Form(id+"/form", append(rows, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap))...), actionMove)
+		return sdui.WithAction(sdui.Form(id+"/form", sdui.StrongText("Move to a step"), sdui.MutedText("A move past a gate is recorded as skipped by hand."), list, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap)), actionMove)
 	case formStop:
-		stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
-		return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+cardNo(c)+"?"), sdui.WithGap(sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop), buttonGap))
-	case formLeaveOut:
-		parent, _ := a.parentOf(ws, c)
-		return leaveForm(id, parent, c)
+		return a.store.stopForm(ws, id, c, a.seesWork(), cancel)
 	case formEdit:
 		seen := editRevision(c, b)
 		title := sdui.TextField(id+"/form/title", c.Title, "Title")
@@ -594,6 +575,14 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 // openedGroup is the group of Details that a press or a key opens.
 var openedGroup = map[string]string{actionTimelineOpen: groupTimeline, actionThreadOpen: groupThread, "f": groupTimeline, "t": groupThread, "shift+2": groupThread}
 
+// openedPage is what such a press opens. An epic has no Details, so it opens its timeline.
+func (c Card) openedPage(action string) string {
+	if c.Epic != nil {
+		return timelinePage(c.ID)
+	}
+	return detailsPage(c.ID, openedGroup[action])
+}
+
 func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	base, q := pageQuery(ref)
@@ -630,8 +619,8 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return a.openEachBoard(ctx, ws, id, ev.NodeID, c, mac)
 	case actionTalkChat:
 		return a.openChat(ctx, ev, ev.NodeID[strings.LastIndexByte(ev.NodeID, '/')+1:], mac)
-	case actionPartOpen, actionPartAct:
-		return a.partsAct(ctx, ev, id, c, q, mac)
+	case actionPartOpen:
+		return a.partsAct(ctx, ev, id, c, mac)
 	case actionSeatOpen, actionSeatAct:
 		return a.opinionsAct(ctx, ev, id, c, mac)
 	case actionMoreRows, actionShowThread:
@@ -645,8 +634,6 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 		return nil, a.tryAgain(ctx, ev, c)
 	case actByHand, actToAnalyst:
 		return nil, a.breakOut(ctx, ev, c, ev.Action)
-	case actionLeaveOut:
-		return nil, a.closeAfter(ws, id, a.leaveOut(ctx, ev, c))
 	case actionEntry:
 		value, err := stringValue(ev.Value)
 		if err != nil {
@@ -715,24 +702,24 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 	case actionRevert:
 		out, err := a.run(ctx, ev, cmdid.FactoryRevert, revertArgs{Card: c.ID})
 		return nil, discard(out, err)
-	case actionPRBack, actionPRRetry, actionPRCheck, actionPRClose, actionPRMerge:
+	case actionPRBack, actionPRRetry, actionPRCheck, actionPRMerge:
 		return a.prAct(ctx, ev, c, ev.Action, mac)
 	case actionGiveBack:
 		return a.takeBack(ctx, ev, c)
 	case actionBringBack:
 		return nil, a.setWontDo(ctx, ev, c.ID, false)
-	case actionWontDo:
+	case actionWontDo, actionPRClose:
 		return nil, a.wontDoPressed(ctx, ev, id, c)
 	case actionStopClose:
 		return nil, a.closeAfter(ws, id, a.setWontDo(ctx, ev, c.ID, true))
 	case actionClose, actionKeep:
 		return nil, a.answerClosing(ctx, ev)
 	case actionMoveOpen:
-		return nil, a.openMove(ctx, ws, id, c, mac)
+		return nil, a.openForm(ctx, ws, id, formMove, mac)
 	case actionPriorityOpen:
 		return nil, a.openForm(ctx, ws, id, formPriority, mac)
 	case actionDetailsOpen, actionTimelineOpen, actionThreadOpen:
-		return a.show(ctx, ws, detailsPage(c.ID, openedGroup[ev.Action]), mac)
+		return a.show(ctx, ws, c.openedPage(ev.Action), mac)
 	case actionEditOpen, actionChooseBranch:
 		return nil, a.openEdit(ctx, ws, id, c, ev.Action == actionChooseBranch, mac)
 	case actionBranchesOpen:
@@ -830,7 +817,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		}
 		return nil, openPRLink(ctx, ev, c)
 	case "f", "t", "shift+2":
-		return a.show(ctx, ws, detailsPage(c.ID, openedGroup[combo]), mac)
+		return a.show(ctx, ws, c.openedPage(combo), mac)
 	case "d":
 		b, _ := a.store.board(ws, c.Board)
 		done, ok := doneStep(b)
@@ -840,13 +827,6 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		out, err := a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: done})
 		return nil, discard(out, err)
 	case "w":
-		if c.Part != nil {
-			if err := a.mayLeaveOut(ws, c); err != nil {
-				return nil, err
-			}
-			a.setForm(ws, id, pageForm{Kind: formLeaveOut})
-			return nil, nil
-		}
 		return nil, a.wontDoPressed(ctx, ev, id, c)
 	case keySendBack:
 		switch {
@@ -857,7 +837,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		}
 		return nil, nil
 	case "s":
-		return nil, a.openMove(ctx, ws, id, c, mac)
+		return nil, a.openForm(ctx, ws, id, formMove, mac)
 	case "e":
 		return nil, a.openEdit(ctx, ws, id, c, false, mac)
 	case "p":
@@ -911,7 +891,7 @@ func (a *app) leaveKey(ctx context.Context, ws, id string, esc, mac bool) (any, 
 }
 
 func (a *app) takeBack(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, error) {
-	if _, ok := a.finalYes(ev.WorkspaceID, c); !ok {
+	if _, ok := a.store.finalYes(ev.WorkspaceID, c); !ok {
 		return nil, nil
 	}
 	return nil, discard(a.run(ctx, ev, cmdid.FactoryGiveBack, cardArgs{Card: c.ID}))

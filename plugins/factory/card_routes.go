@@ -35,6 +35,19 @@ type cardVisit struct {
 	rev       int
 }
 
+func (v *cardVisit) ready() *cardVisit {
+	if v.Forms == nil {
+		v.Forms = map[string]pageForm{}
+	}
+	if v.Cursors == nil {
+		v.Cursors = map[string]string{}
+	}
+	if v.Folds == nil {
+		v.Folds = map[string]bool{}
+	}
+	return v
+}
+
 func (v *cardVisit) openStepDoc(card, path string) {
 	if isPaper(path) {
 		v.nav = navTo(place{screenDoc, sdui.Params{paramCard: card, "doc": path}})
@@ -84,6 +97,7 @@ type cardScene struct {
 	*app
 	ws, id, title string
 	paper         string
+	gate          bool // the address of a gate
 }
 
 func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params, person string) (cardScene, error) {
@@ -95,15 +109,7 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params, pe
 	if raw := p[paramForm]; raw != "" && json.Unmarshal([]byte(raw), v) != nil {
 		return cardScene{}, errNoPage
 	}
-	if v.Forms == nil {
-		v.Forms = map[string]pageForm{}
-	}
-	if v.Cursors == nil {
-		v.Cursors = map[string]string{}
-	}
-	if v.Folds == nil {
-		v.Folds = map[string]bool{}
-	}
+	v.ready()
 	s := cardScene{app: &app{appState: a.appState, visit: v, me: a.me}, ws: ws, id: pageNeeds, title: nameNeeds}
 	if route == screenNeeds {
 		if p[atParam] == columnBlocked {
@@ -141,7 +147,7 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params, pe
 		s.id = factoryapi.WithSession(s.id, p["session"])
 	case screenGate:
 		// An old link names a request. The card shows what is open now, and a press carries the stamp of that.
-		s.id = cardPage(card)
+		s.id, s.gate = cardPage(card), true
 	case screenDoc:
 		if isPaper(p["doc"]) {
 			if s.me == nil {
@@ -178,7 +184,7 @@ func (s cardScene) stamp(c Card) {
 }
 
 func gateStamp(b Board, c Card, r Request, end string) string {
-	return revisionOf(b.Version, b.Moves, b.Steps, c, r, end)
+	return revisionOf(b.Version, b.Moves, b.Steps, c, r.cutNow(c, b), end)
 }
 
 func revisionOf(values ...any) string {
@@ -201,7 +207,7 @@ func (a *app) cardScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		page := func() sdui.Node {
 			switch kind {
 			case kindCard:
-				return s.cardView(ctx, s.ws, ref, mac)
+				return s.cardPageView(ctx, ref, mac)
 			case kindTimeline:
 				return s.timelineView(s.ws, s.id, ref, mac)
 			case kindSteps:
@@ -255,9 +261,6 @@ func (a *app) besideSession(ws string, b Board, c Card, past string) string {
 	if a.opens(ws, b, c, past) {
 		return past
 	}
-	if c.State == stateParts {
-		return ""
-	}
 	if r, ok := a.openTalkOf(ws, c); ok {
 		if now, _ := a.exec.Talk(r.Discuss.Run); now.Session != "" {
 			return now.Session
@@ -283,9 +286,10 @@ var errFormChanged = errors.New("The card has changed. Reopen the form before sa
 
 // gateWords are the title and the refusal of a press on a gate. The label of the button wins over the title.
 var gateWords = map[string][2]string{
-	actionApprove:  {"Approve", "approve this gate"},
-	actionSendBack: {"Send back", "send this card back"},
-	actionAsk:      {"Ask", "ask about this gate"},
+	actionApprove:   {"Approve", "approve this gate"},
+	actionSendBack:  {"Send back", "send this card back"},
+	actionAsk:       {"Ask", "ask about this gate"},
+	actionCloseEpic: {labelCloseEpic, "close this epic"},
 }
 
 func withSeen(n sdui.Node, action, seen string) sdui.Node {
@@ -317,14 +321,14 @@ func cardNodesFor(n sdui.Node, touch bool, seen string) sdui.Node {
 	action, _ := n.Props["action"].(string)
 
 	if seen != "" {
-		switch action {
-		case actionApprove, actionSendBack, actionAsk:
+		switch {
+		case answersGate(action):
 			if touch {
 				n.ID = seenPrefix + seen + "/" + n.ID
 				break
 			}
 			n = withSeen(n, action, seen)
-		case actionKey:
+		case action == actionKey:
 			n.ID = seenPrefix + seen + "/" + n.ID
 		}
 	}
@@ -415,8 +419,12 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	if out == nil && waits != "" && s.settled(ev.Action, ref, waits) {
 		out = agentsapi.Answered(waits, "")
 	}
-	v := s.visit
-	err = v.follow(s.app, s.ws, out)
+	return s.visit.reply(ctx, s.app, ev, before, out)
+}
+
+// reply turns what a press gave into the answer: the place to open, and the address with the changed selections of the client.
+func (v *cardVisit) reply(ctx context.Context, a *app, ev pluginsdk.UIEvent, before string, out any) (sdui.Result, error) {
+	err := v.follow(a, ev.WorkspaceID, out)
 	if after := v.encoded(); after != before && v.nav == nil {
 		p := maps.Clone(ev.Params)
 		if p == nil {
@@ -502,7 +510,7 @@ var cardEvents = []string{
 	actionBringBack,
 	actionCardSession,
 	actionChooseBranch,
-	actionClose,
+	actionClose, actionCloseEpic,
 	actionCloseForm,
 	actionDecide,
 	actionDiscuss,
@@ -522,7 +530,6 @@ var cardEvents = []string{
 	actionGiveBack,
 	actionKeep,
 	actionKey,
-	actionLeaveOut,
 	actionMergeOpen,
 	actionMoreRows,
 	actionMove,
@@ -539,7 +546,6 @@ var cardEvents = []string{
 	actionPRClose,
 	actionPRMerge,
 	actionPRRetry,
-	actionPartAct,
 	actionPartOpen,
 	actionPickNeed,
 	actionPlaceDetach,

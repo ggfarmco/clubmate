@@ -69,3 +69,8 @@ func levelShown(level, asked int) int {
 	}
 	return level
 }
+
+// answersGate says that the action decides the gate or asks about it, so it must come from the page as it is now.
+func answersGate(action string) bool {
+	return action == actionApprove || action == actionSendBack || action == actionAsk || action == actionCloseEpic
+}

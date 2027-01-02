@@ -29,6 +29,9 @@ const (
 	screenAgent    = "factory.agent"
 	screenDay      = "factory.day"
 	screenHowTo    = "factory.howto"
+	screenEpics    = "factory.epics"
+	screenEpic     = "factory.epic"
+	screenEpicForm = "factory.epic-form"
 	screenSession  = "agents.session"
 	screenBeside   = "agents.beside"
 )
@@ -80,7 +83,7 @@ func livePages() map[string]livePage {
 }
 
 // liveRoutes are the routes that draw. The other routes of plugin.json still open their old page.
-var liveRoutes = []string{screenBoard, screenJournal, screenHistory, screenIdea, screenCard, screenGate, screenNeeds, screenDoc, screenChanges}
+var liveRoutes = []string{screenBoard, screenJournal, screenHistory, screenIdea, screenCard, screenGate, screenNeeds, screenDoc, screenChanges, screenEpics, screenEpic, screenEpicForm}
 
 func isLive(route string) bool {
 	return slices.Contains(liveRoutes, route) || slices.Contains(roomRoutes, route)
@@ -92,6 +95,7 @@ func (sc scope) touchesJournal() bool { return sc.all || sc.clock || len(sc.boar
 func (a *app) addLiveRoutes(h *pluginsdk.Host) {
 	a.addCardRoutes(h)
 	a.addRooms(h)
+	a.addEpicRoutes(h)
 	h.Route(routeHome, a.homeScreen)
 	h.Route(screenIdea, a.ideaScreen)
 	h.On(screenIdea, actionAdd, a.ideaAct)
@@ -110,7 +114,7 @@ func (a *app) addLiveRoutes(h *pluginsdk.Host) {
 
 func (a *app) refreshLive(ctx context.Context, ws string, sc scope) {
 	if sc.touchesBoard() || sc.clock || len(sc.lines) > 0 {
-		for _, route := range slices.Concat(cardRoutes, roomRoutes, []string{screenChanges}) {
+		for _, route := range slices.Concat(cardRoutes, roomRoutes, []string{screenChanges, screenEpics, screenEpic, screenEpicForm}) {
 			logUI("draw "+route, a.uiHost.Invalidate(ctx, ws, route, nil))
 		}
 	}

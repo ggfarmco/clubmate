@@ -90,7 +90,7 @@ func (a *app) newsOf(ws string) News {
 		boards[b.ID] = b
 	}
 	settled := a.lastSettled(ws)
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.store.cardsAll(ws, "") {
 		b, ok := boards[c.Board]
 		if !ok {
 			continue
@@ -134,13 +134,6 @@ func (a *app) newsEntry(ws string, b Board, c Card, settled Request) (agentsapi.
 		}
 		e.Group, e.Rev, e.At = agentsapi.NewsBroken, c.Stopped.UTC().Format(newsRev), c.Stopped
 		e.Text, e.Acts = brokenText(b, c), brokenActs(b, c)
-	case c.State == stateParts:
-		s := a.swarmOf(ws, b, c)
-		if s.Bad == nil || s.Bad.Stopped.IsZero() {
-			return e, false
-		}
-		e.Group, e.Rev, e.At = agentsapi.NewsBroken, s.Bad.ID+"/"+s.Bad.Stopped.UTC().Format(newsRev), s.Bad.Stopped
-		e.Text = s.badText()
 	case settled.ID != "":
 		e.Group, e.Rev, e.At = agentsapi.NewsDecided, settled.ID, settled.Verdict.At
 		e.Text = a.settledText(ws, b, settled)
@@ -163,6 +156,9 @@ func (a *app) newsEntry(ws string, b Board, c Card, settled Request) (agentsapi.
 }
 
 func brokenText(b Board, c Card) string {
+	if c.Epic != nil {
+		return wordStuck + keySeparator + cmp.Or(c.Why, "no reason given")
+	}
 	s, _ := stepOf(b, c.Step)
 	step := cmp.Or(s.Title, c.Step)
 	if c.State == stateCapReached {
@@ -183,7 +179,7 @@ func (a *app) canTakeBack(ws string, b Board, c Card, r Request) bool {
 	if !approvedMerge(b, r) {
 		return true
 	}
-	last, ok := a.finalYes(ws, c)
+	last, ok := a.store.finalYes(ws, c)
 	return ok && last.ID == r.ID
 }
 
@@ -250,6 +246,9 @@ func (a *app) newsNow(ws string, b Board, c Card) string {
 }
 
 func brokenActs(b Board, c Card) []agentsapi.NewsAct {
+	if c.Epic != nil {
+		return []agentsapi.NewsAct{{ID: actMoreRounds, Label: tryAgainLabel(1), Icon: "arrow.clockwise", Caption: "The epic goes on from here", Hint: "the epic goes on from here", Key: "opt+1"}}
+	}
 	number := "#" + strconv.Itoa(c.Number)
 	again := "More rounds"
 	if stuckOnPR(c) {
@@ -261,6 +260,9 @@ func brokenActs(b Board, c Card) []agentsapi.NewsAct {
 	}
 	if _, ok := backToAnalyst(b); ok {
 		acts = append(acts, agentsapi.NewsAct{ID: actToAnalyst, Label: labelToAnalyst, Icon: "arrow.uturn.backward", Caption: "The card goes back to the Analyst step", Hint: "the card goes back to the Analyst step", Key: "opt+3"})
+	}
+	if c.endsEpic() {
+		return acts
 	}
 	return append(acts, agentsapi.NewsAct{ID: actWontDo, Label: "Won't do", Icon: "xmark", Caption: "The card goes to the archive", Hint: "the card goes to the archive", Key: "w", Confirm: "Archive " + number + " as won't do?"})
 }

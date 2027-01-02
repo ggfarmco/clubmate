@@ -576,6 +576,7 @@ action factory.card byHand
 action factory.card changes
 action factory.card chooseBranch
 action factory.card close
+action factory.card closeEpic
 action factory.card closeForm
 action factory.card closingNote
 action factory.card decide
@@ -598,7 +599,6 @@ action factory.card gateApply
 action factory.card giveBack
 action factory.card keep
 action factory.card key
-action factory.card leaveOut
 action factory.card mergeOpen
 action factory.card moreRows
 action factory.card move
@@ -609,7 +609,6 @@ action factory.card openCardSession
 action factory.card openDoc
 action factory.card openFile
 action factory.card openSession
-action factory.card partAct
 action factory.card partOpen
 action factory.card personBack
 action factory.card placeDetach
@@ -718,6 +717,35 @@ action factory.doc openSession
 action factory.doc post
 action factory.doc revealSession
 action factory.doc showThread
+action factory.epic agents
+action factory.epic askAgain
+action factory.epic askOther
+action factory.epic askRun
+action factory.epic attachOpen
+action factory.epic attachPick
+action factory.epic attachSearch
+action factory.epic bringBack
+action factory.epic closeForm
+action factory.epic editOpen
+action factory.epic entry
+action factory.epic key
+action factory.epic moreRows
+action factory.epic open
+action factory.epic openDoc
+action factory.epic openSession
+action factory.epic personBack
+action factory.epic placeDetach
+action factory.epic placeOpen
+action factory.epic post
+action factory.epic revealSession
+action factory.epic save
+action factory.epic showThread
+action factory.epic stepDoc
+action factory.epic timelineOpen
+action factory.epic tryAgain
+action factory.epic-form addCard
+action factory.epic-form joinCard
+action factory.epic-form wontDo
 action factory.gate agents
 action factory.gate allTalk
 action factory.gate answer
@@ -740,6 +768,7 @@ action factory.gate byHand
 action factory.gate changes
 action factory.gate chooseBranch
 action factory.gate close
+action factory.gate closeEpic
 action factory.gate closeForm
 action factory.gate closingNote
 action factory.gate decide
@@ -762,7 +791,6 @@ action factory.gate gateApply
 action factory.gate giveBack
 action factory.gate keep
 action factory.gate key
-action factory.gate leaveOut
 action factory.gate mergeOpen
 action factory.gate moreRows
 action factory.gate move
@@ -773,7 +801,6 @@ action factory.gate openCardSession
 action factory.gate openDoc
 action factory.gate openFile
 action factory.gate openSession
-action factory.gate partAct
 action factory.gate partOpen
 action factory.gate personBack
 action factory.gate placeDetach
@@ -872,6 +899,7 @@ action factory.needs openSession
 action factory.needs pickNeed
 action factory.needs revealSession
 action factory.needs showThread
+action factory.needs tryAgain
 action factory.team add
 action factory.team apply
 action factory.team automation
@@ -1052,6 +1080,9 @@ screen factory.changes
 screen factory.council
 screen factory.day
 screen factory.doc
+screen factory.epic
+screen factory.epic-form
+screen factory.epics
 screen factory.gate
 screen factory.history
 screen factory.home

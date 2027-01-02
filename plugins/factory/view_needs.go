@@ -18,6 +18,9 @@ const (
 
 	needsPickList   = pageNeeds + "/pick"
 	needsOpenPrefix = pageNeeds + "/open/"
+	// needsAgainPrefix goes before the id of a stuck epic.
+	needsAgainPrefix = pageNeeds + "/again/"
+	labelOpenEpic    = "Open epic"
 
 	sideList    = ""
 	sidePreview = "preview"
@@ -67,6 +70,8 @@ func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac
 		return nil, a.answerInNeeds(ctx, ev)
 	case actionBringBack:
 		return nil, a.bringBackInNeeds(ctx, ev)
+	case actionTryAgain:
+		return nil, a.tryEpicAgain(ctx, ev)
 	case actionNoteOnly:
 		return nil, nil
 	}
@@ -122,7 +127,7 @@ func (a *app) needsPageRows(ws, id string, needs []Need, mac bool) []sdui.Item {
 func (a *app) needPhoneItems(ws string, needs []Need, rows []sdui.Item) []sdui.PhoneItem {
 	facts := map[string]sdui.PhoneItem{}
 	for _, s := range a.stuckForMe(ws) {
-		facts[cardPage(s.Card.ID)] = sdui.PhoneItem{Detail: a.boardLabel(ws, s.Board.Title), Since: knownTime(s.Since)}
+		facts[a.cardTarget(ws, s.Card.ID)] = sdui.PhoneItem{Detail: a.boardLabel(ws, s.Board.Title), Since: knownTime(s.Since)}
 	}
 	for _, n := range needs {
 		c, ok := a.store.card(ws, n.ID)
@@ -135,7 +140,7 @@ func (a *app) needPhoneItems(ws string, needs []Need, rows []sdui.Item) []sdui.P
 			it.Deadline, rule = &sdui.PhoneDeadline{At: *n.Deadline, By: n.DeadlineBy}, ""
 		}
 		it.Detail = joinRow(n.Reply, by, rule, a.boardLabel(ws, n.Label))
-		facts[cardPage(n.ID)] = it
+		facts[a.cardTarget(ws, n.ID)] = it
 	}
 	out := make([]sdui.PhoneItem, 0, len(rows))
 	for _, row := range rows {
@@ -160,7 +165,7 @@ func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
 		if !ok {
 			continue
 		}
-		target := cardPage(n.ID)
+		target := a.cardTarget(ws, n.ID)
 		row := sdui.Item{ID: target, Label: n.Question, Excerpt: n.Title, Strong: true, Tone: toneWarning, Activity: pageActivity(target)}
 		word, icon := a.needAction(ws, c)
 		row.Icon = icon
@@ -176,7 +181,7 @@ func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
 func (a *app) stuckRows(ws string, mac bool) []sdui.Item {
 	var rows []sdui.Item
 	for _, s := range a.stuckForMe(ws) {
-		target := cardPage(s.Card.ID)
+		target := a.cardTarget(ws, s.Card.ID)
 		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: pageActivity(target)}
 		row.Detail = joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))
 		if !mac {
@@ -219,7 +224,7 @@ func (a *app) pickedNeed(ws string, rows []sdui.Item) string {
 func (a *app) pickedNeedCard(ws, id string) string {
 	needs := a.needList(ws)
 	picked := a.pickedNeed(ws, a.needsPageRows(ws, id, needs, true))
-	i := slices.IndexFunc(needs, func(n Need) bool { return cardPage(n.ID) == picked })
+	i := slices.IndexFunc(needs, func(n Need) bool { return a.cardTarget(ws, n.ID) == picked })
 	if i < 0 {
 		return ""
 	}
@@ -234,7 +239,7 @@ func (a *app) pickedAskDoc(ws, id string, mac bool) string {
 	if !ok {
 		return ""
 	}
-	if _, closing := a.closeAsk(ws, c); closing {
+	if _, closing := a.store.closeAsk(ws, c); closing {
 		return ""
 	}
 	w, _, _ := a.docOnCard(ws, c)
@@ -243,7 +248,7 @@ func (a *app) pickedAskDoc(ws, id string, mac bool) string {
 
 func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target string) sdui.Node {
 	for _, n := range needs {
-		if cardPage(n.ID) != target {
+		if a.cardTarget(ws, n.ID) != target {
 			continue
 		}
 		c, ok := a.store.card(ws, n.ID)
@@ -251,7 +256,7 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 			continue
 		}
 		b, _ := a.store.board(ws, c.Board)
-		if r, ok := a.closeAsk(ws, c); ok {
+		if r, ok := a.store.closeAsk(ws, c); ok {
 			return previewNode(n.Title, joinRow(a.boardLabel(ws, n.Label), a.sinceText(n.Since)), a.closeNode(pageNeeds, c, r, false), target)
 		}
 		about := joinRow(a.boardLabel(ws, n.Label), a.whoWaits(ws, c, n), a.sinceText(n.Since))
@@ -267,21 +272,16 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		if sub := a.substituteLine(ws, c); sub != "" {
 			body = append(body, sdui.MutedText(sub))
 		}
-		if q, ok := a.cardQuestion(ws, c.ID); ok && q.Form != nil && a.asksNow(ws, c) {
-			text = q.Form.markdown()
-		}
-		if r, ok := a.openTalkOf(ws, c); ok {
-			text = a.talkOpenLine(r)
-			if note := r.talkNote(); note != "" {
-				text += "\n\n" + note
-			}
-		}
-		if text != "" {
+		if text = a.needText(ws, c, text); text != "" {
 			body = append(body, sdui.Markdown(text))
 		}
-		body = append(body, a.summaryNodes(ws, b, c, c.Step)...)
-		if docs := a.stepDocs(ctx, ws, c, c.Step); len(docs) > 0 {
-			body = append(body, docsNode(pageNeeds, docs))
+		if r, ok := a.store.waitingGate(ws, c); ok && r.Cut != nil {
+			body = append(body, a.cutFacts(b, c, r).preview()...)
+		} else {
+			body = append(body, a.summaryNodes(ws, b, c, c.Step)...)
+			if docs := a.stepDocs(ctx, ws, c, c.Step); len(docs) > 0 {
+				body = append(body, docsNode(pageNeeds, docs))
+			}
 		}
 		word, icon := a.needAction(ws, c)
 		return needPreviewNode(body, target, word, icon)
@@ -290,11 +290,26 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		return n
 	}
 	for _, s := range a.stuckForMe(ws) {
-		if cardPage(s.Card.ID) == target {
+		if a.cardTarget(ws, s.Card.ID) == target {
 			return a.stuckPreview(ws, s, target)
 		}
 	}
 	return sdui.Empty(textNoNeeds)
+}
+
+// needText gives the words of the open form or talk of the card in place of text.
+func (a *app) needText(ws string, c Card, text string) string {
+	if r, ok := a.openTalkOf(ws, c); ok {
+		text = a.talkOpenLine(r)
+		if note := r.talkNote(); note != "" {
+			text += "\n\n" + note
+		}
+		return text
+	}
+	if q, ok := a.cardQuestion(ws, c.ID); ok && q.Form != nil && a.asksNow(ws, c) {
+		return q.Form.markdown()
+	}
+	return text
 }
 
 func (a *app) stuckPreview(ws string, s stuckOne, target string) sdui.Node {
@@ -304,15 +319,48 @@ func (a *app) stuckPreview(ws string, s stuckOne, target string) sdui.Node {
 		sdui.MutedText(joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))),
 		sdui.WithTone(sdui.StrongText(reason), toneDanger),
 	}
-	if why := capital(shownWhy(s.On.Why)); why != "" && !strings.HasSuffix(reason, why) {
+	if why := capital(shownWhy(s.Card.Why)); why != "" && !strings.HasSuffix(reason, why) {
 		body = append(body, sdui.Markdown(why))
+	}
+	if s.Card.Epic != nil {
+		again := sdui.WithVariant(sdui.WithAction(sdui.Button(needsAgainPrefix+s.Card.ID, labelAgain, "arrow.clockwise"), actionTryAgain), sdui.VariantPrimary)
+		open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, labelOpenEpic, "chevron.right"), actionOpenNeed), sdui.VariantSecondary)
+		return needPreview(body, again, open)
 	}
 	return needPreviewNode(body, target, labelOpenCard, "chevron.right")
 }
 
+// preview is the list of cards in short. The approval page has the whole list.
+func (f cutFacts) preview() []sdui.Node {
+	out := []sdui.Node{sdui.WithLines(sdui.StrongText(f.lands()), wholeTitle)}
+	if f.Cut.LandsWhy != "" {
+		out = append(out, sdui.Text(f.Cut.LandsWhy))
+	}
+	if len(f.Cut.Cards) > 0 {
+		out = append(out, sdui.MutedText(f.counts()))
+	}
+	return out
+}
+
+func (a *app) tryEpicAgain(ctx context.Context, ev pluginsdk.UIEvent) error {
+	id, _ := strings.CutPrefix(ev.NodeID, needsAgainPrefix)
+	c, ok := a.store.card(ev.WorkspaceID, id)
+	if !ok {
+		return pluginsdk.ErrGone
+	}
+	if !a.mayActOn(ctx, ev.WorkspaceID, id) {
+		return pluginsdk.ErrBoardRight
+	}
+	return a.tryAgain(ctx, ev, c)
+}
+
 func needPreviewNode(body []sdui.Node, target, word, icon string) sdui.Node {
 	open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, word, icon), actionOpenNeed), sdui.VariantPrimary)
-	return sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, sdui.HStack(open))...), 10), sdui.InsetPage)
+	return needPreview(body, open)
+}
+
+func needPreview(body []sdui.Node, buttons ...sdui.Node) sdui.Node {
+	return sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, spaced(buttons...))...), 10), sdui.InsetPage)
 }
 
 func (a *app) needsPick(ws string, ev pluginsdk.UIEvent) error {

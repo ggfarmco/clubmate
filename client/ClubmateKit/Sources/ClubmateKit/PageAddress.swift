@@ -52,7 +52,7 @@ public enum PageAddress {
         "gate": Named(route: "agents.gates.page", param: "gate"),
         "question": Named(route: QuestionEntry.route, param: QuestionEntry.param),
     ]
-    private static let factory: [String: String] = ["card": "card", "gate": "request", "doc": "doc", "agent": "agent", "day": "day", "page": "id", "needs": "", "howto": ""]
+    private static let factory: [String: String] = ["card": "card", "gate": "request", "doc": "doc", "agent": "agent", "day": "day", "page": "id", "needs": "", "howto": "", "epics": "", "epic": "card"]
     private static let boards = ["board", "journal", "history", "team", "workflow", "idea", "council"]
     private static let page = ":page/"
     private static let ask = "ask:"

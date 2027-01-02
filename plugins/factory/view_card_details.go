@@ -111,10 +111,6 @@ func (d cardDetails) addText(add func(key, name, note string, body ...sdui.Node)
 
 // thread is the field and the posts that still matter: the last one, a question with its answer, and those that wait.
 func (s cardSheet) thread() (int, []sdui.Node) {
-	rows := s.entryRows(s.ws, s.id, s.b, s.c, s.mac)
-	for _, r := range s.stepAsks(s.ws, s.c) {
-		rows.posts.apart[r.Person.Post] = true
-	}
 	var out []sdui.Node
 	told := map[string]bool{}
 	if r, ok := s.acceptOf(s.ws, s.c); ok {
@@ -125,8 +121,27 @@ func (s cardSheet) thread() (int, []sdui.Node) {
 			out = append(out, n)
 		}
 	}
+	posts, rows := s.threadRows(s.ws, s.id, s.b, s.c, s.entries(), told, s.mac)
+	out = append(out, rows...)
+	if s.f.Kind == formAskRun {
+		return posts, append(out, s.askRunForm(s.ws, s.id, s.b, s.c, s.f.Step, "", s.mac))
+	}
+	if !s.watches() && !s.isPart {
+		field := s.postField(s.ws, s.b, s.c)
+		field.Open = s.q.Get(queryOpen) == groupThread
+		out = append(out, postForm(s.id, field, s.mac))
+	}
+	return posts, out
+}
+
+// threadRows are the posts of a card that still matter, without those in told, and the number of all its posts.
+func (a *app) threadRows(ws, id string, b Board, c Card, entries []Entry, told map[string]bool, mac bool) (int, []sdui.Node) {
+	rows := a.entryRows(ws, id, b, c, mac)
+	for _, r := range a.stepAsks(ws, c) {
+		rows.posts.apart[r.Person.Post] = true
+	}
 	var posts []Entry
-	for _, e := range s.entries() {
+	for _, e := range entries {
 		if e.Kind == entryPost && !quietEntry(e) {
 			posts = append(posts, e)
 		}
@@ -146,19 +161,10 @@ func (s cardSheet) thread() (int, []sdui.Node) {
 		}
 	}
 	rows.flush()
-	out = append(out, rows.nodes...)
 	if len(posts) == 0 {
-		out = append(out, sdui.MutedText(textNoPosts))
+		rows.nodes = append(rows.nodes, sdui.MutedText(textNoPosts))
 	}
-	if s.f.Kind == formAskRun {
-		return len(posts), append(out, s.askRunForm(s.ws, s.id, s.b, s.c, s.f.Step, "", s.mac))
-	}
-	if !s.watches() {
-		field := s.postField(s.ws, s.b, s.c)
-		field.Open = s.q.Get(queryOpen) == groupThread
-		out = append(out, postForm(s.id, field, s.mac))
-	}
-	return len(posts), out
+	return len(posts), rows.nodes
 }
 
 // timeline holds the same posts as Thread does, so its rows only read: the buttons under a post stand in Thread.
@@ -187,7 +193,7 @@ func (a *app) detailsView(ws, id, ref string, mac bool) sdui.Node {
 		groups = append(groups, d.group(g))
 	}
 	body = append(body, sdui.WithInset(sdui.WithGap(sdui.VStack(groups...), 0), sdui.InsetFolds))
-	header := sdui.Header(nameDetails, sdui.HeaderProps{Number: "#" + cardNo(d.c), State: a.headState(ws, d.b, d.c, d.line), Large: true}, d.menu()...)
+	header := sdui.Header(nameDetails, sdui.HeaderProps{Number: "#" + cardNo(d.c), State: a.headState(ws, d.b, d.c, d.line), Epic: d.epicLink(), Large: true}, d.menu()...)
 	if !mac {
 		header = sdui.WithTitleBelow(header)
 	}
@@ -236,14 +242,14 @@ func (d cardDetails) keys() []pageAction {
 	if len(d.blocks.stops) > 0 {
 		own = append(own, press("open the row", keyReturn), press("row", stepCombos...))
 	}
-	own = append(own, partsActions(d.parts.keyed(), true)...)
+	own = append(own, partsActions(d.parts.keyed())...)
 	if d.offersGate(d.ws, d.b, d.c) {
 		own = append(own, press("make this gate apply", "y").on("/gateApply"))
 	}
 	if d.mayAskPost(d.ws, d.id, d.b, d.c) {
 		own = append(own, press("ask about your comment", agentsapi.AskKey))
 	}
-	return joinActions(own, threadActions(d.mac), subpageLeave("", d.mac))
+	return joinActions(own, threadActions(d.mac && !d.isPart), subpageLeave("", d.mac))
 }
 
 // detailsAct takes the presses of Details. What the groups share with the card goes the way of the card, with the ids of this page.

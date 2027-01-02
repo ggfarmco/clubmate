@@ -63,6 +63,9 @@ func (a *app) homeTree(ws string) sdui.Node {
 	if row, ok := a.dayRow(ws); ok {
 		out = append(out, homeRows("day", goes(sdui.DoPush, screenDay, nil), row))
 	}
+	if len(a.store.boards(ws)) > 0 {
+		out = append(out, homeRows(pageEpics, goes(sdui.DoPush, screenEpics, nil), epicsEntry(a.store.activeEpics(ws))))
+	}
 	return sdui.Scroll(sdui.VStack(append(out, a.boardLists(ws)...)...))
 }
 
@@ -95,7 +98,7 @@ func (a *app) boardLists(ws string) []sdui.Node {
 
 func (a *app) workingText(ws, board string) string {
 	n := 0
-	for _, c := range a.withParts(ws, a.store.cards(ws, board), nil) {
+	for _, c := range a.store.cards(ws, board) {
 		if a.atWork(ws, c) {
 			n++
 		}
@@ -107,20 +110,18 @@ func (a *app) workingText(ws, board string) string {
 }
 
 type stuckOne struct {
-	Board    Board
-	Card, On Card
-	Since    time.Time
+	Board Board
+	Card  Card
+	Since time.Time
 }
 
 func (a *app) stuckCards(ws string) []stuckOne {
 	var out []stuckOne
 	for _, b := range a.store.boards(ws) {
-		for _, c := range a.store.cards(ws, b.ID) {
-			if !a.stuckCard(ws, b, c) {
-				continue
+		for _, c := range a.store.cardsAll(ws, b.ID) {
+			if stopped(c.State) {
+				out = append(out, stuckOne{Board: b, Card: c, Since: c.Stopped})
 			}
-			_, on := a.stuckOn(ws, b, c)
-			out = append(out, stuckOne{Board: b, Card: c, On: on, Since: on.Stopped})
 		}
 	}
 	slices.SortStableFunc(out, func(x, y stuckOne) int {
@@ -135,29 +136,15 @@ func (a *app) stuckForMe(ws string) []stuckOne {
 }
 
 func (a *app) stuckReason(ws string, b Board, c Card) string {
-	on, stuck := a.stuckOn(ws, b, c)
-	words := a.stateWords(ws, on, stuck)
-	reason := capital(cmp.Or(words.Stuck, words.line()))
-	if stuck.ID != c.ID {
-		return cardNo(stuck) + keySeparator + reason
-	}
-	return reason
-}
-
-func (a *app) stuckOn(ws string, b Board, c Card) (Board, Card) {
-	if c.State == stateParts {
-		if bad := a.swarmOf(ws, b, c).Bad; bad != nil {
-			return partBoard(b, c), *bad
-		}
-	}
-	return b, c
+	words := a.stateWords(ws, b, c)
+	return capital(cmp.Or(words.Stuck, words.line()))
 }
 
 func (a *app) needAction(ws string, c Card) (word, icon string) {
 	q, expert := a.expertAsks(ws, c)
 	switch {
 	case expert, c.State == stateAsksYou:
-		if _, closing := a.closingOf(ws, c.ID); closing {
+		if _, closing := a.store.closingOf(ws, c.ID); closing {
 			return labelDecide, iconClose
 		}
 		if asked, ok := a.cardQuestion(ws, c.ID); !expert && !ok {
@@ -198,6 +185,22 @@ func needsTone(n int) string {
 		return ""
 	}
 	return "warning"
+}
+
+// cardTarget is the page that a link to the card opens. An epic with an open question opens the page that answers it.
+func (a *app) cardTarget(ws, card string) string {
+	if c, ok := a.store.card(ws, card); ok && c.Epic != nil {
+		if page, asks := a.epicGate(ws, c); asks && !stopped(c.State) {
+			return page
+		}
+	}
+	return a.store.epicPageOf(ws, cardPage(card))
+}
+
+// epicGate is the page that answers the open question of an epic. An ordinary card answers on its own page.
+func (a *app) epicGate(ws string, c Card) (string, bool) {
+	r, ok := a.acceptOf(ws, c)
+	return gatePage(c.Board, r.Step, c.ID), ok
 }
 
 func (s scene) boardView(context.Context) sdui.Node {
@@ -282,7 +285,7 @@ func (a *app) boardColumns(ws string, b Board, cards []Card) []sdui.BoardColumn 
 	var columns []sdui.BoardColumn
 	byColumn := map[string][]Card{}
 	for _, c := range cards {
-		column := a.columnFor(ws, c, b)
+		column := a.cardColumn(ws, c, b)
 		byColumn[column] = append(byColumn[column], c)
 	}
 	for _, col := range b.Columns {
@@ -344,9 +347,6 @@ func (a *app) needTimes(ws string, cards []Card) map[string]time.Time {
 }
 
 func (a *app) needSince(ws string, c Card) time.Time {
-	if asks, ok := a.askingPart(ws, c); ok {
-		c = asks
-	}
 	if r, ok := a.waitingRequest(ws, c); ok {
 		return r.Created
 	}
@@ -388,12 +388,22 @@ func (a *app) boardCard(ws string, b Board, c Card, kind string) sdui.BoardCard 
 		Doing:    words.Doing,
 		Activity: pageActivity(cardPage(c.ID)),
 	}
-	n, asks, needs := a.tileNeed(ws, b, c)
-	stuck := !needs && a.stuckCard(ws, b, c)
+	if epic, into := a.store.epicTile(ws, c); epic != nil {
+		bc.Epic = epic
+		if kind == columnProgress && a.seesWork() {
+			bc.Into = into
+		}
+		if into != "" {
+			// The line of the epic says it whole.
+			lands = ""
+		}
+	}
+	n, needs := a.ownNeed(ws, b, c)
+	stuck := !needs && stopped(c.State)
 	switch {
 	case needs:
-		bc.Ask, bc.Fallback = a.at(ws, asks).askWords(ws, asks, n.Question), a.fallbackOf(ws, asks)
-		bc.By, bc.Rule = a.needWords(ws, asks, n)
+		bc.Ask, bc.Fallback = a.at(ws, c).askWords(ws, c, n.Question), a.fallbackOf(ws, c)
+		bc.By, bc.Rule = a.needWords(ws, c, n)
 		bc.Tone = cmp.Or(bc.Tone, a.alert(toneWarning))
 	case stuck:
 		bc.Stuck = a.stuckReason(ws, b, c)
@@ -408,16 +418,21 @@ func (a *app) boardCard(ws string, b Board, c Card, kind string) sdui.BoardCard 
 		bc.Agent = &sdui.BoardAgent{Name: who.Name}
 	}
 	said := tileSays(bc, words.line())
-	bc.Help = tileHelp(slices.Concat(said, []string{placeLine(b, c, said[1:]), strings.Join(marks, keySeparator), lands, where, source})...)
+	into := ""
+	if bc.Into != "" {
+		into = "Into " + bc.Into
+	}
+	bc.Help = tileHelp(slices.Concat(said, []string{placeLine(b, c, said[1:]), strings.Join(marks, keySeparator), lands, into, where, source})...)
 	return bc
 }
 
-func (a *app) tileNeed(ws string, b Board, c Card) (n Need, asks Card, ok bool) {
-	if part, ok := a.askingPart(ws, c); ok {
-		b, c = partBoard(b, c), part
+func (a *app) cardNeedsYou(ws string, c Card) bool {
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return false
 	}
-	n, ok = a.needOf(ws, b, c)
-	return n, c, ok && !n.Held
+	_, needs := a.ownNeed(ws, b, c)
+	return needs
 }
 
 func (a *app) needWords(ws string, c Card, n Need) (by, rule string) {
@@ -427,7 +442,7 @@ func (a *app) needWords(ws string, c Card, n Need) (by, rule string) {
 	if rule == "" && (a.watches() || a.forOther()) {
 		rule = a.onlyDecide()
 	}
-	if _, closing := a.closeAsk(ws, c); closing {
+	if _, closing := a.store.closeAsk(ws, c); closing {
 		return a.asker(ws, c) + " suggests closing", rule
 	}
 	if n.Kind == agentsapi.DecideQuestion {
@@ -451,8 +466,6 @@ func (a *app) stepWords(ws string, b Board, c Card, words stateWords) stateWords
 	s, _ := stepOf(b, c.Step)
 	switch {
 	case step == "" || words.Tone != "" || words.Reason != "" || words.Whole != "":
-	case words.Plain != "" && (c.State == stateParts || c.assembled(b)):
-		words.Who, words.Doing, words.Plain = step, words.Plain, ""
 	case words.Who == holderTitle(b, s):
 		words.Who = step
 		if cl, ok := a.store.claim(ws, c.ID); ok && c.State == stateWorking && words.Doing == wordWorking {
@@ -484,11 +497,6 @@ func (a *app) stateLine(ws string, b Board, c Card) (string, string) {
 func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	if words, ok := a.prWords(b, c); ok {
 		return words
-	}
-	if c.Part == nil {
-		if words := a.partsWords(ws, b, c); words != nil {
-			return *words
-		}
 	}
 	s, _ := stepOf(b, c.Step)
 	role := holderTitle(b, s)
@@ -522,7 +530,7 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	case stateWorking:
 		return stateWords{Who: role, Doing: cmp.Or(c.voteReturn(), wordWorking)}
 	case stateAsksYou:
-		if _, closing := a.closingOf(ws, c.ID); closing {
+		if _, closing := a.store.closingOf(ws, c.ID); closing {
 			return stateWords{Who: role, Doing: "suggests closing", Tone: a.alert(toneWarning)}
 		}
 		return stateWords{Who: role, Doing: a.voice("asks you", "asks %s"), Tone: a.alert(toneWarning)}
@@ -546,6 +554,8 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 		return stuck(cmp.Or(shownWhy(c.Why), "no reason given"), toneDanger)
 	case stateCapReached:
 		return stuck(cmp.Or(shownWhy(c.Why), role+" "+whyOutOfRounds), a.alert(toneDanger))
+	case stateEpic:
+		return stateWords{Plain: epicCount(a.store.membersOf(ws, c.ID)).String()}
 	case stateDone:
 		return stateWords{Plain: "Done"}
 	case stateWontDo:
@@ -555,6 +565,13 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 }
 
 func (a *app) cardColumn(ws string, c Card, b Board) string {
+	if c.Epic != nil {
+		// An epic stands on no board.
+		return ""
+	}
+	if _, asks := a.expertAsks(ws, c); asks {
+		c.State = stateAsksYou
+	}
 	if !needsYou(c.State) || !a.watches() && a.waitsForMe(ws, c) {
 		return cardColumn(c, b)
 	}
@@ -654,7 +671,7 @@ func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 		}
 		return a.cardQuestion(ws, c.ID)
 	case stateWaitsForApproval:
-		return a.openGateOf(ws, c)
+		return a.store.openGateOf(ws, c)
 	}
 	b, _ := a.store.board(ws, c.Board)
 	return givenBack(b, reqs)
@@ -686,7 +703,7 @@ func (s scene) openCard(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, err
 	if c, ok := s.store.card(s.ws, card); !ok || c.Board != s.b.ID {
 		return nil, pluginsdk.ErrGone
 	}
-	return s.goTo(cardPage(card))
+	return s.goTo(s.cardTarget(s.ws, card))
 }
 
 // openCardSession opens the session of the agent that the tile names. The tile can be older than the board, so the press is checked again.

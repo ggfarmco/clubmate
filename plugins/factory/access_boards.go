@@ -83,6 +83,6 @@ func (a *app) boardOfObject(ws, kind, id string) (string, bool) {
 }
 
 func (a *app) cardByNumber(ws, ref string) (Card, bool) {
-	c, err := a.findCard(ws, ref)
+	c, err := a.store.findCard(ws, ref)
 	return c, err == nil
 }

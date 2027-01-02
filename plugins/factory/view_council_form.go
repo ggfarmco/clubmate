@@ -372,7 +372,7 @@ func (a *app) councilEffect(ws string, b Board, s Step, d councilDraft, kind str
 		if k != nil && k.Step == s.ID && !k.Closed && !k.Over && c.live(k) {
 			seated = append(seated, "#"+cardNo(c))
 		}
-		if r, ok := a.openGateOf(ws, c); ok && kind == formDecides && isHuman(r.To) {
+		if r, ok := a.store.openGateOf(ws, c); ok && kind == formDecides && isHuman(r.To) {
 			waits = append(waits, "#"+cardNo(c))
 		}
 	}

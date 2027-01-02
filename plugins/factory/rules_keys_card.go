@@ -49,30 +49,23 @@ func councilActions(f councilKeyFacts, free bool) []pageAction {
 type partsKeyFacts struct {
 	Picks    bool
 	At       bool
-	Bad      bool
-	Asks     bool
 	Finished bool
 	Opened   bool
 }
 
-func partsActions(f partsKeyFacts, free bool) []pageAction {
+func partsActions(f partsKeyFacts) []pageAction {
 	if !f.Picks {
 		return nil
 	}
 	out := []pageAction{press("part", stepCombos...)}
 	switch {
 	case !f.At:
-	case f.Asks:
-		out = append(out, press("answer the part", keyReturn))
 	case f.Finished && f.Opened:
 		out = append(out, press("close the finished parts", keyReturn))
 	case f.Finished:
 		out = append(out, press("open the finished parts", keyReturn))
 	default:
 		out = append(out, press("open the part", keyReturn))
-	}
-	if f.Bad && free {
-		out = append(out, press("try the part again", keySend))
 	}
 	return out
 }
@@ -126,7 +119,7 @@ type cardKeyFacts struct {
 
 	State     string
 	Part      bool
-	PartMoves bool
+	Epic      bool
 	Closing   bool
 	BringBack bool
 	BacksPR   bool
@@ -142,8 +135,6 @@ type cardKeyFacts struct {
 	Agents    bool
 	Done      bool
 	AskPost   bool
-	StuckPart bool
-	LeaveOut  bool
 	StuckAct  string
 
 	Gate    *gateKeyFacts // the gate that the page asks about
@@ -179,8 +170,6 @@ func cardFormActions(f cardKeyFacts) []pageAction {
 			return []pageAction{held("pick the step", stepCombos...), held("move", keySend)}
 		}
 		return []pageAction{held("move", keySend)}
-	case formLeaveOut:
-		return []pageAction{held("leave the part out", keySend)}
 	case formWithout:
 		return []pageAction{held("continue", keySend)}
 	}
@@ -194,12 +183,6 @@ func cardWaitsActions(f cardKeyFacts) []pageAction {
 	var out []pageAction
 	if f.Closing {
 		out = append(out, held("close the card", "w"), held("keep and restart", "b"), newLineAction())
-	}
-	if f.StuckPart {
-		out = append(out, held("try again", keySend))
-		if f.LeaveOut {
-			out = append(out, held("leave the part out", "w"))
-		}
 	}
 	if f.StuckAct != "" {
 		out = append(out, held(lowerFirst(f.StuckAct), keySend))
@@ -242,8 +225,6 @@ func cardStateActions(f cardKeyFacts) []pageAction {
 		out = append(out, press("bring back", keySendBack).on("/bringBack"))
 	}
 	switch {
-	case f.Part && f.LeaveOut && !f.StuckPart:
-		out = append(out, press("leave the part out", "w").on("/part/leave"))
 	case f.Part, f.Closing, closed(f.State):
 	case f.ShutsPR:
 		out = append(out, press("won't do", "w").on("/pr/close"))
@@ -255,12 +236,11 @@ func cardStateActions(f cardKeyFacts) []pageAction {
 
 func cardOwnActions(f cardKeyFacts) []pageAction {
 	var out []pageAction
-	if !f.Part || f.PartMoves {
-		out = append(out, press("move to a step", "s").on("/moveOpen", "/stuck/move", "/answer/move"))
-	}
-	out = append(out, press("edit", "e").on("/editOpen"))
-	if !f.Part {
-		out = append(out, press("priority", "p").on("/priorityOpen"))
+	if !f.Part && !f.Epic {
+		out = append(out,
+			press("move to a step", "s").on("/moveOpen", "/stuck/move", "/answer/move"),
+			press("edit", "e").on("/editOpen"),
+			press("priority", "p").on("/priorityOpen"))
 	}
 	if f.Done {
 		out = append(out, press("done", "d"))
@@ -317,9 +297,13 @@ func cardActions(f cardKeyFacts) []pageAction {
 	if f.Gate != nil {
 		gate = gateActions(*f.Gate)
 	}
+	var thread []pageAction
+	if !f.Part && !f.Epic {
+		thread = []pageAction{press("thread", "t", "shift+2").on("/threadOpen")}
+	}
 	return joinActions(
 		gate, cardFormActions(f), cardWaitsActions(f), f.Review.rows(), cardRowActions(f), cardStateActions(f),
-		talkActions(f.Talk), []pageAction{press("thread", "t", "shift+2").on("/threadOpen")}, f.Review.button(), cardOwnActions(f),
+		talkActions(f.Talk), thread, f.Review.button(), cardOwnActions(f),
 		leave,
 	)
 }

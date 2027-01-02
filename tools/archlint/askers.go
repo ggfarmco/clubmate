@@ -40,7 +40,6 @@ var asPluginPlaces = []asPluginPlace{
 	{file: "plugins/factory/cardwait.go", fn: "tellOther", why: "a mark on the other card"},
 	{file: "plugins/factory/discussion.go", fn: "settleTalks", why: "the pass over all cards"},
 	{file: "plugins/factory/gate.go", fn: "finish", why: "the cards that waited for this one go on"},
-	{file: "plugins/factory/swarm_pass.go", fn: "tellParent", why: "a mark on the whole card"},
 
 	{file: "plugins/factory/analyst.go", fn: "readTask", why: "the card is made from the task"},
 	{file: "plugins/factory/executor_local.go", fn: "Answer", why: "the person who was asked answers the session"},

@@ -107,7 +107,7 @@ func TestRemoteBaseChanges(t *testing.T) {
 	_, err = gateAnswerCommand(e.a, t.Context(), userCmd(gateAnswerArgs{Card: c.ID, Verdict: verdictApprove}), gateAnswerArgs{Card: c.ID, Verdict: verdictApprove})
 	require.NoError(t, err)
 	now, _ = e.a.store.card(testWS, c.ID)
-	final, ok := e.a.openGateOf(testWS, now)
+	final, ok := e.a.store.openGateOf(testWS, now)
 	require.True(t, ok)
 	require.Equal(t, "merge", final.Step)
 	params = sdui.Params{paramCard: c.ID, "request": final.ID}
@@ -121,7 +121,7 @@ func TestRemoteBaseChanges(t *testing.T) {
 		require.Equal(t, screenChanges, got.Nav.Push.Route)
 		fixture["finalGate-"+input.When.Input] = got
 	}
-	still, ok := e.a.openGateOf(testWS, now)
+	still, ok := e.a.store.openGateOf(testWS, now)
 	require.True(t, ok)
 	require.Equal(t, final.ID, still.ID)
 	if path := os.Getenv("FACTORY_SCREEN_EXPORT"); path != "" {

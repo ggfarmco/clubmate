@@ -113,6 +113,9 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !user && !teamCaller(cmd) {
 		return nil, errPluginPost
 	}
+	if args.Over {
+		return nil, errPartsGone
+	}
 	if args.Quiet && !user {
 		return nil, errQuietPost
 	}
@@ -126,17 +129,12 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errBoardNotFound
 	}
 	p := a.poster(ctx, cmd, c.ID, user)
-	if role, seated := a.seatOfRun(ws, c.ID, p.run); seated && c.atWork().seat(role) != nil {
+	if role, seated := a.store.seatOfRun(ws, c.ID, p.run); seated && c.atWork().seat(role) != nil {
 		return nil, errSeatPost
 	}
 	post := madeBy(entryPrefix, cmd)
 	if old, ok, err := a.postedBefore(ctx, ws, c, post, post); ok {
 		return old, err
-	}
-	if args.Over {
-		if err := a.sayWhyOver(ctx, ws, c, p, strings.TrimSpace(args.Text)); err != nil {
-			return nil, err
-		}
 	}
 	if user {
 		reply, err := a.postByUser(ctx, ws, c, b, post, args)
@@ -159,7 +157,7 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		a.actDone(ctx, ws, c.ID, post)
 		return reply, nil
 	}
-	targets := a.mentions(ws, c, b, args.Text, p.by)
+	targets := a.store.mentions(ws, c, b, args.Text, p.by)
 	cl, held := a.store.claim(ws, c.ID)
 	aside := p.run != "" && (!held || cl.Run != p.run)
 	entry, err := a.tl.append(ctx, ws, c.ID, Entry{ID: post, Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run, Aside: aside})
@@ -169,7 +167,7 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	a.answeredBy(ctx, ws, c.ID, p.run)
 	reply := newPostReply(entry)
 	if p.outside && len(targets) > 0 {
-		taken, err := a.takeOutsideWakes(ctx, ws, c.ID, len(targets))
+		taken, err := a.store.takeOutsideWakes(ctx, ws, c.ID, len(targets))
 		if err != nil {
 			return nil, err
 		}
@@ -248,7 +246,7 @@ func (a *app) passWake(ctx context.Context, ws string, w heldWake) {
 	if !ok || a.closedAsk(ctx, ws, w) {
 		return
 	}
-	open := a.runOpen(ws, w.Card, w.Run)
+	open := a.store.runOpen(ws, w.Card, w.Run)
 	switch {
 	case w.Sent != nil && open:
 		if a.now().Sub(*w.Sent) >= answerTime {
@@ -261,7 +259,7 @@ func (a *app) passWake(ctx context.Context, ws string, w heldWake) {
 	case !open && !w.Mention:
 		a.dropWake(ctx, ws, w)
 		return
-	case !open && !a.reopens(ws, w):
+	case !open && !a.store.reopens(ws, w):
 		a.unanswered(ctx, ws, w, whyRunGone)
 		return
 	}
@@ -283,7 +281,7 @@ func (a *app) poster(ctx context.Context, cmd pluginsdk.CommandRun, card string,
 		return poster{by: actorOf(ctx)}
 	}
 	if run, ok := a.runOfCaller(ctx, cmd); ok {
-		if agent, ok := a.cardRun(cmd.WorkspaceID, card, run); ok {
+		if agent, ok := a.store.cardRun(cmd.WorkspaceID, card, run); ok {
 			return poster{by: agent, run: run}
 		}
 	}
@@ -297,16 +295,16 @@ func (a *app) poster(ctx context.Context, cmd pluginsdk.CommandRun, card string,
 	return p
 }
 
-func (a *app) cardRun(ws, card, run string) (Address, bool) {
-	if cl, ok := a.store.claim(ws, card); ok && cl.Run == run {
+func (s *store) cardRun(ws, card, run string) (Address, bool) {
+	if cl, ok := s.claim(ws, card); ok && cl.Run == run {
 		return cl.Agent, true
 	}
-	for _, p := range a.store.pastRuns(ws, card) {
+	for _, p := range s.pastRuns(ws, card) {
 		if p.Run == run {
 			return p.Agent, true
 		}
 	}
-	for _, r := range a.store.requestsOf(ws, card) {
+	for _, r := range s.requestsOf(ws, card) {
 		if r.Run == run && r.To != "" {
 			return r.To, true
 		}
@@ -314,12 +312,12 @@ func (a *app) cardRun(ws, card, run string) (Address, bool) {
 	return "", false
 }
 
-func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wakeTarget {
+func (s *store) mentions(ws string, c Card, b Board, text string, by Address) []wakeTarget {
 	lower := strings.ToLower(text)
 	if !strings.Contains(lower, "@") {
 		return nil
 	}
-	open, ended := a.openRuns(ws, c.ID), a.endedRuns(ws, c)
+	open, ended := s.openRuns(ws, c.ID), s.endedRuns(ws, c)
 	var out []wakeTarget
 	add := func(t wakeTarget) {
 		if t.run != "" && t.agent == by {
@@ -335,7 +333,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 			add(open[i].target())
 			return
 		}
-		if step != "" && a.queueable(ws, c, b, step) {
+		if step != "" && s.queueable(ws, c, b, step) {
 			add(wakeTarget{agent: agent, step: step})
 			return
 		}
@@ -349,7 +347,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 		}
 		pick("", roleStep(b, r.ID), func(p pastRun) bool { return p.role(b) == r.ID })
 	}
-	for _, ag := range a.store.agents(ws) {
+	for _, ag := range s.agents(ws) {
 		if !mentioned(lower, ag.Name) {
 			continue
 		}
@@ -362,13 +360,13 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 	return out
 }
 
-func (a *app) openRuns(ws, card string) []pastRun {
+func (s *store) openRuns(ws, card string) []pastRun {
 	var out []pastRun
-	cl, held := a.store.claim(ws, card)
+	cl, held := s.claim(ws, card)
 	if held {
 		out = append(out, cl.past())
 	}
-	for _, p := range slices.Backward(a.store.pastRuns(ws, card)) {
+	for _, p := range slices.Backward(s.pastRuns(ws, card)) {
 		if !p.Ended && (!held || p.Run != cl.Run) {
 			out = append(out, p)
 		}
@@ -376,46 +374,46 @@ func (a *app) openRuns(ws, card string) []pastRun {
 	return out
 }
 
-func (a *app) endedRuns(ws string, c Card) []pastRun {
+func (s *store) endedRuns(ws string, c Card) []pastRun {
 	if closed(c.State) {
 		return nil
 	}
 	var out []pastRun
-	for _, p := range slices.Backward(a.store.pastRuns(ws, c.ID)) {
-		if p.Ended && a.stillHere(ws, p.Agent) {
+	for _, p := range slices.Backward(s.pastRuns(ws, c.ID)) {
+		if p.Ended && s.stillHere(ws, p.Agent) {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-func (a *app) stillHere(ws string, agent Address) bool {
+func (s *store) stillHere(ws string, agent Address) bool {
 	_, ref, _ := ParseAddress(string(agent))
-	_, known := a.store.agent(ws, ref)
+	_, known := s.agent(ws, ref)
 	return known || !isAgentAddress(agent)
 }
 
-func (a *app) reopens(ws string, w heldWake) bool {
-	c, ok := a.store.card(ws, w.Card)
-	return ok && slices.ContainsFunc(a.endedRuns(ws, c), func(p pastRun) bool { return p.Run == w.Run })
+func (s *store) reopens(ws string, w heldWake) bool {
+	c, ok := s.card(ws, w.Card)
+	return ok && slices.ContainsFunc(s.endedRuns(ws, c), func(p pastRun) bool { return p.Run == w.Run })
 }
 
-func (a *app) runOpen(ws, card, run string) bool {
-	return slices.ContainsFunc(a.openRuns(ws, card), func(p pastRun) bool { return p.Run == run })
+func (s *store) runOpen(ws, card, run string) bool {
+	return slices.ContainsFunc(s.openRuns(ws, card), func(p pastRun) bool { return p.Run == run })
 }
 
-func (a *app) queueable(ws string, c Card, b Board, step string) bool {
-	if _, held := a.store.claim(ws, c.ID); held || c.State != stateQueued || step == c.Step {
+func (s *store) queueable(ws string, c Card, b Board, step string) bool {
+	if _, held := s.claim(ws, c.ID); held || c.State != stateQueued || step == c.Step {
 		return false
 	}
 	_, ok := allowed(b, c.Step, step)
 	return ok
 }
 
-func (a *app) takeOutsideWakes(ctx context.Context, ws, card string, n int) (int, error) {
+func (s *store) takeOutsideWakes(ctx context.Context, ws, card string, n int) (int, error) {
 	var taken int
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		b, ok := a.store.board(ws, c.Board)
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
+		b, ok := s.board(ws, c.Board)
 		if !ok {
 			return errBoardNotFound
 		}
@@ -471,7 +469,7 @@ func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (boo
 			return false, nil
 		}
 		defer lock.Unlock()
-		if !a.answerFree(ws, w) {
+		if !a.store.answerFree(ws, w) {
 			return false, nil
 		}
 	}
@@ -502,8 +500,8 @@ func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (boo
 func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	rested := a.rests(ws, w.Card, w.Run)
-	if !a.runOpen(ws, w.Card, w.Run) {
+	rested := a.store.rests(ws, w.Card, w.Run)
+	if !a.store.runOpen(ws, w.Card, w.Run) {
 		if err := a.exec.Reopen(ctx, w.Run); err != nil {
 			return fmt.Errorf(reopenWhy+": %w", err)
 		}
@@ -523,26 +521,26 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 	return err
 }
 
-func (a *app) answerFree(ws string, w heldWake) bool {
+func (s *store) answerFree(ws string, w heldWake) bool {
 	_, ref, _ := ParseAddress(string(w.Agent))
-	ag, known := a.store.agent(ws, ref)
+	ag, known := s.agent(ws, ref)
 	if !known {
 		return true
 	}
-	load, answers := a.answerLoads(ws, w)
-	c, _ := a.store.card(ws, w.Card)
+	load, answers := s.answerLoads(ws, w)
+	c, _ := s.card(ws, w.Card)
 	return mayAnswer(ag, load[w.Agent], answers[w.Agent], c.Board)
 }
 
-func (a *app) answerLoads(ws string, w heldWake) (loads, loads) {
-	load, answers := a.store.openClaims(ws), loads{}
+func (s *store) answerLoads(ws string, w heldWake) (loads, loads) {
+	load, answers := s.openClaims(ws), loads{}
 	runs := map[string]bool{}
-	for _, o := range a.store.wakeList(ws) {
+	for _, o := range s.wakeList(ws) {
 		if o.Sent == nil || o.Agent != w.Agent || o.Run == w.Run || runs[o.Run] {
 			continue
 		}
 		runs[o.Run] = true
-		c, _ := a.store.card(ws, o.Card)
+		c, _ := s.card(ws, o.Card)
 		load.add(w.Agent, c.Board, o.Card)
 		answers.add(w.Agent, c.Board, o.Card)
 	}
@@ -553,7 +551,7 @@ func (a *app) answerLoads(ws string, w heldWake) (loads, loads) {
 func (a *app) wakeRoute(ws string, w heldWake) (runtime, model string) {
 	who, _ := a.participantOf(ws, w.Agent)
 	who.Runtime = cmp.Or(who.Runtime, legacyRuntime)
-	runs := append(a.openRuns(ws, w.Card), a.store.pastRuns(ws, w.Card)...)
+	runs := append(a.store.openRuns(ws, w.Card), a.store.pastRuns(ws, w.Card)...)
 	if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == w.Run }); i >= 0 && runs[i].Runtime != "" {
 		model = runs[i].Model
 		if model == "" && runs[i].Runtime == who.Runtime {

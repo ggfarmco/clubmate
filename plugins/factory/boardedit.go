@@ -43,7 +43,6 @@ var (
 type Impact struct {
 	Card   string `json:"card"`
 	Number int    `json:"number"`
-	Part   int    `json:"part,omitempty"`
 	Now    string `json:"now"`
 	After  string `json:"after"`
 	Kind   string `json:"kind"`
@@ -211,7 +210,7 @@ func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boa
 			b.Pending = &next
 			return nil
 		}
-		if err := checkDraftCards(next, a.store.cards(ws, b.ID)); err != nil {
+		if err := checkDraftCards(next, a.store.cardsAll(ws, b.ID)); err != nil {
 			return err
 		}
 		*b = next
@@ -312,7 +311,7 @@ func (a *app) switchOn(ctx context.Context, ws, board string, by Editor, edit *i
 		}
 		b.Live = true
 		next := b.Pending.clone()
-		changes = append(impact(*b, next, cards), a.partImpact(ws, *b, next, cards)...)
+		changes = impact(*b, next, cards)
 		applyPending(b, next)
 		b.Pending = nil
 		b.Version++
@@ -379,13 +378,14 @@ func trialCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args bo
 	return trialReply{OK: len(items) == 0, Pending: pending, Items: items}, nil
 }
 
+// impact says what the change does to each open card. An epic has no moves and is left out: when its step goes, leaveLostStep takes it on.
 func impact(old, next Board, cards []Card) []Impact {
 	var out []Impact
 	for _, c := range cards {
-		if c.State == stateDone || c.State == stateWontDo {
+		if closed(c.State) || c.Epic != nil {
 			continue
 		}
-		i := Impact{Card: c.ID, Number: c.Number, Part: c.part(), Now: c.Step, After: c.Step, Kind: impactKeeps}
+		i := Impact{Card: c.ID, Number: c.Number, Now: c.Step, After: c.Step, Kind: impactKeeps}
 		switch {
 		case !hasStep(next, c.Step):
 			i.After = ""

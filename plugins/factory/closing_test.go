@@ -29,7 +29,7 @@ func (e *pullEnv) suggested() (Card, Request, string) {
 	cmd.Caller = "agt_" + run
 	_, err = stepDoneCommand(e.a, e.t.Context(), cmd, args)
 	require.NoError(e.t, err)
-	r, ok := e.a.closingOf(testWS, c.ID)
+	r, ok := e.a.store.closingOf(testWS, c.ID)
 	require.True(e.t, ok)
 	c, _ = e.a.store.card(testWS, c.ID)
 	return c, r, run

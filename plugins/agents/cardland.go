@@ -21,7 +21,8 @@ type mayLandReply struct {
 	Text string `json:"text"`
 }
 
-func (a *app) factoryMayLand(ctx context.Context, workspaceID string, args landGateArgs) (string, bool) {
+// factoryMayLand asks the Factory if the card of this session may land now. Last says that git commits right after a yes.
+func (a *app) factoryMayLand(ctx context.Context, workspaceID string, args landGateArgs, last bool) (string, bool) {
 	s := a.session(args.Session)
 	if s == nil {
 		return "", true
@@ -30,7 +31,7 @@ func (a *app) factoryMayLand(ctx context.Context, workspaceID string, args landG
 	if rec.Card == nil || !rec.CardLand {
 		return "", true
 	}
-	reply, err := askFactoryFor[mayLandReply](ctx, a.host, cmdid.FactoryMayLand, workspaceID, mayLandCall(ctx, rec.Card.ID, args), mayLandTimeout)
+	reply, err := askFactoryFor[mayLandReply](ctx, a.host, cmdid.FactoryMayLand, workspaceID, mayLandCall(ctx, rec.Card.ID, args, last), mayLandTimeout)
 	switch {
 	case err != nil:
 		logError("ask if a card may land", err)
@@ -41,9 +42,9 @@ func (a *app) factoryMayLand(ctx context.Context, workspaceID string, args landG
 	return "", true
 }
 
-func mayLandCall(ctx context.Context, card string, args landGateArgs) map[string]any {
+func mayLandCall(ctx context.Context, card string, args landGateArgs, last bool) map[string]any {
 	files, err := landFilesErr(ctx, args)
-	return map[string]any{"card": card, "session": args.Session, "into": args.Into, "files": files, "unread": err != nil}
+	return map[string]any{"card": card, "session": args.Session, "into": args.Into, "files": files, "unread": err != nil, "last": last}
 }
 
 func landFilesErr(ctx context.Context, args landGateArgs) ([]string, error) {

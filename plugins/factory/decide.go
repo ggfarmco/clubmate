@@ -41,10 +41,6 @@ func (d decision) waitFor(list ...busyAgent) decision {
 	return d
 }
 
-func (a *app) needsBase(c Card) bool {
-	return !a.hasWorktree(c.ID) && (c.Part == nil || !a.hasWorktree(c.Part.Parent))
-}
-
 func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, open loads) decision {
 	step, ok := stepOf(b, c.Step)
 	if !ok {
@@ -59,11 +55,11 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 		d.Kind = decideUser
 		return d
 	}
-	if step.Code && a.needsBase(c) && a.prs.basePaused(boardRef(ws, liveBoard(b.ID)), a.now()) {
+	if step.Code && !a.hasWorktree(c.ID) && a.prs.basePaused(boardRef(ws, liveBoard(b.ID)), a.now()) {
 		d.Kind, d.Why = decideWait, waitsForBase
 		return d
 	}
-	same, did := a.sameAgent(ws, b, c, step)
+	same, did := a.store.sameAgent(ws, b, c, step)
 	return a.pick(ws, b, d, a.candidates(ws, b, c, step, role, open), same, did, infos, open)
 }
 

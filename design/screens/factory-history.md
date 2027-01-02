@@ -48,7 +48,7 @@ Source: `plugins/factory/view_journal.go`, `view_history.go`, `view_board_spend.
 | Last 8 finished cards; "‹n› earlier cards · included in the total" opens the rest, at most 60; "‹n› finished cards" is the total; then open cards, at most 40 | table |
 | "Started before ‹day›" and "From ‹day›" where the way of counting changed | table |
 | Repeat visits, Agents, Largest step | under the table |
-| Notes: cards without a record, shares from a part of the cards, open cards without usage, daily retros that are not in the totals | end |
+| Notes: cards without a record, shares from a part of the cards, open cards without usage, daily retros that are not in the totals, sessions of the epics themselves (planning and checks) that are not in the totals | end |
 | One card: its total, split and notes in place of the table; "No usage yet", "No record" | body |
 | No cards: the words of the period and the period picker | body |
 | Keys: p period (not for one card), esc back | page |

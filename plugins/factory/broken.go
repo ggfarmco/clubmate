@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/backlogapi"
 )
@@ -24,6 +25,7 @@ const (
 	maxMoreRounds = 10
 
 	markMoreRounds = "more rounds: "
+	markTryBranch  = "tries again to make the shared branch"
 	markByHand     = "taken by hand"
 	askByHand      = "You took this card by hand: move it when you are done."
 	roleAnalyst    = "analyst"
@@ -35,6 +37,7 @@ var (
 	errUserOnlyBroken = errors.New("only the user can act on a broken card")
 	errNotBroken      = errors.New("only a stuck card has these actions (blocked, or past its round cap)")
 	errNoAnalystStep  = errors.New("the board has no analyst step")
+	errEpicHasNoStep  = errors.New("an epic has no step to do by hand or to send back: try again, or close it on its page")
 	errCapDecided     = errors.New("this stop is already decided")
 	errActUnknown     = fmt.Errorf("invalid_params: act must be %s, %s, %s or %s", actMoreRounds, actByHand, actToAnalyst, actWontDo)
 	errRoundsRange    = fmt.Errorf("invalid_params: rounds must be from 1 to %d", maxMoreRounds)
@@ -66,8 +69,11 @@ func brokenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args b
 	if err := check.run(c); err != nil {
 		return nil, err
 	}
-	if parent, part := a.parentOf(ws, c); part && (args.Act == actByHand || args.Act == actToAnalyst) {
-		return nil, partFollows(parent)
+	switch {
+	case c.Epic != nil && (args.Act == actByHand || args.Act == actToAnalyst):
+		return nil, errEpicHasNoStep
+	case c.endsEpic() && args.Act == actWontDo:
+		return nil, errEndsEpic
 	}
 	switch args.Act {
 	case actMoreRounds:
@@ -95,6 +101,14 @@ func brokenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args b
 	return cardSetCommand(a, ctx, cmd, cardSetArgs{Card: c.ID, WontDo: &wontDo})
 }
 
+func (a *app) tryAgain(ctx context.Context, ev pluginsdk.UIEvent, c Card) error {
+	return a.breakOut(ctx, ev, c, actMoreRounds)
+}
+
+func (a *app) breakOut(ctx context.Context, ev pluginsdk.UIEvent, c Card, act string) error {
+	return discard(a.run(ctx, ev, cmdid.FactoryBroken, brokenArgs{Card: c.ID, Act: act}))
+}
+
 type cardCheck func(Card) error
 
 func (f cardCheck) run(c Card) error {
@@ -117,6 +131,7 @@ func brokenCheck(request string) cardCheck {
 }
 
 func (a *app) moreRounds(ctx context.Context, ws, card string, rounds int, check cardCheck) (any, error) {
+	mark := fmt.Sprintf("%s+%d", markMoreRounds, rounds)
 	c, _, err := a.store.mutateGate(ctx, ws, card, func(c *Card, put func(Request) Request) error {
 		if err := check.run(*c); err != nil {
 			return err
@@ -124,6 +139,11 @@ func (a *app) moreRounds(ctx context.Context, ws, card string, rounds int, check
 		b, ok := a.store.board(ws, c.Board)
 		if !ok {
 			return errBoardNotFound
+		}
+		if c.Epic != nil && c.Epic.needsBranch() {
+			mark = markTryBranch
+			backToEpic(c)
+			return mayWake(ctx, "Making the branch of an epic")
 		}
 		if err := mayEnter(ctx, b, c.Step); err != nil {
 			return err
@@ -143,7 +163,7 @@ func (a *app) moreRounds(ctx context.Context, ws, card string, rounds int, check
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: fmt.Sprintf("%s+%d", markMoreRounds, rounds)}}); err != nil {
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: mark}}); err != nil {
 		return nil, err
 	}
 	return a.withColumn(ws, c), nil

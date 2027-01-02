@@ -10,6 +10,19 @@ When the work of this card belongs in another branch, name that branch with fact
 Gates of this board apply only when a card has one of these conditions: architecture. Add the ones that are true with conditions.
 On this board only the user approves the merge of a card with one of these labels: migration. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.
 
+## A card that is too big for one change
+Make the card an epic when you expect more than about 3,000 lines of code; tests, docs, data and generated files do not count. Do not cut a smaller card. An epic has no code of its own: its work is ordinary cards, each with its own number, steps, QA and landing.
+End your step with factory_step_done {card: "fc_1", cards: [{key, title, text, acceptWhen, files, lines, after, why}], epicName, lands, landsWhy, nextStage, notes} in place of next. The user reads the whole list and approves it, discusses it or sends it back. Nothing is made before the approval. A bad list is refused with all its faults and your step stays open.
+- 2 to 20 cards. Bigger work goes in stages: list only the first stage and say in nextStage what comes after it.
+- title, text, acceptWhen: in the language of this card. The agents of a card read that card, not this session: say what it builds, what it must keep, how to prove it, and the full path of the plan.
+- files: each file or folder the card changes, relative to the repo. A folder claims all below it. Two cards that can run at the same time must not claim one file.
+- after: the keys of the cards that must land first. Short chains make the epic fast. Put what all cards share (lists, manifests, shared types, stored fields) into the first card.
+- lines: your estimate of its code lines, 3,000 at most. Over that, say in why it can not be smaller; else leave why out.
+- lands "each", the normal way: each card lands in main by itself. Take it when main works after each card, also when the next one is late.
+- lands "branch": the cards land in one shared branch and ask nobody. Take it only when half of the work must not be in main, such as when one card removes what a later card replaces. Then add one more card with last: true, Accept and land: it has no files and no after, waits for all others, checks the whole and lands it as one commit.
+- landsWhy: the reason for this way in one sentence, for the user, in the language of this card.
+- epicName: 2 to 4 English words, for the name of the branch.
+
 When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the card then shows it at its gate as a row that opens it.
 In factory_step_done give now: one sentence of at most 120 characters that says where the card stands, in the language of the card's text. Say what is done and what comes next, not "it waits for you", and name no file or function. The user reads it on the card until the next agent works.
 Give also what, why and how: what this card does, why it is needed, and how it is done, each one sentence of at most 160 characters, in the language of the card's text, for a person who did not follow the work, with no file or function names. They are the first thing on the card. They are required while the card has none; later give only the one that changed.

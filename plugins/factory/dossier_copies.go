@@ -110,7 +110,7 @@ func arrivedAt(entries []Entry, step string) time.Time {
 }
 
 func (a *app) gateDocs(ctx context.Context, ws string, c Card, step string) *GateDocs {
-	if r, ok := a.openGateOf(ws, c); !ok || r.Step != step {
+	if r, ok := a.store.openGateOf(ws, c); !ok || r.Step != step {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, gateDocsTimeout)
@@ -315,10 +315,4 @@ func (a *app) copyLate(ctx context.Context, ws string, r Request) error {
 
 func entriesUntil(entries []Entry, at time.Time) []Entry {
 	return slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool { return e.At.After(at) })
-}
-
-func (a *app) dropDossier(ctx context.Context, ws, card string) {
-	if err := a.dossiers.Drop(ctx, ws, card); err != nil {
-		fmt.Fprintf(os.Stderr, "factory: drop the documents and decisions of card %s: %v\n", card, err)
-	}
 }

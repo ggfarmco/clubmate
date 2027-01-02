@@ -31,7 +31,7 @@ func mayHandoffCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !ok {
 		return factoryapi.MayHandoffReply{Text: errCardNotFound.Error()}, nil
 	}
-	if _, seated := a.seatOfRun(ws, c.ID, run); seated {
+	if _, seated := a.store.seatOfRun(ws, c.ID, run); seated {
 		return factoryapi.MayHandoffReply{Text: fmt.Sprintf(noHandoffExpert, cardNo(c))}, nil
 	}
 	cl, _ := a.store.claim(ws, c.ID)

@@ -35,9 +35,9 @@ A wait with no known start has no age.
 |---|---|
 | "Needs you", "‹n› cards", with two or more boards "‹n› cards on all boards"; no line at zero | header |
 | Order: the longest wait first, then the card number (`needOrder`) | list |
-| Kinds: question of an agent (`‹text› +2` when it has more), expert's question, gate (`Move to ‹step›?`, `Merge into main?`), gate given back, `Out of rounds at ‹step›. Pick the next step`, closing a card, question document, talk, pull request closed without a merge | card |
+| Kinds: question of an agent (`‹text› +2` when it has more), expert's question, gate (`Move to ‹step›?`, `Merge into main?`), gate given back, `Out of rounds at ‹step›. Pick the next step`, closing a card, the list of cards of an epic (`Make #‹n› an epic with ‹m› cards?`), question document, talk, pull request closed without a merge | card |
 | A tap opens the page that has the request (card or gate); a talk opens its session | card |
-| "Stuck", no count, after the requests: the reason (`Merge refused twice`), `#N title`, the board, red icon, red word Open. A tap opens the card | second section |
+| "Stuck", no count, after the requests: the reason (`Merge refused twice`), `#N title`, the board, red icon, red word Open. A tap opens the card, or the page of a stuck epic | second section |
 | No request, some stuck: the page starts at the heading Stuck. The header has no count | list |
 | "Nothing waits for you" | centre |
 | No menu, no swipe, no answer button. An answered request goes away at once | card |

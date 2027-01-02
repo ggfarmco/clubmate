@@ -13,7 +13,7 @@ func namesCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, err
 	for _, b := range a.store.boards(ws) {
 		boards[b.ID] = b
 	}
-	cards := a.store.cards(ws, "")
+	cards := a.store.cardsAll(ws, "")
 	out := contract.Names{Items: make([]contract.Name, 0, len(cards))}
 	for _, c := range cards {
 		n := contract.Name{

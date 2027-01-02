@@ -68,9 +68,6 @@ func (a *app) alert(tone string) string {
 }
 
 func (a *app) markWords(text string) string {
-	if !a.seesWork() {
-		text = markWithoutFiles(text)
-	}
 	if !a.forOther() {
 		return text
 	}

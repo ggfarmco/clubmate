@@ -99,7 +99,7 @@ func (e *askEnv) answer(args gateAnswerArgs) {
 
 func (e *askEnv) gate(c Card) Request {
 	e.t.Helper()
-	r, ok := e.a.waitingGate(testWS, e.now(c))
+	r, ok := e.a.store.waitingGate(testWS, e.now(c))
 	require.True(e.t, ok)
 	return r
 }

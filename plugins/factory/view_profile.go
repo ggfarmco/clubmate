@@ -257,8 +257,8 @@ func (a *app) profileSide() []sdui.Item {
 func (a *app) cardsOf(ws string, ag Agent) []Card {
 	who := Address(addrAgent + ":" + ag.ID)
 	var out []Card
-	for _, c := range a.store.cardsAll(ws) {
-		if a.worksOn(ws, c, who) {
+	for _, c := range a.store.cardsAll(ws, "") {
+		if c.Epic == nil && a.worksOn(ws, c, who) {
 			out = append(out, c)
 		}
 	}

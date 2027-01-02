@@ -23,14 +23,14 @@ Source: `plugins/factory/{view_card_page,view_card_accept,view_card_details,view
 | Done: "Merged into ‹branch›" in green with time and commit, What changed with the count of files, Not done, After the merge | in place of What, Why and How; a card whose last step told no result keeps them, or the first paragraph, above |
 | Opinions, votes, the pull request, what the card waits for and who waits for it | page, only when there is one |
 | Question to a person, Take back, "Waits for ‹name›", the list after @ and the line over the field: as on the Mac, `factory-card-mac.md` | page, thread field |
-| Move on a part: only while its step waits for you ("The ‹step› step is yours…") and no agent asks. The form has the steps of the part without Done; the landing is there only when an agent can land the part | question block; key S |
 | Attach (search wiki pages, cards and tasks), Copy link (not on a part) | ••• |
 | Details, Send back, Ask in thread, Open session, Review changes | ••• |
 | Review changes: opens the page Review changes (`factory.changes`), while the folder of the card's own worktree is on the disk. **A landed part or card whose folder is gone** has none on iPhone and iPad; on the Mac the entry opens the editor, as R does | ••• |
 | Move, Edit, Priority, Wait for a card | ••• |
 | Move: the steps of the board, each under its own name → Why (optional) | The focused field and caret stay above the keyboard when the connection notice appears, changes height or disappears. Offline, Move is disabled. Reconnecting keeps the draft until the user presses Move. |
 | Save refuses an old edit or wait list and leaves the draft on the device | Edit and Change |
-| Revert, Won't do in red; Leave out on a part (a part has no Priority or Won't do, and no Move here); Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
+| Revert, Won't do in red (on Accept and land of an epic it opens the sheet of the epic, `factory-epic.md`); none of them on a part, which is only read; Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
+| The epic of the card, who added it, and the list of cards to approve: as on the Mac, `factory-card-mac.md` | bar, page |
 | Review changes page: on the page of one file All changes at the margin of the page; the count of files and lines, then the whole diff as one text; "No changes"; the diff could not be read; only the beginning is shown | page |
 | iPad keys of an acceptance: A, B, C, Q, V, R; the keys of the card as on the Mac. No key is printed | card |
 

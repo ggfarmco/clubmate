@@ -27,7 +27,7 @@ func TestALetterNeverApprovesWhileAFormIsOpen(t *testing.T) {
 	}
 	press("q")
 	press("a")
-	_, open := e.a.openGateOf(testWS, c)
+	_, open := e.a.store.openGateOf(testWS, c)
 	assert.True(t, open)
 	assert.Contains(t, p[paramForm], formAsk)
 }

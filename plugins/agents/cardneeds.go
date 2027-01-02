@@ -34,7 +34,6 @@ const (
 var (
 	errNeedsHome  = errors.New("invalid_params: only the plugin named in home may set its needs entries")
 	errNeedsEntry = errors.New("invalid_params: every needs entry has a unique id of a lowercase prefix, _ and 16 hex digits (fc_0123456789abcdef), with .N for a part of a card, and a title")
-	errNeedsChat  = errors.New("invalid_params: noChat is a list of card ids")
 	errNeedsPage  = errors.New("invalid_params: settings names the page of the plugin in home, and such an entry has no card")
 	errNeedsSpace = errors.New("invalid_params: workspace is the workspace of the call")
 )
@@ -49,22 +48,9 @@ type cardNeeds struct {
 	mu       sync.Mutex
 	byWS     map[string]map[string][]needEntry
 	answered map[string]map[cardKey]bool
-	noChat   map[string]map[string][]string
 
 	// people holds the entries that wait for other people than the owner. It has its own lock.
 	people personNeeds
-}
-
-func (n *cardNeeds) setNoChat(workspace, home string, cards []string) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.noChat == nil {
-		n.noChat = map[string]map[string][]string{}
-	}
-	if n.noChat[workspace] == nil {
-		n.noChat[workspace] = map[string][]string{}
-	}
-	n.noChat[workspace][home] = slices.Clone(cards)
 }
 
 func homeKey(workspace, home string) string {
@@ -156,9 +142,6 @@ func (n *cardNeeds) dropHome(home string) map[string][]needEntry {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	out := map[string][]needEntry{}
-	for _, homes := range n.noChat {
-		delete(homes, home)
-	}
 	for ws, homes := range n.byWS {
 		if prev, ok := homes[home]; ok {
 			out[ws] = prev
@@ -172,7 +155,6 @@ func (n *cardNeeds) forget(workspace string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	delete(n.byWS, workspace)
-	delete(n.noChat, workspace)
 	maps.DeleteFunc(n.answered, func(list string, _ map[cardKey]bool) bool { return strings.HasPrefix(list, workspace+"/") })
 }
 
@@ -193,10 +175,6 @@ func (a *app) needsSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 		seen[keyOfNeed(e)] = true
 	}
-	if slices.ContainsFunc(args.NoChat, func(id string) bool { return !entryIDPattern.MatchString(id) }) {
-		return nil, errNeedsChat
-	}
-	a.cardNeeds.setNoChat(cmd.WorkspaceID, args.Home, args.NoChat)
 	a.setCardNeeds(ctx, cmd.WorkspaceID, args.Home, args.Entries)
 	return nil, nil
 }

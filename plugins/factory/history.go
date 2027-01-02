@@ -14,6 +14,7 @@ const (
 	actionView = "view"
 
 	nameNeeds   = "Needs you"
+	nameEpics   = "Epics"
 	nameTeam    = "Team"
 	nameHowto   = "Workflow"
 	nameJournal = "Journal"
@@ -65,6 +66,9 @@ func (a *app) pageExists(ws, id string) bool {
 	case kindCard:
 		_, ok := a.store.card(ws, base)
 		return ok
+	case kindEpic:
+		c, _ := a.store.card(ws, base)
+		return c.Epic != nil
 	case kindTimeline, kindText, kindSteps:
 		_, ok := a.store.card(ws, base)
 		return ok
@@ -94,10 +98,10 @@ func (a *app) pageExists(ws, id string) bool {
 		}
 		_, step, _ := strings.Cut(base, ":")
 		s, ok := stepOf(b, step)
-		if !ok || s.Gate == nil {
+		want := q.Get("card")
+		if !ok || s.Gate == nil && want == "" {
 			return false
 		}
-		want := q.Get("card")
 		return want == "" || slices.ContainsFunc(a.gateCards(ws, b, step), func(c Card) bool { return c.ID == want })
 	case "":
 		return false
@@ -123,6 +127,8 @@ func (a *app) defaultBack(ws, id string) string {
 		return pageNeeds
 	case kindGate:
 		return pageNeeds
+	case kindEpic:
+		return pageEpics
 	case kindDoc:
 		card, _, _, _ := agentsapi.CutAskDocPage(id)
 		return cardPage(card)
@@ -203,6 +209,11 @@ func (a *app) pageName(ws, id string) string {
 		if c, ok := a.store.card(ws, base); ok {
 			return shortTitle(cardTitle(c))
 		}
+	case pageEpics:
+		return nameEpics
+	case kindEpic:
+		c, _ := a.store.card(ws, base)
+		return shortTitle(c.Title)
 	case kindDoc:
 		return docCrumb
 	case kindTimeline:

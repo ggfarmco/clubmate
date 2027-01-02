@@ -76,6 +76,10 @@ type Executor interface {
 	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
 	Branches(ctx context.Context, ws, repo string) (BranchList, error)
 	OpenBase(ctx context.Context, ws, repo, base string) (Place, error)
+	// MakeBase makes the shared branch of an epic and opens it in a folder of its own. A branch that is there is taken, so a second call makes no other.
+	MakeBase(ctx context.Context, b EpicBase) error
+	// Merged tells whether the branch of the card has all of the other branch. An error is no answer.
+	Merged(ctx context.Context, ws, card, branch string) (bool, error)
 	Diff(ctx context.Context, card, base string) (DiffStat, error)
 	ReadDiff(ctx context.Context, card, base string) (DiffStat, error)
 	FileDiff(ctx context.Context, card string, d DiffStat, f dossier.FileRow) (DiffStat, error)
@@ -98,7 +102,6 @@ type Executor interface {
 	CommitFiles(ctx context.Context, at PRPlace, span dossier.Span) (dossier.FileList, error)
 	DropBranch(ctx context.Context, at PRPlace, p PullRequest) (*LeftWork, error)
 	Stop(ctx context.Context, run string) error
-	Measure(ctx context.Context, card, commit string) (Measure, error)
 	RemoveWorktree(ctx context.Context, card string) error
 	CloseDone(ctx context.Context, run string) (bool, error)
 	CardSession(card string) (CardSession, bool)
@@ -125,7 +128,7 @@ type Executor interface {
 	WithdrawQuestion(ctx context.Context, ws string, ref agentsapi.QuestionRef) (agentsapi.Question, error)
 	Rests(run string) bool
 	Prompt(ctx context.Context, ws, session, text string) error
-	SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error
+	SetNeeds(ctx context.Context, ws string, needs []Need) error
 	SetStops(ctx context.Context, ws string, stops []agentsapi.CardStop) error
 	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
 }
@@ -180,7 +183,6 @@ type StepStart struct {
 	Remote    string
 	Repo      string
 	Worktree  string
-	Under     Under
 	Knowledge []Page
 	Run       string
 	Runtime   string
@@ -195,8 +197,6 @@ type TalkNow struct {
 	Started bool
 	Ended   bool
 }
-
-type Under struct{ Card, Branch, Base, Remote string }
 
 // Delivery is one message to a run. Key is the same for each try, so an agent that got it does not get it again.
 type Delivery struct {

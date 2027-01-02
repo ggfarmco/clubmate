@@ -155,12 +155,12 @@ func (a *app) wholeCard(ws, ref string) (Card, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "#")
 	c, ok := a.store.card(ws, ref)
 	if ok && c.Part != nil {
-		c, ok = a.parentOf(ws, c)
+		c, ok = a.store.parentOf(ws, c)
 	}
 	if ok {
 		return c, nil
 	}
-	return a.findCard(ws, ref)
+	return a.store.findCard(ws, ref)
 }
 
 func (a *app) pinPlace(ws string, place factoryapi.PinPlace) (factoryapi.PinPlace, error) {

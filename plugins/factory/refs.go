@@ -102,7 +102,7 @@ func (a *app) spaceNames(ctx context.Context, ws string) map[string]string {
 }
 
 func (a *app) buildRefs(ws string, names map[string]string) factoryapi.Refs {
-	cards := a.store.cards(ws, "")
+	cards := a.store.cardsAll(ws, "")
 	out := factoryapi.Refs{Cards: make([]factoryapi.CardRef, 0, len(cards)), Wiki: map[string][]factoryapi.CardRef{}, Tasks: map[string][]factoryapi.CardRef{}}
 	for _, c := range cards {
 		ref := a.cardRef(ws, c)

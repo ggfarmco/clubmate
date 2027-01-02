@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -137,21 +135,13 @@ func (q testLookup) passedBefore(ctx context.Context, own gitrepo.Worktree, targ
 			continue
 		}
 		seen[commit] = true
-		landed, err := isAncestor(ctx, own.Path, commit, target)
+		landed, err := gitrepo.IsAncestor(ctx, own.Path, commit, target)
 		if err != nil {
-			return false, err
+			return false, gitError(nil, err)
 		}
 		if !landed {
 			return true, nil
 		}
 	}
 	return false, nil
-}
-
-func isAncestor(ctx context.Context, dir, commit, of string) (bool, error) {
-	out, err := gitrepo.Run(ctx, dir, "merge-base", "--is-ancestor", commit, of)
-	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == 1 {
-		return false, nil
-	}
-	return err == nil, gitError(out, err)
 }

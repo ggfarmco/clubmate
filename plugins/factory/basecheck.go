@@ -96,6 +96,9 @@ func (a *app) checkCardBase(ctx context.Context, ws, card, to string, base *stri
 	if want == c.Base && to == "" {
 		return nil
 	}
+	if c.Epic != nil {
+		return errCheckBase
+	}
 	b, ok := a.store.board(ws, cmp.Or(to, c.Board))
 	if !ok {
 		return errBoardNotFound

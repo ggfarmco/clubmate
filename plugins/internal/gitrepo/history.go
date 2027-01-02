@@ -2,10 +2,13 @@ package gitrepo
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 type Commit struct {
@@ -101,4 +104,18 @@ func BlameLines(ctx context.Context, repo, rev, path string, ranges [][2]int) ([
 		args = append(args, "-L", strconv.Itoa(r[0])+",+"+strconv.Itoa(r[1]))
 	}
 	return Run(ctx, repo, append(args, rev, "--", path)...)
+}
+
+// IsAncestor tells whether the history of a commit has another one. Git says no with the code 1; each other failure is an error and no answer.
+func IsAncestor(ctx context.Context, repo, commit, of string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := command(ctx, repo, "merge-base", "--is-ancestor", commit, of)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	_, err := cmd.Output()
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == 1 {
+		return false, nil
+	}
+	return err == nil, err
 }

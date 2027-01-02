@@ -398,9 +398,9 @@ func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSett
 		return ""
 	}
 	var cards []Card
-	for _, c := range a.store.cards(ws, b.ID) {
+	for _, c := range a.store.cardsAll(ws, b.ID) {
 		r, ok := a.waitingRequest(ws, c)
-		if ok && c.Step == m.Step.ID && r.Kind == requestGate && isHuman(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
+		if ok && c.Step == m.Step.ID && r.Kind == requestGate && r.Cut == nil && isHuman(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
 			cards = append(cards, c)
 		}
 	}

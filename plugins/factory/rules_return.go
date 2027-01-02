@@ -60,7 +60,7 @@ func (a *app) returnWorker(ws string, b Board, c Card, s Step) string {
 		return ""
 	}
 	past, _ := a.store.pastOpen(ws, c.ID, s.ID, "")
-	same, _ := a.sameAgent(ws, b, c, s)
+	same, _ := a.store.sameAgent(ws, b, c, s)
 	if first := can[0].address(); len(can) > 1 && first != past.Agent && first != same {
 		return ""
 	}
@@ -261,6 +261,8 @@ func (a *app) routeWords(b Board, c Card, step string) string {
 
 func userDecides(b Board, c Card, s Step) string {
 	switch {
+	case isFinal(s) && c.landsShared():
+		return decidesNo
 	case isFinal(s) && endsOf(b, c) == endsPR:
 		return decidesYes
 	case s.Gate == nil || !isHuman(s.Gate.Decider):

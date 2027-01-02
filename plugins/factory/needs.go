@@ -66,8 +66,8 @@ func (a *app) sendChanged(ctx context.Context, key sentKey, value any, send func
 }
 
 func (a *app) sendNeeds(ctx context.Context, ws string) {
-	needs, noChat := a.needsWhere(ws, func(Card) bool { return true }), a.cardsInParts(ws)
-	a.sendChanged(ctx, sentKey{what: sentNeeds, workspace: ws}, []any{needs, noChat}, func(ctx context.Context) error { return a.exec.SetNeeds(ctx, ws, needs, noChat) })
+	needs := a.needsWhere(ws, func(Card) bool { return true })
+	a.sendChanged(ctx, sentKey{what: sentNeeds, workspace: ws}, needs, func(ctx context.Context) error { return a.exec.SetNeeds(ctx, ws, needs) })
 	pl := a.pl
 	pl.mu.Lock()
 	dot, dotOK := pl.dots[ws]
@@ -93,7 +93,7 @@ func (a *app) sendStops(ctx context.Context, ws string) {
 	}
 	boards := a.store.boards(ws)
 	var logs []cardLog
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		if slices.ContainsFunc(boards, func(b Board) bool { return onBoard(b, c) }) {
 			logs = append(logs, cardLog{Card: c, Log: a.store.log(ws, c.ID)})
 		}
@@ -114,18 +114,9 @@ func shownNeeds(needs []Need) []Need {
 func (a *app) needsWhere(ws string, keep func(Card) bool) []Need {
 	needs := []Need{}
 	for _, b := range a.store.boards(ws) {
-		for _, c := range a.store.cards(ws, b.ID) {
+		for _, c := range a.store.cardsAll(ws, b.ID) {
 			if n, ok := a.needFor(ws, b, c); ok && keep(c) {
 				needs = append(needs, n)
-			}
-			if c.State != stateParts {
-				continue
-			}
-			derived := partBoard(b, c)
-			for _, p := range a.store.partsOf(ws, c.ID) {
-				if n, ok := a.needFor(ws, derived, p); ok && keep(p) && p.State != stateCapReached {
-					needs = append(needs, n)
-				}
 			}
 		}
 	}
@@ -145,17 +136,6 @@ func (a *app) needFor(ws string, b Board, c Card) (Need, bool) {
 	n, ok := a.at(ws, c).needOf(ws, b, c)
 	n.To = id
 	return n, ok
-}
-
-func (a *app) cardsInParts(ws string) []string {
-	var out []string
-	for _, c := range a.store.cards(ws, "") {
-		if c.State == stateParts {
-			out = append(out, c.ID)
-		}
-	}
-	slices.Sort(out)
-	return out
 }
 
 func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
@@ -190,8 +170,8 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			run, since, kind, waits, doc, request = q.Run, q.Created, agentsapi.DecideQuestion, q.ID, q.Doc, q.toOpen()
 		}
 	case c.State == stateWaitsForApproval:
-		what = "the " + stepTitle + " gate waits for your verdict"
-		if r, ok := a.waitingGate(ws, c); ok {
+		r, ok := a.store.waitingGate(ws, c)
+		if what = gateAsks(stepTitle, r); ok {
 			since, kind, waits, wait = r.Created, agentsapi.DecideGate, r.ID, a.waitWords(ws, b, c, r).onPage()
 			if answered, reply = a.answeredAt(ws, r); reply != "" {
 				what = reply + keySeparator + what
@@ -245,7 +225,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Answered: answered,
 		Reply:    titleCase(reply),
 
-		Page:     cardPage(c.ID),
+		Page:     a.cardTarget(ws, c.ID),
 		Question: a.needQuestion(ws, b, c, reqs, kind, what),
 	}
 	switch {
@@ -268,7 +248,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, what string) string {
 	switch kind {
 	case agentsapi.DecideGate:
-		if r, ok := a.waitingGate(ws, c); ok {
+		if r, ok := a.store.waitingGate(ws, c); ok {
 			return a.gateQuestion(ws, b, c, r)
 		}
 	case agentsapi.DecideGivenBack:
@@ -285,15 +265,31 @@ func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, wha
 	return cmp.Or(texts.Headline(strings.TrimPrefix(what, onTheMac), "", 0), cardTitle(c))
 }
 
+// gateAsks is what a gate of this step waits for. A list of cards can wait on a step that has no gate.
+func gateAsks(step string, r Request) string {
+	switch {
+	case r.Cut == nil:
+		return "the " + step + " gate waits for your verdict"
+	case r.Cut.End && len(r.Cut.Cards) == 0:
+		return "the cards of the epic are closed: close it or add a card"
+	case r.Cut.End:
+		return "the " + step + " step checked the epic and asks how it ends"
+	}
+	return "the " + step + " step asks to make an epic with " + countNoun(len(r.Cut.Cards), "card")
+}
+
 // subject is what the gate of r asks about. The page of the card, its tile and the list Needs you all take the words from it.
 func (a *app) subject(ws string, b Board, c Card, r Request, docs []subjectDoc) gateSubject {
 	s, _ := stepOf(b, r.Step)
-	f := subjectFacts{Step: cmp.Or(s.Title, s.ID), Docs: docs, Code: isFinal(s)}
+	f := subjectFacts{Step: cmp.Or(s.Title, s.ID), Docs: docs, Code: r.Cut == nil && isFinal(s)}
 	if f.Code {
 		f.End = cmp.Or(a.endHeading(ws, b, c), "Merge into "+landsIn(c, b)+"?")
 	}
 	out := subjectOf(f)
-	if r.GivenBack {
+	switch {
+	case r.Cut != nil:
+		out.Question = cutQuestion(c, *r.Cut)
+	case r.GivenBack:
 		out.Question = a.givenBackQuestion(b, r)
 	}
 	return out

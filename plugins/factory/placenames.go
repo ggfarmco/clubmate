@@ -208,6 +208,7 @@ func (p place) act(do string) sdui.Action {
 
 // routeOf gives the place of an old address of a page, as links in old messages, pushes and the slots that stay have it.
 func (a *app) routeOf(ws, page string) (place, bool) {
+	page = a.store.epicPageOf(ws, page)
 	kind, ref := pageOf(page)
 	base, q := pageQuery(ref)
 	form := q.Get(queryForm)
@@ -218,6 +219,10 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 		if page == pageStuck {
 			at.Params = sdui.Params{atParam: columnBlocked}
 		}
+	case pageEpics:
+		at = place{Route: screenEpics}
+	case kindEpic:
+		at = epicPlace(base, form)
 	case pageIdea:
 		at = a.ideaPlace(a.offeredBoards(ws))
 	case kindBoard:
@@ -281,6 +286,12 @@ func (a *app) gatePlace(ws, gate, card string) place {
 	}
 	if card == "" {
 		return place{screenBoard, sdui.Params{paramBoard: board}}
+	}
+	if c, _ := a.store.card(ws, card); c.Epic != nil {
+		if _, asks := a.acceptOf(ws, c); asks {
+			return place{screenGate, sdui.Params{paramCard: card}}
+		}
+		return epicPlace(card, "")
 	}
 	return place{screenCard, sdui.Params{paramCard: card}}
 }

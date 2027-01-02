@@ -37,6 +37,7 @@ var (
 	errUserOnlyRevert  = errors.New("only the user can revert a card")
 	errNotLanded       = errors.New("only a done card that landed can be reverted")
 	errAlreadyReverted = errors.New("this card was reverted already")
+	errRevertShared    = errors.New("Accept and land of this epic has the commit already: add a card that fixes it, or revert Accept and land when it is done")
 )
 
 type revertArgs struct {
@@ -63,10 +64,7 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	if !ok {
 		return nil, errCardNotFound
 	}
-	if parent, part := a.parentOf(ws, c); part {
-		return nil, partFollows(parent)
-	}
-	if err := checkRevertable(c); err != nil {
+	if err := checkRevertable(c, a.store.acceptStarted(ws, c)); err != nil {
 		return nil, err
 	}
 	b, ok := a.store.board(ws, c.Board)
@@ -88,7 +86,7 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		}
 	}
 	if _, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
-		if err := checkRevertable(*cur); err != nil {
+		if err := checkRevertable(*cur, a.store.acceptStarted(ws, *cur)); err != nil {
 			return err
 		}
 		cur.Landing.Reverted, cur.Landing.RevertBy = true, by
@@ -108,11 +106,11 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		return sections(text, a.landerMemory(ctx, ws, ag), fmt.Sprintf(threadPointer, c.ID))
 	}})
 	if err != nil {
-		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
+		a.store.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
 		return nil, err
 	}
 	if err = a.askRevert(ctx, ws, c, run, into); err != nil {
-		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
+		a.store.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
 		return nil, fmt.Errorf("the revert run %s started; asking it to land failed: %w", run, err)
 	}
 	cur, _ := a.store.card(ws, c.ID)
@@ -126,24 +124,27 @@ func (a *app) askRevert(ctx context.Context, ws string, c Card, run, into string
 	if undoable(c) {
 		return a.askUndo(ctx, ws, c.ID, run)
 	}
-	if err := a.keepRevertRun(ctx, ws, c.ID, run); err != nil {
+	if err := a.store.keepRevertRun(ctx, ws, c.ID, run); err != nil {
 		return err
 	}
 	return a.exec.Land(ctx, run, into, "")
 }
 
-func checkRevertable(c Card) error {
+// checkRevertable says why the commit of the card can not be reverted. AcceptStarted says that Accept and land of its epic has the commit already.
+func checkRevertable(c Card, acceptStarted bool) error {
 	switch {
 	case c.State != stateDone || c.Landing == nil || c.Landing.Commit == "" && !undoable(c):
 		return errNotLanded
 	case c.Landing.Reverted:
 		return errAlreadyReverted
+	case acceptStarted && c.landsShared():
+		return errRevertShared
 	}
 	return nil
 }
 
-func (a *app) unmarkReverted(ctx context.Context, ws, card string) {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+func (s *store) unmarkReverted(ctx context.Context, ws, card string) {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		if c.Landing == nil {
 			return errNoChange
 		}
@@ -155,19 +156,23 @@ func (a *app) unmarkReverted(ctx context.Context, ws, card string) {
 	}
 }
 
+func landsNext(c Card) bool {
+	return c.Landing != nil && c.Landing.Go && !c.Landing.Asked && c.State == stateQueued
+}
+
 func (a *app) landPass(ctx context.Context, ws string) error {
-	var errs []error
+	errs := []error{a.store.endLets(ctx, ws)}
 	reads, cancel := context.WithTimeout(ctx, a.riskLimit())
 	defer cancel()
-	for _, c := range a.store.cardsAll(ws) {
-		if !landsNext(c) || !a.partMayLand(ws, c) {
+	for _, c := range a.store.cardsAll(ws, "") {
+		if !landsNext(c) {
 			continue
 		}
 		if c.Landing.asksPR() {
 			a.askLater(ws, c)
 			continue
 		}
-		if b, ok := a.store.board(ws, c.Board); ok && c.Part == nil && startBase(c, b) != "" {
+		if b, ok := a.store.board(ws, c.Board); ok && startBase(c, b) != "" {
 			a.landInBase(ws, c)
 			continue
 		}
@@ -223,7 +228,7 @@ func (a *app) blockLanding(ws, card string, cause error) {
 		if !ok || !landsNext(*c) {
 			return errNoChange
 		}
-		by = a.landBy(ws, *c, b)
+		by = a.store.landBy(ws, *c, b)
 		c.State, c.Why = stateBlocked, whyNotLanded+cause.Error()
 		c.stick(stuckKind(cause), landsIn(*c, b), c.Why)
 		return nil
@@ -290,8 +295,8 @@ func (c Card) lander() string {
 }
 
 func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into string) (string, error) {
-	facts := a.waitFacts(ws, c, b, "")
-	if run, ok := a.codeRun(ws, c, b); ok {
+	facts := a.store.landFacts(ws, c, b)
+	if run, ok := a.store.codeRun(ws, c, b); ok {
 		err := a.unparkLanding(ctx, ws, c.ID, run)
 		if err == nil {
 			err = a.exec.Land(ctx, run, into, sections(facts, a.handover(ctx, ws, b, c, run), landWaitRule(b, c)))
@@ -322,9 +327,9 @@ func landers(c Card, entries []Entry) map[string]bool {
 	return out
 }
 
-func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {
-	for _, p := range slices.Backward(a.store.stepRuns(ws, c.ID)) {
-		if landerStep(b, c, p.Step) && p.mayGoOn() {
+func (s *store) codeRun(ws string, c Card, b Board) (string, bool) {
+	for _, p := range slices.Backward(s.stepRuns(ws, c.ID)) {
+		if codeStep(b, p.Step) && p.mayGoOn() {
 			return p.Run, true
 		}
 	}
@@ -359,7 +364,6 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 			Base:      startBase(c, b),
 			Remote:    s.Remote,
 			Repo:      b.Repo,
-			Under:     a.under(ws, c),
 			Run:       run,
 			Runtime:   cmp.Or(ag.Runtime, legacyRuntime),
 		}
@@ -367,7 +371,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 			return "", fmt.Errorf("start the run: %w", err)
 		}
 		if s.Remember {
-			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address(), Runtime: start.Runtime, Model: ag.Model, Turn: everyTurnTalks}); err != nil {
+			if err := a.store.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address(), Runtime: start.Runtime, Model: ag.Model, Turn: everyTurnTalks}); err != nil {
 				return "", err
 			}
 		}
@@ -376,9 +380,9 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 	return "", errNoDeveloper
 }
 
-func (a *app) rememberRun(ctx context.Context, ws, card string, p pastRun) error {
-	defer a.store.lock(ws)()
-	return a.store.setPastLocked(ctx, ws, card, p)
+func (s *store) rememberRun(ctx context.Context, ws, card string, p pastRun) error {
+	defer s.lock(ws)()
+	return s.setPastLocked(ctx, ws, card, p)
 }
 
 func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(Request) Request) *Request {
@@ -407,7 +411,7 @@ func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(R
 func enterFinalByHand(c *Card, b Board) {
 	if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && s.Gate.Final && c.State != stateDone {
 		ends := endsOf(b, *c)
-		c.Landing = &Landing{Go: true, Gateless: s.Gate.Decider == "" && ends != endsPR, ByUser: true, Ends: ends}
+		c.Landing = &Landing{Go: true, Gateless: gateDecider(b, *c, s) == "", ByUser: true, Ends: ends}
 	}
 }
 
@@ -438,7 +442,7 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	if earlierVisit(a.store.log(ws, ev.Card), now) {
 		return errNoChange
 	}
-	if err := a.giveConditions(ctx, ws, ev.Card); err != nil {
+	if err := a.store.giveConditions(ctx, ws, ev.Card); err != nil {
 		return err
 	}
 	var entries []Entry
@@ -446,13 +450,13 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	late := false
 	c, _, err := a.store.mutateGate(ctx, ws, ev.Card, func(c *Card, put func(Request) Request) error {
 		entries = nil
-		if late = c.State == stateWontDo && c.Part == nil; late {
+		if late = c.State == stateWontDo; late {
 			if c.Landing != nil && c.Landing.Commit == ev.Commit {
 				return errNoChange
 			}
 			c.Landing, c.Settled = &Landing{Commit: ev.Commit, At: now}, false
 			b, _ := a.store.board(ws, c.Board)
-			entries = []Entry{{Kind: entryMark, By: a.landBy(ws, *c, b), Step: c.Step, Text: markLanded + short(ev.Commit) + markLandedLate, Run: ev.Run}}
+			entries = []Entry{{Kind: entryMark, By: a.store.landBy(ws, *c, b), Step: c.Step, Text: markLanded + short(ev.Commit) + markLandedLate, Run: ev.Run}}
 			return nil
 		}
 		if c.State == stateDone {
@@ -473,9 +477,9 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 		if !ok {
 			return ErrNotAllowed
 		}
-		by := a.landBy(ws, *c, b)
-		a.keepVerdict(ws, c, put)
-		a.dropGates(ws, *c, put, now, "landed")
+		by := a.store.landBy(ws, *c, b)
+		a.store.keepVerdict(ws, c, put)
+		a.store.dropGates(ws, *c, put, now, "landed")
 		from = c.Step
 		landing := Landing{Commit: ev.Commit, At: now}
 		if c.Landing != nil {
@@ -483,9 +487,6 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 		}
 		c.Landing = &landing
 		c.Why, c.Ended = "", nil
-		if c.Part != nil {
-			c.Part.Left = nil
-		}
 		enter(c, b, next)
 		entries = []Entry{
 			{Kind: entryMark, By: by, Step: from, Text: markLanded + short(ev.Commit), Run: ev.Run},
@@ -502,16 +503,16 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	if late {
 		return nil
 	}
-	a.cardDone(ctx, ws, c, entries[0].By, ev.Commit, false)
+	a.cardDone(ctx, ws, c, ev.Commit, false)
 	return nil
 }
 
-func (a *app) keepVerdict(ws string, c *Card, put func(Request) Request) {
-	open, ok := a.waitingGate(ws, *c)
+func (s *store) keepVerdict(ws string, c *Card, put func(Request) Request) {
+	open, ok := s.waitingGate(ws, *c)
 	if !ok || open.NoFallback != noFallbackTakenBack {
 		return
 	}
-	old, ok := a.lastByFallback(ws, c.ID, func(r Request) bool { return r.Step == c.Step && r.GivenBack })
+	old, ok := s.lastByFallback(ws, c.ID, func(r Request) bool { return r.Step == c.Step && r.GivenBack })
 	if !ok {
 		return
 	}
@@ -582,15 +583,15 @@ func (c Card) lands() bool {
 	return c.Landing != nil && c.Landing.Asked && (c.State == stateWorking || c.State == stateWaitsForLimit)
 }
 
-func (a *app) endLimitLocked(ctx context.Context, ws string, c *Card) {
+func (s *store) endLimitLocked(ctx context.Context, ws string, c *Card) {
 	if c.State == stateWaitsForLimit {
-		a.store.standEndLocked(ctx, ws, c.ID, a.now())
+		s.standEndLocked(ctx, ws, c.ID, s.now())
 		c.LimitBack = nil
 	}
 }
 
-func (a *app) landWaits(ctx context.Context, ev ExecEvent) error {
-	_, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
+func (s *store) landWaits(ctx context.Context, ev ExecEvent) error {
+	_, err := s.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
 		if c.Landing == nil || !c.Landing.Asked || c.Landing.Waits == ev.Text {
 			return errNoChange
 		}
@@ -615,9 +616,9 @@ func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
 			return errNoChange
 		}
 		b, _ := a.store.board(ev.Workspace, c.Board)
-		by = a.landBy(ev.Workspace, *c, b)
-		a.endLimitLocked(ctx, ev.Workspace, c)
-		c.Landing.Asked, c.Landing.Over = false, false
+		by = a.store.landBy(ev.Workspace, *c, b)
+		a.store.endLimitLocked(ctx, ev.Workspace, c)
+		c.Landing.Asked, c.Landing.Over, c.Landing.Let = false, false, time.Time{}
 		c.State = stateQueued
 		fail, said := c.Landing.Fail, c.Landing.Waits
 		if c.Landing.asksPR() && fail != nil && passing(fail.Kind) {
@@ -661,9 +662,9 @@ func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {
 			return errNoChange
 		}
 		b, _ := a.store.board(ev.Workspace, c.Board)
-		by = a.landBy(ev.Workspace, *c, b)
-		a.endLimitLocked(ctx, ev.Workspace, c)
-		c.Landing.Asked, c.Landing.Over = false, false
+		by = a.store.landBy(ev.Workspace, *c, b)
+		a.store.endLimitLocked(ctx, ev.Workspace, c)
+		c.Landing.Asked, c.Landing.Over, c.Landing.Let = false, false, time.Time{}
 		c.State, c.Why = stateBlocked, whyLandFailed+ev.Text
 		switch {
 		case c.Landing.asksPR() && c.Landing.Fail != nil && passing(c.Landing.Fail.Kind):
@@ -680,20 +681,17 @@ func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {
 	return err
 }
 
-func (a *app) landBy(ws string, c Card, b Board) Address {
-	for _, p := range slices.Backward(a.store.stepRuns(ws, c.ID)) {
-		if landerStep(b, c, p.Step) && p.Agent != "" {
+func (s *store) landBy(ws string, c Card, b Board) Address {
+	for _, p := range slices.Backward(s.stepRuns(ws, c.ID)) {
+		if codeStep(b, p.Step) && p.Agent != "" {
 			return p.Agent
 		}
 	}
 	return userLocal
 }
 
-func landerStep(b Board, c Card, step string) bool {
+func codeStep(b Board, step string) bool {
 	s, ok := stepOf(b, step)
-	if code, found := developerStep(b); c.Part != nil && found {
-		return step == code.ID
-	}
 	return ok && s.Code
 }
 

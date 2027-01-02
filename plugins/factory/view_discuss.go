@@ -29,7 +29,7 @@ func (a *app) talkGate(ws string, c Card) (Request, bool) {
 	if c.State != stateWaitsForApproval {
 		return Request{}, false
 	}
-	r, ok := a.openGateOf(ws, c)
+	r, ok := a.store.openGateOf(ws, c)
 	return r, ok && talkOpenable(c, r)
 }
 

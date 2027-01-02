@@ -40,7 +40,7 @@ func (a *app) scanRisk(ctx context.Context, ws string) map[string]string {
 			continue
 		}
 		for _, c := range a.store.cards(ws, b.ID) {
-			if !closed(c.State) && onFinal(b, c) && endsOf(b, c) != endsPR && a.hasOpenRequest(ws, c.ID) {
+			if !closed(c.State) && onFinal(b, c) && !c.landsShared() && endsOf(b, c) != endsPR && a.hasOpenRequest(ws, c.ID) {
 				jobs = append(jobs, riskJob{board: b, card: c})
 			}
 		}
@@ -80,7 +80,7 @@ func (a *app) holdLanding(ctx, reads context.Context, ws string, b Board, c Card
 	if c.Landing != nil && !c.Landing.ByUser && (c.Landing.Ends == endsPR || endsOf(b, c) == endsPR) {
 		return true, a.keepForUser(ctx, ws, c.ID)
 	}
-	if len(b.Risk) == 0 || c.Landing == nil || c.Landing.ByUser {
+	if len(b.Risk) == 0 || c.Landing == nil || c.Landing.ByUser || c.landsShared() {
 		return false, nil
 	}
 	key := riskKey + c.ID
@@ -159,7 +159,7 @@ func (a *app) askUser(ws string, c *Card, old Request, now time.Time, put func(R
 	r := openGate(*c, Gate{Decider: userLocal}, old.From, now)
 	b, _ := a.store.board(ws, c.Board)
 	r.Past, r.Ends = old.decided(), new(endsOf(b, *c))
-	c.Marks.DecidedForYou = a.decidedElsewhere(ws, c.ID, old.ID)
+	c.Marks.DecidedForYou = a.store.decidedElsewhere(ws, c.ID, old.ID)
 	c.Landing, c.State, c.Ask, c.Why = nil, stateWaitsForApproval, "", ""
 	return put(r)
 }

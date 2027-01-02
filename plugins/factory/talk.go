@@ -147,7 +147,7 @@ func (a *app) whyWaits(ws string, w heldWake) string {
 	ag, _ := a.store.agent(ws, ref)
 	here, _ := a.store.card(ws, w.Card)
 	b, _ := a.store.board(ws, here.Board)
-	load, answers := a.answerLoads(ws, w)
+	load, answers := a.store.answerLoads(ws, w)
 	busy := a.busyWith(ws, b, ag, load[w.Agent])
 	busy.Cards = slices.DeleteFunc(busy.Cards, func(c busyCard) bool { return c.Card == w.Card })
 	for i, c := range busy.Cards {
@@ -248,9 +248,9 @@ func (a *app) askRuns(ws string, b Board, c Card) []agentsapi.DecisionRun {
 	var out []agentsapi.DecisionRun
 	runs := a.askable(ws, c)
 	slices.SortStableFunc(runs, func(x, y pastRun) int {
-		here := a.stillHere(ws, x.Agent)
+		here := a.store.stillHere(ws, x.Agent)
 		switch {
-		case here == a.stillHere(ws, y.Agent):
+		case here == a.store.stillHere(ws, y.Agent):
 			return 0
 		case here:
 			return -1

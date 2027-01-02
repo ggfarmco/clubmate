@@ -75,7 +75,11 @@ func (e cardEnd) mark() string {
 	return hex.EncodeToString(sum[:6])
 }
 
+// endsOf says how a card ends. One that lands in the shared branch of its epic never opens a pull request: Accept and land opens the one of the epic.
 func endsOf(b Board, c Card) string {
+	if c.landsShared() {
+		return ""
+	}
 	if prIsOpen(c.PR) || b.Ends == endsPR {
 		return endsPR
 	}

@@ -44,8 +44,7 @@ type roleCards struct {
 
 func (a *app) roleCards(ws string, b Board, r Role) roleCards {
 	out := roleCards{held: map[Address][]Card{}}
-	held := func(p Card) bool { _, ok := a.store.claim(ws, p.ID); return ok }
-	for _, c := range a.withParts(ws, a.store.cards(ws, b.ID), held) {
+	for _, c := range a.store.cardsAll(ws, b.ID) {
 		s, ok := stepOf(b, c.Step)
 		if !ok || s.Role != r.ID || c.State == stateDone || c.State == stateWontDo {
 			continue
@@ -87,42 +86,20 @@ func (w cardWord) rank() int {
 }
 
 func (a *app) cardsStanding(ws string, b Board) []Card {
-	all := a.withParts(ws, a.store.cards(ws, b.ID), nil)
-	cut, off := map[string]bool{}, map[string]bool{}
-	for _, c := range all {
-		if c.Part != nil {
-			cut[c.Part.Parent] = true
-			off[c.Part.Parent] = off[c.Part.Parent] || !hasStep(b, c.Step)
-		}
-	}
-	return slices.DeleteFunc(all, func(c Card) bool {
-		if c.Draft || closed(c.State) || !cut[c.ID] || off[c.ID] {
-			return c.Draft || closed(c.State)
-		}
-		_, asks := a.ownNeed(ws, b, c)
-		return !asks
-	})
+	return slices.DeleteFunc(a.store.cards(ws, b.ID), func(c Card) bool { return c.Draft || closed(c.State) })
 }
 
 func (a *app) ownNeed(ws string, b Board, c Card) (Need, bool) {
 	n, ok := a.needOf(ws, b, c)
-	return n, ok && !n.Held && (c.Part == nil || c.State != stateCapReached)
+	return n, ok && !n.Held
 }
 
 func (a *app) cardWord(ws string, b Board, c Card) cardWord {
-	if own, ok := a.store.board(ws, c.Board); ok && c.Part != nil {
-		b = own
-	}
 	if need, ok := a.ownNeed(ws, b, c); ok {
 		if !a.waitsForMe(ws, c) {
 			return cardWord{Card: c, Text: "waits for " + a.at(ws, c).whom(), Tone: "neutral", asks: true}
 		}
 		return cardWord{Card: c, Text: need.Question, Tone: cmp.Or(a.at(ws, c).alert(toneWarning), "neutral"), asks: true}
-	}
-	if part, ok := a.askingPart(ws, c); ok {
-		w := a.cardWord(ws, b, part)
-		w.Card, w.Text = c, w.line()
-		return w
 	}
 	words := a.stateWords(ws, b, c)
 	out := cardWord{Card: c, Text: cmp.Or(words.Short, words.Doing, words.line()), Tone: words.Tone}

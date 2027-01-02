@@ -55,6 +55,9 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 	d.Kind = agentsapi.DecideGate
 	words := a.waitWords(ws, b, c, r)
 	d.Timed = words.Timed
+	if r.Cut != nil {
+		return a.cutDecision(ws, b, c, r, d)
+	}
 	if !d.Timed && words.Line != a.lineNobody() {
 		d.Why = words.Line
 	}
@@ -82,6 +85,18 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 	if d.Paused {
 		d.Why = ""
 	}
+	return d
+}
+
+// cutDecision asks about the list of cards. It names no next step: an approval makes an epic and moves no card.
+func (a *app) cutDecision(ws string, b Board, c Card, r Request, d agentsapi.Decision) agentsapi.Decision {
+	d.End = a.cutFacts(b, c, r).decision()
+	if !r.Cut.End {
+		places := a.returnsOf(ws, b, c, r.Step, true)
+		d.BackSteps, d.Earlier = places.Main, places.Earlier
+	}
+	d.Waits = a.decisionWaits(ws, b, c)
+	d.Talk, d.Ask, d.AskRuns, d.Discuss = a.decisionTalk(ws, b, c, r), a.askOf(ws, b, c, r), a.askRuns(ws, b, c), a.decisionDiscuss(c, r)
 	return d
 }
 
@@ -123,10 +138,13 @@ func (a *app) capDecision(ctx context.Context, ws string, b Board, c Card) agent
 		}
 	}
 	for _, act := range []string{actMoreRounds, actByHand, actToAnalyst, actWontDo} {
-		if _, ok := backToAnalyst(b); act == actToAnalyst && !ok {
+		if _, ok := backToAnalyst(b); act == actToAnalyst && !ok || act == actWontDo && c.endsEpic() {
 			continue
 		}
 		d.Choices = append(d.Choices, act)
+	}
+	if c.endsEpic() {
+		d.Note = strings.TrimSpace(d.Note + "\n\nTo stop the epic, open it in Factory.")
 	}
 	return d
 }
@@ -158,7 +176,7 @@ func (a *app) decidedGate(ws string, r Request) agentsapi.Decision {
 	if r.Verdict.Kind == verdictDropped {
 		return d
 	}
-	d.Verdict = verdictWords[r.Verdict.Kind]
+	d.Verdict = r.answerWord()
 	if r.Verdict.By != userLocal {
 		d.DecidedBy = a.whoName(ws, r.Verdict.By)
 	}

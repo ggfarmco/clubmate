@@ -65,7 +65,7 @@ func (a *app) sheetOf(ws, id, ref string, mac bool) (cardSheet, bool) {
 	a.dropTalkForm(ws, id, c)
 	a.dropReview(ws, id, c)
 	s := cardSheet{app: a, ws: ws, id: id, b: b, c: c, q: q, f: a.shownForm(ws, id, c, q, mac), mac: mac}
-	s.parent, s.isPart = a.parentOf(ws, c)
+	s.parent, s.isPart = a.store.parentOf(ws, c)
 	s.op = a.opinionsOf(ws, id, b, c, mac)
 	in := a.lineOf(ws, b, c)
 	in.Narrow = !mac
@@ -182,7 +182,7 @@ type cardState struct {
 func (s cardSheet) state() cardState {
 	ws, id, b, c, free := s.ws, s.id, s.b, s.c, s.mac && s.f.Kind == ""
 	stuck, isStuck := stuckOf(c)
-	closing, suggested := s.closeAsk(ws, c)
+	closing, suggested := s.store.closeAsk(ws, c)
 	doc, _, inDoc := s.docOnCard(ws, c)
 	acts := s.op.lineActs(id, c, free)
 	var out cardState
@@ -191,8 +191,6 @@ func (s cardSheet) state() cardState {
 		out.after = append(out.after, n)
 	}
 	switch {
-	case s.isPart && stuckPart(s.parent, c):
-		out.top = []sdui.Node{s.stuckNode(ws, id, s.parent, c, free)}
 	case suggested:
 		out.top = []sdui.Node{askCard(id, s.asks, s.mac, s.closeNode(id, c, closing, free))}
 	case c.State == stateWontDo && !s.isPart:
@@ -274,12 +272,12 @@ func (s cardSheet) returnedGate() (sdui.Node, bool) {
 // stuckReturn is the gate that came back to the user while the card is stuck. The page shows first why it is stuck.
 func (a *app) stuckReturn(ws string, b Board, c Card) (Request, bool) {
 	r, ok := a.givenBackGate(ws, c)
-	return r, ok && !a.watches() && a.stuckCard(ws, b, c) && a.mayAnswerHere(ws, b, r) == nil
+	return r, ok && !a.watches() && stopped(c.State) && a.mayAnswerHere(ws, b, r) == nil
 }
 
 // chooseGate opens the gate that the page of the card does not ask about by itself.
 func (a *app) chooseGate(ws string, c Card) {
-	r, ok := a.waitingGate(ws, c)
+	r, ok := a.store.waitingGate(ws, c)
 	if !ok {
 		r, ok = a.givenBackGate(ws, c)
 	}
@@ -316,7 +314,10 @@ func (s cardSheet) brief(all bool) []sdui.Node {
 	return out
 }
 
-func (s cardSheet) entries() []Entry { return s.tl.list(s.ws, s.c.ID, 0, s.tl.count(s.ws, s.c.ID)) }
+// entries is the timeline as this person may read it.
+func (s cardSheet) entries() []Entry {
+	return s.readable(s.tl.list(s.ws, s.c.ID, 0, s.tl.count(s.ws, s.c.ID))...)
+}
 
 func (s cardSheet) stages() (sdui.Node, bool) {
 	items := stagesOf(s.b, s.c, s.timesOf(s.ws, s.b, s.c).Visits, s.entries())
@@ -358,7 +359,7 @@ func (s cardSheet) atNow(said bool) []sdui.Node {
 
 // halted says that the card waits for something that no agent moves on.
 func (s cardSheet) halted() bool {
-	waits := []string{stateWaitsForCard, statePullRequest, statePRClosed, stateWaitsForLimit, stateParts, stateCouncil}
+	waits := []string{stateWaitsForCard, statePullRequest, statePRClosed, stateWaitsForLimit, stateCouncil}
 	return s.line.Tone != "" || s.line.People || slices.Contains(waits, s.c.State)
 }
 
@@ -392,7 +393,8 @@ func (s cardSheet) people() []sdui.Node {
 	if n, ok := s.awaitedNode(s.ws, s.id, s.c, s.q.Get(queryAll) == allWaiters, s.mac); ok {
 		out = append(out, n)
 	}
-	if n, ok := s.landsLine(s.b, s.c); ok && s.c.State != stateDone {
+	out = append(out, s.addedLine()...)
+	if n, ok := s.landsLine(s.ws, s.b, s.c); ok && s.c.State != stateDone {
 		out = append(out, n)
 	}
 	return out
@@ -518,13 +520,13 @@ func (a *app) shownAgent(ws string, b Board, c Card) shownAgent {
 		out.Name = roleTitle(b, s)
 	}
 	if c.Where == "" || c.Where == whereLocal {
-		out.Opens = a.readable(out.Run)
+		out.Opens = a.opensRun(out.Run)
 	}
 	return out
 }
 
-// readable says that this Mac has the session of a run and the reader may open it.
-func (a *app) readable(run string) bool {
+// opensRun says that this Mac has the session of a run and the reader may open it.
+func (a *app) opensRun(run string) bool {
 	if run == "" || !a.seesWork() {
 		return false
 	}
@@ -543,7 +545,7 @@ func endedRun(c Card, runs []pastRun) (pastRun, bool) {
 
 // menuRun is the session that Open session in the menu opens: the one that the Mac shows beside the card, else the one of the agent.
 func (a *app) menuRun(ws string, b Board, c Card) string {
-	if s, ok := a.exec.CardSession(c.ID); ok && a.readable(s.Run) {
+	if s, ok := a.exec.CardSession(c.ID); ok && a.opensRun(s.Run) {
 		return s.Run
 	}
 	if who := a.shownAgent(ws, b, c); who.Opens {

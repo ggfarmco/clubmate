@@ -37,6 +37,15 @@ func headingNote(title, note string) sdui.Node {
 	return spaced(sdui.StrongText(title), sdui.MutedText(note))
 }
 
+// touchPage is a page of the phone: the body scrolls, and a line stands over the foot when there is one.
+func touchPage(header, body sdui.Node, foot ...sdui.Node) sdui.Node {
+	nodes := []sdui.Node{header, sdui.Scroll(body)}
+	if len(foot) > 0 {
+		nodes = append(nodes, sdui.VStack(append([]sdui.Node{sdui.Divider()}, foot...)...))
+	}
+	return sdui.VStack(nodes...)
+}
+
 func spaced(nodes ...sdui.Node) sdui.Node {
 	return sdui.WithGap(sdui.HStack(nodes...), buttonGap)
 }

@@ -1,6 +1,6 @@
 # Factory epics
 
-Approved by the user on 1 Jan 2027. Not built: the build starts only when the user says so. `final.html` has the approved screens (drawn by Astra): five before and after pairs, the Mac, the iPhone and the iPad, the special cases and the full list of what appeared, went away and moved. Its boards, cards and names are made up.
+Approved by the user on 1 Jan 2027. Built with card #101. `docs/factory.md` § Epics says how it works, `architecture.md` why it is built so, the passports `design/screens/factory-epics.md` and `design/screens/factory-epic.md` what stands where. `final.html` has the approved screens (drawn by Astra): five before and after pairs, the Mac, the iPhone and the iPad, the special cases and the full list of what appeared, went away and moved. Its boards, cards and names are made up.
 
 ## Decisions
 

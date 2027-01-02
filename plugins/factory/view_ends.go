@@ -22,6 +22,7 @@ const (
 	headingEnds     = "How a card ends"
 	textDropSuggest = "This drops the suggestion."
 	textEndsChanged = "Merge settings changed: approving no longer merges the card."
+	textCutMoved    = "The branch changed while the list waits. Now: "
 	textEndsLands   = "Merge settings changed: approving merges the card now."
 )
 
@@ -223,6 +224,9 @@ type gateYes struct {
 }
 
 func (a *app) gateYes(ws string, b Board, s Step, c Card, r Request) gateYes {
+	if r.Cut != nil {
+		return a.cutFacts(b, c, r).yes()
+	}
 	if r.GivenBack {
 		return gateYes{Button: wordApprove, Icon: "checkmark", Then: "The card stays at " + titleOfStep(b, c.Step)}
 	}
@@ -270,7 +274,7 @@ func (a *app) endYes(ws string, b Board, c Card) gateYes {
 		out.Then = w.in("The pull request opens") + once + "."
 	}
 	text := "Approving pushes " + a.pushText(ws, b, c) + once + "."
-	if by := a.landBy(ws, c, b); !isHuman(by) {
+	if by := a.store.landBy(ws, c, b); !isHuman(by) {
 		text += " " + upperFirst(a.shortName(ws, by)) + " writes its title and text."
 	}
 	out.Lines = line(text)

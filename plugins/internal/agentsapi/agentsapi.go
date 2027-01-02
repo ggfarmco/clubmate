@@ -408,7 +408,6 @@ type NeedsSet struct {
 	Workspace string      `json:"workspace"`
 	Home      string      `json:"home"`
 	Entries   []NeedEntry `json:"entries"`
-	NoChat    []string    `json:"noChat,omitempty"`
 }
 
 const (

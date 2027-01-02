@@ -30,7 +30,7 @@ func (a *app) oldCard(ctx context.Context, ws string) (more bool, err error) {
 	if a.dossiers.Of(ws, allCards).Filled {
 		return false, nil
 	}
-	cards := slices.DeleteFunc(a.store.cardsAll(ws), func(c Card) bool { return a.dossiers.Of(ws, c.ID).Filled })
+	cards := slices.DeleteFunc(a.store.cardsAll(ws, ""), func(c Card) bool { return a.dossiers.Of(ws, c.ID).Filled })
 	slices.SortFunc(cards, func(x, y Card) int { return cmp.Or(y.Updated.Compare(x.Updated), cmp.Compare(x.ID, y.ID)) })
 	var errs []error
 	skipped := false

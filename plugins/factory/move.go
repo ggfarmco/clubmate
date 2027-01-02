@@ -21,9 +21,6 @@ const (
 func (a *app) moveLimited(ctx context.Context, ws string, rts *runtimeReader) error {
 	var errs []error
 	for _, cl := range a.store.claimList(ws) {
-		if a.claimHalted(ws, cl) {
-			continue
-		}
 		if !cl.Moving {
 			r, ok := a.moveTarget(ws, cl, rts)
 			if !ok {

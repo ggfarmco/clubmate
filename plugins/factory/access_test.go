@@ -48,7 +48,7 @@ func (f fakePeople) Read(_ context.Context, ws string) ([]contract.Member, error
 func (f fakePeople) add(id string, boards contract.Boards, rights ...string) contract.Member {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
-	f[id] = contract.Member{Person: contract.Person{ID: id, Name: id}, Rights: rights, Boards: boards}
+	f[id] = contract.Member{Person: contract.Person{ID: id, Name: id, Handle: id}, Rights: rights, Boards: boards}
 	return f[id]
 }
 
@@ -94,7 +94,7 @@ func TestAPersonDecidesOnlyTheirGatesAndWakesNoAgent(t *testing.T) {
 	last, _, err = e.a.advance(t.Context(), testWS, last.ID, "merge", devAgent, "")
 	require.NoError(t, err)
 	require.ErrorIs(t, e.calls(named, cmdid.FactoryGateAnswer, approve(last)), errNeedsMerge)
-	r, _ := e.a.openGateOf(testWS, last)
+	r, _ := e.a.store.openGateOf(testWS, last)
 	assert.Equal(t, userLocal, e.a.gateHuman(testWS, b, r), "the owner decides when the named person may not merge")
 
 	assert.Equal(t, userLocal, e.a.liveHuman(testWS, b.ID, personAddress("prs_left")), "the owner decides for a person with no access")
@@ -340,7 +340,7 @@ func TestTheLastAcceptanceOpensForWhoMayNotMerge(t *testing.T) {
 	}
 	opens(e.as(reader), reader.ID, true)
 
-	r, _ := e.a.openGateOf(testWS, c)
+	r, _ := e.a.store.openGateOf(testWS, c)
 	require.NoError(t, e.a.store.changeRequest(t.Context(), testWS, r, func(r *Request) bool { r.GivenBack = true; return true }))
 	_, err = e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.State, c.Step = stateWorking, "dev"; return nil })
 	require.NoError(t, err)

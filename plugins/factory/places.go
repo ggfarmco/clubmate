@@ -35,7 +35,7 @@ func placesCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args pla
 
 func (a *app) places(ws, board string) []factoryapi.Place {
 	out := []factoryapi.Place{}
-	lines := a.pullLines(ws)
+	lines := a.store.pullLines(ws)
 	for _, b := range a.store.boards(ws) {
 		if b.Live && len(b.Steps) > 0 && (board == "" || board == b.ID) {
 			out = append(out, a.placeOn(ws, b, lines))
@@ -116,7 +116,7 @@ func seatsAhead(b Board, c Card) (Step, []Role) {
 
 func (a *app) planSeats(ws string, item pullItem, step Step, roles []Role, infos func() []RuntimeInfo, open loads, first bool) (later bool) {
 	for _, r := range roles {
-		d := a.pick(ws, item.Board, decision{Step: step, Role: r}, a.seatFillers(ws, item.Card, &council{Step: step.ID}, r, open), "", Step{}, infos, open)
+		d := a.pick(ws, item.Board, decision{Step: step, Role: r}, a.store.seatFillers(ws, item.Card, &council{Step: step.ID}, r, open), "", Step{}, infos, open)
 		switch {
 		case first && d.goesOn(item.Board, open):
 			later = true

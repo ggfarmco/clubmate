@@ -64,6 +64,7 @@ type Request struct {
 	WaitsOn       []string      `json:"waitsOn,omitempty"`
 	Discuss       *Discussion   `json:"discuss,omitempty"`
 	Person        *personAsk    `json:"person,omitempty"`
+	Cut           *Cut          `json:"cut,omitempty"`
 
 	Ref        string         `json:"ref,omitempty"`
 	Answer     *RequestAnswer `json:"answer,omitempty"`
@@ -127,7 +128,7 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	now := a.now()
 	var opened Request
 	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
-		old, ok := a.lastByFallback(ws, c.ID, func(r Request) bool { return !r.GivenBack })
+		old, ok := a.store.lastByFallback(ws, c.ID, func(r Request) bool { return !r.GivenBack })
 		if !ok {
 			return errNothingToGiveBack
 		}
@@ -141,7 +142,7 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			if c.State == stateDone && c.Landing != nil && c.Landing.Commit != "" {
 				return errLandedRevert
 			}
-			if _, ok := a.finalYes(ws, *c); !ok {
+			if _, ok := a.store.finalYes(ws, *c); !ok {
 				return errNothingToGiveBack
 			}
 			opened = a.returnToUser(ws, c, b, noFallbackTakenBack, now, put)
@@ -186,10 +187,10 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, limited fu
 	var changed, due []Request
 	var stands []stoodMark
 	for _, r := range a.store.allRequests(ws) {
-		if r.Verdict != nil || !a.cardOpen(ws, r.Card) {
+		if r.Verdict != nil || r.Cut != nil || !a.store.cardOpen(ws, r.Card) {
 			continue
 		}
-		if _, closing := a.closingOf(ws, r.Card); closing {
+		if _, closing := a.store.closingOf(ws, r.Card); closing {
 			continue
 		}
 		waited := r.WaitsForLimit
@@ -306,13 +307,13 @@ type stoodMark struct {
 	start   bool
 }
 
-func (a *app) cardOpen(ws, card string) bool {
-	c, ok := a.store.card(ws, card)
+func (s *store) cardOpen(ws, card string) bool {
+	c, ok := s.card(ws, card)
 	return ok && c.State != stateDone && c.State != stateWontDo
 }
 
-func (a *app) lastByFallback(ws, card string, keep func(Request) bool) (Request, bool) {
-	for _, r := range slices.Backward(a.store.requestsOf(ws, card)) {
+func (s *store) lastByFallback(ws, card string, keep func(Request) bool) (Request, bool) {
+	for _, r := range slices.Backward(s.requestsOf(ws, card)) {
 		if r.Kind == requestGate && r.Verdict != nil && r.Verdict.ByFallback && keep(r) {
 			return r, true
 		}
@@ -320,12 +321,12 @@ func (a *app) lastByFallback(ws, card string, keep func(Request) bool) (Request,
 	return Request{}, false
 }
 
-func (a *app) finalYes(ws string, c Card) (Request, bool) {
+func (s *store) finalYes(ws string, c Card) (Request, bool) {
 	l := c.Landing
 	if l == nil || !l.Go || l.ByUser || l.Gateless || c.State == stateDone || c.State == stateWontDo {
 		return Request{}, false
 	}
-	for _, r := range slices.Backward(a.store.requestsOf(ws, c.ID)) {
+	for _, r := range slices.Backward(s.requestsOf(ws, c.ID)) {
 		if r.Kind == requestGate && r.Step == c.Step {
 			return r, r.Verdict != nil && r.Verdict.ByFallback && r.Verdict.Kind == verdictApprove && !r.GivenBack
 		}
@@ -334,13 +335,13 @@ func (a *app) finalYes(ws string, c Card) (Request, bool) {
 }
 
 func (a *app) returnToUser(ws string, c *Card, b Board, noFallback string, now time.Time, put func(Request) Request) Request {
-	from := a.landBy(ws, *c, b)
+	from := a.store.landBy(ws, *c, b)
 	var past *PastDecision
-	if old, ok := a.finalYes(ws, *c); ok {
+	if old, ok := a.store.finalYes(ws, *c); ok {
 		from, past = old.From, old.decided()
 		old.Read, old.GivenBack = true, noFallback == noFallbackTakenBack
 		put(old)
-		c.Marks.DecidedForYou = a.decidedElsewhere(ws, c.ID, old.ID)
+		c.Marks.DecidedForYou = a.store.decidedElsewhere(ws, c.ID, old.ID)
 	}
 	g := Gate{Decider: humanDecider(b, *c, c.Step)}
 	if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && noFallback == "" {
@@ -352,8 +353,8 @@ func (a *app) returnToUser(ws string, c *Card, b Board, noFallback string, now t
 	return put(r)
 }
 
-func (a *app) decidedElsewhere(ws, card, request string) bool {
-	return slices.ContainsFunc(a.store.requestsOf(ws, card), func(r Request) bool {
+func (s *store) decidedElsewhere(ws, card, request string) bool {
+	return slices.ContainsFunc(s.requestsOf(ws, card), func(r Request) bool {
 		return r.ID != request && r.Verdict != nil && r.Verdict.ByFallback && !r.GivenBack
 	})
 }
@@ -448,12 +449,20 @@ func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Ca
 		return Card{}, nil, err
 	}
 	defer s.lock(ws)()
+	return s.mutateGateLocked(ctx, ws, cardID, fn)
+}
+
+// mutateGateLocked is mutateGate for a caller that holds the lock of the workspace, since it changes another card too.
+func (s *store) mutateGateLocked(ctx context.Context, ws, cardID string, fn func(c *Card, put func(Request) Request) error) (Card, []Request, error) {
 	c, ok := s.card(ws, cardID)
 	if !ok {
 		return Card{}, nil, errCardNotFound
 	}
 	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
 		return Card{}, nil, err
+	}
+	if c.Part != nil {
+		return Card{}, nil, errPartHistory
 	}
 	var puts []Request
 	put := func(r Request) Request {
@@ -573,6 +582,11 @@ func (r Request) clone() Request {
 	if r.Person != nil {
 		asked := *r.Person
 		r.Person = &asked
+	}
+	if r.Cut != nil {
+		cut := *r.Cut
+		cut.Cards = cloneCut(cut.Cards)
+		r.Cut = &cut
 	}
 	return r
 }

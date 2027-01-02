@@ -252,7 +252,7 @@ func (a *app) pendingAuthor(b Board) (who, at string) {
 
 func (a *app) oldTextLine(ws string, b Board, touched func(Step) bool) string {
 	var cards []Card
-	for _, c := range a.store.cards(ws, b.ID) {
+	for _, c := range a.store.cardsAll(ws, b.ID) {
 		if s, ok := stepOf(b, c.Step); ok && touched(s) && c.State == stateWorking {
 			if cl, claimed := a.store.claim(ws, c.ID); claimed && !isHuman(cl.Agent) {
 				cards = append(cards, c)

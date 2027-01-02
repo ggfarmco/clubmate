@@ -56,9 +56,10 @@ var (
 	errWaitNotThere = errors.New("this card does not wait for that card")
 	errWaitOfUser   = errors.New("the user recorded this wait, and only the user can remove it")
 	errWaitNothing  = errors.New("this card waits for no other card now")
+	errWaitIsEpic   = errors.New("an epic has no work of its own: let its cards wait")
 )
 
-func waitsRevision(c Card) string { return revisionOf(c.ID, c.openWaits()) }
+func waitsRevision(c Card) string { return revisionOf(c.ID, c.handWaits()) }
 
 type cardWaitArgs struct {
 	Seen   string   `json:"seen,omitempty"`
@@ -103,7 +104,9 @@ type waitRing struct {
 func (r waitRing) Error() string {
 	names := make([]string, len(r.path))
 	for i, c := range r.path {
-		names[i] = "#" + strconv.Itoa(c.Number)
+		if names[i] = "#" + strconv.Itoa(c.Number); c.Number == 0 {
+			names[i] = "this card"
+		}
 	}
 	if len(names) == 2 {
 		return fmt.Sprintf("%s can not wait for itself", names[0])
@@ -129,6 +132,18 @@ func (r waitRing) Error() string {
 		count = countWord(n)
 	}
 	return fmt.Sprintf("%s. The %s cards would wait for each other for ever.", text, count)
+}
+
+// errRingHidden is the refusal of a circle that goes through a board which the person does not see.
+var errRingHidden = errors.New("the cards would wait for each other for ever")
+
+// hideRing takes the numbers out of the refusal of a circle when the person does not see one of its cards. The check itself reads all boards.
+func hideRing(err error, sees func(Card) bool) error {
+	ring, ok := errors.AsType[waitRing](err)
+	if ok && slices.ContainsFunc(ring.path, func(c Card) bool { return !sees(c) }) {
+		return errRingHidden
+	}
+	return err
 }
 
 func countWord(n int) string {
@@ -162,12 +177,12 @@ func cardWaitCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if !ok {
 			return nil, errWaitCaller
 		}
-		by, _ := a.cardRun(ws, args.Card, run)
+		by, _ := a.store.cardRun(ws, args.Card, run)
 		who = waitCaller{By: by, Run: run}
 	}
 	asks := make([]waitAsk, 0, len(args.On))
 	for _, on := range args.On {
-		c, err := a.findSeen(ctx, ws, on)
+		c, err := a.store.findSeen(ctx, ws, on)
 		if err != nil {
 			return nil, err
 		}
@@ -179,7 +194,7 @@ func cardWaitCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	return a.addWaits(ctx, ws, args.Card, who, asks)
 }
 
-func (a *app) afterAsks(ctx context.Context, ws string, after []addAfter, who waitCaller) ([]waitAsk, error) {
+func (s *store) afterAsks(ctx context.Context, ws string, after []addAfter, who waitCaller) ([]waitAsk, error) {
 	if len(after) > maxCardWaits {
 		return nil, errWaitFull
 	}
@@ -189,7 +204,7 @@ func (a *app) afterAsks(ctx context.Context, ws string, after []addAfter, who wa
 		if err := waitReason(why, who.User); err != nil {
 			return nil, err
 		}
-		on, err := a.findSeen(ctx, ws, w.On)
+		on, err := s.findSeen(ctx, ws, w.On)
 		if err != nil {
 			return nil, err
 		}
@@ -198,28 +213,28 @@ func (a *app) afterAsks(ctx context.Context, ws string, after []addAfter, who wa
 	return asks, nil
 }
 
-func (a *app) recordAfter(ws string, c *Card, b Board, who waitCaller, asks []waitAsk) ([]CardWait, error) {
+func (s *store) recordAfter(ws string, c *Card, b Board, who waitCaller, asks []waitAsk) ([]CardWait, error) {
 	var done []CardWait
 	for _, ask := range asks {
-		_, over, err := a.recordWait(ws, nil, c, b, who, ask, c.Since)
+		_, over, err := s.recordWait(ws, s.cardsAll(ws, ""), c, b, who, ask, c.Since)
 		if err != nil {
 			return nil, err
 		}
 		if over {
-			done = append(done, a.doneWait(ws, ask.On))
+			done = append(done, s.doneWait(ws, ask.On))
 		}
 	}
 	return done, nil
 }
 
-func (a *app) doneWait(ws, card string) CardWait {
-	on, _ := a.store.card(ws, card)
+func (s *store) doneWait(ws, card string) CardWait {
+	on, _ := s.card(ws, card)
 	return CardWait{Card: on.ID, No: on.Number}
 }
 
 // findSeen gives a card on a board that the caller sees. A card elsewhere reads as a card that is not there.
-func (a *app) findSeen(ctx context.Context, ws, ref string) (Card, error) {
-	c, err := a.findCard(ws, ref)
+func (s *store) findSeen(ctx context.Context, ws, ref string) (Card, error) {
+	c, err := s.findCard(ws, ref)
 	if err == nil && mayChange(ctx, c.Board, contract.RightBoardWatch) != nil {
 		return Card{}, noSuchCard(strings.TrimPrefix(strings.TrimSpace(ref), "#"))
 	}
@@ -230,25 +245,25 @@ func noSuchCard(ref string) error {
 	return fmt.Errorf("invalid_params: there is no card #%s in this workspace", ref)
 }
 
-func (a *app) findCard(ws, ref string) (Card, error) {
+func (s *store) findCard(ws, ref string) (Card, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "#")
 	if whole, part, cut := strings.Cut(ref, "."); cut && whole != "" && part != "" {
 		return Card{}, fmt.Errorf("invalid_params: #%s is a part of a card: wait for #%s", ref, whole)
 	}
-	for _, c := range a.store.cardsAll(ws) {
-		if c.ID == ref && c.Part != nil {
-			return Card{}, fmt.Errorf("invalid_params: #%s is a part of a card: wait for #%d", cardNo(c), c.Number)
-		}
-		if c.Part == nil && (c.ID == ref || strconv.Itoa(c.Number) == ref) {
+	if c, ok := s.card(ws, ref); ok && c.Part != nil {
+		return Card{}, fmt.Errorf("invalid_params: #%s is a part of a card: wait for #%d", cardNo(c), c.Number)
+	}
+	for _, c := range s.cardsAll(ws, "") {
+		if c.ID == ref || strconv.Itoa(c.Number) == ref {
 			return c, nil
 		}
 	}
 	return Card{}, noSuchCard(ref)
 }
 
-func (a *app) recordWait(ws string, all []Card, c *Card, b Board, who waitCaller, ask waitAsk, at time.Time) (added, done bool, err error) {
-	on, ok := a.store.card(ws, ask.On)
-	switch endOf(on, ok) {
+func (s *store) recordWait(ws string, all []Card, c *Card, b Board, who waitCaller, ask waitAsk, at time.Time) (added, done bool, err error) {
+	on, end := s.waitEnd(ws, ask.On)
+	switch end {
 	case waitGone:
 		return false, false, errCardNotFound
 	case waitClosed:
@@ -263,10 +278,13 @@ func (a *app) recordWait(ws string, all []Card, c *Card, b Board, who waitCaller
 	case !mayHold(b, ask.Step):
 		return false, false, fmt.Errorf("invalid_params: the step %q is in Done, so nothing waits there: name an earlier step", ask.Step)
 	}
-	if path := ringOf(all, wholeCard(*c), on.ID); path != nil {
+	if path := ringOf(append(slices.Clone(all), *c), c.ID, on.ID); path != nil {
 		ring := waitRing{user: who.User}
 		for _, id := range path {
-			one, _ := a.store.card(ws, id)
+			one, ok := s.card(ws, id)
+			if !ok && id == c.ID {
+				one = *c
+			}
 			ring.path = append(ring.path, one)
 		}
 		return false, false, ring
@@ -276,13 +294,15 @@ func (a *app) recordWait(ws string, all []Card, c *Card, b Board, who waitCaller
 	switch {
 	case had && old.End == waitUser && !who.User:
 		return false, false, fmt.Errorf("the user started this card without #%d. Go on without it; if the work can not go on, ask the user", on.Number)
+	case had && old.open() && old.Epic:
+		return false, false, nil
 	case had && old.open():
 		moved, changed := old.asked(b, who, step, ask.Why)
 		if changed {
 			c.After[slices.Index(c.After, old)] = moved
 		}
 		return changed, false, nil
-	case len(c.openWaits()) >= maxCardWaits:
+	case len(c.handWaits()) >= maxCardWaits:
 		return false, false, errWaitFull
 	}
 	c.After = slices.DeleteFunc(c.After, func(w CardWait) bool { return w.Card == on.ID })
@@ -295,16 +315,12 @@ func (a *app) mayRecord(ws string, c Card, who waitCaller) error {
 		return err
 	}
 	switch {
-	case who.User && c.Part != nil:
-		if parent, ok := a.parentOf(ws, c); ok {
-			return partFollows(parent)
-		}
 	case who.User:
 	default:
 		if cl, held := a.store.claim(ws, c.ID); held && cl.Run == who.Run {
 			return nil
 		}
-		if a.parked(ws, c.ID, who.Run) || a.landsBy(c, who.Run) {
+		if a.store.parked(ws, c.ID, who.Run) || a.landsBy(c, who.Run) {
 			return nil
 		}
 		return errWaitCaller
@@ -333,16 +349,16 @@ func (a *app) addWaits(ctx context.Context, ws, cardID string, who waitCaller, a
 		if err := a.mayRecord(ws, *c, who); err != nil {
 			return err
 		}
-		all := a.store.cardsAll(ws)
+		all := a.store.cardsAll(ws, "")
 		for _, ask := range asks {
-			fresh, over, err := a.recordWait(ws, all, c, b, who, ask, a.now())
+			fresh, over, err := a.store.recordWait(ws, all, c, b, who, ask, a.now())
 			if err != nil {
 				return err
 			}
 			w, _ := c.waitOn(ask.On)
 			switch {
 			case over:
-				done = append(done, a.doneWait(ws, ask.On))
+				done = append(done, a.store.doneWait(ws, ask.On))
 			case fresh:
 				added = append(added, w)
 			}
@@ -366,7 +382,7 @@ func (a *app) addWaits(ctx context.Context, ws, cardID string, who waitCaller, a
 		a.tellWaits(ctx, ws, c, b, who.By, added)
 	}
 	a.poke(ws)
-	return a.waitReply(ws, c, b, who, done), nil
+	return a.waitReply(ctx, ws, c, b, who, done), nil
 }
 
 func (a *app) tellWaits(ctx context.Context, ws string, c Card, b Board, by Address, added []CardWait) {
@@ -397,13 +413,13 @@ func (a *app) tellOther(ctx context.Context, ws, card, from string, by Address, 
 	}
 }
 
-func (a *app) waitReply(ws string, c Card, b Board, who waitCaller, done []CardWait) cardWaitReply {
+func (a *app) waitReply(ctx context.Context, ws string, c Card, b Board, who waitCaller, done []CardWait) cardWaitReply {
 	reply := cardWaitReply{Card: a.withColumn(ws, c), State: waitNone}
 	var said []string
 	for _, w := range done {
-		fact := a.waitFact(ws, c, b, w)
+		fact := a.store.waitFact(ws, c, b, w)
 		reply.Done = append(reply.Done, "#"+strconv.Itoa(w.No))
-		said = append(said, "Not recorded: "+fact.Text)
+		said = append(said, "Not recorded: "+factFor(ctx, fact.Text))
 	}
 	holding, later := c.holding(b), c.laterWaits(b)
 	switch {
@@ -413,7 +429,7 @@ func (a *app) waitReply(ws string, c Card, b Board, who waitCaller, done []CardW
 		if who.Run != "" {
 			said = append(said, textStops)
 		}
-	case who.Run != "" && a.parked(ws, c.ID, who.Run):
+	case who.Run != "" && a.store.parked(ws, c.ID, who.Run):
 		reply.State = waitingNow
 		said = append(said, textTurnOff)
 	case len(later) > 0:
@@ -450,6 +466,8 @@ func (a *app) dropWaits(ctx context.Context, ws, cardID string, who waitCaller, 
 			switch {
 			case i < 0:
 				return errWaitNotThere
+			case c.After[i].Epic:
+				return a.store.keptByEpic(ws, *c)
 			case !who.User && isHuman(c.After[i].By):
 				return errWaitOfUser
 			}
@@ -469,7 +487,7 @@ func (a *app) dropWaits(ctx context.Context, ws, cardID string, who waitCaller, 
 		return cardWaitReply{}, err
 	}
 	a.sayWaitsEnd(ctx, ws, c, who.By, markWaitOff, gone, why)
-	reply := a.waitReply(ws, c, b, who, nil)
+	reply := a.waitReply(ctx, ws, c, b, who, nil)
 	reply.Text = fmt.Sprintf(textOff, cardNo(c), numbersOf(gone)) + " " + reply.Text
 	a.poke(ws)
 	return reply, nil
@@ -499,6 +517,9 @@ func (a *app) startNow(ctx context.Context, ws, cardID string) (any, error) {
 		for i, w := range c.After {
 			if !w.open() || !holds(b, w, c.Step) {
 				continue
+			}
+			if w.Epic {
+				return a.store.keptByEpic(ws, *c)
 			}
 			c.After[i].End, c.After[i].EndAt, c.After[i].EndBy = waitUser, a.now(), actorOf(ctx)
 			gone = append(gone, w)
@@ -531,14 +552,14 @@ func (a *app) parkRun(ctx context.Context, ws string, c *Card, b Board, who wait
 	}
 	run := who.Run
 	if run == "" {
-		run, _ = a.codeRun(ws, *c, b)
+		run, _ = a.store.codeRun(ws, *c, b)
 		turn = a.exec.Turn(run)
 	}
 	err := a.store.updatePastLocked(ctx, ws, c.ID, run, func(p *pastRun) { p.Parked, p.Over, p.Turn = true, false, turn })
 	if err != nil {
 		return false, err
 	}
-	a.endLimitLocked(ctx, ws, c)
+	a.store.endLimitLocked(ctx, ws, c)
 	c.Landing.Asked, c.Landing.Over, c.Landing.Waits, c.State = false, false, "", stateQueued
 	return true, nil
 }
@@ -553,36 +574,63 @@ func (a *app) parkStep(ctx context.Context, ws string, c *Card, cl claim, turn i
 		return err
 	}
 	a.closeQuestions(ws, c.ID, cl.Run, put, verdictDropped, whyWaitsCard)
-	a.endLimitLocked(ctx, ws, c)
+	a.store.endLimitLocked(ctx, ws, c)
 	c.State, c.Ask, c.Why = stateQueued, "", ""
 	return nil
 }
 
-func (a *app) parked(ws, card, run string) bool {
-	p, ok := a.store.pastRun(ws, card, run)
+func (s *store) parked(ws, card, run string) bool {
+	p, ok := s.pastRun(ws, card, run)
 	if !ok || !p.Parked {
 		return false
 	}
-	cl, held := a.store.claim(ws, card)
+	cl, held := s.claim(ws, card)
 	return !held || cl.Run != run
 }
 
-func (a *app) waitFact(ws string, c Card, b Board, w CardWait) waitFact {
-	on, ok := a.store.card(ws, w.Card)
-	at, _ := a.store.board(ws, on.Board)
-	return factOf(w, on, ok, waitPlace{Repo: at.Repo, Into: landsIn(on, at)}, waitPlace{Repo: b.Repo, Into: landsIn(a.wholeOf(ws, c), b)})
+// keptByEpic refuses to take off a wait of Accept and land: the epic would land without that card.
+func (s *store) keptByEpic(ws string, c Card) error {
+	e, _ := s.epicOf(ws, c)
+	return fmt.Errorf("it waits for the cards of epic #%d; take a card out with Won't do", e.Number)
 }
 
-func (a *app) wholeOf(ws string, c Card) Card {
-	if parent, ok := a.parentOf(ws, c); ok {
-		return parent
+func (s *store) waitFact(ws string, c Card, b Board, w CardWait) waitFact {
+	on, ok := s.card(ws, w.Card)
+	board, _ := s.board(ws, on.Board)
+	at := waitPlace{Repo: board.Repo, Into: landsIn(on, board)}
+	own := waitPlace{Repo: b.Repo, Into: landsIn(c, b)}
+	if e, in := s.epicOf(ws, c); in && c.landsShared() {
+		own.From = e.Epic.target()
 	}
-	return c
+	switch {
+	case w.Epic:
+		fact := factOf(w, on, ok, at, at)
+		fact.Bad = false
+		return fact
+	case ok && on.Epic != nil:
+		return epicFact(w, on, s.membersOf(ws, on.ID), at, own)
+	case on.landsShared() && at.Into != own.Into:
+		if e, in := s.epicOf(ws, on); in {
+			on, at = outOfEpic(on, e, s.membersOf(ws, e.ID), at)
+		}
+	}
+	return factOf(w, on, ok, at, own)
+}
+
+// waitEnd gives the card that another one waits for and how that wait ended; empty means that it goes on. A card that an open epic will still make is not gone: its line stands for it.
+func (s *store) waitEnd(ws, card string) (Card, string) {
+	on, ok := s.card(ws, card)
+	if !ok {
+		if on, ok = s.unmadeCard(ws, card); !ok {
+			return Card{}, waitGone
+		}
+	}
+	return on, endOf(on, ok)
 }
 
 func (a *app) waitPass(ctx context.Context, ws string) error {
 	var errs []error
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		turnOpen := a.store.turnOpen(ws, c.ID)
 		if closed(c.State) || c.restsOnNothing(turnOpen) {
 			continue
@@ -597,29 +645,44 @@ func (a *app) waitPass(ctx context.Context, ws string) error {
 	return errors.Join(errs...)
 }
 
+type endedWaits struct {
+	entries []Entry
+	// bad is the first wait whose card did not bring its work here, and why says it.
+	bad *CardWait
+	why string
+	// later says that one of them was for a step after this one.
+	later bool
+}
+
+// endedWaits closes the waits for cards that ended.
+func (s *store) endedWaits(ws string, c *Card, b Board) endedWaits {
+	var out endedWaits
+	for i, w := range c.After {
+		_, end := s.waitEnd(ws, w.Card)
+		if !w.open() || end == "" {
+			continue
+		}
+		fact := s.waitFact(ws, *c, b, w)
+		out.later = out.later || !holds(b, w, c.Step)
+		c.After[i].End, c.After[i].EndAt = end, s.now()
+		out.entries = append(out.entries, Entry{Kind: entryMark, By: w.By, Step: c.Step, Text: strings.TrimRight(fact.Text, "."), Cards: []string{w.Card}})
+		if fact.Bad && out.bad == nil {
+			out.bad, out.why = &c.After[i], fact.Text
+		}
+	}
+	return out
+}
+
 func (a *app) endWaits(ctx context.Context, ws, cardID string) error {
 	var entries []Entry
 	var opened *Request
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
 		entries, opened = nil, nil
 		b, _ := a.store.board(ws, c.Board)
-		var bad *CardWait
-		var badWhy string
 		held := len(c.holding(b)) > 0
-		for i, w := range c.After {
-			on, ok := a.store.card(ws, w.Card)
-			end := endOf(on, ok)
-			if !w.open() || end == "" {
-				continue
-			}
-			fact := a.waitFact(ws, *c, b, w)
-			held = held && holds(b, w, c.Step)
-			c.After[i].End, c.After[i].EndAt = end, a.now()
-			entries = append(entries, Entry{Kind: entryMark, By: w.By, Step: c.Step, Text: strings.TrimRight(fact.Text, "."), Cards: []string{w.Card}})
-			if fact.Bad && bad == nil {
-				bad, badWhy = &c.After[i], fact.Text
-			}
-		}
+		over := a.store.endedWaits(ws, c, b)
+		bad, badWhy := over.bad, over.why
+		entries, held = over.entries, held && !over.later
 		if len(entries) == 0 {
 			if _, claimed := a.store.claim(ws, c.ID); waitState(b, *c, a.store.turnOpen(ws, c.ID), claimed) == c.State {
 				return errNoChange
@@ -648,13 +711,18 @@ func (a *app) endWaits(ctx context.Context, ws, cardID string) error {
 	return nil
 }
 
-func (a *app) takeYesBack(ws string, c *Card, b Board, w CardWait, why string, put func(Request) Request) ([]Entry, *Request) {
-	gone := YesGone{At: a.now(), From: c.Step, Card: w.Card, No: w.No, Why: why}
-	for _, r := range a.store.requestsOf(ws, c.ID) {
+// yesAt is when a person approved the step where the card stands.
+func (s *store) yesAt(ws string, c Card) (at time.Time) {
+	for _, r := range s.requestsOf(ws, c.ID) {
 		if r.Kind == requestGate && r.Step == c.Step && r.Verdict != nil && r.Verdict.Kind == verdictApprove && isHuman(r.Verdict.By) && !r.GivenBack {
-			gone.Yes = r.Verdict.At
+			at = r.Verdict.At
 		}
 	}
+	return at
+}
+
+func (a *app) takeYesBack(ws string, c *Card, b Board, w CardWait, why string, put func(Request) Request) ([]Entry, *Request) {
+	gone := YesGone{Yes: a.store.yesAt(ws, *c), At: a.now(), From: c.Step, Card: w.Card, No: w.No, Why: why}
 	code, ok := lastCodeStep(b)
 	if !ok {
 		c.YesGone = &gone
@@ -712,13 +780,13 @@ func (a *app) turnIsOver(ctx context.Context, ws, card, run string) error {
 	return err
 }
 
-func (a *app) rests(ws, card, run string) bool {
-	p, _ := a.store.pastRun(ws, card, run)
-	return a.parked(ws, card, run) && !p.turnOpen()
+func (s *store) rests(ws, card, run string) bool {
+	p, _ := s.pastRun(ws, card, run)
+	return s.parked(ws, card, run) && !p.turnOpen()
 }
 
 func (a *app) parkedTurn(ctx context.Context, ev ExecEvent) bool {
-	if !a.parked(ev.Workspace, ev.Card, ev.Run) {
+	if !a.store.parked(ev.Workspace, ev.Card, ev.Run) {
 		return false
 	}
 	p, _ := a.store.pastRun(ev.Workspace, ev.Card, ev.Run)
@@ -756,9 +824,9 @@ func (a *app) parkEnded(ctx context.Context, ws string, ev ExecEvent) bool {
 	return err == nil
 }
 
-func (a *app) parkedStep(ws, card string) error {
-	c, _ := a.store.card(ws, card)
-	b, _ := a.store.board(ws, c.Board)
+func (s *store) parkedStep(ws, card string) error {
+	c, _ := s.card(ws, card)
+	b, _ := s.board(ws, c.Board)
 	return waitsOpen(c, b)
 }
 
@@ -826,9 +894,9 @@ func (a *app) startFresh(ctx context.Context, ws string, old claim) {
 	a.forgetOpening(old.Run)
 }
 
-func (a *app) toldWaits(ctx context.Context, ws, card, run string) {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		b, _ := a.store.board(ws, c.Board)
+func (s *store) toldWaits(ctx context.Context, ws, card, run string) {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
+		b, _ := s.board(ws, c.Board)
 		if !c.tellWaits(b, run) {
 			return errNoChange
 		}
@@ -853,14 +921,24 @@ func (w CardWait) news(b Board, step, run string) bool {
 	return !w.open() && w.End != waitAgent && (w.Told == "" || w.Told == run) && holds(b, w, step)
 }
 
-func (a *app) waitFacts(ws string, c Card, b Board, run string) string {
+func (s *store) waitFacts(ws string, c Card, b Board, run string) string {
 	var facts []waitFact
+	ofEpic := false
 	for _, w := range c.After {
-		if w.news(b, c.Step, run) {
-			facts = append(facts, a.waitFact(ws, c, b, w))
+		switch {
+		case !w.news(b, c.Step, run):
+		case w.Epic:
+			ofEpic = true
+		default:
+			facts = append(facts, s.waitFact(ws, c, b, w))
 		}
 	}
-	return factsPrompt(facts, c.Part != nil)
+	if e, ok := s.epicOf(ws, c); ok && ofEpic {
+		// The cards of the epic and not the waits: a card can join and close before a wait for it is written.
+		members := slices.DeleteFunc(s.membersOf(ws, e.ID), func(m Card) bool { return m.ID == c.ID })
+		facts = append([]waitFact{acceptFact(e.Epic.Branch, members)}, facts...)
+	}
+	return factsPrompt(facts)
 }
 
 func (p *pastRun) giveUp() { p.Parked, p.Over, p.Ended = false, false, true }

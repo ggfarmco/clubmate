@@ -199,8 +199,9 @@ func (a *app) spendTable(ws, id string, b Board, f journalFilter, h cardHistory,
 		}
 	}
 	p.Notes = historyNotes(b, h, sum)
-	if line := a.dayLine(ws, period); f.Card == "" && line != "" {
-		p.Notes = append(p.Notes, line)
+	if f.Card == "" {
+		outside := []string{a.dayLine(ws, period), a.store.epicSpendLine(ws, b, period)}
+		p.Notes = append(p.Notes, slices.DeleteFunc(outside, func(line string) bool { return line == "" })...)
 	}
 	return sdui.CardPaths(id+pathsSuffix, p)
 }
@@ -234,6 +235,43 @@ func (a *app) dayLine(ws string, period historyPeriod) string {
 		line += ", " + spent.dollars() + atRates
 	}
 	return line + "."
+}
+
+// epicSpendLine names the sessions of the epics themselves, which no total of the cards has. Their cards are in the totals.
+func (s *store) epicSpendLine(ws string, b Board, period historyPeriod) string {
+	n, usd := 0, 0.0
+	for _, c := range s.cardsAll(ws, b.ID) {
+		if c.Epic == nil {
+			continue
+		}
+		if spent := s.ownSpend(ws, c.ID, period); spent > 0 {
+			n, usd = n+1, usd+spent
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	line := "Planning and checks of epics are not in these totals: " + countNoun(n, "epic")
+	if period.back > 0 {
+		line += " in the " + lowerFirst(period.label)
+	}
+	if out := roundAmount(usd); out.Tenths > 0 {
+		line += ", " + out.dollars() + atRates
+	}
+	return line + "."
+}
+
+// ownSpend is what the sessions of the card itself spent in the period.
+func (s *store) ownSpend(ws, card string, period historyPeriod) float64 {
+	usd := 0.0
+	for _, one := range s.spending(ws, card).Sessions {
+		for _, p := range one.Pieces {
+			if period.back == 0 || !p.At.Before(s.now().Add(-period.back)) {
+				usd += p.USD
+			}
+		}
+	}
+	return usd
 }
 
 func hasRetro(v spendView) bool {
@@ -506,7 +544,7 @@ func groupShares(groups map[string]amount, share func(amount) string) []string {
 }
 
 func (a *app) historyLine(ws string, b Board, d pathDraft, most float64) sdui.PathLine {
-	target := cardPage(d.card.ID)
+	target := a.cardTarget(ws, d.card.ID)
 	line := sdui.PathLine{ID: target, Kind: sdui.PathLineCard, Tag: d.tag, Title: cmp.Or(d.card.Title, "Untitled"), Activity: pageActivity(target), Limit: d.tm.limitWords(false)}
 	var words []string
 	if len(d.tm.Visits) > 0 {
@@ -598,7 +636,7 @@ func (v spendView) lostWords(b Board) string {
 }
 
 func (a *app) oneCard(ws string, b Board, d pathDraft) *sdui.PathSummary {
-	target := cardPage(d.card.ID)
+	target := a.cardTarget(ws, d.card.ID)
 	out := &sdui.PathSummary{Title: strings.TrimSpace(d.tag + " " + d.card.Title), Span: textNoUsage, Activity: pageActivity(target), Limit: d.tm.limitWords(false)}
 	if len(d.tm.Visits) > 0 {
 		out.Title += keySeparator + totalWords(d.tm)
@@ -878,7 +916,7 @@ func pathCutsOf(x pathAxis, picked []pathDraft, steps []sdui.PathStep, row func(
 }
 
 func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui.PathStep, row func(string) int) sdui.PathCard {
-	target, w := cardPage(d.card.ID), a.waiter()
+	target, w := a.cardTarget(ws, d.card.ID), a.waiter()
 	last := d.tm.Visits[len(d.tm.Visits)-1]
 	var details []string
 	if last.Open {

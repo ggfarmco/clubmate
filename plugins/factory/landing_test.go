@@ -106,7 +106,7 @@ func TestOnlyTheUserOpensAPullRequest(t *testing.T) {
 			e.tick()
 			var r Request
 			testutil.Eventually(e.t, func() bool {
-				r, _ = e.a.openGateOf(testWS, e.get(c.ID))
+				r, _ = e.a.store.openGateOf(testWS, e.get(c.ID))
 				_, started := e.fx.RunOf("agt_" + deciderRunOf(r))
 				return started
 			}, waitFor)
@@ -127,7 +127,7 @@ func TestOnlyTheUserOpensAPullRequest(t *testing.T) {
 			testutil.Never(t, func() bool { return len(e.fx.PRsAsked()) > 0 }, quietTime)
 			c = e.get(c.ID)
 			assert.Equal(t, stateWaitsForApproval, c.State)
-			r, ok := e.a.openGateOf(testWS, c)
+			r, ok := e.a.store.openGateOf(testWS, c)
 			require.True(t, ok)
 			assert.True(t, isUserAddress(r.To))
 			require.Error(t, e.open(c.ID, "run_1"))

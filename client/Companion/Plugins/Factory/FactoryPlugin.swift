@@ -47,7 +47,9 @@ struct FactoryHome: View {
 
     private var selected: String? {
         guard navigation.layout != .compact else { return nil }
-        let place = navigation.detail(ownerTab ?? .factory).first?.destination.place
+        let places = navigation.detail(ownerTab ?? .factory).map(\.destination.place)
+        if let epics = FactoryEpics.row(over: places.map(\.route)) { return epics }
+        let place = places.first
         switch place?.route {
         case ScreenRoute.needs: return "needs"
         case "factory.day": return "day"

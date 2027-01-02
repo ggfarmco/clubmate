@@ -109,20 +109,28 @@ func prOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args p
 	if len([]rune(args.Body)) > maxPRBody {
 		return nil, errPRBody
 	}
-	ask, err := a.prAskOf(cmd.WorkspaceID, args.Card, run)
+	ask, err := a.store.prAskOf(cmd.WorkspaceID, args.Card, run)
 	if err != nil {
 		return nil, err
+	}
+	if !ask.revert {
+		if err := a.store.acceptOpen(cmd.WorkspaceID, ask.card); err != nil {
+			return nil, fmt.Errorf("%w. Nothing was pushed. End your turn", err)
+		}
+		if err := a.mergedFirst(ctx, cmd.WorkspaceID, ask.card); err != nil {
+			return nil, err
+		}
 	}
 	ask.open.Title, ask.open.Body, ask.open.Draft = title, args.Body, args.Draft
 	return a.openOnce(ctx, ask)
 }
 
-func (a *app) prAskOf(ws, card, run string) (prAsk, error) {
-	c, ok := a.store.card(ws, card)
+func (s *store) prAskOf(ws, card, run string) (prAsk, error) {
+	c, ok := s.card(ws, card)
 	if !ok {
 		return prAsk{}, errCardNotFound
 	}
-	b, ok := a.store.board(ws, c.Board)
+	b, ok := s.board(ws, c.Board)
 	if !ok {
 		return prAsk{}, errBoardNotFound
 	}
@@ -159,9 +167,12 @@ func (a *app) prAskOf(ws, card, run string) (prAsk, error) {
 	return ask, nil
 }
 
-func (a *app) yesHolds(ask prAsk) error {
-	now, err := a.prAskOf(ask.ws, ask.card.ID, ask.run)
+func (s *store) yesHolds(ask prAsk) error {
+	now, err := s.prAskOf(ask.ws, ask.card.ID, ask.run)
 	if err != nil || now.revert != ask.revert || now.open.Base != ask.open.Base || now.open.Account != ask.open.Account || now.open.Origin != ask.open.Origin {
+		return errPRTakenBack
+	}
+	if !ask.revert && s.acceptOpen(ask.ws, now.card) != nil {
 		return errPRTakenBack
 	}
 	return nil
@@ -169,14 +180,14 @@ func (a *app) yesHolds(ask prAsk) error {
 
 func (a *app) stopTakenBack(ws string) {
 	for _, op := range a.prs.openings() {
-		if op.ask.ws == ws && a.yesHolds(op.ask) != nil {
+		if op.ask.ws == ws && a.store.yesHolds(op.ask) != nil {
 			op.stop()
 		}
 	}
 }
 
 func (a *app) openOnce(ctx context.Context, ask prAsk) (any, error) {
-	ask.open.Still = func() error { return a.yesHolds(ask) }
+	ask.open.Still = func() error { return a.store.yesHolds(ask) }
 	push, stop := context.WithCancel(a.pl.bg)
 	op, mine := a.prs.begin(ask, stop)
 	if !mine {
@@ -228,7 +239,7 @@ func (a *app) openPR(ctx, push context.Context, ask prAsk) (prOpenReply, error) 
 	asked := a.now()
 	got, err := a.exec.OpenPR(push, ask.open)
 	if err != nil {
-		if errors.Is(err, errPRTakenBack) || push.Err() != nil && a.yesHolds(ask) != nil {
+		if errors.Is(err, errPRTakenBack) || push.Err() != nil && a.store.yesHolds(ask) != nil {
 			return prOpenReply{}, errPRTakenBack
 		}
 		return a.notOpened(ctx, ask, err)
@@ -291,7 +302,7 @@ func (a *app) keepPR(ctx context.Context, ask prAsk, got PROpened) (taken bool, 
 			return nil
 		}
 		b, _ := a.store.board(ask.ws, c.Board)
-		by = a.landBy(ask.ws, *c, b)
+		by = a.store.landBy(ask.ws, *c, b)
 		l := c.Landing
 		taken = !l.asksPR() || l.Run != ask.run || !slices.Contains([]string{stateWorking, stateQueued, stateWaitsForCard}, c.State)
 		if taken {
@@ -329,14 +340,14 @@ func (a *app) notOpened(ctx context.Context, ask prAsk, err error) (prOpenReply,
 		return prOpenReply{Text: fmt.Sprintf(replyPRBlocked, why)}, a.blockPR(ctx, ask.ws, ask.card.ID, fail)
 	}
 	if !fail.temporary() {
-		return prOpenReply{}, errors.Join(fmt.Errorf(againHost, why), a.noteFail(ctx, ask.ws, ask.card.ID, fail))
+		return prOpenReply{}, errors.Join(fmt.Errorf(againHost, why), a.store.noteFail(ctx, ask.ws, ask.card.ID, fail))
 	}
 	a.prs.pause(fail.Host, a.now())
-	return prOpenReply{Text: fmt.Sprintf(replyPRLater, why)}, a.noteFail(ctx, ask.ws, ask.card.ID, fail)
+	return prOpenReply{Text: fmt.Sprintf(replyPRLater, why)}, a.store.noteFail(ctx, ask.ws, ask.card.ID, fail)
 }
 
-func (a *app) noteFail(ctx context.Context, ws, card string, fail forgeError) error {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+func (s *store) noteFail(ctx context.Context, ws, card string, fail forgeError) error {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		if !c.Landing.asksPR() {
 			return errNoChange
 		}
@@ -367,7 +378,7 @@ func (a *app) blockPR(ctx context.Context, ws, card string, fail forgeError) err
 			return errNoChange
 		}
 		b, _ := a.store.board(ws, c.Board)
-		by = a.landBy(ws, *c, b)
+		by = a.store.landBy(ws, *c, b)
 		c.Landing.Asked, c.Landing.Waits, c.Landing.Fail, c.Landing.Over = false, "", failOf(fail), false
 		c.State, c.Why = stateBlocked, whyPRNotOpen+fail.Error()
 		return nil
@@ -444,26 +455,26 @@ func (a *app) askPR(ctx context.Context, ws, card string) error {
 			return a.blockPR(ctx, ws, c.ID, fail)
 		}
 		a.prs.pause(fail.Host, a.now())
-		return a.waitPR(ctx, ws, c.ID, fail)
+		return a.store.waitPR(ctx, ws, c.ID, fail)
 	}
-	text := sections(a.waitFacts(ws, c, b, ""), prPrompt(c, b), landWaitRule(b, c))
-	run, ok := a.codeRun(ws, c, b)
+	text := sections(a.store.landFacts(ws, c, b), prPrompt(c, b), landWaitRule(b, c))
+	run, ok := a.store.codeRun(ws, c, b)
 	if ok {
 		if err = a.unparkLanding(ctx, ws, c.ID, run); err != nil && !errors.Is(err, errUnknownRun) {
 			return err
 		}
 	}
 	if ok && err == nil {
-		if err = a.markAsked(ctx, ws, c.ID, run); err != nil {
+		if err = a.store.markAsked(ctx, ws, c.ID, run); err != nil {
 			return ignoreNoChange(err)
 		}
 		if err = a.exec.AskPR(ctx, run, sections(text, a.handover(ctx, ws, b, c, run))); err == nil {
 			return nil
 		}
 		if !errors.Is(err, errUnknownRun) {
-			return errors.Join(err, a.unmarkAsked(ctx, ws, c.ID))
+			return errors.Join(err, a.store.unmarkAsked(ctx, ws, c.ID))
 		}
-		if err = a.unmarkAsked(ctx, ws, c.ID); err != nil {
+		if err = a.store.unmarkAsked(ctx, ws, c.ID); err != nil {
 			return err
 		}
 	}
@@ -472,29 +483,29 @@ func (a *app) askPR(ctx context.Context, ws, card string) error {
 	}})
 	if errors.Is(err, errBaseOffline) {
 		a.prs.pause(access.Host, a.now())
-		return a.waitPR(ctx, ws, c.ID, forgeError{Kind: failOffline, Host: access.Host})
+		return a.store.waitPR(ctx, ws, c.ID, forgeError{Kind: failOffline, Host: access.Host})
 	}
 	if err != nil {
 		return err
 	}
-	if err = a.markAsked(ctx, ws, c.ID, run); err != nil {
+	if err = a.store.markAsked(ctx, ws, c.ID, run); err != nil {
 		return ignoreNoChange(err)
 	}
 	if err = a.exec.AskPR(ctx, run, ""); err != nil {
-		return errors.Join(err, a.unmarkAsked(ctx, ws, c.ID))
+		return errors.Join(err, a.store.unmarkAsked(ctx, ws, c.ID))
 	}
 	return nil
 }
 
 func (a *app) askUndo(ctx context.Context, ws, card, run string) error {
-	if err := a.keepRevertRun(ctx, ws, card, run); err != nil {
+	if err := a.store.keepRevertRun(ctx, ws, card, run); err != nil {
 		return err
 	}
 	return a.exec.AskPR(ctx, run, "")
 }
 
-func (a *app) keepRevertRun(ctx context.Context, ws, card, run string) error {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+func (s *store) keepRevertRun(ctx context.Context, ws, card, run string) error {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		if c.Landing == nil || !c.Landing.Reverted {
 			return errNoChange
 		}
@@ -516,7 +527,7 @@ func (a *app) askAfterStart(ctx context.Context, ws string) {
 		var err error
 		switch {
 		case c.State == stateWorking && l.asksPR() && l.Asked && !a.exec.Asked(l.Run):
-			err = a.unmarkAsked(ctx, ws, c.ID)
+			err = a.store.unmarkAsked(ctx, ws, c.ID)
 		case c.State == stateDone && undoable(c) && l.Reverted && c.RevertPR == nil && !a.exec.Asked(l.RevertRun):
 			err = a.noRevert(ctx, ws, c.ID, l.RevertRun, whyUndoRestart)
 		}
@@ -533,14 +544,14 @@ func ignoreNoChange(err error) error {
 	return err
 }
 
-func (a *app) markAsked(ctx context.Context, ws, card, run string) error {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+func (s *store) markAsked(ctx context.Context, ws, card, run string) error {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		if !landsNext(*c) {
 			return errNoChange
 		}
 		c.Landing.Asked, c.Landing.Run, c.Landing.Waits, c.Landing.Fail = true, run, "", nil
 		c.State = stateWorking
-		if b, ok := a.store.board(ws, c.Board); ok {
+		if b, ok := s.board(ws, c.Board); ok {
 			c.tellWaits(b, run)
 		}
 		c.landsWith(run)
@@ -549,10 +560,10 @@ func (a *app) markAsked(ctx context.Context, ws, card, run string) error {
 	return err
 }
 
-func (a *app) unmarkAsked(ctx context.Context, ws, card string) error {
+func (s *store) unmarkAsked(ctx context.Context, ws, card string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 	defer cancel()
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		if !c.Landing.asksPR() || !c.Landing.Asked || c.State != stateWorking {
 			return errNoChange
 		}
@@ -562,8 +573,8 @@ func (a *app) unmarkAsked(ctx context.Context, ws, card string) error {
 	return ignoreNoChange(err)
 }
 
-func (a *app) waitPR(ctx context.Context, ws, card string, fail forgeError) error {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+func (s *store) waitPR(ctx context.Context, ws, card string, fail forgeError) error {
+	_, err := s.mutateCard(ctx, ws, card, func(c *Card) error {
 		if !landsNext(*c) || c.Landing.Waits == fail.Error() {
 			return errNoChange
 		}

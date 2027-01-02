@@ -233,12 +233,12 @@ func (a *app) forgetFails(key string) {
 }
 
 func (a *app) startsDecider(ws string, r Request) bool {
-	_, closing := a.closingOf(ws, r.Card)
+	_, closing := a.store.closingOf(ws, r.Card)
 	return !closing && a.needsDecider(ws, r)
 }
 
 func (a *app) needsDecider(ws string, r Request) bool {
-	if r.Verdict != nil || r.Started || r.GivenBack && isHuman(r.To) || !a.cardOpen(ws, r.Card) {
+	if r.Verdict != nil || r.Started || r.GivenBack && isHuman(r.To) || !a.store.cardOpen(ws, r.Card) {
 		return false
 	}
 	kind, _, err := ParseAddress(string(r.To))
@@ -497,7 +497,7 @@ func (a *app) isAnswering(request string) bool {
 }
 
 func (a *app) otherQuestions(ws, card, run string) bool {
-	if _, closing := a.closingOf(ws, card); closing {
+	if _, closing := a.store.closingOf(ws, card); closing {
 		return true
 	}
 	for _, r := range a.store.requestsOf(ws, card) {

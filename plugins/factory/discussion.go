@@ -152,10 +152,10 @@ func (a *app) openTalk(ctx context.Context, ws string, args discussArgs) (discus
 }
 
 func (a *app) gateToTalk(ws string, c Card, request string) (Request, error) {
-	r, ok := a.openGateOf(ws, c)
+	r, ok := a.store.openGateOf(ws, c)
 	if request != "" {
 		var err error
-		if r, err = a.gateByID(ws, c, request); errors.Is(err, errRequestDecided) {
+		if r, err = a.store.gateByID(ws, c, request); errors.Is(err, errRequestDecided) {
 			return Request{}, a.decidedWords(ws, c.ID, request)
 		} else if err != nil {
 			return Request{}, err
@@ -198,8 +198,8 @@ func (a *app) startTalk(ctx context.Context, ws string, c Card, r Request) error
 	}
 	step, _ := stepOf(b, r.Step)
 	in := talkInput{
-		Card: c, Board: b, Step: step, About: r.Discuss.About, Lands: landsIn(c, b),
-		Thread: a.tl.list(ws, c.ID, 0, tailEntries), Docs: a.stepDocs(ctx, ws, c, step.ID), Places: a.returnsOf(ws, b, c, step.ID, true),
+		Card: c, Board: b, Step: step, Cut: r.cutNow(c, b).Cut, About: r.Discuss.About, Lands: landsIn(c, b),
+		Thread: a.tl.list(ws, c.ID, 0, tailEntries), Docs: a.stepDocs(ctx, ws, c, step.ID), Places: r.backPlaces(a.returnsOf(ws, b, c, step.ID, true)),
 	}
 	in.Pages = a.pageTexts(ws, c, in.Docs)
 	in.Stat, in.Patch = a.readDiff(ctx, b, c)
@@ -270,7 +270,7 @@ func talkTitle(c Card) string { return "#" + cardNo(c) + " Discussion" }
 
 func (a *app) talkCopy(ws string, b Board, c Card, r Request) agentsapi.CardDiscussion {
 	step, _ := stepOf(b, r.Step)
-	d, places := *r.Discuss, a.returnsOf(ws, b, c, r.Step, true)
+	d, places := *r.Discuss, r.backPlaces(a.returnsOf(ws, b, c, r.Step, true))
 	out := agentsapi.CardDiscussion{
 		Card: cardRef(c, b, step), Request: r.ID, Rev: d.Rev, Note: d.Note, Next: d.Next,
 		Wait: "#" + cardNo(c) + " waits at " + titleOf(step) + " · " + a.onlyDecide(), Places: places.Main, Earlier: places.Earlier,
@@ -285,6 +285,16 @@ func (a *app) talkCopy(ws string, b Board, c Card, r Request) agentsapi.CardDisc
 		out.Next, _ = agentsapi.ReturnTo(places.Main, places.Earlier, d.Next)
 	}
 	approve := "Approve #" + cardNo(c)
+	if r.Cut != nil && r.Cut.End {
+		approve, _ = r.Cut.answered(verdictApprove)
+	}
+	if r.Cut != nil {
+		f := a.cutFacts(b, c, r)
+		out.Shown = f.Cut.targetMark()
+		if f.Cut.Base != r.Cut.Base {
+			out.Lines = append(out.Lines, agentsapi.DecisionLine{Text: textCutMoved + f.lands(), Tone: toneWarning})
+		}
+	}
 	if isFinal(step) {
 		end := a.decisionEnd(ws, b, c)
 		approve, out.Lines = a.endLines(ws, b, c)
@@ -363,7 +373,7 @@ func discussResultCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun,
 			return errTalkClosed
 		}
 		b, _ := a.store.board(ws, c.Board)
-		if err := checkNote(args.Note, args.Next, func(step string) bool { return mayReturn(b, cur.Step, step, true, been) }); err != nil {
+		if err := checkNote(args.Note, args.Next, func(step string) bool { return cur.backAt(step) && mayReturn(b, cur.Step, step, true, been) }); err != nil {
 			return err
 		}
 		d := cur.Discuss
@@ -392,7 +402,7 @@ func discussionAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandR
 		return nil, errNotesLong
 	}
 	pick := func(c Card) (Request, error) {
-		r, err := a.gateByID(ws, c, args.Request)
+		r, err := a.store.gateByID(ws, c, args.Request)
 		switch {
 		case errors.Is(err, errRequestDecided):
 			return Request{}, a.decidedWords(ws, c.ID, args.Request)
@@ -420,6 +430,8 @@ func discussionAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandR
 			return Request{}, d.moved()
 		case kind == verdictApprove && onFinal(b, c) && args.Shown != a.endOf(ws, b, c).mark():
 			return Request{}, errTalkEnds
+		case kind == verdictApprove && r.Cut != nil && args.Shown != r.cutNow(c, b).Cut.targetMark():
+			return Request{}, errGateChanged
 		}
 		d.Used, d.Here = true, true
 		return r, nil
@@ -477,7 +489,7 @@ func (a *app) settleTalk(ctx context.Context, ws string, r Request) error {
 	if !ok {
 		return errBoardNotFound
 	}
-	switch talkAct(r, now, starting, talkOpenable(c, r) && a.cardOpen(ws, c.ID)) {
+	switch talkAct(r, now, starting, talkOpenable(c, r) && a.store.cardOpen(ws, c.ID)) {
 	case talkGone:
 		a.dropTalk(ctx, ws, r)
 	case talkClose:

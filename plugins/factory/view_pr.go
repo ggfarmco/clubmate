@@ -49,7 +49,7 @@ func (a *app) lookAtPage(ws, page string) {
 				a.exec.Look(run)
 			}
 			b, ok := a.store.board(ws, c.Board)
-			if ok && undoable(c) && checkRevertable(c) == nil {
+			if ok && undoable(c) && checkRevertable(c, a.store.acceptStarted(ws, c)) == nil {
 				a.lookAtRepo(ws, b, nil)
 			}
 			if r, asks := a.acceptOf(ws, c); ok && asks && endsOf(b, c) == endsPR {
@@ -468,9 +468,6 @@ func (a *app) prAct(ctx context.Context, ev pluginsdk.UIEvent, c Card, action st
 		return nil, discard(out, err)
 	case actionPRCheck:
 		out, err := a.run(ctx, ev, cmdid.FactoryPRCheck, prCheckArgs{Board: c.Board})
-		return nil, discard(out, err)
-	case actionPRClose:
-		out, err := a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, WontDo: new(true)})
 		return nil, discard(out, err)
 	case actionPRMerge:
 		b, ok := a.store.board(ev.WorkspaceID, c.Board)

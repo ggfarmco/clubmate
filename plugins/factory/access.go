@@ -122,10 +122,10 @@ func mayEnter(ctx context.Context, b Board, step string) error {
 	return mayWake(ctx, "Starting this step")
 }
 
-// mayMove asks the questions of a move by hand: may a part move there, may an agent start there, and are the gates on the way theirs.
+// mayMove asks the questions of a move by hand: may an agent start there, and are the gates on the way theirs.
 func (a *app) mayMove(ctx context.Context, ws string, c Card, history []Entry, to string) error {
-	if err := a.mayMovePart(ws, c, to); err != nil {
-		return err
+	if c.Epic != nil {
+		return errEpicMove
 	}
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
@@ -225,7 +225,7 @@ func (a *app) mayPass(ctx context.Context, ws string, c Card, b Board, passed []
 	if !ok || !guestOf(by) {
 		return nil
 	}
-	if r, waits := a.waitingGate(ws, c); waits {
+	if r, waits := a.store.waitingGate(ws, c); waits {
 		if err := a.mayAnswer(ctx, ws, b, r); err != nil {
 			return err
 		}
@@ -334,7 +334,11 @@ func (s *store) seenBy(ws string, me *reader) *store {
 		}
 	}
 	for id, c := range seen.cards {
-		seen.cards[id] = seen.outside(c)
+		c = seen.outside(c)
+		if !me.has(contract.RightWorkSee) {
+			c = c.withoutPlaces()
+		}
+		seen.cards[id] = c
 	}
 	ofCard := func(card string) bool { _, ok := seen.cards[card]; return ok }
 	keepSeen(seen.logs, st.logs, ofCard)
@@ -372,7 +376,7 @@ func keepSeen[T any](to, from map[string]T, sees func(string) bool) {
 	}
 }
 
-// outside takes the cards of hidden boards out of the words about what a card waits for.
+// outside takes the cards of hidden boards out of the words about what a card waits for and which epic it is in.
 func (st *workspaceState) outside(c Card) Card {
 	hidden := func(card string) bool { _, ok := st.cards[card]; return !ok }
 	if slices.ContainsFunc(c.WaitsFor, func(ag busyAgent) bool {
@@ -386,6 +390,9 @@ func (st *workspaceState) outside(c Card) Card {
 		c = c.clone()
 		c.After = slices.DeleteFunc(c.After, func(w CardWait) bool { return hidden(w.Card) })
 	}
+	if c.InEpic != nil && hidden(c.InEpic.ID) {
+		c.InEpic = nil
+	}
 	return c
 }
 
@@ -394,8 +401,7 @@ func (a *app) seesWork() bool { return a.me == nil || a.me.has(contract.RightWor
 
 // forAsker leaves out of a reply what the asker may not see of the work.
 func forAsker(ctx context.Context, reply any) (any, error) {
-	by, ok := pluginsdk.SubjectFrom(ctx)
-	if !ok || !guestOf(by) || slices.Contains(by.Rights, contract.RightWorkSee) {
+	if readsWork(ctx) {
 		return reply, nil
 	}
 	return withoutWork(reply)
@@ -674,7 +680,7 @@ func (a *app) turnOf(ws string, c Card) Address {
 	if !ok {
 		return userLocal
 	}
-	if r, ok := a.waitingGate(ws, c); ok && c.State == stateWaitsForApproval {
+	if r, ok := a.store.waitingGate(ws, c); ok && c.State == stateWaitsForApproval {
 		return a.turnAddress(a.gateHuman(ws, b, r))
 	}
 	if _, asked := a.cardQuestion(ws, c.ID); c.State == stateAsksYou && !asked && !c.Unstarted {
@@ -770,4 +776,27 @@ func (a *app) memberName(ws, id string) string {
 // waitsForMe says that the answer of this reader is due. Only that is amber and only that is in Needs you.
 func (a *app) waitsForMe(ws string, c Card) bool {
 	return a.turnOf(ws, c) == a.myAddress()
+}
+
+// readsWork says that the caller may read code and sessions. An agent and the owner do.
+func readsWork(ctx context.Context) bool {
+	by, ok := pluginsdk.SubjectFrom(ctx)
+	return !ok || !guestOf(by) || slices.Contains(by.Rights, contract.RightWorkSee)
+}
+
+// refusalFor takes out of a refusal what the caller may not see: the cards of hidden boards, and branches without the right to read the work.
+func refusalFor(ctx context.Context, err error) error {
+	err = hideRing(err, func(c Card) bool { return mayChange(ctx, c.Board, contract.RightBoardWatch) == nil })
+	if !readsWork(ctx) {
+		return withoutBranches(err)
+	}
+	return err
+}
+
+// factFor is a generated line about a wait as the caller may read it.
+func factFor(ctx context.Context, text string) string {
+	if readsWork(ctx) {
+		return text
+	}
+	return withoutPlaces(text)
 }

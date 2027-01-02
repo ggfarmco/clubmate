@@ -380,7 +380,7 @@ func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 	nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
 	nodes = append(nodes, sdui.MutedText("Each card ends its current step under the old rules; its next move uses the new ones."))
 	var cards []sdui.Item
-	for _, i := range append(impact(b, next, a.store.cards(ws, b.ID)), a.partImpact(ws, b, next, a.store.cards(ws, b.ID))...) {
+	for _, i := range impact(b, next, a.store.cardsAll(ws, b.ID)) {
 		c, ok := a.store.card(ws, i.Card)
 		if !ok {
 			continue
@@ -635,7 +635,7 @@ func trialLines(b Board, out any) []string {
 func switchOnLines(b Board, reply boardOnReply) []string {
 	lines := []string{fmt.Sprintf("The board is live, version %d.", reply.Board.Version)}
 	for _, i := range reply.Impact {
-		lines = append(lines, fmt.Sprintf("#%s: %s", i.no(), impactText(b, i)))
+		lines = append(lines, fmt.Sprintf("#%s: %s", strconv.Itoa(i.Number), impactText(b, i)))
 	}
 	return lines
 }

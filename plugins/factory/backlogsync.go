@@ -59,7 +59,7 @@ func (a *app) sendBacklog(ctx context.Context, ws string) {
 		return
 	}
 	asOf := a.now()
-	args := backlogapi.SyncArgs{Boards: a.backlogBoards(ws), Cards: a.backlogCards(ws)}
+	args := backlogapi.SyncArgs{Boards: a.store.backlogBoards(ws), Cards: a.backlogCards(ws)}
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return
@@ -95,15 +95,12 @@ func (a *app) sendBacklog(ctx context.Context, ws string) {
 		return
 	}
 	for _, id := range reply.Settled {
-		a.settled(ctx, ws, id, args.Cards)
+		a.store.settled(ctx, ws, id, args.Cards)
 	}
 	for _, end := range reply.Ends {
 		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At, Backlog: true}, endMarks[end.Why], nil); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: end card %s: %v\n", end.Card, err)
 		}
-	}
-	if len(reply.Ends) > 0 {
-		a.poke(ws)
 	}
 }
 
@@ -116,9 +113,9 @@ func (a *app) forgetSync() {
 	}
 }
 
-func (a *app) backlogBoards(ws string) []backlogapi.Board {
+func (s *store) backlogBoards(ws string) []backlogapi.Board {
 	out := []backlogapi.Board{}
-	for _, b := range a.store.boards(ws) {
+	for _, b := range s.boards(ws) {
 		if len(b.Steps) > 0 {
 			out = append(out, backlogapi.Board{ID: b.ID, Title: b.Title, FirstStep: firstStepWords(b)})
 		}
@@ -137,7 +134,7 @@ func firstStepWords(b Board) string {
 func (a *app) backlogCards(ws string) []backlogapi.Card {
 	out := []backlogapi.Card{}
 	for _, b := range a.store.boards(ws) {
-		for _, c := range a.store.cards(ws, b.ID) {
+		for _, c := range a.store.cardsAll(ws, b.ID) {
 			if c.Backlog > 0 && !(final(c) && c.settled()) {
 				out = append(out, a.backlogCard(ws, b, c))
 			}
@@ -170,12 +167,12 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 	return out
 }
 
-func (a *app) settled(ctx context.Context, ws, id string, sent []backlogapi.Card) {
+func (s *store) settled(ctx context.Context, ws, id string, sent []backlogapi.Card) {
 	i := slices.IndexFunc(sent, func(c backlogapi.Card) bool { return c.Card == id })
 	if i < 0 {
 		return
 	}
-	_, err := a.store.mutateCard(ctx, ws, id, func(c *Card) error {
+	_, err := s.mutateCard(ctx, ws, id, func(c *Card) error {
 		commit := ""
 		if c.Landing != nil {
 			commit = short(c.Landing.Commit)
@@ -201,10 +198,32 @@ func cardEndCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: actorOf(ctx), At: cmp.Or(args.At, a.now()), Backlog: true}, endMarks[args.Why], nil)
 }
 
+// endCard ends a card. A card that ends its epic ends with it.
 func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string, check cardCheck) error {
+	if c, _ := a.store.card(ws, id); c.endsEpic() {
+		e, _ := a.store.wholeEpic(ws, c)
+		return a.closeEpic(ctx, ws, e, nil, end)
+	}
 	return a.endCardBy(ctx, ws, id, "", end, mark, check)
 }
 
+// endRequests answers all open requests of a card that ends. The one that asked to close it gets the reason of the end.
+func (s *store) endRequests(ws, card, request, mark string, end Ended, put func(Request) Request) {
+	by := cmp.Or(end.By, userLocal)
+	for _, r := range s.requestsOf(ws, card) {
+		switch {
+		case r.Verdict != nil:
+			continue
+		case r.ID == request:
+			r.Verdict = &Verdict{Kind: verdictClose, Notes: end.Reason, By: by, At: end.At}
+		default:
+			r.Verdict = &Verdict{Kind: verdictDropped, Notes: mark, By: by, At: s.now()}
+		}
+		put(r)
+	}
+}
+
+// endCardBy ends this card alone, also an Accept and land whose epic ends.
 func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, mark string, check cardCheck) error {
 	by := cmp.Or(end.By, userLocal)
 	c, _, err := a.store.mutateGate(ctx, ws, id, func(c *Card, put func(Request) Request) error {
@@ -214,25 +233,12 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 		if final(*c) || c.Opened.After(end.At) {
 			return errNoChange
 		}
-		if r, ok := a.closingOf(ws, c.ID); request != "" && (!ok || r.ID != request) {
+		if r, ok := a.store.closingOf(ws, c.ID); request != "" && (!ok || r.ID != request) {
 			return errNoChange
 		}
 		cl, held := a.store.claim(ws, c.ID)
-		for _, r := range a.store.requestsOf(ws, c.ID) {
-			switch {
-			case r.Verdict != nil:
-				continue
-			case r.ID == request:
-				r.Verdict = &Verdict{Kind: verdictClose, Notes: end.Reason, By: by, At: end.At}
-			default:
-				r.Verdict = &Verdict{Kind: verdictDropped, Notes: mark, By: by, At: a.now()}
-			}
-			put(r)
-		}
+		a.store.endRequests(ws, c.ID, request, mark, end, put)
 		c.State, c.Ended, c.Settled, c.Kept = stateWontDo, &end, false, nil
-		if c.Part != nil {
-			c.Part.Left = &PartLeft{At: end.At, By: end.By}
-		}
 		c.Ask, c.Why, c.LimitBack = "", "", nil
 		c.noWait()
 		dropUncommittedLanding(c)
@@ -262,13 +268,13 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: mark, Why: why}}); err != nil {
 		return err
 	}
-	a.cardDone(pluginsdk.AsPlugin(ctx, "an ended card frees the cards that wait for it"), ws, c, end.By, "", true)
+	a.cardDone(pluginsdk.AsPlugin(ctx, "an ended card frees the cards that wait for it"), ws, c, "", true)
 	a.poke(ws)
 	return nil
 }
 
 func (a *app) stopEnded(ctx context.Context, ws string) {
-	for _, c := range a.store.cardsAll(ws) {
+	for _, c := range a.store.cardsAll(ws, "") {
 		if c.State != stateWontDo || c.Ended == nil || c.Ended.Stopped {
 			continue
 		}
@@ -338,7 +344,7 @@ func (a *app) freeTask(ctx context.Context, ws string, c Card, step string) erro
 	if err != nil {
 		return err
 	}
-	if other, ok := a.openCardOf(ws, c.Backlog); ok {
+	if other, ok := a.store.openCardOf(ws, c.Backlog); ok {
 		return fmt.Errorf("backlog task #%d is already card #%d", c.Backlog, other.Number)
 	}
 	switch task.Status {
@@ -366,8 +372,8 @@ func (a *app) freeTask(ctx context.Context, ws string, c Card, step string) erro
 	return nil
 }
 
-func (a *app) openCardOf(ws string, task int) (Card, bool) {
-	for _, c := range a.store.cards(ws, "") {
+func (s *store) openCardOf(ws string, task int) (Card, bool) {
+	for _, c := range s.cardsAll(ws, "") {
 		if c.Backlog == task && !final(c) {
 			return c, true
 		}

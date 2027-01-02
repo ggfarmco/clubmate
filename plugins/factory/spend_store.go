@@ -84,7 +84,7 @@ func (a *app) readSpend(ctx context.Context, ws string) error {
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return err
 	}
-	if len(a.store.cards(ws, "")) == 0 {
+	if len(a.store.cardsAll(ws, "")) == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, spendTimeout)
@@ -186,7 +186,7 @@ func (s *store) saveSpend(ctx context.Context, ws string, got agentsapi.Spend, w
 		s.mu.Unlock()
 		return true
 	}
-	for _, c := range s.cardsAll(ws) {
+	for _, c := range s.withPartsOf(ws, s.cardsAll(ws, "")) {
 		b, _ := s.board(ws, c.Board)
 		if save(c.ID, "card #"+cardNo(c), b) {
 			s.touched(ws, c.ID, "")

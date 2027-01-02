@@ -78,7 +78,7 @@ func TestCardRoutes(t *testing.T) {
 	require.Equal(t, "merge", now.Step)
 	link := read(screenGate, gate)
 	require.NotEmpty(t, findNodes(link.Tree, func(n sdui.Node) bool { return n.Props["text"] == now.Title }), "a link to an answered gate opens the card")
-	still, ok := e.a.openGateOf(testWS, other)
+	still, ok := e.a.store.openGateOf(testWS, other)
 	require.True(t, ok)
 	require.Equal(t, other.ID, still.Card)
 }

@@ -39,7 +39,7 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	case dayretro.IsDay(args.Card):
 		page = dayPage(args.Card)
 	case args.Card != "":
-		page = cardPage(args.Card)
+		page = a.cardTarget(cmd.WorkspaceID, args.Card)
 		if _, ok := a.store.card(cmd.WorkspaceID, args.Card); !ok {
 			return nil, errCardNotFound
 		}

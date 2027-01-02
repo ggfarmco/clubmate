@@ -261,7 +261,7 @@ func TestAGateWhoseResultHasScreenshotsTakesTheAnswer(t *testing.T) {
 	require.NoError(t, err)
 	_, err = e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.ResultRun = "fs_dev"; return nil })
 	require.NoError(t, err)
-	r, ok := e.a.openGateOf(testWS, c)
+	r, ok := e.a.store.openGateOf(testWS, c)
 	require.True(t, ok)
 	after := sdui.ImageRef{Path: "/r/after.png", Rel: "after.png"}
 	e.fx.Said = &StepResult{Changed: "Done", Shots: []sdui.Node{sdui.Shots("agt_dev/result-1/shots", "agt_dev", []sdui.Shot{{After: after}, {Label: "List", Before: &after, After: after}})}}
@@ -272,6 +272,6 @@ func TestAGateWhoseResultHasScreenshotsTakesTheAnswer(t *testing.T) {
 	require.Len(t, approve, 1)
 	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: params, NodeID: approve[0].ID, Action: actionApprove})
 	require.NoError(t, err)
-	_, open := e.a.openGateOf(testWS, e.get(c.ID))
+	_, open := e.a.store.openGateOf(testWS, e.get(c.ID))
 	require.False(t, open)
 }

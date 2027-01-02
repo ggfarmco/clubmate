@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 const (
 	actionClose     = "close"
+	actionCloseEpic = "closeEpic"
 	actionKeep      = "keep"
 	actionNoteOnly  = "closingNote"
 	actionStopClose = "stopClose"
@@ -89,7 +91,13 @@ func (a *app) closedText(c Card) string {
 	if c.Ended.Backlog {
 		return "Its task was marked won't do in the backlog" + at
 	}
-	return a.voice("You closed this card", "%s closed this card") + at
+	switch {
+	case c.Epic == nil:
+		return a.voice("You closed this card", "%s closed this card") + at
+	case c.Epic.Closing == nil:
+		return "This epic closed by itself" + at
+	}
+	return a.voice("You closed this epic", "%s closed this epic") + at
 }
 
 func (a *app) closedBy(ws string, c Card) (Request, bool) {
@@ -135,20 +143,51 @@ func mayBringBack(c Card) bool {
 }
 
 func (a *app) setWontDo(ctx context.Context, ev pluginsdk.UIEvent, card string, wontDo bool) error {
-	return discard(a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: card, WontDo: &wontDo}))
+	args := cardSetArgs{Card: card, WontDo: &wontDo}
+	if wontDo {
+		args.Closes = listedCards(ev.Value)
+	}
+	return discard(a.run(ctx, ev, cmdid.FactoryCardSet, args))
+}
+
+// listedCards are the open cards that the form of an epic showed when it was pressed.
+func listedCards(raw json.RawMessage) []string {
+	var v struct {
+		Closes []string `json:"closes"`
+	}
+	_ = json.Unmarshal(raw, &v)
+	return v.Closes
 }
 
 func (a *app) wontDoPressed(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card) error {
 	ws := ev.WorkspaceID
-	if _, closing := a.closingOf(ws, c.ID); closing || c.State == stateWontDo {
+	if _, closing := a.store.closingOf(ws, c.ID); closing || c.State == stateWontDo {
 		return nil
 	}
 	_, working := a.store.claim(ws, c.ID)
-	if working || c.atWork() != nil || slices.ContainsFunc(a.store.partsOf(ws, c.ID), func(p Card) bool { return a.partWorks(ws, p) }) {
+	if c.endsEpic() || working || c.atWork() != nil {
 		a.setForm(ws, id, pageForm{Kind: formStop})
 		return nil
 	}
 	return a.closeAfter(ws, id, a.setWontDo(ctx, ev, c.ID, true))
+}
+
+// stopForm asks before work stops. A card that ends its epic shows the cards that close with it.
+func (s *store) stopForm(ws, id string, c Card, names bool, cancel sdui.Node) sdui.Node {
+	if e, ok := s.wholeEpic(ws, c); ok && c.endsEpic() {
+		return endEpicForm(id+"/form", e, s.openMembers(ws, e.ID), names, actionStopClose, sdui.WithVariant(cancel, sdui.VariantGhost))
+	}
+	stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
+	return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+cardNo(c)+"?"), sdui.WithGap(sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop), buttonGap))
+}
+
+// wontDoEntry is Won't do in the menu of a card. On Accept and land it opens the sheet of its epic.
+func (s *store) wontDoEntry(ws, id string, c Card) sdui.Node {
+	if e, ok := s.epicOf(ws, c); ok && c.endsEpic() {
+		return endEpicEntry(id, e)
+	}
+	drop := sdui.WithAction(sdui.Button(id+"/wontDo", "Won't do", iconClose), actionWontDo)
+	return sdui.WithMenu(sdui.WithVariant(drop, sdui.VariantDanger), sdui.MenuWords{Label: "Won't do", Group: menuClose})
 }
 
 func closingPressed(node, answer string) (form, request string) {
@@ -186,17 +225,14 @@ func (a *app) answerInNeeds(ctx context.Context, ev pluginsdk.UIEvent) error {
 		word = wordClosed
 	}
 	a.keepAnswered(ws, answeredNeed{Need: needs[i], Closing: request, Word: word})
-	a.setForm(ws, pageNeeds, pageForm{Kind: formPick, Step: cardPage(r.Card), Side: a.form(ws, pageNeeds).Side})
+	a.setForm(ws, pageNeeds, pageForm{Kind: formPick, Step: a.cardTarget(ws, r.Card), Side: a.form(ws, pageNeeds).Side})
 	return nil
 }
 
 // mayActOn looks at the board of the card that a press in Needs you names, since that page shows the cards of many boards.
-// A part stands on the board of its card. A card that is gone is left to the command, which says so.
+// A card that is gone is left to the command, which says so.
 func (a *app) mayActOn(ctx context.Context, ws, card string) bool {
 	c, ok := a.store.card(ws, card)
-	if parent, part := a.parentOf(ws, c); part {
-		c = parent
-	}
 	return !ok || pluginsdk.MayOn(ctx, c.Board, contract.RightBoardAct)
 }
 
@@ -244,7 +280,7 @@ func (a *app) answeredNeeds(ws string) (out []answeredNeed) {
 			}
 		}
 		b, _ := a.store.board(ws, c.Board)
-		out = append(out, answeredNeed{Need: Need{ID: c.ID, Title: cardTitle(c), Label: b.Title, Question: r.Ask, Page: cardPage(c.ID), Since: r.Created}, Closing: id, Word: word})
+		out = append(out, answeredNeed{Need: Need{ID: c.ID, Title: cardTitle(c), Label: b.Title, Question: r.Ask, Page: a.cardTarget(ws, c.ID), Since: r.Created}, Closing: id, Word: word})
 	}
 	return out
 }
@@ -276,7 +312,7 @@ func needOrder(x, y Need) int {
 func (a *app) answeredPreview(ws, target string) (sdui.Node, bool) {
 	for _, n := range a.answeredNeeds(ws) {
 		c, ok := a.store.card(ws, n.ID)
-		if !ok || cardPage(c.ID) != target {
+		if !ok || a.cardTarget(ws, c.ID) != target {
 			continue
 		}
 		b, _ := a.store.board(ws, c.Board)
