@@ -2,6 +2,8 @@ package docthreads
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"os"
@@ -56,7 +58,9 @@ func TestAThreadOfAnotherPersonIsNotSeenAndNotChanged(t *testing.T) {
 		"seen":    func() error { return w.Seen(t.Context(), "ws", "sam", "th1", "m1") },
 		"resolve": func() error { return w.Resolve(t.Context(), "ws", "sam", "th1") },
 		"reopen":  func() error { return w.Reopen(t.Context(), "ws", "sam", "th1") },
-		"author":  func() error { return w.Choose(t.Context(), "ws", "sam", w.path, "th1", "s2") },
+		"author": func() error {
+			return w.Choose(t.Context(), Press{Workspace: "ws", By: "sam", Path: w.path, Thread: "th1"}, "s2")
+		},
 		"delete":  func() error { return w.Delete(t.Context(), "ws", "sam", "th1") },
 		"picture": func() error { _, err := w.Picture("ws", "sam", "th1", "x"); return err },
 		"open":    func() error { _, err := w.Author(t.Context(), "ws", "sam", "th1"); return err },
@@ -76,11 +80,12 @@ type world struct {
 	path  string
 	dir   string
 	quit  chan struct{}
+	turns *fakeTurns
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, store: &memory{data: map[string][]byte{}}, dir: t.TempDir(), quit: make(chan struct{})}
+	w := &world{t: t, store: &memory{data: map[string][]byte{}}, dir: t.TempDir(), quit: make(chan struct{}), turns: &fakeTurns{at: map[string]Where{}}}
 	w.path = filepath.Join(t.TempDir(), "plan.md")
 	require.NoError(t, os.WriteFile(w.path, []byte("# Plan\n\nthe passage\n"), 0o600))
 	w.start()
@@ -91,20 +96,27 @@ func newWorld(t *testing.T) *world {
 func (w *world) start() {
 	w.Service = New(Ports{
 		Reader: fakeReader{}, Authors: fakeAuthors{}, Documents: fakeDocuments{}, Store: w.store, Spend: noSpend{}, Dir: w.dir, Journals: noJournals{},
-		Pictures: noPictures{},
-		Mask:     func(out io.Writer) io.WriteCloser { return open{out} },
-		Changed:  func(context.Context, string, string) {}, After: context.WithoutCancel,
+		Pictures: noPictures{}, Turns: w.turns, Own: func(string) context.Context { return context.Background() },
+		Mask:    func(out io.Writer) io.WriteCloser { return open{out} },
+		Changed: func(context.Context, string, string) {}, After: context.WithoutCancel,
 		Log: func(what string, err error) { w.t.Log(what, err) }, Now: time.Now, Quit: w.quit,
 		Gone: func(context.Context, string) bool { return false },
 	})
 }
 
 func (w *world) ask(by, thread, message, text string, first bool) error {
-	q := Question{Workspace: "ws", By: by, Path: w.path, Thread: thread, Message: message, Text: text, Shown: strings.Repeat("a", 64), Digest: strings.Repeat("b", 64)}
+	return w.Ask(w.t.Context(), w.question(by, thread, message, text, first))
+}
+
+func (w *world) question(by, thread, message, text string, first bool) Question {
+	w.t.Helper()
+	shown, err := fakeDocuments{}.Version(w.t.Context(), "ws", w.path)
+	require.NoError(w.t, err)
+	q := Question{Workspace: "ws", By: by, Path: w.path, Thread: thread, Message: message, Text: text, Shown: shown.Sum, Digest: strings.Repeat("b", 64)}
 	if first {
 		q.Place = &Place{Kind: "text", Quote: "the passage"}
 	}
-	return w.Ask(w.t.Context(), q)
+	return q
 }
 
 func (w *world) view(by, thread string) ThreadView {
@@ -215,9 +227,18 @@ func (fakeAuthors) Eligible(context.Context, string) ([]Author, error) {
 
 type fakeDocuments struct{}
 
-func (fakeDocuments) Version(_ context.Context, _, path string) (string, string, error) {
+func (fakeDocuments) Version(_ context.Context, _, path string) (Text, error) {
 	data, err := os.ReadFile(path)
-	return strings.Repeat("a", 64), string(data), err
+	sum := sha256.Sum256(data)
+	return Text{Path: path, Sum: hex.EncodeToString(sum[:]), Text: string(data)}, err
+}
+
+func (d fakeDocuments) Exact(ctx context.Context, workspace, path string) (Text, error) {
+	return d.Version(ctx, workspace, path)
+}
+
+func (fakeDocuments) Restore(context.Context, string, string, string, string) (bool, string, error) {
+	return false, "", nil
 }
 
 type noSpend struct{}

@@ -81,6 +81,14 @@ final class DocumentReviewPictures {
     /// The draft is gone.
     func remove(_ key: String) { shelf?.remove(key) }
 
+    /// The pictures of a note go into the field that changes it.
+    func open(_ key: String, thread: String, _ pictures: [JSONValue]) {
+        guard let client, let ref else { return }
+        shelf?.copy(pictures.map { $0["name"]?.stringValue ?? "image" }, to: key, over: client) { index in
+            try await client.blob("blob:picture/" + thread + "/" + (pictures[index]["sum"]?.stringValue ?? ""), of: ref).data
+        }
+    }
+
     /// A press of the page, or what it says about the files that the person drags.
     func press(_ op: String, _ value: [String: JSONValue]) {
         let key = value["key"]?.stringValue, id = value["id"]?.stringValue

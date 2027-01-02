@@ -1,6 +1,10 @@
 package docthreads
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+	"time"
+)
 
 const (
 	AnswerNone        = ""
@@ -60,6 +64,13 @@ const (
 	RefuseNoAuthor    = "no_author"
 	RefuseAuthorGone  = "author_gone"
 	RefuseUnavailable = "unavailable"
+
+	// These are for a change of the document and for a note.
+	RefuseEditing      = "editing"
+	RefuseAuthorClosed = "author_closed"
+	RefuseSent         = "sent"
+	RefuseEdited       = "edited"
+	RefuseRecipient    = "recipient"
 )
 
 var refusalWords = map[string]string{
@@ -72,12 +83,18 @@ var refusalWords = map[string]string{
 	RefuseNoAuthor:    "Clubmate does not know which session wrote this document.",
 	RefuseAuthorGone:  "The author’s session is no longer here.",
 	RefuseUnavailable: "Questions are not available: the agent of the author cannot start a read-only conversation.",
+
+	RefuseEditing:      "Claude already has a request for this passage. Wait for it, or cancel it.",
+	RefuseAuthorClosed: whyClosed,
+	RefuseSent:         "Claude already has this request",
+	RefuseEdited:       "This note changed on another device. Look at it and save again.",
+	RefuseRecipient:    "Another session answers for this document now. Look at the recipient and send again.",
 }
 
 // Refusal is a question or a press that changed nothing.
-type Refusal struct{ Code string }
+type Refusal struct{ Code, Words string }
 
-func (r *Refusal) Error() string { return refusalWords[r.Code] }
+func (r *Refusal) Error() string { return cmp.Or(r.Words, refusalWords[r.Code]) }
 
 func refuse(code string) error { return &Refusal{Code: code} }
 
@@ -141,11 +158,20 @@ func needsChoice(code string) bool {
 	return code == RefuseNoAuthor || code == RefuseAuthorGone || code == RefuseUnavailable
 }
 
-// unread counts the answers behind the last message that the person saw.
+// cameAt is when a message of these came, or the zero time for one that is not here.
+func cameAt(messages []Message, id string) time.Time {
+	if i := slices.IndexFunc(messages, func(m Message) bool { return m.ID == id }); i >= 0 {
+		return messages[i].At
+	}
+	return time.Time{}
+}
+
+// unread counts the answers that came after the last message that the person saw. An answer stands behind its question, so a newer message can
+// stand below it.
 func unread(messages []Message, seen string) int {
-	n := 0
-	for _, m := range messages[slices.IndexFunc(messages, func(m Message) bool { return m.ID == seen })+1:] {
-		if m.By == ByAgent {
+	n, last := 0, cameAt(messages, seen)
+	for _, m := range messages {
+		if m.By == ByAgent && m.At.After(last) {
 			n++
 		}
 	}
@@ -158,4 +184,5 @@ const (
 	whyNoAnswer = "No answer came."
 	whyModel    = "The author’s model is no longer offered. %s answers here."
 	whyClosed   = "The author’s session is closed."
+	whyNoRight  = "The person who asked may not start agents any more."
 )

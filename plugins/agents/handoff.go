@@ -390,6 +390,7 @@ func (h *handover) pass(ctx context.Context) (leftover, error) {
 		seen, unsure, old := s.unreadLocked(), s.rec.Unsure, s.rec
 		s.mu.Unlock()
 		p := passQueue(seen, unsure)
+		p.DocSent = old.DocSent
 		var err error
 		if p.Queue, err = passUploads(a.stateDir, old.ID, heir, p.Queue); err != nil {
 			return leftover{}, err

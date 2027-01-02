@@ -164,7 +164,10 @@ type turnQueueSection struct {
 	unanswered *queuedPrompt // a sent prompt that the agent did not answer yet; it stays in the stored queue
 	checks     bool          // the start asks the agent if it has unanswered
 	after      tailWaits
+	docs       docRun
 
+	// DocSent are the last requests about a document that went to the agent.
+	DocSent       []docSent           `json:"docSent,omitempty"`
 	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
 	Applied       []pluginsdk.Applied `json:"applied,omitempty"`
 	Returned      []sdui.Returned     `json:"returned,omitempty"`
@@ -289,6 +292,7 @@ type transcriptSection struct {
 type sessionInfo struct {
 	*record
 	Unsure          *struct{}                 `json:"unsure,omitempty"`
+	DocSent         *struct{}                 `json:"docSent,omitempty"`
 	Applied         *struct{}                 `json:"applied,omitempty"`
 	Returned        *struct{}                 `json:"returned,omitempty"`
 	ComposerDraft   *composerDraft            `json:"composerDraft,omitempty"`

@@ -2,6 +2,7 @@ package docthreads
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 )
@@ -92,9 +93,76 @@ type Authors interface {
 	Eligible(ctx context.Context, workspace string) ([]Author, error)
 }
 
+// Text is a file of a document as it is now. Path is where it really is: a landing can have moved it.
+type Text struct{ Path, Sum, Text string }
+
 type Documents interface {
 	// Version reads the text with the rights of the person in ctx.
-	Version(ctx context.Context, workspace, path string) (sum, text string, err error)
+	Version(ctx context.Context, workspace, path string) (Text, error)
+	// Exact reads this very file and follows no landing.
+	Exact(ctx context.Context, workspace, path string) (Text, error)
+	// Restore writes the text if the file still has the sum from. It gives the sum of the file after the call.
+	Restore(ctx context.Context, workspace, path, from, text string) (restored bool, sum string, err error)
+}
+
+var (
+	// ErrClosed says that the session of the author is closed and that nobody goes on for it.
+	ErrClosed = errors.New(whyClosed)
+	// ErrNoRight says that the person may not write to an agent any more.
+	ErrNoRight = errors.New(whyNoRight)
+)
+
+// Request is a prompt for the author. Its text goes out as Giving builds it; Text is only what the queue shows.
+type Request struct {
+	ID, By, Text string
+	Pictures     []string
+	// Pressed says that a person pressed a button of this request a moment ago, so a session that stands may start.
+	Pressed bool
+	// Anew says that the request begins its way now. A session that had it in the queue before, until its passage was gone or the session
+	// closed, takes it again under the same id.
+	Anew bool
+}
+
+// Places of a request at the session of the author.
+const (
+	PlaceNew       = "new"
+	PlaceQueued    = "queued"
+	PlaceAfterTool = "afterTool"
+	// PlaceGoing says that the agent has it and still works on it, also in a turn that goes on for the first one.
+	PlaceGoing   = "going"
+	PlaceOver    = "over"
+	PlaceUnsure  = "unsure"
+	PlaceNoRight = "noRight"
+	PlaceRemoved = "removed"
+)
+
+// Where is what a session knows about a request. Session goes on after a handoff.
+type Where struct {
+	Session string
+	Closed  bool
+	Place   string
+	// Over is told apart: Unsent never reached the agent.
+	Failed, Stopped, Unsent bool
+	Why                     string
+	// Waits is why the request or the work on it stands still, with the words for the person.
+	Waits, WaitWords string
+	// Words is what the agent said last in the turn of the request.
+	Words string
+	// Activity is what the agent does now.
+	Activity string
+	// Told are the undone edits that the text of the request named.
+	Told []string
+}
+
+// Turns is the queue of the session behind a document. The module calls it without its own locks but the one of the document.
+type Turns interface {
+	// Give puts a request into the queue. The same id is taken once, and a second call only starts a queue that stands.
+	Give(ctx context.Context, session string, r Request) error
+	// Take removes a request that the agent did not get. It is false when the request is on its way or with the agent.
+	Take(ctx context.Context, session, id string) (bool, error)
+	Where(ctx context.Context, session, id string) (Where, error)
+	// MayWrite is the check of a message to this session, without a message.
+	MayWrite(ctx context.Context, session, by string) error
 }
 
 // Shown says that a session showed a document.
@@ -138,6 +206,7 @@ type Ports struct {
 	Reader    Reader
 	Authors   Authors
 	Documents Documents
+	Turns     Turns
 	Journals  Journals
 	Store     Store
 	Spend     Spend
@@ -148,6 +217,8 @@ type Ports struct {
 	Mask func(w io.Writer) io.WriteCloser
 	// Changed says that the threads of a document look different.
 	Changed func(ctx context.Context, workspace, path string)
+	// Own is the context of work that nobody asked for just now.
+	Own func(reason string) context.Context
 	// After is the context of work that goes on when the handler returned.
 	After func(ctx context.Context) context.Context
 	// Gone is true only when the core says that it has no such workspace.

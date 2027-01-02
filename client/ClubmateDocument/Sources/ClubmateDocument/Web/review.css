@@ -46,6 +46,7 @@
 .review textarea:focus-visible { outline: 0; }
 .review :is(button, .review-editor) { scroll-margin: 8px; }
 .review-space { flex: 1; }
+.review [hidden] { display: none !important; }
 .review-anchor { position: relative; }
 
 .review-card { position: relative; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
@@ -69,7 +70,6 @@
 .review-words.live::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--accent); vertical-align: -0.1em; }
 
 .review-status { display: flex; align-items: center; gap: 10px; min-height: 24px; padding: 6px 12px; color: var(--muted); font-size: 11px; }
-.review-status[hidden], .review-lost[hidden] { display: none; }
 .review-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .review-status .review-label { flex: 1; }
 .review-label.danger { color: var(--danger); }
@@ -111,7 +111,6 @@
 .review-error, .review-hint { margin-top: 6px; font-size: 11px; }
 .review-error { color: var(--danger); }
 .review-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
-.review-error[hidden], .review-hint[hidden] { display: none; }
 
 .review-menu { position: absolute; z-index: 3; top: calc(100% + 4px); right: 0; box-sizing: border-box; min-width: 175px; max-width: 320px; max-height: 260px; overflow: auto; padding: 4px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--code-bg); box-shadow: 0 6px 18px color-mix(in srgb, var(--bg) 70%, transparent); font-size: 12px; }
 .review-anchor .review-menu { min-width: 260px; }

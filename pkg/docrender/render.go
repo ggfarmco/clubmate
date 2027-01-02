@@ -71,6 +71,8 @@ func viewable(path string) bool {
 type state struct {
 	opts   Options
 	images int64
+	// blind reads no file: each picture of this computer counts as one that the page shows.
+	blind bool
 }
 
 type transformer struct{}
@@ -99,7 +101,10 @@ func (transformer) Transform(root *ast.Document, reader text.Reader, pc parser.C
 	for _, n := range nodes {
 		switch n := n.(type) {
 		case *ast.FencedCodeBlock:
-			n.Parent().ReplaceChild(n.Parent(), n, &mermaidBlock{source: lines(n, src)})
+			m := &mermaidBlock{source: lines(n, src)}
+			m.SetPos(n.Pos())
+			m.SetLines(n.Lines())
+			n.Parent().ReplaceChild(n.Parent(), n, m)
 		case *ast.Link:
 			s.link(n)
 		case *ast.AutoLink:

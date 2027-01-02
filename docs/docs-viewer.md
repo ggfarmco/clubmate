@@ -9,7 +9,8 @@ The `docs` plugin (`plugins/docs`) shows a Markdown or mermaid file rendered, or
 | `docs.open` | `{path, session?, gated?, from?}` (`path` may end in `#anchor`) | yes (MCP `docs_open`) | no | `{path, note?, delivered?}`. Agents get a note about the offer. Direct opens report whether a client showed the file. |
 | `docs.read` | `{path}` | no | yes | `{path, title, html, rev, kind}` |
 | `docs.list` | `{session?, ifNoneMatch?, since?}` | no | yes | `{docs: [{path, rel, kind, modified, agent}], truncated, etag}`, or `{unchanged: true, etag}`, or with `since` `{docs, removed, order?, cursor, delta, truncated}`; see § Docs list |
-| `docs.version` (hidden) | `{path}` | no | no | `{path, sum, text}`: the source as it is in the file now, and its SHA-256, for [Review in place](#review-in-place) |
+| `docs.version` (hidden) | `{path, exact?}` | no | no | `{path, sum, text}`: the source as it is in the file now, and its SHA-256, for [Review in place](#review-in-place). `exact` reads only this file, by its absolute path, and never the landed copy of a removed worktree |
+| `docs.restore` (hidden) | `{path, from, text}` | no | no | `{restored, sum}`: writes `text` when the file still has the SHA-256 `from`, else writes nothing. Only the `agents` plugin calls it, for a person who takes a change back; any other caller, an agent too, is refused before the file is read. It keeps the rights of the file, compares the sum again right before the write, and refuses a wiki page, a stored copy of a card and a file that nobody may write |
 | `docs.names` (hidden) | none | no | no | `{items}`: the docs of `docs.list` with no limit of 2000, for [⌘K](command-palette.md#names) |
 
 - A relative `path` in `docs.open` is resolved against the worktree of `session` (default the calling agent session, from `agents.sessions` field `worktree`), else the workspace's first folder (home, never a switched worktree). In `docs.read` it is resolved against that folder.
@@ -64,7 +65,7 @@ The plugin declares section `docs` with `rail: false`, so it has no dock slot, a
 
 ## Review in place
 
-On the Mac a person selects a passage of a Markdown document, asks, and reads the answer under it. A read-only copy of the session behind the document answers, also while that session works or after it closed. The document does not change. Words, sizes and keys: `design/features/review-in-place/rules.md`; the buttons for edits, notes and people of those pages do not exist yet.
+On the Mac a person selects a passage of a Markdown document, asks, and reads the answer under it. A read-only copy of the session behind the document answers, also while that session works or after it closed. An answer does not change the document. [Fix this](#a-change-from-the-page) asks the session itself to change it. A person can also keep [private notes](#notes-and-what-was-read) and mark the document as read. Words, sizes and keys: `design/features/review-in-place/rules.md`; the buttons for people of those pages do not exist yet.
 
 **Which documents.** `plugins/docs/review.go` puts `review {route, params: {path}, sum}` on the `document` of `docs.doc` for a `.md` or `.markdown` file, when the reader has `agent.prompt`. A page of the wiki, a stored copy of a Factory document and the document of a question have none. Without the field the page is as before. An embedded page, the iPhone and the iPad do not open it.
 
@@ -78,6 +79,10 @@ On the Mac a person selects a passage of a Markdown document, asks, and reads th
 | `SDUI/DocumentReviewDrafts.swift` (`ReviewBook`) | Drafts, sent questions that no frame confirmed yet, which thread is open. One book for a document and a person, shared by the panel and the own window |
 | `SDUI/DocumentReviewPictures.swift`, `DocumentReviewShelf.swift` | Pictures of drafts as files on this Mac; upload, tiles, large view |
 | `SDUI/DocumentReviewList.swift` | The count, the arrows and the list in the header |
+| `ClubmateDocument/Web/review-edit.js` | The card of a change: its state, Before and After, its buttons |
+| `SDUI/DocumentReviewHold.swift`, `ClubmateDocument/Web/review-compare.js` | Which version is on the screen; the line about a newer one, the comparison, Select new place |
+| `ClubmateDocument/Web/review-blocks.js` | The order of the blocks and what differs between two versions, for the comparison and for the dots |
+| `SDUI/DocumentReviewNotes.swift`, `ClubmateDocument/Web/review-notes.js` | The notes and Mark reviewed: the end of the list, and the row of a note and the dots on the page |
 
 **Place.** A thread keeps the blocks, the offsets, the quote and up to 200 characters on each side, as the person saw them. Only `review-anchor.js` says where the passage is now: with the same `sum` and the same words at the offsets it takes the offsets; else the quote when it stands once in the text; else the quote with its neighbours when they stand once; else nothing. The result is not stored, so a file that goes back brings the thread back. A thread with no place shows its quote and "Place changed" and stays in the list. The card stands after the last selected paragraph, after the list item that has the last selected word (an item with a list in it counts as a whole), under a whole table or code block, and after the caption of a diagram. `sum` comes with the HTML, never with the threads: the two frames arrive at different times.
 
@@ -91,13 +96,33 @@ On the Mac a person selects a passage of a Markdown document, asks, and reads th
 
 **A question.** The page shows it at once. The app stores it on this Mac with its thread id, message id and `digest` (SHA-256 of the text and of the pictures in order) before it leaves. It counts as arrived only when thread, message and digest match, in the reply or in a frame. A refusal brings words and pictures back to the field with the reason. After a cut line the first fresh frame decides, and a repeat has the same ids, so a question is never asked twice; the core refuses the same id with other content as `changed`. A draft belongs to its exact selection: only the same start and end open it again, and a phrase with the same start gets a field of its own.
 
-**Live reload.** A new body takes the cards off and puts the same elements back, so a field keeps its text, cursor and undo. The open card, or else the first block in view, stays where it was. An arriving answer never scrolls, opens a card or takes the focus. While the mouse button is down nothing on the page moves (`P.steady`), so a click meets its target.
+**Live reload.** A new body takes the cards off and puts the same elements back, so a field keeps its text, cursor and undo. The open card, or else the first block in view, stays where it was. An arriving answer never scrolls, opens a card or takes the focus. While the mouse button is down nothing on the page moves (`P.steady`), so a click meets its target. During a review the new body does not come by itself: see [The version on the screen](#the-version-on-the-screen).
 
 **Read.** An answer counts as read when its card is open and in view in the window that has the keys. Until then the mark and the header have a dot.
 
 **Long answers** show six lines and "Show N more lines". An answer that came before the eyes of the person stays whole until the document opens again. Find opens the fold of its match.
 
 **Pictures.** Paste, drop or the paperclip, up to 10 in a question, with or without text, with the upload, the 8 MB limit and the viewer of the chat. The page loads a sent picture through `clubmate-document:`, and the host asks the core for `blob:picture/<thread>/<sha256>`, which only the owner of the thread gets.
+
+### A change from the page
+
+"Fix this" stands beside "Ask" in the field of a question and of a reply, and under an answer. It sends the same draft the same way as a question, so a cut line and a repeat change nothing twice, and a refusal gives words and pictures back. "Ask" and "Save note" change no file, and only "Ask" is on Return.
+
+The core decides the state, the words of a reason and the list of buttons (`edit.acts`); the page draws them in that order and decides none of it ([agents](agents.md#changes-from-a-thread)). Before and After are HTML of the core, drawn by the renderer of the document, and with more than 12 lines the rest is behind "Show N more lines". "N other places changed" counts what the author changed outside the passage. A change that waits for a look is "Check edit" in the margin, in the list and in the header; it is not in Needs you. "Looks good" ends that, and so does a later request in the same thread. After "Undo change" the card says "The change was undone", and the document has the old words again.
+
+### The version on the screen
+
+While the person reviews, `DocumentReviewHold` keeps the text on the screen and gives the page the newer version beside it. A review is a thread that is not resolved, a draft or a question on its way, or a note that is not sent. A line at the top edge says "Updated · N passages"; nothing else moves. "Compare", "Show change" and "Looks good" bring the new text, the first two with Before and After under each changed passage. The passage in view, the selection, the cursor and the draft stay. Without a review the new text comes at once, and a page that opens again always has the newest text.
+
+"View original" shows the version that a thread was asked on, for as long as the core keeps it; nothing on the page becomes the newest text by that. "Select new place" takes the next selection as the passage of the thread, and the request goes out again from there.
+
+### Notes and what was read
+
+**Notes.** "Save note" keeps the text for the person alone. The core says how many notes wait, who gets them and why they cannot go ([agents](agents.md#notes-and-read-marks)); the card and the end of the list show that before the press. "Send N notes" sends the id and the digest of each note that the client shows. When a note or the recipient is another one by then, the core refuses, the client shows the new state, and the person presses again. All notes go to the author as one message, and a second press sends none.
+
+**Edit.** The field of a note is a draft on this Mac, with the pictures of the note in it. When another device saves other words, they stand above the field and the draft stays; "Save" then replaces them. When another device deletes the thread, the draft becomes a new field at the passage.
+
+**Mark reviewed** keeps the sign of each block (`review-blocks.js`) and `sum` in the core. The page compares the signs with the blocks it shows now, so a dot stands only at a block whose words, checkbox, link or picture changed. Text that was removed has its dot at the block beside it. "Reviewed" stands in the list while nothing is different.
 
 ## Document of a question
 

@@ -13,6 +13,8 @@
     more: 'M5 12h.2m6.8 0h.2m6.8 0h.2',
     down: 'M6 9l6 6 6-6',
     clip: 'M19.6 10 10 19.6a5.4 5.4 0 0 1-7.6-7.5L12 2.5a3.7 3.7 0 0 1 5.3 5.2l-9.6 9.6a2 2 0 0 1-2.8-2.8l8.4-8.4',
+    edit: 'M4 16L17 3l4 4L8 20l-5 1ZM14 6l4 4',
+    note: 'M4 3h16v12l-6 6H4ZM14 21v-6h6M8 8h8M8 12h4',
     cross: 'M6 6l12 12M18 6 6 18',
   };
   P.icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="review-icon ${name}"><path d="${glyphs[name]}"/></svg>`;
@@ -97,9 +99,10 @@
     return then.toLocaleDateString('en', { day: 'numeric', month: 'short', ...(then.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
   };
 
-  P.post = (message, { live = false, thread } = {}) => {
+  // `when` has other words for the time of the message.
+  P.post = (message, { live = false, thread, when = P.ago } = {}) => {
     const name = P.make('b', '', message.by === 'agent' ? 'Claude' : 'You');
-    const time = P.make('time', '', live ? 'Now' : P.ago(message.at));
+    const time = P.make('time', '', live ? 'Now' : when(message.at));
     time.dateTime = message.at;
     const who = P.make('div', 'review-who', name, time);
     const words = P.make('div', 'review-words');
@@ -112,7 +115,7 @@
     const el = P.make('div', 'review-post', P.avatar(message.by), P.make('div', '', who, words, ...P.pictures.post(message, thread)));
     el.dataset.by = message.by;
     const tick = () => {
-      if (!live) time.textContent = P.ago(message.at);
+      if (!live) time.textContent = when(message.at);
     };
     return { el, who, words, tick };
   };

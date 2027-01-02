@@ -17,8 +17,9 @@ struct ThreadPlace: Decodable {
     let draft: Bool?
     let words: String?
     let count: Int?
-    /// A question is on its way, and no frame has it.
-    let waits: Bool?
+    /// What the page says of the thread in a few words, and if a change waits for a look of the person.
+    let state: String?
+    let check: Bool?
 }
 
 /// An answer on the screen of the page.
@@ -35,6 +36,9 @@ struct ThreadRow: Identifiable, Equatable {
     var count = 0
     var isUnread = false
     var isResolved = false
+    var isCheck = false
+    /// Only the person who wrote it reads it.
+    var isNote = false
     let isLost: Bool
     let isDraft: Bool
 
@@ -50,11 +54,9 @@ struct ThreadRow: Identifiable, Equatable {
         (words, quote, count) = (place.words ?? "", Self.flat(passage), place.count ?? 0)
         isUnread = view?["unread"]?.numberValue ?? 0 > 0
         isResolved = view?["state"]?.stringValue == "resolved"
-        state = switch view?["answer"]?["state"]?.stringValue {
-        case "answering": "Answering"
-        case "asked": "Asking Claude…"
-        default: place.waits == true ? "Asking Claude…" : isResolved ? "Resolved" : nil
-        }
+        state = place.state.flatMap { $0.isEmpty ? nil : $0 }
+        isCheck = place.check == true
+        isNote = count == 0
     }
 
     private static func first(_ text: String) -> String {
@@ -73,18 +75,22 @@ struct ThreadRow: Identifiable, Equatable {
 final class DocumentThreads {
     private(set) var rows: [ThreadRow] = []
     private(set) var open: String?
+    /// How many changes wait for a look of the person. The computer counts them.
+    private(set) var checks = 0
     private(set) var isHere = false
     /// The page has a menu, a field or a card to leave before the window closes.
     private(set) var takesEscape = false
     var isListed = false
+    let notes = DocumentNotes()
     @ObservationIgnored private weak var feed: ReviewFeed?
 
     var count: Int { rows.count { !$0.isDraft } }
 
-    func show(_ rows: [ThreadRow], open: String?, of feed: ReviewFeed) {
+    func show(_ rows: [ThreadRow], open: String?, checks: Int, of feed: ReviewFeed) {
         if self.feed !== feed { (self.feed, takesEscape) = (feed, false) }
         if self.rows != rows { self.rows = rows }
         if self.open != open { self.open = open }
+        if self.checks != checks { self.checks = checks }
         if !isHere { isHere = true }
     }
 
@@ -96,7 +102,8 @@ final class DocumentThreads {
     func leave(_ feed: ReviewFeed) {
         guard self.feed === feed else { return }
         self.feed = nil
-        (rows, open, isHere, takesEscape, isListed) = ([], nil, false, false, false)
+        (rows, open, checks, isHere, takesEscape, isListed) = ([], nil, 0, false, false, false)
+        notes.leave()
     }
 
     func leaveList() {
@@ -107,6 +114,14 @@ final class DocumentThreads {
     func go(_ id: String) { feed?.page.go(thread: id) }
 
     func step(_ delta: Int) { feed?.page.step(delta) }
+
+    func markReviewed() { feed?.page.markReviewed() }
+
+    /// Sends a press of the header or of the list, as `press` of the feed.
+    func press(_ op: String, _ value: [String: JSONValue], done: ((JSONValue?) -> Void)? = nil) {
+        guard let feed else { return done?(nil) ?? () }
+        feed.press(op, value, done: done)
+    }
 
     /// False leaves the key to the page, which has the keys: an input method can need it first.
     func leave(from responder: NSResponder?) -> Bool {
@@ -124,6 +139,13 @@ struct DocumentThreadsButton: View {
 
     private var label: String { threads.count == 1 ? "1 thread" : "\(threads.count) threads" }
 
+    private var check: String? {
+        threads.checks == 0 ? nil : "\(threads.checks) need\(threads.checks == 1 ? "s" : "") you · Check edit"
+    }
+    private var spoken: String {
+        [label, threads.rows.contains(where: \.isUnread) ? "unread" : nil, check].compactMap(\.self).joined(separator: ", ")
+    }
+
     var body: some View {
         Button { threads.isListed.toggle() } label: {
             HStack(spacing: theme.spacing.m) {
@@ -133,6 +155,7 @@ struct DocumentThreadsButton: View {
                         if threads.rows.contains(where: \.isUnread) { UnreadDot().offset(x: 3, y: -2) }
                     }
                 Text(label).lineLimit(1)
+                if let check { Text(check).fontWeight(.semibold).foregroundStyle(theme.warningInk).lineLimit(1) }
                 Image(systemName: "chevron.down").font(theme.glyph)
             }
             .font(theme.ui)
@@ -146,8 +169,8 @@ struct DocumentThreadsButton: View {
         .onHover { hovering = $0 }
         .fixedSize()
         .help("All threads of this document")
-        .accessibilityLabel(threads.rows.contains(where: \.isUnread) ? label + ", unread" : label)
-        .testNode("threads", role: "button", label: label)
+        .accessibilityLabel(spoken)
+        .testNode("threads", role: "button", label: spoken)
         .popover(isPresented: $threads.isListed, arrowEdge: .bottom) {
             DocumentReviewList(threads: threads)
                 .environment(\.theme, theme)
@@ -196,9 +219,10 @@ struct DocumentReviewList: View {
     }
 
     private var rows: [ThreadRow] { threads.rows.filter(filter.takes) }
-    private var ids: [String] { [Self.head] + (isChoosing ? Filter.allCases.map(\.rawValue) : rows.map(\.id)) }
+    private var ids: [String] { [Self.head] + (isChoosing ? Filter.allCases.map(\.rawValue) : rows.map(\.id) + threads.notes.keys.map(\.rawValue)) }
     private var current: String {
-        if let cursor, ids.contains(cursor) { return cursor }
+        // A button of the notes can go with its press. The cursor stays there, so a second Return does not open a thread.
+        if let cursor, ids.contains(cursor) || DocumentNotes.Key(rawValue: cursor) != nil { return cursor }
         if isChoosing { return filter.rawValue }
         return rows.first { $0.id == threads.open }?.id ?? rows.first?.id ?? Self.head
     }
@@ -230,11 +254,13 @@ struct DocumentReviewList: View {
             } else {
                 list
             }
+            if !isChoosing { DocumentNotesFoot(notes: threads.notes, current: current, press: press) }
         }
         .padding(theme.spacing.m)
         .frame(width: Self.width, alignment: .leading)
         .testNode("threads.list", role: "list", label: filter.rawValue)
         .keyMonitor(active: true, handle: handle)
+        .onDisappear { threads.notes.problem = nil }
         .background(PopoverKeyWindow())
     }
 
@@ -288,6 +314,9 @@ struct DocumentReviewList: View {
             filter = Filter(rawValue: id) ?? .all
             isChoosing = false
             cursor = nil
+        } else if let key = DocumentNotes.Key(rawValue: id) {
+            cursor = id
+            threads.notes.press(key, in: threads)
         } else {
             threads.isListed = false
             threads.go(id)
@@ -296,7 +325,7 @@ struct DocumentReviewList: View {
 
     private func move(_ delta: Int) {
         let ids = ids
-        cursor = ids[min(max((ids.firstIndex(of: current) ?? 0) + delta, 0), ids.count - 1)]
+        cursor = ids[min(max((ids.firstIndex(of: current) ?? ids.count) + delta, 0), ids.count - 1)]
     }
 
     private func handle(_ event: NSEvent) -> Bool {
@@ -304,6 +333,9 @@ struct DocumentReviewList: View {
         switch event.keyCode {
         case 53:
             if isChoosing { press(Self.head) } else { threads.leaveList() }
+        case 123, 124:
+            guard DocumentNotes.Key(rawValue: current) != nil else { return false }
+            move(event.keyCode == 123 ? -1 : 1)
         case 125: move(1)
         case 126: move(-1)
         case 36, 76: press(current)
@@ -318,12 +350,12 @@ private struct ThreadRowView: View {
 
     @Environment(\.theme) private var theme
 
-    private var icon: String { row.isDraft ? "pencil" : row.isResolved ? "checkmark.circle" : "bubble.left" }
+    private var icon: String { row.isDraft ? "pencil" : row.isCheck ? "square.and.pencil" : row.isResolved ? "checkmark.circle" : row.isNote ? "note.text" : "bubble.left" }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
             Image(systemName: icon)
-                .foregroundStyle(theme.muted)
+                .foregroundStyle(row.isCheck ? theme.warningInk : theme.muted)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: theme.spacing.m) {
@@ -333,7 +365,7 @@ private struct ThreadRowView: View {
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
                     Group {
-                        if let state = row.state { Text(state) }
+                        if let state = row.state { Text(state).fontWeight(row.isCheck ? .semibold : nil).foregroundStyle(row.isCheck ? theme.warningInk : theme.muted) }
                         if row.isUnread { UnreadDot() }
                         if row.count > 0 { Text("\(row.count)").monospacedDigit() }
                     }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -25,10 +26,18 @@ func (s *Service) answer(ctx context.Context, l *live, r, last *run) {
 		return
 	}
 	out := s.ports.Mask(sink{s: s, ctx: ctx, l: l, r: r})
+	t, r.asked = s.stateNow(l)
 	end, err := s.ports.Reader.Ask(ctx, t.Copy.Thread, s.prompt(t, r.message), s.listen(ctx, l, r, out))
 	// The masks hold the last words back until they know that no secret begins there.
 	err = errors.Join(err, out.Close())
 	s.finish(ctx, l, r, end, err)
+}
+
+// stateNow is a thread with the time when it was so. No change is between its time and its write then.
+func (s *Service) stateNow(l *live) (Thread, int64) {
+	l.act.Lock()
+	defer l.act.Unlock()
+	return s.snapshot(l), s.ports.Now().UnixNano()
 }
 
 // await waits for the try before. Its copy is the copy of the thread, and its words must not come into the next answer.
@@ -74,7 +83,10 @@ func (s *Service) openCopy(ctx context.Context, l *live, r *run) (t Thread, free
 		return t, free, err
 	}
 	free = opened.Free
-	now := CopyRef{Agent: c.Agent, Thread: opened.Thread, Source: c.Source, Cwd: c.Cwd, Told: t.Copy.Told && opened.Thread == t.Copy.Thread, Model: opened.Model}
+	now := CopyRef{Agent: c.Agent, Thread: opened.Thread, Source: c.Source, Cwd: c.Cwd, Model: opened.Model}
+	if opened.Thread == t.Copy.Thread {
+		now.Told, now.Heard = t.Copy.Told, t.Copy.Heard
+	}
 	if now == t.Copy {
 		return t, free, nil
 	}
@@ -119,25 +131,95 @@ func (l *live) waits(r *run) bool {
 func (s *Service) prompt(t Thread, message string) Prompt {
 	i := slices.IndexFunc(t.Messages, func(m Message) bool { return m.ID == message })
 	m := t.Messages[i]
-	text, document := s.textOf(&t, m), ""
-	if !t.Copy.Told && t.Version.File != "" {
+	sum, place := t.placeFor(m.Version)
+	f := questionFacts{path: t.Path, place: place, text: s.textOf(&t, m), first: !t.Copy.Told, changed: m.Changed}
+	if f.first && (sum != t.Version.Sum || t.Version.File != "") {
 		var err error
-		document, err = s.readFile(&t, t.Version.File)
-		if err != nil {
+		if f.document, err = s.readFile(&t, versionFile(sum)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			s.ports.Log("read the version of a document", err)
 		}
 	}
-	f := questionFacts{path: t.Path, place: t.Place, text: text, document: document, first: !t.Copy.Told, changed: m.Changed}
-	if f.first {
-		for _, before := range t.Messages[:i] {
-			f.talk = append(f.talk, said{by: before.By, text: s.textOf(&t, before)})
-		}
+	heard := t.heard()
+	news := t.unheard(t.Messages[:i], heard)
+	f.talk, f.edits = s.talk(&t, news, nil), s.editFacts(&t, heard)
+	if len(f.edits) > 0 && len(t.Places) > 0 {
+		f.passage = t.newest().Place.Quote
 	}
 	p := Prompt{Text: questionText(f)}
-	for _, pic := range m.Pictures {
+	pictures := m.Pictures
+	if !f.first {
+		// A new copy reads only that there were pictures.
+		for _, o := range slices.Backward(news) {
+			if o.By == ByPerson && len(pictures)+len(o.Pictures) <= maxPictures {
+				pictures = slices.Concat(o.Pictures, pictures)
+			}
+		}
+	}
+	for _, pic := range pictures {
 		p.Pictures = append(p.Pictures, s.pictureFile(&t, pic.Sum))
 	}
 	return p
+}
+
+// heard is the time up to which the copy of the thread knows all. A copy from before this was kept knows what came before its last answer.
+func (t *Thread) heard() int64 {
+	if !t.Copy.Told || t.Copy.Heard != 0 {
+		return t.Copy.Heard
+	}
+	for _, m := range slices.Backward(t.Messages) {
+		if m.By == ByAgent && !m.fromAuthor() {
+			return m.At.UnixNano()
+		}
+	}
+	return 0
+}
+
+// fromAuthor says that the session itself wrote this answer, at the end of a request. An answer of a copy has the name of its question.
+func (m Message) fromAuthor() bool { return m.By == ByAgent && m.ID != answerPrefix+m.Answers }
+
+// unheard are the messages that the copy does not know. Its own answers it knows, also when they came after the time of their question.
+func (t *Thread) unheard(before []Message, heard int64) []Message {
+	if !t.Copy.Told {
+		return shared(before)
+	}
+	return slices.DeleteFunc(shared(before), func(m Message) bool {
+		return m.At.UnixNano() <= heard || m.By == ByAgent && !m.fromAuthor()
+	})
+}
+
+// editFacts are the requests that moved since the copy heard of them, and all that wait or run now.
+func (s *Service) editFacts(t *Thread, heard int64) []editFact {
+	var out []editFact
+	for _, e := range t.Edits {
+		again := func(o Edit) bool { return o.Replaces == e.ID }
+		if !holdsLine(e.State) && e.EndedAt.UnixNano() <= heard || len(e.Own) == 0 && slices.ContainsFunc(t.Edits, again) {
+			continue
+		}
+		f := editFact{state: e.State, why: e.Why, others: e.Others}
+		if m := t.message(e.Message); m != nil {
+			f.request = s.textOf(t, *m)
+		}
+		both, err := s.readSides(t, e)
+		if err != nil {
+			s.ports.Log("read a change of a document", err)
+		}
+		f.before, f.after = both.before, both.after
+		out = append(out, f)
+	}
+	return out
+}
+
+// talk is what was said before, without what the person wrote only for themselves. pictures are the sums of those that go with it.
+func (s *Service) talk(t *Thread, before []Message, pictures []string) []said {
+	var out []said
+	for _, m := range shared(before) {
+		by := m.By
+		if m.fromAuthor() {
+			by = byAuthor
+		}
+		out = append(out, said{by: by, text: s.textOf(t, m), pictures: numbersOf(m, pictures)})
+	}
+	return out
 }
 
 // sink puts the words that passed the masks into the answer.
@@ -182,7 +264,7 @@ func started(t *Thread, r *run, now time.Time) bool {
 		return false
 	}
 	t.Answer.State, t.Answer.FirstAt, t.Answer.ActiveAt, t.Answer.Activity = to, now, now, ""
-	t.Copy.Told = true
+	t.Copy.Told, t.Copy.Heard = true, r.asked
 	return true
 }
 

@@ -147,6 +147,9 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	q := &s.queue[len(s.queue)-1]
 	id := q.ID
 	way := wayOf(sendFacts{Running: s.running, Steers: s.steersLocked(), OpenTool: len(s.openCallsLocked()) > 0, Queued: args.Queued, Told: args.From != "" || args.User})
+	if args.Doc != "" {
+		way = docWayOf(way, args.Queued)
+	}
 	q.AfterTool, q.Steering = way == sendAfterCall, way == sendSteer
 	if way != sendTurn {
 		s.mu.Unlock()
@@ -166,6 +169,9 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	}
 	s.changed(changeUpdate, true)
 	a.wakeWaiters()
+	if args.Doc != "" && way == sendAfterCall {
+		go a.sendAfterTool(s)
+	}
 	if way == sendSteer && !a.steerQueued(s, id) {
 		return a.submitQueued(s)
 	}
@@ -212,6 +218,7 @@ func (a *app) answerAsked(s *session, args promptArgs) error {
 	dropped := s.resetRoundsLocked(time.Time{})
 	s.queue, _ = s.rec.holdUnkeyed(s.queue)
 	s.enqueueLocked(args)
+	s.queue = beforeDocs(s.queue)
 	next, ok := s.dequeueLocked()
 	if !ok {
 		s.mu.Unlock()
@@ -244,7 +251,7 @@ func (s *session) takesAnswerLocked(question string) error {
 		return errQuestionHeld
 	}
 	s.requeueSendingLocked()
-	if s.steeringLocked() || s.rec.holds() || len(s.queue) > 0 && !s.rec.sends(s.queue) {
+	if s.steeringLocked() || s.rec.holds() || s.rec.follows(s.queue) && !s.rec.sends(s.queue) {
 		return errQuestionBusy
 	}
 	return nil
@@ -285,7 +292,7 @@ func (a *app) steerQueued(s *session, id string) bool {
 	}
 	s.mu.Lock()
 	if i = slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id }); i >= 0 {
-		s.queue[i].AfterTool, s.queue[i].Steering = false, false
+		s.queue[i].AfterTool, s.queue[i].Steering, s.queue[i].ready = false, false, nil
 		if end != harness.SteerRefused {
 			s.queue = slices.Delete(slices.Clone(s.queue), i, i+1)
 		}
@@ -315,6 +322,9 @@ func (a *app) lockAsideParent(s *session) (func(), error) {
 func (a *app) runQueuedLocked(s *session) bool {
 	var held bool
 	s.queue, held = s.rec.holdUnkeyed(s.queue)
+	if doc := (docPrompt{app: a, s: s, check: a.docThreads}); doc.claimLocked() {
+		go doc.prepare()
+	}
 	next, ok := s.dequeueLocked()
 	if !ok {
 		s.mu.Unlock()
@@ -364,6 +374,10 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 	if held != nil && !running {
 		s.setStatusLocked(statusIdle, "")
 		s.ending = nil
+	}
+	if !running && !s.rec.waitsToContinue() {
+		// A retry after a network error ends here.
+		s.rec.closeAllDocs(docStopped, "")
 	}
 	s.mu.Unlock()
 	a.watchdog.resetNetRetry(s.snapshot().ID)
@@ -514,6 +528,9 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) harne
 	}
 	s.mu.Lock()
 	s.supersedeLocked()
+	if args.ready != nil {
+		s.rec.openDoc(args.Doc, s.turn, args.ready.told)
+	}
 	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{SentPrompt: harness.SentPrompt{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Sent: args.ID, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers})
 	s.injected++
 	s.mu.Unlock()
@@ -618,10 +635,7 @@ func (a *app) attachStoppable(s *session, epoch int) (*agentProc, error, bool) {
 
 func (a *app) attachTurn(ctx context.Context, s *session, epoch int) (*agentProc, error) {
 	for range bindAttempts {
-		p, err := a.attach(ctx, s)
-		if err == nil && (a.hookTurn(s) || a.envTurn(s)) {
-			p, err = a.attach(ctx, s)
-		}
+		p, err := agentStart{app: a, s: s, mode: detachTurn}.attach(ctx)
 		if err != nil || s.bindTurn(epoch, p) {
 			return p, err
 		}
@@ -640,9 +654,12 @@ func (a *app) prepareTurn(r *turnRun) bool {
 		a.dropGoneTurn(s, r.epoch)
 		return false
 	}
+	if r.args.ready != nil && err == nil && p != r.args.ready.proc {
+		err = errDocProcess
+	}
 	if err != nil {
 		s.mu.Lock()
-		stale := s.attachFailedLocked(r.epoch)
+		stale := s.attachFailedLocked(r.epoch, err)
 		s.mu.Unlock()
 		if !stale {
 			a.fail(s, err.Error())
@@ -668,7 +685,12 @@ func (a *app) checkpointTurn(r *turnRun) bool {
 	}
 	s := r.s
 	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), checkpointLimit)
-	sha, err := turnCheckpoint(ctx, r.rec, r.turn)
+	sha, err := "", error(nil)
+	if r.args.ready != nil {
+		sha = r.args.ready.sha
+	} else {
+		sha, err = turnCheckpoint(ctx, r.rec, r.turn)
+	}
 	cancel()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: checkpoint:", err)
@@ -818,7 +840,7 @@ func (a *app) cutTurn(r *turnRun) *turnRun {
 	case <-r.p.settled:
 	case <-a.quit:
 	}
-	f := endFacts{Failed: true, Broke: true, NotSent: r.res.End == harness.TurnNotSent && !r.retried, Resent: r.resent}
+	f := endFacts{Failed: true, Broke: true, NotSent: r.res.End == harness.TurnNotSent && !r.retried, Resent: r.resent || r.args.Doc != ""}
 	s.mu.Lock()
 	if s.deleted || s.rec.closed() {
 		s.mu.Unlock()
@@ -826,6 +848,8 @@ func (a *app) cutTurn(r *turnRun) *turnRun {
 	}
 	if f.NotSent {
 		r.takeBackLocked()
+		// Its text is as old as the process, and it does not go to another one.
+		docPrompt{s: s}.unsentLocked(errDocProcess.Error())
 	}
 	over := s.epoch != r.epoch || a.stopping()
 	f.Cancelled = s.cancelRequested
@@ -849,13 +873,14 @@ func (a *app) cutTurn(r *turnRun) *turnRun {
 func (r *turnRun) takeBackLocked() {
 	s := r.s
 	s.rec.unanswered = nil
+	s.rec.dropDoc(r.sent.Doc)
 	s.recordTurnLocked(r.turn, actorClubmate, kindUnsent, unsentPayload{Prompt: r.sent.ID})
 	if s.epoch == r.epoch {
 		s.sending, s.answered, s.late = &r.sent, false, false
 		return
 	}
 	q := r.sent
-	q.Sending = false
+	q.Sending, q.ready = false, nil
 	s.queue = slices.Insert(s.queue, 0, q)
 }
 
@@ -878,7 +903,13 @@ func (a *app) breakTurn(r *turnRun, v turnVerdict) {
 	t := s.rec.keepTail(v, r.turn, nil)
 	s.mu.Unlock()
 	a.logRefusals(s)
-	v.Notify = !a.retryNetwork(s, r.err) && v.Notify
+	again := a.retryNetwork(s, r.err)
+	if !again {
+		s.mu.Lock()
+		s.rec.closeDocs(r.turn, docFailed, reason)
+		s.mu.Unlock()
+	}
+	v.Notify = !again && v.Notify
 	a.doneTail(s, v, t, ended)
 }
 
@@ -935,7 +966,7 @@ func (a *app) planTurn(r *turnRun) {
 	if r.err == nil && !cancelled && s.epoch == r.epoch && !s.rec.closed() {
 		s.followRefusalLocked(r.res.StopReason)
 	}
-	ends := r.err == nil && !s.rec.closed() && (cancelled || len(s.queue) == 0) && s.rec.Status != statusWaiting && len(s.background) == 0 && !s.late
+	ends := r.err == nil && !s.rec.closed() && (cancelled || !s.rec.follows(s.queue)) && s.rec.Status != statusWaiting && len(s.background) == 0 && !s.late
 	s.mu.Unlock()
 	if ends {
 		p := a.planDone(s, cancelled)
@@ -967,6 +998,13 @@ func (r *turnRun) endLocked() turnClose {
 		s.recordLocked(actorClubmate, kindUnsent, unsentPayload{Prompt: r.sent.ID})
 		s.rec.addUnsure(r.sent)
 	}
+	if r.err == nil {
+		end := docDone
+		if c.cancelled {
+			end = docStopped
+		}
+		s.rec.closeDocs(r.turn, end, "")
+	}
 	late := !c.closed && !c.cancelled && s.late
 	s.queue, _ = s.rec.holdUnkeyed(s.queue)
 	if !late {
@@ -975,7 +1013,7 @@ func (r *turnRun) endLocked() turnClose {
 	if !c.closed {
 		s.rec.AuthWait = needsSignIn(r.err) && s.rec.Night == ""
 	}
-	cycle := late && (r.err != nil || len(s.queue) == 0)
+	cycle := late && (r.err != nil || !s.rec.follows(s.queue))
 	c.v = settle(r.factsLocked(c, cycle))
 	r.applyLocked(&c, cycle)
 	c.ended, c.at = s.turnLocked(), s.rec.UpdatedAt
@@ -1052,6 +1090,11 @@ func (a *app) leaveTurn(r *turnRun, c turnClose) *turnRun {
 	s, finished := r.s, c.v.End == endFinished
 	limit := a.limitWait.planLimitWait(s, r.err, c.closed || c.cancelled, r.turn, c.at)
 	c.ended.Continues = a.continuesAfter(s, r.err, c.closed || c.cancelled, limit)
+	if r.err != nil && !c.ended.Continues {
+		s.mu.Lock()
+		s.rec.closeDocs(r.turn, docFailed, cmp.Or(r.status, r.err.Error()))
+		s.mu.Unlock()
+	}
 	a.logRefusals(s)
 	if finished {
 		a.closeHeldRound(s.doneHold(), c.prior)
@@ -1080,6 +1123,9 @@ func (a *app) leaveTurn(r *turnRun, c turnClose) *turnRun {
 		a.finishTurn(s)
 	} else if c.next == nil {
 		go a.rehookSession(s)
+	}
+	if c.next == nil && !c.closed && r.err == nil {
+		docPrompt{app: a, s: s, check: a.docThreads}.start(c.cancelled)
 	}
 	return c.next
 }
@@ -1124,6 +1170,12 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	s.running = false
 	s.cancelRequested = false
 	unread, rec := s.unreadLocked(), s.rec
+	s.rec.closeAllDocs(docFailed, errWorktreeRemoved.Error())
+	for _, q := range unread {
+		if q.Doc != "" {
+			s.rec.unsentDoc(q.Doc, errWorktreeRemoved.Error())
+		}
+	}
 	s.sending = nil
 	s.queue = nil
 	s.refuseCallsLocked()
@@ -1141,9 +1193,12 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	a.questions.Lost(promptIDs(unread))
 }
 
-func (s *session) attachFailedLocked(epoch int) bool {
+func (s *session) attachFailedLocked(epoch int, err error) bool {
 	if s.epoch != epoch {
 		return true
+	}
+	if !errors.Is(err, errSignIn) && !needsSignIn(err) {
+		docPrompt{s: s}.unsentLocked(err.Error())
 	}
 	s.requeueSendingLocked()
 	if s.cancelRequested {
@@ -1172,6 +1227,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 		if w := s.rec.LimitWait; w != nil && w.Fired {
 			s.rec.LimitWait = nil
 		}
+		s.rec.closeAllDocs(docStopped, "")
 		s.recordLocked(actorUser, kindTurnEnd, turnEndPayload{StopReason: harness.StopCancelled})
 		prior := s.rec.Held
 		stopped := false
@@ -1242,6 +1298,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.cancelRequested, s.rec.stop.unconfirmed, s.rec.stop.attach = false, false, nil
 	s.started = time.Now()
 	s.turn++
+	s.rec.turnDocs(s.turn, s.sending != nil && (s.sending.Auto || s.sending.Continues))
 	s.rec.dropVerdict()
 	s.stampRecLocked()
 	s.superseded = nil

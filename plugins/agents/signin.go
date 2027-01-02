@@ -105,7 +105,7 @@ func (a *app) cycleSignedOut(s *session) bool {
 	s.ending = nil
 	s.recordLocked(actorClubmate, kindTurnEnd, turnEndPayload{Error: text})
 	s.setStatusLocked(statusError, status)
-	s.rec.AuthWait = s.rec.Night == ""
+	s.rec.waitSignIn(s.rec.Night)
 	ended := s.turnLocked()
 	s.mu.Unlock()
 	s.turned(ended)
@@ -114,10 +114,16 @@ func (a *app) cycleSignedOut(s *session) bool {
 	return true
 }
 
+// waitSignIn makes the session go on after the person signs in. A night session has nobody to do that.
+func (r *startSection) waitSignIn(night string) { r.AuthWait = night == "" }
+
 func (a *app) loginWorks(agentID string) {
 	changed, resume := a.clearSignIn(agentID)
 	for _, s := range changed {
 		s.changed(changeStatus, true)
+		if !slices.Contains(resume, s) {
+			docPrompt{app: a, s: s, check: a.docThreads}.signedIn()
+		}
 	}
 	for _, s := range resume {
 		a.resume(s)

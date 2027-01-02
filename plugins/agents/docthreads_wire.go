@@ -62,10 +62,24 @@ func (r threadRoutes) ready(ctx context.Context) error {
 // threadDocs reads a document with the rights of the person who asks.
 type threadDocs struct{ host *pluginsdk.Host }
 
-func (d threadDocs) Version(ctx context.Context, workspace, path string) (sum, text string, err error) {
+func (d threadDocs) Version(ctx context.Context, workspace, path string) (docthreads.Text, error) {
+	return d.read(ctx, workspace, map[string]any{paramPath: path})
+}
+
+func (d threadDocs) Exact(ctx context.Context, workspace, path string) (docthreads.Text, error) {
+	return d.read(ctx, workspace, map[string]any{paramPath: path, "exact": true})
+}
+
+func (d threadDocs) read(ctx context.Context, workspace string, args map[string]any) (docthreads.Text, error) {
 	var v docsapi.Version
-	err = d.host.RunCommand(ctx, cmdid.DocsVersion, workspace, map[string]string{paramPath: path}, &v)
-	return v.Sum, v.Text, err
+	err := d.host.RunCommand(ctx, cmdid.DocsVersion, workspace, args, &v)
+	return docthreads.Text(v), err
+}
+
+func (d threadDocs) Restore(ctx context.Context, workspace, path, from, text string) (bool, string, error) {
+	var r docsapi.RestoreReply
+	err := d.host.RunCommand(ctx, cmdid.DocsRestore, workspace, docsapi.RestoreArgs{Path: path, From: from, Text: text}, &r)
+	return r.Restored, r.Sum, err
 }
 
 // threadSpend puts the price of an answer on the author of the document.
@@ -123,6 +137,11 @@ func (plainWriter) Close() error { return nil }
 
 // threadRedraw shows a change on each page of the document that is open.
 type threadRedraw struct{ host *pluginsdk.Host }
+
+// authors draws the open documents of a workspace again: a session that closed, opened again or went on in another one can be behind any of them.
+func (t threadRedraw) authors(workspace string) {
+	logError("show who is behind a document", t.host.Invalidate(t.host.Own("show who is behind a document"), workspace, docsapi.RouteThreads, nil))
+}
 
 func (t threadRedraw) changed(ctx context.Context, workspace, path string) {
 	logError("show the threads of a document", t.host.Invalidate(ctx, workspace, docsapi.RouteThreads, sdui.Params{paramPath: path}))

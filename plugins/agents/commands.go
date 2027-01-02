@@ -198,6 +198,7 @@ var (
 		cmdid.AgentsSecretAsk:         partArgs(secretPart, (*secretAsks).secretAskCommand),
 		cmdid.AgentsSecretAskWithdraw: partArgs(secretPart, (*secretAsks).secretWithdrawCommand),
 		cmdid.AgentsLineage:           partArgs(secretPart, (*secretAsks).lineageCommand),
+		cmdid.AgentsDocumentDone:      partArgs(func(a *app) threadDone { return threadDone{a.docThreads} }, threadDone.command),
 		cmdid.AgentsSessionEnv:        withArgs((*app).sessionEnvCommand),
 	}
 
@@ -351,6 +352,9 @@ type promptArgs struct {
 	Keyless     bool         `json:"-"`
 	Auto        bool         `json:"-"`
 	ID          string       `json:"-"`
+	Doc         string       `json:"-"`
+	Continues   bool         `json:"-"`
+	ready       *docReady
 	question    string
 }
 

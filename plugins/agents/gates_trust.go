@@ -29,7 +29,6 @@ const (
 	gateAddedWord    = "added"
 	gateRemovedWord  = "removed"
 	gateUnchanged    = "%s: unchanged"
-	gateDiffCells    = 1 << 20
 	gateOrderWhat    = "Order changed:"
 	gateTrustNothing = "Until you trust it, the gate runs nothing."
 	gateTurnWaits    = "1 done turn waits: %s"
@@ -294,36 +293,19 @@ func signed(sign, text string) []sdui.DiffLine {
 
 func lineDiff(was, now string) []sdui.DiffLine {
 	a, b := diffSplit(was), diffSplit(now)
-	if (len(a)+1)*(len(b)+1) > gateDiffCells {
-		return append(signed(sdui.DiffRemoved, was), signed(sdui.DiffAdded, now)...)
-	}
-	common := make([][]int, len(a)+1)
-	for i := range common {
-		common[i] = make([]int, len(b)+1)
-	}
-	for i := len(a) - 1; i >= 0; i-- {
-		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				common[i][j] = common[i+1][j+1] + 1
-			} else {
-				common[i][j] = max(common[i+1][j], common[i][j+1])
-			}
-		}
-	}
 	var all []sdui.DiffLine
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
-		switch {
-		case i < len(a) && j < len(b) && a[i] == b[j]:
-			all = append(all, sdui.DiffLine{Sign: sdui.DiffSame, Text: a[i]})
-			i, j = i+1, j+1
-		case i < len(a) && (j == len(b) || common[i+1][j] >= common[i][j+1]):
-			all = append(all, sdui.DiffLine{Sign: sdui.DiffRemoved, Text: a[i]})
-			i++
-		default:
-			all = append(all, sdui.DiffLine{Sign: sdui.DiffAdded, Text: b[j]})
-			j++
+	add := func(sign string, lines []string) {
+		for _, l := range lines {
+			all = append(all, sdui.DiffLine{Sign: sign, Text: l})
 		}
 	}
+	same := 0
+	for _, h := range texts.Diff(a, b) {
+		add(sdui.DiffSame, a[same:h.A0])
+		add(sdui.DiffRemoved, a[h.A0:h.A1])
+		add(sdui.DiffAdded, b[h.B0:h.B1])
+		same = h.A1
+	}
+	add(sdui.DiffSame, a[same:])
 	return all
 }

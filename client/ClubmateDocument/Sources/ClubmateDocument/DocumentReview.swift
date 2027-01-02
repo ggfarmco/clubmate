@@ -26,6 +26,14 @@ public final class DocumentReview {
 
     private var pending: [(script: String, arguments: [String: Any])] = []
     private var isRunning = false
+    private var waiting: Version?
+
+    public struct Version: Equatable {
+        let html: String
+        let sum: String
+
+        public init(html: String, sum: String) { (self.html, self.sum) = (html, sum) }
+    }
 
     public init() {}
 
@@ -37,6 +45,20 @@ public final class DocumentReview {
 
     /// What the app keeps of the document `path`: the drafts, the questions that no frame confirmed, and the open thread.
     public func restore(path: String, _ kept: String) { run("restore(JSON.parse(kept), path)", ["kept": kept, "path": path]) }
+
+    /// The version of the file that is newer than the text on the page. Nil: the page has the newest one.
+    public func latest(_ version: Version?) {
+        guard version?.sum != waiting?.sum else { return }
+        waiting = version
+        tellLatest()
+    }
+
+    private func tellLatest() {
+        run("latest(version)", ["version": waiting.map { ["html": $0.html, "sum": $0.sum] } ?? NSNull()])
+    }
+
+    /// The version in which the passage of a thread was found.
+    public func original(thread: String, html: String, sum: String) { run("original(thread, html, sum)", ["thread": thread, "html": html, "sum": sum]) }
 
     /// The frames show this question, so the page does not draw it any more.
     public func settled(message: String) { run("settled(message)", ["message": message]) }
@@ -59,6 +81,9 @@ public final class DocumentReview {
         run("go(thread)", ["thread": thread])
         takeFocus()
     }
+
+    /// The person read the version on the screen. The page knows its blocks and sends them.
+    public func markReviewed() { run("reviewed()", [:]) }
 
     /// To the thread before or after the open one, in the order of the text.
     public func step(_ delta: Int) {
@@ -92,6 +117,7 @@ public final class DocumentReview {
         // These calls were for the page before. The new one gets all from the start.
         pending = []
         onLoad()
+        if waiting != nil { tellLatest() }
     }
 
     func receive(_ message: [String: Any]) {

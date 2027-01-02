@@ -96,13 +96,14 @@ func (s *Service) writeAuthor(ctx context.Context, workspace, path string, ref A
 }
 
 // Choose gives a document, or one thread of it, to another session. The copy of the author before goes away, and the new one gets the
-// conversation in words.
-func (s *Service) Choose(ctx context.Context, workspace, by, path, thread, session string) error {
+// conversation in words. A request that stopped because its author is closed goes on to the new session, so that one has to be open.
+func (s *Service) Choose(ctx context.Context, p Press, session string) error {
+	workspace, path := p.Workspace, p.Path
 	ref := AuthorRef{Session: session, How: HowChosen, At: s.ports.Now().UTC()}
 	var l *live
-	if thread != "" {
+	if p.Thread != "" {
 		var err error
-		if l, err = s.own(ctx, workspace, by, thread); err != nil {
+		if l, err = s.own(ctx, workspace, p.By, p.Thread); err != nil {
 			return err
 		}
 	}
@@ -116,7 +117,10 @@ func (s *Service) Choose(ctx context.Context, workspace, by, path, thread, sessi
 	if l == nil {
 		return s.setAuthor(ctx, workspace, path, ref)
 	}
-	before, busy := "", false
+	if err := s.mayTakeOver(ctx, s.snapshot(l), p, session); err != nil {
+		return err
+	}
+	before, busy, sends := "", false, Work{}
 	err = s.edit(ctx, l, func(t *Thread) bool {
 		if _, free := next(t.Answer.State, changeAsk); !free {
 			busy = true
@@ -124,6 +128,9 @@ func (s *Service) Choose(ctx context.Context, workspace, by, path, thread, sessi
 		}
 		before = t.Author.Session
 		t.give(ref)
+		if e := t.lastEdit(); e != nil && t.State == StateOpen && e.State == EditClosed && e.step(evAgain, "", s.ports.Now().UTC()) {
+			e.Session, sends = session, e.Work
+		}
 		return true
 	})
 	if err != nil {
@@ -132,12 +139,42 @@ func (s *Service) Choose(ctx context.Context, workspace, by, path, thread, sessi
 	if busy {
 		return refuse(RefuseBusy)
 	}
+	if sends.ID != "" {
+		s.goNow(ctx, workspace, sends.ID, sends.Path)
+	}
 	go s.sweep(s.ports.After(ctx), workspace)
 	// The next question about this document would meet the same author.
 	if now, err := s.authorOf(ctx, workspace, path); err != nil || now.Session != before {
 		return err
 	}
 	return s.setAuthor(ctx, workspace, path, ref)
+}
+
+// mayTakeOver checks a session that gets the last request of a thread with the thread.
+func (s *Service) mayTakeOver(ctx context.Context, t Thread, p Press, session string) error {
+	e := t.lastEdit()
+	if e == nil || t.State != StateOpen {
+		return nil
+	}
+	author, known, err := s.facts(ctx, t.Workspace, t.Author)
+	if err != nil {
+		return err
+	}
+	code, _, err := s.fixCode(ctx, factsOf(t, author, known), t.Author.Session, t.edits())
+	if err != nil || !has(s.pressFacts(&t, e, "", code), ActChoose) {
+		return err
+	}
+	to, err := s.recipient(ctx, session)
+	if err != nil {
+		return err
+	}
+	if to.Closed {
+		return &Refusal{Code: RefuseAuthorClosed, Words: "This session is closed, so it cannot change the document. Choose an open one."}
+	}
+	if e.State != EditClosed {
+		return nil
+	}
+	return s.ports.Turns.MayWrite(ctx, session, p.Person)
 }
 
 // give changes the author. The copy of the one before waits for its removal.

@@ -31,4 +31,25 @@ final class ReviewAnchorTests: XCTestCase {
         XCTAssertNil(try find("Keep the spinner.", at: place, in: ["Plan", "Drop the spinner."]), "none")
         XCTAssertEqual(try find("It hides.\nFade", at: [1, 18, 2, 4], in: old), [1, 18, 2, 4], "over two blocks, after the file went back")
     }
+
+    /// A change takes the old words away. The place that the core gives for the new version has the card then, and not "Place changed".
+    func testPassageFollowsTheChangeOfItsWords() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("var window = { clubmate: {} }")
+        context.evaluateScript(try String(contentsOf: DocumentPage.web.appendingPathComponent("review-anchor.js"), encoding: .utf8))
+        let places: [[String: Any]] = [
+            ["sum": "old", "place": ["quote": "It hides.", "first": 1, "last": 1, "start": 18, "end": 27]],
+            ["sum": "new", "place": ["quote": "It stays.", "first": 2, "last": 2, "start": 0, "end": 0]],
+        ]
+        let parts = try XCTUnwrap(context.objectForKeyedSubscript("window").objectForKeyedSubscript("clubmate").objectForKeyedSubscript("reviewParts"))
+        func find(_ texts: [String], _ sum: String) -> [Int]? {
+            guard let found = parts.invokeMethod("findAny", withArguments: [places, texts, sum]), !found.isNull else { return nil }
+            return ["first", "start"].map { Int(found.objectForKeyedSubscript($0).toInt32()) }
+        }
+        XCTAssertEqual(find(["Plan", "Keep the spinner. It hides.", "It stays."], "old"), [1, 18], "the held version")
+        XCTAssertEqual(find(["Plan", "It stays.", "Keep the spinner. It stays."], "new"), [2, 18], "the same words stand twice")
+        XCTAssertEqual(find(["It stays.", "Plan"], "later"), [0, 0], "a version that the core does not know")
+        XCTAssertNil(find(["Plan"], "later"))
+        XCTAssertNil(context.exception)
+    }
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -32,10 +33,13 @@ type threadFunc func(ctx context.Context, a threadAct) (sdui.Result, error)
 // acts are the presses on a thread. Each goes through the node of the author and names its thread in the value, so the first question does not
 // wait for the node of its own thread.
 func (r threadRoutes) acts() map[string]threadFunc {
-	return map[string]threadFunc{
+	acts := map[string]threadFunc{
 		"ready": r.warm, "ask": r.ask, "retry": r.retry, "stop": r.stop, "delete": r.remove, "openSession": r.openAuthor,
 		"resolve": r.resolve, "reopen": r.reopen, "seen": r.seen, "author": r.choose,
 	}
+	maps.Copy(acts, r.editActs())
+	maps.Copy(acts, r.noteActs())
+	return acts
 }
 
 func (r threadRoutes) byPerson(act threadFunc) pluginsdk.ActionFunc {
@@ -69,14 +73,26 @@ func (r threadRoutes) warm(ctx context.Context, a threadAct) (sdui.Result, error
 }
 
 func (r threadRoutes) ask(ctx context.Context, a threadAct) (sdui.Result, error) {
-	q := docthreads.Question{Workspace: a.WorkspaceID, By: a.by, Path: a.path}
-	if err := json.Unmarshal(a.Value, &q); err != nil {
-		return sdui.Result{}, fmt.Errorf("ask value: %w", err)
+	return a.take(ctx, r.threads.Ask)
+}
+
+// take reads what the person wrote and gives back how the client finds it in the screen.
+func (a threadAct) take(ctx context.Context, give func(context.Context, docthreads.Question) error) (sdui.Result, error) {
+	q := docthreads.Question{Workspace: a.WorkspaceID, By: a.by, Person: pluginsdk.AskedBy(ctx), Path: a.path}
+	if err := a.read(&q); err != nil {
+		return sdui.Result{}, err
 	}
-	if err := r.threads.Ask(ctx, q); err != nil {
+	if err := give(ctx, q); err != nil {
 		return sdui.Result{}, err
 	}
 	return sdui.Result{Value: map[string]string{"thread": q.Thread, "message": q.Message, "digest": q.Digest}}, nil
+}
+
+func (a threadAct) read(v any) error {
+	if err := json.Unmarshal(a.Value, v); err != nil {
+		return fmt.Errorf("%s value: %w", a.Action, err)
+	}
+	return nil
 }
 
 func (r threadRoutes) retry(ctx context.Context, a threadAct) (sdui.Result, error) {
@@ -113,5 +129,5 @@ func (r threadRoutes) seen(ctx context.Context, a threadAct) (sdui.Result, error
 
 // choose gives the document to another session, or only the thread that the press names.
 func (r threadRoutes) choose(ctx context.Context, a threadAct) (sdui.Result, error) {
-	return sdui.Result{}, r.threads.Choose(ctx, a.WorkspaceID, a.by, a.path, a.press.Thread, a.press.Session)
+	return sdui.Result{}, r.threads.Choose(ctx, a.edit(ctx, ""), a.press.Session)
 }

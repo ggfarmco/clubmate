@@ -60,17 +60,20 @@
     const held = root ? { root, name: nameOf(el) } : pressed;
     pressed = null;
     change();
+    // The field of a note goes to the new post of that note, and a move takes the focus.
+    if (el?.matches('.review textarea') && el.isConnected) return el.focus({ preventScroll: true });
     const now = document.activeElement;
     if (!held?.root.isConnected || (now && now !== document.body && !now.disabled)) return;
-    const same = [...held.root.querySelectorAll('button:enabled')].find((b) => nameOf(b) === held.name);
+    const same = [...held.root.querySelectorAll('button:enabled')].find((b) => nameOf(b) === held.name && b.checkVisibility());
     if (!same) came = performance.now();
-    (same ?? held.root.querySelector('textarea') ?? held.root.querySelector('.review-foot button:enabled'))?.focus({ preventScroll: true });
+    const rest = ['.review-foot textarea', 'textarea', '.review-foot button:enabled', '.review-edit button:enabled'].map((name) => held.root.querySelector(name));
+    (same ?? rest.find((el) => el?.checkVisibility()))?.focus({ preventScroll: true });
   };
 
   // Tab goes through a card in the order of the screen, also when the system lets Tab stop only at text fields. ⌥Tab stops at the links too.
   const stopsOf = (root) => {
-    const all = [...root.querySelectorAll('button:enabled, textarea, .review-words a[href]')].filter((el) => {
-      const fold = el.closest('.review-words.folded');
+    const all = [...root.querySelectorAll('button:enabled, textarea, .review-words a[href], .review-side-text a[href]')].filter((el) => {
+      const fold = el.closest('.folded');
       return el.checkVisibility() && !(fold && el.getBoundingClientRect().top >= fold.getBoundingClientRect().bottom);
     });
     // The style puts the errors of the pictures under the text.
@@ -82,7 +85,10 @@
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.isComposing || event.keyCode === 229) return;
     const el = document.activeElement;
-    const root = el?.closest('.review');
+    // The system finds a text field by itself. An open card without one starts at its first button.
+    const start = el === document.body && !event.shiftKey ? P.openCard() : null;
+    const isStart = start && P.nav.isInView(start) && !stopsOf(start).some((stop) => stop.matches('textarea'));
+    const root = isStart ? start : el?.closest('.review');
     if (!root || el.closest('.review-menu')) return;
     const stops = stopsOf(root);
     const at = stops.indexOf(el);
@@ -94,7 +100,8 @@
     next.scrollIntoView({ block: 'nearest' });
   }, true);
 
-  P.field = ({ key, placeholder, send, leave, changed }) => {
+  // `save` makes it the field of a note that is there already: Save in the place of the other buttons, and `save.cancel` drops the text.
+  P.field = ({ key, placeholder, send, leave, changed, save }) => {
     const el = P.make('div', 'review-editor');
     el.dataset.key = key;
     const tiles = P.make('div', 'review-tiles');
@@ -105,16 +112,23 @@
     // The app stores what the person typed, so nothing may change the words.
     for (const name of ['autocorrect', 'autocapitalize']) input.setAttribute(name, 'off');
     input.spellcheck = false;
-    const note = P.make('div', 'review-error');
-    note.setAttribute('role', 'alert');
-    note.hidden = true;
+    const error = P.make('div', 'review-error');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
     const hint = P.make('div', 'review-hint');
     hint.hidden = true;
     const pictures = P.pictures;
-    const ask = P.button('Ask', () => submit(), { className: 'btn primary' });
-    el.append(tiles, input, note, hint, P.make('div', 'review-buttons', ...pictures.tools(key), P.make('span', 'review-space'), ask));
+    const ask = P.button(save ? 'Save' : 'Ask', () => submit(), { className: 'btn primary' });
+    const fix = P.button('Fix this', () => submit('fix'), { className: 'btn' });
+    const note = P.button('Save note', () => submit('note'), { className: 'btn quiet' });
+    const others = save ? [P.make('span', 'review-space'), P.button('Cancel', save.cancel, { className: 'btn quiet' })] : [note, P.make('span', 'review-space'), fix];
+    el.append(tiles, input, error, hint, P.make('div', 'review-buttons', ...pictures.tools(key), ...others, ask));
 
     let blocked = '';
+    let unfixable = '';
+    let unsavable = '';
+    // The thread has an answer, so Fix this goes without more words.
+    let answered = false;
     let shown = false;
     let hinted = '';
     const isEmpty = () => input.value.trim() === '' && !pictures.has(key);
@@ -126,8 +140,14 @@
       el.classList.toggle('filled', !isEmpty());
       ask.disabled = blocked !== '' || pictures.loading(key) || isEmpty();
       ask.title = blocked;
-      hint.hidden = blocked === '' || !(shown === 'typing' ? hasFocus() || !isEmpty() : shown);
-      note.hidden = note.textContent === '' || !hint.hidden;
+      fix.disabled = unfixable !== '' || pictures.loading(key) || (isEmpty() && !answered);
+      fix.title = unfixable || 'Ask the author to change the document';
+      note.disabled = unsavable !== '' || pictures.loading(key) || isEmpty();
+      note.title = unsavable || 'Keep it for yourself';
+      fix.classList.toggle('primary', answered && isEmpty());
+      ask.classList.toggle('primary', !(answered && isEmpty()));
+      hint.hidden = hint.childNodes.length === 0 || !(shown === 'typing' ? hasFocus() || !isEmpty() : shown);
+      error.hidden = error.textContent === '' || (blocked !== '' && !hint.hidden);
     };
     const rest = () => {
       if (!P.steady(rest)) refresh();
@@ -148,22 +168,22 @@
       if ((top < 0 || bottom > window.innerHeight) && height <= window.innerHeight) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     };
     const say = (words) => {
-      note.textContent = words ?? '';
-      note.hidden = !words;
+      error.textContent = words ?? '';
+      error.hidden = !words;
       changed.size();
     };
-    const submit = () => {
+    const submit = (kind = 'ask') => {
       refresh();
-      if (ask.disabled) {
+      if ({ ask, fix, note }[kind].disabled) {
         if (blocked && !isEmpty() && hint.hidden) say(blocked);
         return;
       }
-      const question = { text: input.value.trim(), pictures: pictures.take(key) };
+      const question = { text: isEmpty() ? 'Fix this' : input.value.trim(), pictures: pictures.take(key) };
       input.value = '';
       say('');
       fit();
       pictured();
-      send(question);
+      send(question, kind);
     };
     input.addEventListener('input', () => {
       say('');
@@ -224,13 +244,18 @@
         fit();
         refresh();
       },
-      // `words` say why nobody can ask now, and `more` makes the elements that help. 'typing' shows them only while there is something to ask.
-      block: (words, when = false, more = null) => {
-        if (words !== blocked && note.textContent === blocked) note.textContent = '';
-        blocked = words;
-        shown = when;
-        if (hinted !== words || more) hint.replaceChildren(words, ...(more?.() ?? []));
-        hinted = words;
+      fix: () => submit('fix'),
+      answered: (is) => {
+        answered = is;
+        refresh();
+      },
+      // The words say why nobody can ask, ask for a change or save now. `hint` is what stands under the text, and `more` makes the elements that
+      // help. 'typing' shows it only while there is something to send.
+      block: ({ ask: words = '', fix: noFix = '', note: noNote = '', hint: said = '', when = false, more = null }) => {
+        if (words !== blocked && error.textContent === blocked) error.textContent = '';
+        [blocked, unfixable, unsavable, shown] = [words, noFix, noNote, when];
+        if (hinted !== said || more) hint.replaceChildren(...(said ? [said, ...(more?.() ?? [])] : []));
+        hinted = said;
         refresh();
       },
     };

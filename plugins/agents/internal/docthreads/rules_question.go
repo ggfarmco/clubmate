@@ -2,6 +2,7 @@ package docthreads
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -23,14 +24,29 @@ type questionFacts struct {
 	first bool
 	// changed says that the file is no longer the text that the person saw.
 	changed bool
-	// talk is what was said here before, for a copy that was not there.
+	// talk is what was said here and this copy did not hear: all of it for a new copy, or what came since it answered last.
 	talk []said
+	// edits are the requests for a change whose end the copy does not know, and passage is what stands there after them.
+	edits   []editFact
+	passage string
 }
+
+// editFact is a request for a change of the passage as the copy has to know it.
+type editFact struct {
+	request, state, why string
+	before, after       string
+	others              int
+}
+
+// byAuthor marks an answer that the session itself gave, and not a copy of it.
+const byAuthor = "author"
 
 // said is one message of the conversation.
 type said struct {
 	by   string
 	text string
+	// pictures are the numbers of its pictures in the message to the agent.
+	pictures []int
 }
 
 // questionText is the question in the words for the agent. All that differs between threads stands here and not in SystemText.
@@ -39,7 +55,7 @@ func questionText(f questionFacts) string {
 	if f.first {
 		b.WriteString("Document: " + f.path + "\n\n")
 		if f.place.Quote != "" {
-			b.WriteString("The person selected this passage:\n\n" + quoted(f.place.Quote) + "\n\n")
+			b.WriteString("The person selected this passage:\n\n" + quoted(f.place.Quote) + "\n\n" + nearText(f.place))
 		}
 		if f.place.Cut {
 			b.WriteString("The passage is longer; this is its beginning.\n\n")
@@ -49,12 +65,21 @@ func questionText(f questionFacts) string {
 		b.WriteString("The text around it, as the person sees it:\n\n<document>\n" + around(f.document, f.place) + "\n</document>\n\n")
 	}
 	if f.first && len(f.talk) > 0 {
-		b.WriteString("The conversation about this passage so far:\n\n" + talkText(f.talk) + "\n\n")
+		b.WriteString("The conversation about this passage so far:\n\n" + talkText(f.talk, mainSession) + "\n\n")
+	}
+	if !f.first && len(f.talk) > 0 {
+		b.WriteString("What was said about this passage since your last answer:\n\n" + talkText(f.talk, mainSession) + "\n\n")
+	}
+	if len(f.edits) > 0 {
+		b.WriteString("The person asked the session that you are a copy of to change the document. What became of that, the oldest first:\n\n" + editsText(f.edits) + "\n\n")
+		if f.passage != "" {
+			b.WriteString("The passage is now:\n\n" + quoted(f.passage) + "\n\n")
+		}
 	}
 	if f.changed {
 		b.WriteString("The file changed after the person read it. Read it again before you speak about its present text.\n\n")
 	}
-	if f.first {
+	if f.first || len(f.talk) > 0 || len(f.edits) > 0 {
 		b.WriteString("The question:\n\n")
 	}
 	if f.text == "" {
@@ -64,24 +89,84 @@ func questionText(f questionFacts) string {
 	return b.String()
 }
 
-// talkText keeps the newest messages whole when the conversation is longer than its limit.
-func talkText(talk []said) string {
-	var parts []string
-	left := maxTalk
-	for _, m := range slices.Backward(talk) {
+// mainSession is how a copy reads of the session that it came from.
+const mainSession = "The session that you are a copy of"
+
+// talkText calls a copy "You". author is how the reader knows the session itself.
+func talkText(talk []said, author string) string {
+	parts := make([]string, 0, len(talk))
+	for _, m := range talk {
 		who := "The person"
-		if m.by == ByAgent {
+		switch m.by {
+		case ByAgent:
 			who = "You"
+		case byAuthor:
+			who = author
 		}
 		part := who + ":\n" + quoted(cmp.Or(m.text, "(only pictures)"))
-		if left -= utf8.RuneCountInString(part); left < 0 && len(parts) > 0 {
-			parts = append(parts, "(The beginning is left out.)")
-			break
+		if len(m.pictures) > 0 {
+			part += "\n" + picturesText(m.pictures, "these words")
 		}
 		parts = append(parts, part)
 	}
-	slices.Reverse(parts)
-	return strings.Join(parts, "\n\n")
+	return newestOf(parts)
+}
+
+// newestOf keeps the newest parts whole when all of them are longer than the limit.
+func newestOf(parts []string) string {
+	var kept []string
+	left := maxTalk
+	for _, part := range slices.Backward(parts) {
+		if left -= utf8.RuneCountInString(part); left < 0 && len(kept) > 0 {
+			kept = append(kept, "(The beginning is left out.)")
+			break
+		}
+		kept = append(kept, part)
+	}
+	slices.Reverse(kept)
+	return strings.Join(kept, "\n\n")
+}
+
+func editsText(edits []editFact) string {
+	parts := make([]string, 0, len(edits))
+	for _, e := range edits {
+		request, _ := clip(cmp.Or(e.request, "(only pictures)"), maxUndone)
+		text := "The request:\n" + quoted(request) + "\n" + becameOf(e)
+		if e.before != "" || e.after != "" {
+			text += "\nBefore:\n" + part(e.before) + "\nAfter:\n" + part(e.after)
+		}
+		if e.others > 0 {
+			text += fmt.Sprintf("\nThe file changed at %d more places in that time.", e.others)
+		}
+		parts = append(parts, text)
+	}
+	return newestOf(parts)
+}
+
+func becameOf(e editFact) string {
+	switch e.state {
+	case EditWaiting, EditHanded:
+		return "It waits, and the file is not changed for it yet."
+	case EditWorking:
+		return "The session works on it now, so the file can change at this moment."
+	case EditSaved:
+		return "It is done, and the file has the new text."
+	case EditUndone:
+		return "It was done, and then the person took the change back: the text under Before stands there again."
+	case EditAnswered:
+		return "It is done, and the passage was not changed."
+	case EditCancelled:
+		return "The person took the request back before the session got it."
+	case EditUnread:
+		return "The session ended its work, and nobody could read the file after it."
+	case EditUnsure:
+		return "Nobody knows if the session got it."
+	case EditOverlap:
+		return "It did not go out: another request had changed the passage."
+	case EditLost:
+		return "It did not go out: the passage is not in the file any more."
+	}
+	return strings.TrimSpace("It did not come to its end. " + e.why)
 }
 
 // around is the part of a document that a copy needs to answer without a read of the file. The passage comes from the drawn page, so its marks
@@ -121,6 +206,8 @@ func (p Place) trimmed() Place {
 	p.After, _ = clip(p.After, maxNear)
 	return p
 }
+
+func runes(s string) int { return utf8.RuneCountInString(s) }
 
 func clip(s string, limit int) (string, bool) {
 	if utf8.RuneCountInString(s) <= limit {

@@ -155,11 +155,13 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 		}
 		return d.read(ctx, h, cmd.WorkspaceID, args.Path)
 	case cmdid.DocsVersion:
-		var args readArgs
+		var args versionArgs
 		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		return d.version(ctx, cmd.WorkspaceID, args.Path)
+		return d.version(ctx, cmd.WorkspaceID, args)
+	case cmdid.DocsRestore:
+		return d.restoreCommand(ctx, cmd)
 	case cmdid.DocsNames:
 		return d.namesCmd(ctx, h, cmd.WorkspaceID)
 	case "docs.list":

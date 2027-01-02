@@ -66,6 +66,9 @@ func (a *app) fail(s *session, text string) {
 	if w := s.rec.LimitWait; w != nil && w.Fired {
 		s.rec.LimitWait = nil
 	}
+	if !s.rec.waitsToContinue() {
+		s.rec.closeAllDocs(docFailed, text)
+	}
 	ended := s.turnLocked()
 	s.mu.Unlock()
 	a.logRefusals(s)

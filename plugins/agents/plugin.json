@@ -116,7 +116,18 @@
          "reopen": {"right": "agent.prompt", "repeat": "safe"},
          "delete": {"right": "agent.prompt", "repeat": "safe"},
          "openSession": {"right": "agent.prompt", "repeat": "safe"},
-         "author": {"right": "agent.prompt", "repeat": "safe"}}},
+         "author": {"right": "agent.prompt", "repeat": "safe"},
+         "fix": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Asking for a change in a document", "repeat": "keyed"},
+         "retryEdit": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Asking for a change in a document", "repeat": "keyed"},
+         "undo": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Undoing a change in a document", "repeat": "keyed"},
+         "cancelEdit": {"right": "agent.prompt", "repeat": "safe"},
+         "accept": {"right": "agent.prompt", "repeat": "safe"},
+         "place": {"right": "agent.prompt", "repeat": "safe"},
+         "original": {"right": "agent.prompt", "repeat": "safe"},
+         "note": {"right": "agent.prompt", "repeat": "keyed"},
+         "noteEdit": {"right": "agent.prompt", "repeat": "keyed"},
+         "sendNotes": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Sending notes to an agent", "repeat": "keyed"},
+         "reviewed": {"right": "agent.prompt", "repeat": "safe"}}},
       {"id": "agents.decide", "behaves": {"layout": "decision"}, "params": ["session", "item", "card", "form", "client", "whole", "more", "back", "rev", "pick", "later"], "parent": "agents.list", "presentation": "cover", "perPerson": true, "right": "work.see",
        "actions": {"openSend": {"right": "agent.prompt", "repeat": "safe"}, "openLater": {"right": "agent.prompt", "repeat": "safe"}, "openBacklog": {"right": "agent.prompt", "repeat": "safe"},
          "openNoAll": {"right": "agent.prompt", "repeat": "safe"}, "openConvert": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Sending a message"}, "openSession": {"right": "agent.prompt", "repeat": "safe"},
@@ -3243,6 +3254,28 @@
           "properties": {
             "mimeType": {"type": "string", "description": "Sniffed content type, e.g. image/png."},
             "data": {"type": "string", "description": "File content, base64."}
+          }
+        }
+      },
+      {
+        "id": "agents.document-done",
+        "right": "agent.prompt", "needs": ["local"],
+        "title": "End a document request",
+        "hidden": true,
+        "agent": true,
+        "repeat": "safe",
+        "description": "Only for a message that begins with [Clubmate document request <id>]. Call it as the last step of that request: right after the last edit of the document, or at once when you answer with words and change nothing. text is your answer; the person reads it under the passage and does not see this chat. Without the call the person waits. Returns {note}.",
+        "details": "End a document request: a person selected a passage of a document that this session wrote or showed, and asked for a change. The message begins with [Clubmate document request <id>]; for any other message this command does nothing useful, so do not call it.\n\nCall it once for each request, right after the last edit of the document and before you go on with other work, also when you changed nothing. Clubmate reads the file when the call comes and shows the person the passage before and after, so a later edit for the same request is not shown. What changed is read from the file, never from text.\n\n- request: the id from the first line of the message.\n- text: your answer, one or two sentences in the language of the request, at most 2000 characters. Say what you changed, or why you changed nothing.\n\nReply: {note}. A repeat with the same id changes nothing. Refused: a call from outside an agent session, an id that is no id of a request, a request that another session has or that did not reach this one yet, a request that the person sent again or took back, an empty or too long text. A call after the turn of the request still brings the answer, and the change too when no later request touched the document.",
+        "args": {
+          "properties": {
+            "request": {"type": "string", "description": "The id of the request, from the first line of its message."},
+            "text": {"type": "string", "description": "Your answer to the person, in the language of the request; at most 2000 characters."}
+          },
+          "required": ["request", "text"]
+        },
+        "result": {
+          "properties": {
+            "note": {"type": "string", "description": "What happens next."}
           }
         }
       },

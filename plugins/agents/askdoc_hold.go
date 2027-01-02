@@ -315,7 +315,7 @@ func (s *session) askTakeRejectLocked(text string) (string, bool) {
 }
 
 func (a *app) askIntercept(s *session, args *promptArgs) {
-	if !args.User || args.Queued || args.From != "" || args.Review != nil || strings.TrimSpace(args.Text) == "" {
+	if !args.User || args.Queued || args.From != "" || args.Review != nil || args.Doc != "" || strings.TrimSpace(args.Text) == "" {
 		return
 	}
 	s.mu.Lock()

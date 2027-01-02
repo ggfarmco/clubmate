@@ -60,8 +60,9 @@ func (a *app) wire() {
 	a.copySpend = copyspend.New(h)
 	masks := threadMasks{book: &a.masks}
 	a.docThreads = docthreads.New(docthreads.Ports{
-		Reader:    threadReader{readers: a.readers, lookup: a.lookup, mask: masks.text, logPath: func(id string) string { return logPath(a.stateDir, id) }},
-		Authors:   threadAuthors{list: a.list, lookup: a.lookup, docs: a.docsCommand, host: h},
+		Reader:  threadReader{readers: a.readers, lookup: a.lookup, mask: masks.text, logPath: func(id string) string { return logPath(a.stateDir, id) }},
+		Authors: threadAuthors{list: a.list, lookup: a.lookup, docs: a.docsCommand, host: h},
+		Turns:   threadTurns{a}, Own: h.Own,
 		Documents: threadDocs{h}, Store: h, Pictures: threadPictures{h}, Journals: threadJournals{dir: filepath.Dir(logPath(a.stateDir, ""))},
 		Spend: threadSpend{book: a.copySpend, usage: &a.usage},
 		Dir:   filepath.Join(a.stateDir, docThreadsDir), Mask: masks.stream, Changed: threadRedraw{h}.changed,

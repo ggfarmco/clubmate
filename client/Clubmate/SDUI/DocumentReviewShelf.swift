@@ -176,6 +176,32 @@ final class ReviewShelf {
         }
     }
 
+    /// Pictures that the computer has come back to a field, each in its place at once. `fetch` gives the bytes of one.
+    func copy(_ names: [String], to key: String, over client: ClientWorkspace?, fetch: @escaping @MainActor (Int) async throws -> Data) {
+        let place = Self.draft(key)
+        let new = names.enumerated().map { DraftPicture(order: $0, name: $1) }
+        guard !new.isEmpty, lists[place] == nil else { return }
+        lists[place] = new
+        changed(key)
+        let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        Task {
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            for (index, picture) in new.enumerated() {
+                do {
+                    let data = try await fetch(index), file = scratch.appending(path: picture.id)
+                    try await Task.detached {
+                        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+                        try data.write(to: file)
+                    }.value
+                    await load(picture, from: file, key: key, over: client)
+                } catch {
+                    drop(picture, of: key)
+                    fail(picture.name, Self.reason(error), in: key)
+                }
+            }
+        }
+    }
+
     private func load(_ picture: DraftPicture, from file: URL, key: String, over client: ClientWorkspace?) async {
         let place = Self.draft(key)
         do {

@@ -841,6 +841,75 @@ The copy is a `session/fork` of the author's agent session, in a process of its 
 
 The plugin asks nothing by itself after a restart. The next question waits for the end of the turn before it; a copy that does not stop in 5 s is closed and opened again. Resolve keeps the copy, so Reopen goes on with the memory. Delete hides the thread at once, then removes the copy and its history, the folder and the key, and tries again at the next start when the agent did not answer. A deleted workspace does the same for all its threads.
 
+The copy reads the folder of the document and its own folder, and not the folder of the thread: that one holds what the person wrote only for themselves. A question carries its words and the bytes of its pictures.
+
+`agents_document_done {request, text}` is how the author ends a request for a change: the message begins with `[Clubmate document request <id>]`, and `text` is the answer that the person reads under the passage. Only the author of the request may call it. A late call still brings the answer. A call for a request that the person sent again or took back is refused.
+
+#### Changes from a thread
+
+"Fix this" sends the words to the author itself and not to its copy. The author changes the file, and the thread shows the passage before and after. A document has one line of requests, from all threads and all people, and its author gets one at a time; the order is the time of the press. The message to the author, like a question and a set of notes, also gives the words right before and right after a passage that is only a part of a paragraph. A request and a set of notes also name the lines of the passage in the file as it is at the check. It brings the pictures that the person showed earlier in the thread, each once and the newest 10 at most, and says which words each belongs to. The pictures of a private note stay out. A request (`e_…`) is a prompt in the queue of the session with the field `doc`, and it goes another way than a message:
+
+- It is not the next message of a turn. The turn before it ends as with an empty queue, with its own Done gates and its own notification.
+- Before the turn of a request begins, `docPrompt.prepare` asks the module (`Giving`), starts the agent, keeps the checkpoint and asks again. Each check can refuse: then the request leaves the queue and no turn begins. The text is built at the check, so it has the last words of the thread and names the changes that the person undid.
+- In a turn that runs it waits for the end of the call, also when none runs, and the same check is done right before it goes. A call that began or a change of the document since the check makes the check go again, up to three times.
+- A prompt that goes on with a turn (after a limit, a restart, a network error) and an answer to the agent go before it. The request stays open over such turns and ends with the last one (`docSent` in the record of the session).
+- An agent that does not start ends the request as failed, with the reason. It does not come back to the queue.
+- A request that left the queue because its passage was gone or its session closed goes again under the same id, after the person selected a new place or chose an open session. The session forgets the id first (`Request.Anew`), else it would take the request for one that it had already.
+- A look at a session never starts its queue. After a stop or an error of the turn a request waits with its reason until the person presses "Fix this" on the document or "Send queued" in the session.
+
+| `edit.state` | When |
+|---|---|
+| `waiting` | another request of this document is first |
+| `handed` | in the queue of the author; `waits` says why it stands: `question`, `signIn`, `limit`, `error`, `stopped`, `held` |
+| `working` | the author has it |
+| `saved`, `answered` | over, with a change of this passage or without one |
+| `failed`, `stopped`, `unread` | over with an error, by a person, or while the file could not be read |
+| `overlap`, `lost` | another request changed the passage, or it is not in the file any more; nothing went out |
+| `closed`, `noRight`, `unsure` | the session is closed, the person may not write to it, or nobody knows if the request arrived |
+| `cancelled`, `undone` | the person took the request back, or its change |
+
+A restart of the plugin sends nothing twice: the state is read again from the queue and from `docSent`.
+
+**What changed** is read from the file and never from the words of the author. Before is the file at the last check before the request went out, so a change by hand before it is not in the result. After is the file at the call of `agents_document_done`, or at the end of the turn without that call. The places that touch the passage are the change; the others are counted. A retry keeps the Before of the first try, so what a stopped turn wrote is in the result too.
+
+**Buttons.** `edit.acts` lists what works now, the main one first, and each handler asks the same rule (`pressesOf`) before it writes. Only the newest request of an open thread has buttons, and none after "Looks good".
+
+| `edit.state` | `acts` |
+|---|---|
+| `waiting`, `handed` | `cancel`, and `openSession` with a `waits` |
+| `working` | `openSession` |
+| `saved` | `accept`, `show`, `undo`, `reply` |
+| `failed`, `stopped`, `unread` | `retry` |
+| `unsure` | `again`, `cancel` |
+| `noRight` | `cancel` |
+| `overlap` | `compare`, `cancel` |
+| `lost` | `compare`, `original` (when that version is kept), `place`, `cancel` |
+| `closed` | `choose`, `cancel` |
+
+With a closed author `choose` stands in the place of `retry` and `again`. When a session closes, opens again or hands its work over, each open document of its workspace is drawn again, so its buttons never wait for another change.
+
+**Overlap or lost.** A request whose passage is not in the file any more sends nothing. It is `overlap` only when another request changed the passage and the words of that request, also after later requests, stand in the file now. When somebody changed them after that, it is `lost`, and the person selects a new place. The page can still show an older version when the person marks a passage. The new thread then takes the text of that version from another thread of the same person on the document, so a word that stands more than once keeps its place. When no thread has that version, the words must stand in the file exactly once, and the page must have said that they stood only once in its version (`place.once`).
+
+**Which one it is.** Words that stand more than once in a block belong to the item, the row or the line that has the same words beside it (`before`, `after`). When nobody can tell, the request is `lost` and nothing goes out. A passage that changed is never followed to the same words at another place when they stood there before too: that is another passage.
+
+**Undo** puts the lines of the change back and leaves every other byte. It works with a closed author, since no agent takes part. When one of the places is different now, nothing is written, and the thread shows what stands there. A file that is gone, such as in a worktree that was removed, is an error, and no other copy of the document is touched. What was written is known after a cut call or a restart from the sums kept before the write. The next message to the author names the change that the person undid, and a request that runs does not count it as its own.
+
+**What the copy hears.** With the next question the copy of the author gets the messages and the requests that it does not know yet, with their result. The author gets the last words of the thread in the request itself.
+
+#### Notes and read marks
+
+"Save note" adds a message with `note: private` to a thread. It needs no author and asks nobody. Only its person sees it: the copy, the author and the count of messages leave it out. A thread that began with a note has the author of its document. `noteEdit` names the note that the person had before them (`was`, its digest) and is refused with `edited` when another device saved other words; nothing changes then. A picture of the new text is an upload, or the sum of a picture that the note has already.
+
+"Send N notes" makes one request (`b_…`, a batch) to the author of the document, in the same line and with the same states as an edit. The press names the recipient and the digest of each note as the page showed them: `recipient`, `edited` or `empty` refuses it before anything is written. The batch is written first, and a note is sent when a batch names it, so neither a restart nor a second press sends it again. The text has each passage, what was said there and its notes, and says which pictures belong to which note. When Clubmate cannot tell where a passage is now (its lines changed, or its words stand at another place too), its notes still go with the set, but without a line: the text tells the author to change nothing for them, also where the same words stand, and to answer that the person has to select the place again. The answer of the author stands under each passage of the batch, and the batch ends as `answered`. An answer is unread when it came after the last message that the person saw, by time and not by place: it stands behind its own message, so a newer note can stand below it.
+
+The notes are private again, and can be edited and sent, when the batch never reached the author: after `cancelEdit` with the id of the batch, when the session closed or did not start, or when the thread of one of its notes was deleted before it went out. After a turn that failed or was stopped they stay sent, since the author has them. With `noRight` and `unsure` they are free only after Cancel.
+
+`author.notes` is `{count, items: [{id, digest}], pictures, session, title, refusal?, batch?}`. `refusal` is what "Send N notes" would get now. `batch` is the last press until the author answers it: `{id, state, count, items, session, waits, words, startedAt, endedAt, activity, acts}`, where `items` are the ids of its notes, with `cancel` and `openSession` as the only acts.
+
+`reviewed {sum, blocks}` keeps the version that a person read: the signs of its blocks in their order, at most 5,000. The key is the person and the file in its repository, so the mark stays after a landing; `author.reviewed` gives it back as `{sum, at, blocks}`.
+
+Storage: `docbatch/<workspace>/<batch>`, `docreviewed/<workspace>/<sha256 of person and file>`, and the folder `reviewed` beside those of the threads. All go with the workspace.
+
 Only the person who began a thread sees it: for anyone else each action, the screen and the pictures answer as if it did not exist. The route `agents.doc-threads` and its actions need `agent.prompt` and refuse an agent.
 
 Storage: `docthreads/<workspace>/<thread>` (state, without texts), `docthreads-author/<workspace>/<sha256 of the path>`, and a folder for each thread with the texts of the messages, the version of the document and the pictures. The price of a copy counts from zero and goes to its author: `internal/copyspend` keeps the last total of each copy, `agents.spend` shows it beside the author's own, and Delete does not remove it. It goes with its workspace, like the threads, also when the plugin was off at that time. The first question to an author writes its whole history into the cache of the model, so it costs much more than the next ones.

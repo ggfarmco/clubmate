@@ -26,7 +26,7 @@
 
   const isInView = (el) => {
     const box = el?.getBoundingClientRect();
-    return box != null && Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0) >= Math.min(least, box.height);
+    return box != null && el.checkVisibility() && Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0) >= Math.min(least, box.height);
   };
 
   P.nav = { next, tell, isInView, reset: () => told.clear() };

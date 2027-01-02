@@ -40,7 +40,14 @@ func (c cutTurn) goOn(text string) {
 			}
 		}
 	}
-	c.app.runIdle(s, promptArgs{Text: text}, again)
+	if !c.app.runIdle(s, promptArgs{Text: text, Continues: true}, again) {
+		c.s.mu.Lock()
+		closed := !s.running && s.rec.closeAllDocs(docCut, docCutWhy)
+		c.s.mu.Unlock()
+		if closed {
+			s.changed(changeStatus, true)
+		}
+	}
 	c.drop()
 }
 
@@ -119,6 +126,7 @@ func (c cutTurn) dropLocked() (tell func()) {
 	}
 	if !s.rec.closed() {
 		s.setStatusLocked(statusIdle, "")
+		s.rec.closeAllDocs(docCut, docCutWhy)
 	}
 	return func() { s.changed(changeStatus, true) }
 }
@@ -154,7 +162,8 @@ func (c cutTurn) recallLocked() {
 	s := c.s
 	s.recordLocked(actorClubmate, kindUnsent, unsentPayload{Prompt: q.ID})
 	back := *q
-	back.Sending = false
+	back.Sending, back.ready = false, nil
+	s.rec.dropDoc(back.Doc)
 	s.queue = slices.Insert(s.queue, 0, back)
 }
 

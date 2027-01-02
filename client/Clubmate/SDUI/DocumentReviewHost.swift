@@ -61,13 +61,16 @@ struct DocumentReviewHost: ViewModifier {
 final class ReviewFeed {
     private static let author = "author"
     /// What the page asks of the core as it is.
-    private static let presses: Set<String> = ["ready", "retry", "stop", "resolve", "reopen", "author", "openSession"]
+    private static let presses: Set<String> = ["ready", "retry", "stop", "resolve", "reopen", "author", "openSession", "cancelEdit", "retryEdit", "accept", "undo", "place", "sendNotes", "reviewed"]
+    /// What the book keeps until a frame shows it.
+    private static let asks: Set<String> = ["ask", "fix", "note", ReviewRecord.noteEdit]
     private static let pictured: Set<String> = ["attach", "drop", "pictures", "pictureRemove", "pictureDismiss", "pictureOpen"]
 
     /// Two windows can show one document. Each has a seat of its own, so one that closes does not take the seat of the other.
     let id = UUID().uuidString
     let page = DocumentReview()
     let pictures = DocumentReviewPictures()
+    let hold = DocumentReviewHold()
 
     /// The panel lies over the session, and a window of its own does not.
     var openedSession: () -> Void = {}
@@ -87,10 +90,13 @@ final class ReviewFeed {
     /// What the header and the list of the window show of this page.
     private weak var threads: DocumentThreads?
     private var views: [String: [String: JSONValue]] = [:]
+    private var checks = 0
+    private var notes: JSONValue?
     private var order: [ThreadPlace] = []
     /// The answer that the person has before their eyes, and the one that the computer was told about.
     private var sight: ThreadSight?
     private var seen: ThreadSight?
+    private var waiting: [(press: ScreenPress, done: (JSONValue?) -> Void)] = []
 
     private struct Shown: Equatable {
         var author: String
@@ -131,9 +137,19 @@ final class ReviewFeed {
         }
         loading?.cancel()
         checking?.cancel()
+        let late = waiting
+        waiting = []
+        late.forEach { $0.done(nil) }
         threads?.leave(self)
-        (views, order, sight, seen) = ([:], [], nil, nil)
+        (views, checks, notes, order, sight, seen) = ([:], 0, nil, [], nil, nil)
         (seat, ref, book, loading, checking, shown, liveSince, frame, open) = (nil, nil, nil, nil, nil, nil, nil, [:], nil)
+        weigh()
+    }
+
+    /// The text stays while there is work on it. Each change of the threads, of the drafts and of the notes comes here.
+    private func weigh() {
+        let isOn = book.map { !$0.record.drafts.isEmpty || !$0.record.sent.isEmpty } ?? false || (notes?["count"]?.numberValue ?? 0) > 0 || views.values.contains { $0["state"]?.stringValue != "resolved" }
+        if hold.isOn != isOn { hold.isOn = isOn }
     }
 
     /// A seat draws its last screen while the next one loads. The threads of another document are not for this page.
@@ -162,6 +178,7 @@ final class ReviewFeed {
         var record = book.record
         record.open = open
         page.restore(path: path, Self.encode(record))
+        weigh()
     }
 
     func take(_ change: ReviewRecord.Change) {
@@ -171,6 +188,7 @@ final class ReviewFeed {
         case .returned(let was, let text, let draft):
             page.returned(was: was, text: text, draft: Self.encode(draft))
         }
+        weigh()
     }
 
     /// A frame that only adds words to an answer gives the page only these words.
@@ -198,8 +216,11 @@ final class ReviewFeed {
                 if let id = message["id"]?.stringValue { messages[id] = message["digest"]?.stringValue ?? "" }
             }
         }
+        let facts = Self.decode(author) ?? .null
+        checks = Int(facts["checks"]?.numberValue ?? 0)
+        notes = facts["notes"]
         let state: [String: JSONValue] = [
-            "author": Self.decode(author) ?? .null, "threads": .array(threads.map(JSONValue.object)),
+            "author": facts, "threads": .array(threads.map(JSONValue.object)),
             "offline": new.offline ? .string("Offline · Draft kept on this Mac") : .null,
         ]
         page.apply(Self.encode(state))
@@ -211,8 +232,10 @@ final class ReviewFeed {
 
     /// The page says where the threads are, and the frame says what they hold.
     private func list() {
+        weigh()
         guard let book, let threads else { return }
-        threads.show(order.compactMap { ThreadRow($0, view: views[$0.thread], in: book.record) }, open: open, of: self)
+        threads.show(order.compactMap { ThreadRow($0, view: views[$0.thread], in: book.record) }, open: open, checks: checks, of: self)
+        threads.notes.show(notes, threads: views)
     }
 
     /// An answer is read when its card is in view in the window that has the keys.
@@ -263,13 +286,26 @@ final class ReviewFeed {
         case "order":
             order = (try? body["threads"]?.decode([ThreadPlace].self)) ?? []
             list()
+        case "kept": threads?.notes.kept = try? body.decode(DocumentNotes.Kept.self)
         case "esc": threads?.takes(value["takes"]?.boolValue == true, of: self)
         case "seen":
             sight = try? body.decode(ThreadSight.self)
             see()
         case "left": book.left(self)
-        case "ask":
+        case "version": hold.take()
+        case "original":
+            guard let thread = value["thread"]?.stringValue else { return }
+            press(op, value) { [weak self] answer in
+                guard let html = answer?["html"]?.stringValue, let sum = answer?["sum"]?.stringValue else { return }
+                self?.page.original(thread: thread, html: html, sum: sum)
+            }
+        case "noteOpen":
+            guard let key = value["key"]?.stringValue, let thread = value["thread"]?.stringValue else { return }
+            pictures.open(key, thread: thread, value["pictures"]?.arrayValue ?? [])
+        case "noteClose": if let key = value["key"]?.stringValue { pictures.remove(key) }
+        case _ where Self.asks.contains(op):
             guard var question = try? body.decode(ReviewRecord.Sent.self) else { return }
+            question.kind = op
             question.reply = frame[question.thread] != nil
             book.ask(question, from: self)
             let moved = pictures.send(question.key, with: question.message)
@@ -293,10 +329,34 @@ final class ReviewFeed {
             ]
             // A place makes a new thread, so a reply goes without it: a deleted thread does not come back.
             if question.reply != true { value["place"] = question.place }
-            model?.send(node: Self.author, action: "ask", value: .object(value))
+            if let edit = question.edit { value["edit"] = .string(edit) }
+            if let note = question.note {
+                (value["op"], value["message"], value["was"]) = (.string(question.message), .string(note), .string(question.was ?? ""))
+                value["shown"] = nil
+            }
+            model?.send(node: Self.author, action: question.kind ?? "ask", value: .object(value))
         } catch {
             book.fail(question.message, words: error.localizedDescription, from: self)
         }
+    }
+
+    /// A press of the app itself on the threads of this document. `done` gets the answer, or nil after a refusal, whose words then stand in the page.
+    func press(_ op: String, _ value: [String: JSONValue], done: ((JSONValue?) -> Void)? = nil) {
+        guard let model else { return done?(nil) ?? () }
+        let press = ScreenPress(node: Self.author, action: op, value: .object(value))
+        if let done { waiting.append((press, done)) }
+        model.send(node: press.node, action: press.action, value: press.value)
+    }
+
+    private func finish(_ press: ScreenPress, with answer: JSONValue?) {
+        guard let index = waiting.firstIndex(where: { $0.press == press }) else { return }
+        waiting.remove(at: index).done(answer)
+    }
+
+    /// The id of what the person wrote: a new text of a note has one beside the id of the note.
+    private static func written(_ press: ScreenPress) -> String? {
+        guard asks.contains(press.action) else { return nil }
+        return (press.value?["op"] ?? press.value?["message"])?.stringValue
     }
 
     private func delete(_ thread: String, hasDraft: Bool, in book: ReviewBook) async {
@@ -311,22 +371,32 @@ final class ReviewFeed {
     private func answered(_ effect: ScreenEffect) -> Bool {
         guard let book else { return false }
         switch effect {
-        case .acted(let press, _):
-            if press.action == "ask", let message = press.value?["message"]?.stringValue { book.accept(message, from: self) }
+        case .acted(let press, let answer):
+            finish(press, with: answer.current ?? .null)
+            if let message = Self.written(press) { book.accept(message, from: self) }
             if press.action == "delete", let thread = press.value?["thread"]?.stringValue { book.deleted(thread, isDone: true, from: self) }
             if press.action == "openSession" { openedSession() }
+            if press.action == "reviewed" { threads?.notes.marked(nil) }
+            // These can leave the frame as it was, and a button that was pressed waits for a new drawing.
+            if ["openSession", "undo"].contains(press.action) { page.settled(message: "") }
         case .refused(let press, let refusal):
+            finish(press, with: nil)
             // The next frame tries again.
             if press.action == "seen" { seen = nil }
             guard !["ready", "seen"].contains(press.action), let screens else { return true }
             let isOffline = if case .offline = refusal { true } else { false }
             let words = refusal.text(nil, on: screens.status())
-            if press.action == "ask", let message = press.value?["message"]?.stringValue {
+            if let message = Self.written(press) {
                 // The page says itself that the computer is away, for as long as it is.
                 book.refuse(message, refusal, words: isOffline ? nil : words, from: self)
                 return true
             }
             let thread = press.value?["thread"]?.stringValue
+            // The list has these presses, and a press of a card names its thread.
+            if thread == nil, ["sendNotes", "reviewed", "cancelEdit"].contains(press.action) {
+                threads?.notes.marked(words)
+                return true
+            }
             if press.action == "delete", let thread { book.deleted(thread, isDone: false, from: self) }
             page.refused(thread: thread, words: words)
         default: return false

@@ -253,10 +253,23 @@ func (a *app) sendAfterTool(s *session) {
 			s.mu.Unlock()
 			break
 		}
-		s.queue[i].Steering = true
-		id := s.queue[i].ID
+		id, request := s.queue[i].ID, s.queue[i].Doc
+		s.queue[i].Steering = request == ""
 		s.mu.Unlock()
+		doc := docPrompt{app: a, s: s, check: a.docThreads}
+		if request != "" {
+			step := doc.enter(request)
+			if step == docRefuse {
+				continue
+			}
+			if step != docGoes {
+				break
+			}
+		}
 		logError("save the prompt that goes to the agent", a.notes.save(a.host.Own("send a held prompt"), s))
+		if request != "" && doc.stale(id) {
+			continue
+		}
 		s.changed(changeUpdate, true)
 		tried = true
 		if !a.steerQueued(s, id) {
@@ -274,7 +287,10 @@ func (a *app) sendAfterTool(s *session) {
 }
 
 func (q queuedPrompt) args() promptArgs {
-	return promptArgs{ID: q.ID, Text: q.Text, Attachments: q.Attachments, From: q.From, Voice: q.Voice, Review: q.Review, Answered: q.Answered, Land: q.Land, QueueEntry: q.QueueEntry, Gate: q.Gate, Message: q.Message, User: !q.Relayed, Lead: q.Lead, Notice: q.Notice, At: q.At, Answers: q.Answers, By: q.By, Keyless: q.Keyless, Auto: q.Auto}
+	if q.ready != nil {
+		q.Text = q.ready.text
+	}
+	return promptArgs{ID: q.ID, Text: q.Text, Attachments: q.Attachments, From: q.From, Voice: q.Voice, Review: q.Review, Answered: q.Answered, Land: q.Land, QueueEntry: q.QueueEntry, Gate: q.Gate, Message: q.Message, User: !q.Relayed, Lead: q.Lead, Notice: q.Notice, At: q.At, Answers: q.Answers, By: q.By, Keyless: q.Keyless, Auto: q.Auto, Doc: q.Doc, ready: q.ready, Continues: q.Continues}
 }
 
 func (a *app) tellSteerCut(s *session, c steerCut) {

@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-	"unicode/utf8"
+
+	"clubmate/plugins/internal/coalesce"
 )
 
 const (
@@ -28,8 +31,10 @@ var (
 )
 
 var (
-	idPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	sumPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	// editPattern also keeps an edit apart from a batch of notes, which begins with b_.
+	editPattern = regexp.MustCompile(`^e_[A-Za-z0-9_-]{1,64}$`)
+	sumPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // Service holds the threads of the workspaces that somebody opened.
@@ -43,14 +48,27 @@ type Service struct {
 	// authorWrites tells a search that began before the last change of an author.
 	authorWrites int
 
+	// stamps has for each request the number of its document, which grows when somebody changes the document through this module.
+	stamps sync.Map
+	// numbers are the same numbers by document. pressed are the requests whose button a person pressed a moment ago.
+	numbers map[string]*atomic.Uint64
+	pressed map[string]bool
+	// docs lets one request of a document move at a time, and looks joins the looks at one session.
+	docs, looks coalesce.Keyed
+
 	// authorMu lets one change of an author run at a time, with its write. No screen waits for it.
 	authorMu sync.Mutex
+	// keptMu does the same for the batches of notes and the marks of read documents. The lock of a thread comes before it.
+	keptMu sync.Mutex
 }
 
 type space struct {
 	ready   chan struct{}
 	err     error
 	threads map[string]*live
+	kept    kept
+	// where is what the session of each request said last.
+	where map[string]Where
 }
 
 // live is a thread in memory.
@@ -65,8 +83,14 @@ type live struct {
 	clearing bool
 	texts    map[string]string
 	html     map[string]string
+	// sides are the texts of an edit that is over.
+	sides map[string]sides
 	// run is the try whose words are on the screen, last is the newest one. It can still wait for its copy.
 	run, last *run
+}
+
+func newLive(t Thread) *live {
+	return &live{thread: t, texts: map[string]string{}, html: map[string]string{}, sides: map[string]sides{}}
 }
 
 // run is one try to answer.
@@ -74,8 +98,10 @@ type run struct {
 	message string
 	try     int
 	started time.Time
-	text    strings.Builder
-	usd     float64
+	// asked is when its prompt was built, in nanoseconds: what came later the copy does not know.
+	asked int64
+	text  strings.Builder
+	usd   float64
 	// saved is when the words that came so far went to the disk.
 	saved time.Time
 	halt  sync.Once
@@ -85,7 +111,7 @@ type run struct {
 }
 
 func New(ports Ports) *Service {
-	return &Service{ports: ports, spaces: map[string]*space{}, authors: map[string]foundAuthor{}}
+	return &Service{ports: ports, spaces: map[string]*space{}, authors: map[string]foundAuthor{}, numbers: map[string]*atomic.Uint64{}, pressed: map[string]bool{}}
 }
 
 // open reads the threads of a workspace once. A failed read is not kept.
@@ -93,7 +119,7 @@ func (s *Service) open(ctx context.Context, workspace string) error {
 	s.mu.Lock()
 	sp := s.spaces[workspace]
 	if sp == nil {
-		sp = &space{ready: make(chan struct{})}
+		sp = &space{ready: make(chan struct{}), where: map[string]Where{}}
 		s.spaces[workspace] = sp
 		go s.fill(s.ports.After(ctx), workspace, sp)
 	}
@@ -108,8 +134,12 @@ func (s *Service) open(ctx context.Context, workspace string) error {
 
 func (s *Service) fill(ctx context.Context, workspace string, sp *space) {
 	threads, err := s.readAll(ctx, workspace)
+	var own kept
+	if err == nil {
+		own, err = s.readKept(ctx, workspace, threads)
+	}
 	s.mu.Lock()
-	sp.threads, sp.err = threads, err
+	sp.threads, sp.kept, sp.err = threads, own, err
 	if err != nil {
 		delete(s.spaces, workspace)
 	}
@@ -146,7 +176,7 @@ func (s *Service) snapshot(l *live) Thread {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := l.thread
-	t.Messages, t.Read = slices.Clone(t.Messages), maps.Clone(t.Read)
+	t.Messages, t.Read, t.Edits = slices.Clone(t.Messages), maps.Clone(t.Read), slices.Clone(t.Edits)
 	return t
 }
 
@@ -191,11 +221,31 @@ func (q Question) check() error {
 	if !idPattern.MatchString(q.Thread) || !idPattern.MatchString(q.Message) {
 		return errors.New("thread and message must be ids of up to 64 letters, digits, - and _")
 	}
+	if q.Thread == reviewedDir {
+		return errors.New("this thread id is taken")
+	}
+	if q.Edit != "" && !editPattern.MatchString(q.Edit) {
+		return errors.New("edit must be e_ and up to 64 letters, digits, - and _")
+	}
 	if !sumPattern.MatchString(q.Shown) || !sumPattern.MatchString(q.Digest) {
 		return errors.New("shown and digest must be a SHA-256 in hex")
 	}
-	if q.Place != nil && !slices.Contains([]string{"text", "table", "code", "diagram"}, q.Place.Kind) {
+	if q.Place != nil {
+		return q.Place.check()
+	}
+	return nil
+}
+
+func (p Place) check() error {
+	if !slices.Contains([]string{"text", "table", "code", "diagram"}, p.Kind) {
 		return errors.New("the kind of a place is text, table, code or diagram")
+	}
+	return nil
+}
+
+func checkSum(shown string) error {
+	if !sumPattern.MatchString(shown) {
+		return errors.New("shown must be a SHA-256 in hex")
 	}
 	return nil
 }
@@ -213,11 +263,8 @@ func (s *Service) Ask(ctx context.Context, q Question) error {
 	l.act.Lock()
 	defer l.act.Unlock()
 	t := s.snapshot(l)
-	if i := slices.IndexFunc(t.Messages, func(m Message) bool { return m.ID == q.Message }); i >= 0 {
-		if t.Messages[i].Digest != q.Digest {
-			return refuse(RefuseChanged)
-		}
-		return nil
+	if known, err := t.has(q); known || err != nil {
+		return err
 	}
 	if err := s.take(ctx, l, t, q); err != nil {
 		s.leave(l)
@@ -227,8 +274,26 @@ func (s *Service) Ask(ctx context.Context, q Question) error {
 	return nil
 }
 
-// enter finds the thread of the question. A new one stays hidden until it is stored.
+// has says that the message came before. The same id with other words is refused.
+func (t *Thread) has(q Question) (bool, error) {
+	i := slices.IndexFunc(t.Messages, func(m Message) bool { return m.ID == q.Message })
+	if i >= 0 && t.Messages[i].Digest != q.Digest {
+		return true, refuse(RefuseChanged)
+	}
+	return i >= 0, nil
+}
+
+// enter finds the thread of the question, with its author.
 func (s *Service) enter(ctx context.Context, q Question) (*live, error) {
+	l, err := s.join(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return l, s.adopt(ctx, l)
+}
+
+// join finds the thread of a message. A new one stays hidden until it is stored.
+func (s *Service) join(ctx context.Context, q Question) (*live, error) {
 	if err := s.open(ctx, q.Workspace); err != nil {
 		return nil, err
 	}
@@ -238,8 +303,7 @@ func (s *Service) enter(ctx context.Context, q Question) (*live, error) {
 	if threads[q.Thread] != nil || q.Place == nil {
 		return s.ownLocked(q.Workspace, q.By, q.Thread)
 	}
-	l := &live{texts: map[string]string{}, html: map[string]string{}}
-	l.thread = Thread{ID: q.Thread, Workspace: q.Workspace, By: q.By, Path: q.Path, CreatedAt: s.ports.Now().UTC(), Place: q.Place.trimmed()}
+	l := newLive(Thread{ID: q.Thread, Workspace: q.Workspace, By: q.By, Path: q.Path, CreatedAt: s.ports.Now().UTC(), Place: q.Place.trimmed()})
 	threads[q.Thread] = l
 	return l, nil
 }
@@ -254,36 +318,56 @@ func (s *Service) leave(l *live) {
 }
 
 // take checks the question, then writes its files, then the key. It needs l.act.
-func (s *Service) take(ctx context.Context, l *live, t Thread, q Question) (err error) {
-	if t.State == "" {
-		if t.Author, err = s.authorOf(ctx, t.Workspace, t.Path); err != nil {
-			return err
-		}
-		t.Repo, t.Rel = repoOf(t.Path)
-	} else if !t.follow(q.Path) {
-		return refuse(RefuseGone)
-	}
-	author, known, err := s.facts(ctx, t.Workspace, t.Author)
+func (s *Service) take(ctx context.Context, l *live, t Thread, q Question) error {
+	f, err := s.admit(ctx, &t, q)
 	if err != nil {
 		return err
 	}
-	f := factsOf(t, author, known)
-	f.draft, f.text, f.pictures = false, utf8.RuneCountInString(q.Text), len(q.Pictures)
 	if code := mayAsk(f); code != "" {
 		return refuse(code)
 	}
-	vctx, cancel := context.WithTimeout(ctx, versionLimit)
-	sum, text, err := s.ports.Documents.Version(vctx, t.Workspace, q.Path)
-	cancel()
-	if err != nil {
-		return fmt.Errorf("read the document: %w", err)
+	if _, err := s.receive(ctx, l, &t, q); err != nil {
+		return err
 	}
-	changed := sum != q.Shown
-	version := Version{Sum: q.Shown}
-	if !changed {
-		version.File = versionFile(sum)
-		if err := s.saveFile(&t, version.File, text); err != nil {
-			return err
+	t.Answer = s.asked(t.Answer, q.Message)
+	return s.put(ctx, l, t)
+}
+
+// admit finds who stands behind the thread and gives the facts for the rule.
+func (s *Service) admit(ctx context.Context, t *Thread, q Question) (askFacts, error) {
+	if t.State == "" {
+		var err error
+		if t.Author, err = s.authorOf(ctx, t.Workspace, t.Path); err != nil {
+			return askFacts{}, err
+		}
+		t.Repo, t.Rel = repoOf(t.Path)
+	} else if !t.follow(q.Path) {
+		return askFacts{}, refuse(RefuseGone)
+	}
+	author, known, err := s.facts(ctx, t.Workspace, t.Author)
+	if err != nil {
+		return askFacts{}, err
+	}
+	f := factsOf(*t, author, known)
+	f.draft, f.text, f.pictures = false, runes(q.Text), len(q.Pictures)
+	return f, nil
+}
+
+// receive writes the files of a message and adds it to the thread. The caller stores the thread.
+func (s *Service) receive(ctx context.Context, l *live, t *Thread, q Question) (path string, err error) {
+	now, err := s.current(ctx, t.Workspace, q.Path)
+	if err != nil {
+		return "", fmt.Errorf("read the document: %w", err)
+	}
+	changed := now.Sum != q.Shown
+	version, shown, have := Version{Sum: q.Shown}, now.Text, true
+	if changed {
+		shown, have = s.keptText(*t, q)
+	}
+	if have {
+		version.File = versionFile(q.Shown)
+		if err := s.saveFile(t, version.File, shown); err != nil {
+			return "", err
 		}
 	}
 	if t.State == "" {
@@ -291,20 +375,36 @@ func (s *Service) take(ctx context.Context, l *live, t Thread, q Question) (err 
 	}
 	m := Message{ID: q.Message, By: ByPerson, File: messageFile(q.Message), First: firstLine(q.Text), At: s.ports.Now().UTC(), Version: q.Shown, Digest: q.Digest, Changed: changed}
 	if len(q.Pictures) > 0 {
-		if m.Pictures, err = s.ports.Pictures.Take(ctx, s.dir(&t), q.Pictures); err != nil {
-			return err
+		if m.Pictures, err = s.ports.Pictures.Take(ctx, s.dir(t), q.Pictures); err != nil {
+			return "", err
 		}
 	}
-	if err := s.saveFile(&t, m.File, q.Text); err != nil {
-		return err
+	if err := s.saveFile(t, m.File, q.Text); err != nil {
+		return "", err
 	}
 	t.Messages = append(t.Messages, m)
 	t.see(q.By, m.ID)
-	t.Answer = s.asked(t.Answer, q.Message)
 	s.mu.Lock()
 	l.texts[m.ID] = q.Text
 	s.mu.Unlock()
-	return s.put(ctx, l, t)
+	return now.Path, nil
+}
+
+// keptText is an older version that the page still shows, from a thread of this person on the document. Without it the place of a new passage is
+// only its words, and a word that stands twice has no place.
+func (s *Service) keptText(own Thread, q Question) (string, bool) {
+	from := []Thread{own}
+	for _, l := range s.ofDocument(own.Workspace, q.By, q.Path) {
+		from = append(from, s.snapshot(l))
+	}
+	for i := range from {
+		if text, err := s.readFile(&from[i], versionFile(q.Shown)); err == nil {
+			return text, true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			s.ports.Log("read a version of a document", err)
+		}
+	}
+	return "", false
 }
 
 func (s *Service) asked(last Answer, message string) Answer {
@@ -352,12 +452,7 @@ func (s *Service) Retry(ctx context.Context, workspace, by, path, thread, messag
 		return refuse(RefuseGone)
 	}
 	t.Answer = s.asked(t.Answer, message)
-	t.Messages = slices.DeleteFunc(t.Messages, func(m Message) bool { return m.Answers == message })
-	for person, seen := range t.Read {
-		if seen == answerPrefix+message {
-			t.Read[person] = message
-		}
-	}
+	t.forget(answerPrefix + message)
 	if err := s.put(ctx, l, t); err != nil {
 		return err
 	}
@@ -397,19 +492,49 @@ func (s *Service) Resolve(ctx context.Context, workspace, by, thread string) err
 	if err != nil {
 		return err
 	}
-	stopped := false
+	if err := s.cancelAll(ctx, l); err != nil {
+		return err
+	}
+	stopped, editing := false, false
 	err = s.edit(ctx, l, func(t *Thread) bool {
-		if t.State == StateResolved {
+		// A request can come while the others leave the queue.
+		if editing = t.edits(); editing || t.State == StateResolved {
 			return false
 		}
-		stopped = t.stop(s.ports.Now().UTC())
-		t.State = StateResolved
+		stopped = t.resolve(s.ports.Now().UTC())
 		return true
 	})
+	if err == nil && editing {
+		return refuse(RefuseEditing)
+	}
 	if err != nil || !stopped {
 		return err
 	}
 	go s.halt(s.ports.After(ctx), s.snapshot(l).Copy.Thread)
+	return nil
+}
+
+// cancelAll takes back the requests that the author did not get yet. It refuses while the author has one.
+func (s *Service) cancelAll(ctx context.Context, l *live) error {
+	t := s.snapshot(l)
+	for _, e := range t.Edits {
+		if !holdsLine(e.State) {
+			continue
+		}
+		err := s.docs.Alone(docKey(t.Workspace, e.Path), func() error {
+			_, e, ok := s.find(t.Workspace, e.ID)
+			switch {
+			case !ok || !holdsLine(e.State):
+				return nil
+			case e.State == EditWorking:
+				return refuse(RefuseSent)
+			}
+			return s.recall(ctx, t.Workspace, e.Work)
+		})
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -434,9 +559,25 @@ func (s *Service) Seen(ctx context.Context, workspace, by, thread, message strin
 	return s.edit(ctx, l, func(t *Thread) bool { return t.see(by, message) })
 }
 
+// forget removes an answer. Who saw it last has still seen all that came before it.
+func (t *Thread) forget(answer string) {
+	at := cameAt(t.Messages, answer)
+	t.Messages = slices.DeleteFunc(t.Messages, func(m Message) bool { return m.ID == answer })
+	last := Message{}
+	for _, m := range t.Messages {
+		if m.At.After(last.At) && !m.At.After(at) {
+			last = m
+		}
+	}
+	for person, seen := range t.Read {
+		if seen == answer {
+			t.Read[person] = last.ID
+		}
+	}
+}
+
 func (t *Thread) see(by, message string) bool {
-	at := func(id string) int { return slices.IndexFunc(t.Messages, func(m Message) bool { return m.ID == id }) }
-	if at(message) <= at(t.Read[by]) {
+	if !cameAt(t.Messages, message).After(cameAt(t.Messages, t.Read[by])) {
 		return false
 	}
 	if t.Read == nil {
@@ -457,7 +598,7 @@ func (s *Service) halt(ctx context.Context, thread string) {
 	}
 }
 
-// Delete hides the thread at once. Its copy, its files and its key go after that.
+// Delete hides the thread at once. Its copy, its files and its key go after that. Work that the author has goes on: only its thread is gone.
 func (s *Service) Delete(ctx context.Context, workspace, by, thread string) error {
 	l, err := s.own(ctx, workspace, by, thread)
 	if err != nil {
@@ -466,8 +607,26 @@ func (s *Service) Delete(ctx context.Context, workspace, by, thread string) erro
 	if err := s.edit(ctx, l, func(t *Thread) bool { t.State = StateDeleted; return true }); err != nil {
 		return err
 	}
-	go s.sweep(s.ports.After(ctx), workspace)
+	go func() {
+		ctx := s.ports.After(ctx)
+		s.withdraw(ctx, s.snapshot(l))
+		s.sweep(ctx, workspace)
+	}()
 	return nil
+}
+
+// withdraw takes the requests of a deleted thread out of the queues, and the next ones of the document go. A check would refuse them too.
+func (s *Service) withdraw(ctx context.Context, t Thread) {
+	for _, e := range t.Edits {
+		if inQueue(e.State) {
+			if _, err := s.ports.Turns.Take(ctx, e.Session, e.ID); err != nil && !errors.Is(err, ErrClosed) {
+				s.ports.Log("take back a request of a deleted thread", err)
+			}
+		}
+		if holdsLine(e.State) {
+			s.advance(ctx, t.Workspace, e.Path)
+		}
+	}
 }
 
 // Author is the session behind a thread of this person.
@@ -476,7 +635,8 @@ func (s *Service) Author(ctx context.Context, workspace, by, thread string) (str
 	if err != nil {
 		return "", err
 	}
-	return s.snapshot(l).Author.Session, nil
+	ref, err := s.behind(ctx, s.snapshot(l))
+	return ref.Session, err
 }
 
 // Warm starts the process for the questions of a document. It makes no copy and spends no token.

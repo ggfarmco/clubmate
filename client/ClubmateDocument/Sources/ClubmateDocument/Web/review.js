@@ -7,6 +7,7 @@
   let path = '';
   const tell = (op, body = {}) => C.post({ type: 'review', op, path, ...body });
   P.tell = tell;
+  P.folder = () => path.slice(0, path.lastIndexOf('/'));
   const id = (kind) => `${kind}_${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
   const markGap = 24;
   const lineHeight = 18;
@@ -28,14 +29,17 @@
   const all = () => {
     const shown = new Map(threads.map((t) => [t.id, t]));
     for (const q of sent.values()) {
-      if (!shown.has(q.thread)) shown.set(q.thread, { id: q.thread, state: 'open', place: q.place, sum: q.sum, messages: [], count: 0, unread: 0 });
+      // A new text of a note belongs to a thread that is there.
+      if (q.kind !== 'noteEdit' && !shown.has(q.thread)) shown.set(q.thread, { id: q.thread, state: 'open', place: q.place, sum: q.sum, messages: [], count: 0, unread: 0 });
     }
     return shown;
   };
-  const waitCount = (t) => waitsOf(t.id).filter(([key]) => !t.messages.some((m) => m.id === key)).length;
+  // A note is in no count: only the person who wrote it reads it.
+  const isNote = (q) => q.kind === 'note' || q.kind === 'noteEdit';
+  const waitCount = (t) => waitsOf(t.id).filter(([key, q]) => !isNote(q) && !t.messages.some((m) => m.id === key)).length;
   const countOf = (t) => t.count + waitCount(t);
   // The words of the first question, also in the list of the app.
-  const firstWords = (t) => ((t.messages[0] ?? waitsOf(t.id)[0]?.[1])?.text ?? '').split('\n')[0] || 'Picture';
+  const firstWords = (t) => ((t.messages[0] ?? waitsOf(t.id).find(([, q]) => q.kind !== 'noteEdit')?.[1])?.text ?? '').split('\n')[0] || 'Picture';
 
   // ---- Places
 
@@ -92,12 +96,11 @@
   };
 
   // The passage of a card that lost its place stands over the card, so a person still knows what it is about.
-  const placeCard = (el, lost, place, sum) => {
-    const at = P.locate(place, sum);
+  const placeCard = (el, lost, place, at) => {
     stand(el, at.after);
     align(el);
-    lost.hidden = at.range != null;
-    if (!at.range) lost.replaceChildren(P.make('q', '', place.quote ?? ''), P.make('span', '', 'Place changed'));
+    lost.hidden = at.range != null || at.isGone === true;
+    if (!lost.hidden) lost.replaceChildren(P.make('q', '', place.quote ?? ''), P.make('span', '', 'Place changed'));
     return at;
   };
   const makeLost = () => P.make('div', 'review-lost');
@@ -116,7 +119,8 @@
   const showBubble = () => {
     const place = author ? P.describe(getSelection()) : null;
     picked = place && { place, sum: C.doc.dataset.sum };
-    bubble.hidden = !picked;
+    // A new place for a request is chosen in the line over the text. It hears of an empty selection too.
+    bubble.hidden = P.version.chooses(picked) || !picked;
     placeBubble();
   };
   // At the end of the block. Where a mark stands there, the bubble goes to the right of it, or under it when the page ends.
@@ -155,7 +159,7 @@
   const keep = (d, text, isEmpty) => {
     if (isEmpty) drafts.delete(d.key);
     else drafts.set(d.key, { ...d, text });
-    tell('draft', { key: d.key, thread: d.thread, place: d.place, sum: d.sum, text, empty: isEmpty });
+    tell('draft', { key: d.key, thread: d.thread, place: d.place, sum: d.sum, kind: d.kind, note: d.note, was: d.was, text, empty: isEmpty });
   };
 
   // The app puts pictures into a field and takes them out. Only the first and the last one change the draft: its text is known here, and the
@@ -191,10 +195,10 @@
     const field = P.field({
       key,
       placeholder: 'Ask about this passage…',
-      send: (question) => {
+      send: (question, kind) => {
         const from = current();
         removeField(key);
-        ask(from, question);
+        ask(from, question, kind);
       },
       leave: () => {
         if (field.isEmpty()) removeField(key);
@@ -204,7 +208,7 @@
       changed: { text: (text) => keep(current(), text, field.isEmpty()), pictures: () => tiled(current(), field), size: () => layout() },
     });
     el.append(lost, field.el);
-    const made = { key, el, field, lost, place: d.place, sum: d.sum, at: placeCard(el, lost, d.place, d.sum) };
+    const made = { key, el, field, lost, place: d.place, sum: d.sum, at: placeCard(el, lost, d.place, P.locate(d.place, d.sum)) };
     fields.set(key, made);
     field.fill(d.text);
     field.say(d.why);
@@ -217,33 +221,98 @@
     fields.delete(key);
   };
 
-  const ask = (d, { text, pictures }) => {
-    const message = d.message ?? id('m');
+  // A new question names the version on the screen. That one can have come after the person began to write.
+  const onScreen = ({ place, sum }) => {
+    if (sum === C.doc.dataset.sum) return { place, sum };
+    const { range } = P.locate(place, sum);
+    const now = range && P.describeRange(range);
+    return now ? { place: now, sum: C.doc.dataset.sum } : { place, sum };
+  };
+
+  // All that a person writes goes one way: a question, a request for a change, a note and a new text of a note. `message` is the id of what goes
+  // out. A new text of a note has an id of its own, beside `note` and the digest `was` of the text that the person saw.
+  const ask = (draft, { text, pictures }, kind) => {
+    const d = draft.message == null && !threads.some((t) => t.id === draft.thread) ? { ...draft, ...onScreen(draft) } : draft;
+    // The computer knows an id by its first kind, so the id of a question never brings a request for a change.
+    const isAgain = d.message != null && (d.kind ?? 'ask') === kind;
+    const message = isAgain ? d.message : id(kind === 'noteEdit' ? 'o' : 'm');
+    const more = { kind, ...(kind === 'fix' ? { edit: (isAgain && d.edit) || id('e') } : {}), ...(kind === 'noteEdit' ? { note: d.note, was: d.was } : {}) };
     drafts.delete(d.key);
-    sent.set(message, { key: d.key, thread: d.thread, place: d.place, sum: d.sum, text, pictures, at: new Date().toISOString() });
+    sent.set(message, { key: d.key, thread: d.thread, place: d.place, sum: d.sum, text, pictures, at: new Date().toISOString(), ...more });
     // First of all: the app puts the pictures of the draft `key` into the question, and the new field of the card then asks for what is left.
-    tell('ask', { key: d.key, thread: d.thread, message, place: d.place, sum: d.sum, text, pictures, shown: threads.some((t) => t.id === d.thread) ? C.doc.dataset.sum : d.sum, at: sent.get(message).at });
+    tell(kind, { ...more, key: d.key, thread: d.thread, message, place: d.place, sum: d.sum, text, pictures, shown: threads.some((t) => t.id === d.thread) ? C.doc.dataset.sum : d.sum, at: sent.get(message).at });
     show(d.thread);
+    if (kind === 'noteEdit') return;
     card.el.scrollIntoView({ block: 'nearest' });
     card.field?.focus();
   };
 
+  // The field of a note that is there already stands in its post. Its draft has the id of the note as the key.
+  const editNote = (t, m) => {
+    if (waitsOf(t.id).some(([, q]) => q.note === m.id)) return;
+    if (!card.notes.has(m.id) && !drafts.has(m.id)) {
+      tell('noteOpen', { key: m.id, thread: t.id, pictures: m.pictures ?? [] });
+      keep({ key: m.id, thread: t.id, place: t.place, sum: t.sum, kind: 'noteEdit', note: m.id, was: m.digest }, m.text, false);
+    }
+    draw();
+    card.notes.get(m.id)?.focus();
+  };
+  const noteField = (t, m) => {
+    const key = m.id;
+    const base = { key, thread: t.id, place: t.place, sum: t.sum, kind: 'noteEdit', note: key, was: m.digest };
+    const current = () => drafts.get(key) ?? base;
+    const close = () => {
+      card.notes.get(key)?.el.remove();
+      card.notes.delete(key);
+    };
+    const field = P.field({
+      key,
+      placeholder: 'Note',
+      save: { cancel: () => {
+        keep(current(), '', true);
+        tell('noteClose', { key });
+        close();
+        draw();
+      } },
+      send: (note) => {
+        const from = current();
+        close();
+        ask(from, note, 'noteEdit');
+      },
+      leave: () => field.blur(),
+      changed: { text: (text) => keep(current(), text, field.isEmpty()), pictures: () => tiled(current(), field), size: () => layout() },
+    });
+    field.fill(drafts.get(key)?.text ?? m.text);
+    field.say(drafts.get(key)?.why);
+    return field;
+  };
+
   // ---- Who answers
 
-  const chooser = (thread) => {
-    const el = P.button('Choose session', () => P.menu(el, author.choose.map((s) => ({
+  // A closed session can still answer, since its copy does that. A change needs an open one.
+  const choices = (isFix) => (author?.choose ?? []).filter((s) => !isFix || !s.closed);
+  const chooser = (thread, isFix) => {
+    const el = P.button('Choose session', () => P.menu(el, choices(isFix).map((s) => ({
       label: s.title || 'Untitled session', detail: P.ago(s.at), press: () => tell('author', { ...(thread ? { thread } : {}), session: s.session }),
     }))), { className: 'btn quiet' });
     return P.make('span', 'review-anchor', el);
   };
-  const canChoose = () => author?.choose?.length > 0;
   // `t` is the thread of a reply. The core says with each thread why the next question would not go.
+  const sending = (thread) => {
+    const kinds = waitsOf(thread).map(([, q]) => q.kind);
+    return kinds.includes('fix') ? 'Sending the request…' : kinds.every((kind) => kind === 'note' || kind === 'noteEdit') ? 'Saving the note…' : 'Asking Claude…';
+  };
   const block = (field, t, waits) => {
-    if (waits) return field.block('Asking Claude…');
-    if (offline) return field.block(offline, 'typing');
-    const words = t ? t.refusal?.words : author?.state === 'known' ? '' : author?.words;
-    if (!words || t?.refusal.code === 'busy') return field.block(words ?? '');
-    return field.block(words, true, canChoose() && !P.hasMenu() ? () => [chooser(t?.id)] : null);
+    if (waits) return field.block({ ask: sending(t.id), fix: sending(t.id), note: sending(t.id) });
+    if (offline) return field.block({ ask: offline, fix: offline, note: offline, hint: offline, when: 'typing' });
+    const fix = (t ? t.fix : author?.fix) ?? { words: '' };
+    const words = (t ? t.refusal?.words : author?.state === 'known' ? '' : author?.words) ?? '';
+    const isFix = !words || t?.edit?.acts?.includes('choose') === true;
+    const more = choices(isFix).length && !P.hasMenu() ? () => [chooser(t?.id, isFix)] : null;
+    if (words && t?.refusal?.code !== 'busy') return field.block({ ask: words, fix: fix.words, hint: words, when: true, more });
+    // The card says itself that an answer or a change is on its way. Any other reason why only a change cannot go stands under the text.
+    const isPlain = !fix.words || words || ['busy', 'editing'].includes(fix.code);
+    return field.block({ ask: words, fix: fix.words, ...(isPlain ? {} : { hint: fix.words, when: true, more }) });
   };
 
   // ---- The open card
@@ -260,33 +329,97 @@
     const body = P.make('section', 'review-card', lost, posts, status, foot);
     body.setAttribute('aria-label', 'Conversation');
     el.append(head, body, tail);
-    return { thread: t.id, el, head, tail, lost, posts, status, foot, made: new Map(), live: null, field: null, problem: '' };
+    const menu = P.make('button', 'review-more');
+    menu.title = 'Thread menu';
+    menu.setAttribute('aria-label', menu.title);
+    menu.setAttribute('aria-haspopup', 'menu');
+    menu.innerHTML = P.icon('more');
+    menu.addEventListener('click', () => threadMenu(menu, t.id));
+    const count = P.button('', () => {
+      card.unfolded = !card.unfolded;
+      draw();
+    }, { icon: 'down', className: 'review-earlier-count' });
+    count.dataset.target = 'earlier';
+    return {
+      thread: t.id, el, head, tail, lost, posts, status, foot, menu, count, earlier: P.make('div', 'review-earlier', count), edit: P.edit.make(),
+      made: new Map(), notes: new Map(), original: null, live: null, field: null, problem: '', unfolded: false, compared: false, replying: null,
+    };
+  };
+
+  // The edit stands after the answer of the author to its request, or after the request.
+  const drawEdit = (t) => {
+    P.edit.draw(card.edit, t, {
+      once,
+      id,
+      own: t.messages.find((m) => m.id === t.edit.message)?.text,
+      quote: t.place.quote,
+      here: card.at.range?.toString().trim() ?? '',
+      compared: card.compared,
+      compare: () => {
+        const show = (is) => {
+          const open = P.cardOf(t.id);
+          if (open) open.compared = is;
+          draw();
+        };
+        // "Now" is the text of the newest version, so that one comes to the page first.
+        if (card.compared) show(false);
+        else P.version.take({ isCompared: true, next: () => show(true) });
+      },
+      reply: () => {
+        card.replying = t.edit.id;
+        draw();
+        card.el.scrollIntoView({ block: 'nearest' });
+        card.field?.focus();
+      },
+      choose: () => (choices(true).length ? [chooser(t.id, true)] : []),
+      changed: layout,
+      isOriginal: card.original != null,
+    });
   };
 
   const drawPosts = (t) => {
     const shown = new Set(t.messages.map((m) => m.id));
-    const waits = waitsOf(t.id).filter(([key]) => !shown.has(key)).map(([key, q]) => ({ id: key, by: 'person', text: q.text, pictures: q.pictures, at: q.at }));
-    const list = [...t.messages, ...waits];
+    const waits = waitsOf(t.id);
+    const news = waits.filter(([key, q]) => q.kind !== 'noteEdit' && !shown.has(key)).map(([key, q]) => ({ id: key, by: 'person', text: q.text, pictures: q.pictures, at: q.at, ...(q.kind === 'note' ? { note: 'private' } : {}) }));
+    // The person sees the new words of a note at once.
+    const changed = new Map(waits.filter(([, q]) => q.kind === 'noteEdit').map(([, q]) => [q.note, { text: q.text, pictures: q.pictures }]));
+    const list = [...t.messages.map((m) => (changed.has(m.id) ? { ...m, ...changed.get(m.id) } : m)), ...news];
+    const { edit } = t;
+    const isChange = P.edit.isSaved(edit);
+    const answer = edit ? `a-${edit.id}` : '';
+    const asked = edit ? list.findIndex((m) => m.id === edit.message) : -1;
+    // The author changed the file and said nothing.
+    if (isChange && !shown.has(answer)) list.splice(asked + 1, 0, { id: answer, by: 'agent', text: '', at: edit.endedAt });
+    const at = list.findIndex((m) => m.id === answer);
     const made = new Map();
     // The person read this answer while it came, so it does not fold under their eyes.
     if (card.live && !t.live) for (const m of t.messages) if (m.by === 'agent' && !card.made.has(m.id)) P.long.keep(m.id);
-    for (const [index, m] of list.entries()) {
-      const json = JSON.stringify([m.text, m.html, m.pictures, m.at]);
+    for (const m of list) {
+      const isSaved = isChange && m.id === answer;
+      const json = JSON.stringify([m.text, m.html, m.pictures, m.at, m.note, isSaved && edit.endedAt]);
       const old = card.made.get(m.id);
-      const post = old?.json === json ? old : { json, ...P.post(m, { thread: t.id }) };
-      if (index === 0 && !post.menu) {
-        post.menu = P.make('button', 'review-more');
-        post.menu.title = 'Thread menu';
-        post.menu.setAttribute('aria-label', post.menu.title);
-        post.menu.setAttribute('aria-haspopup', 'menu');
-        post.menu.innerHTML = P.icon('more');
-        post.menu.addEventListener('click', () => threadMenu(post.menu, t.id));
-        post.who.append(post.menu);
-      }
+      const post = old?.json === json ? old : { json, ...P.post(m, { thread: t.id, when: isSaved ? () => P.edit.saved(edit) : undefined }) };
+      post.el.classList.toggle('saved', isSaved);
       made.set(m.id, post);
+      if (m.note) drawNote(t, m, post);
     }
     card.made = made;
-    const els = [...made.values()].map((post) => post.el);
+    const posts = [...made.values()].map((post) => post.el);
+    // A change stands alone with what came after it. The talk that led to it is behind its count.
+    const earlier = isChange ? at : 0;
+    card.count.lastChild.data = `${earlier} earlier message${earlier === 1 ? '' : 's'}`;
+    card.count.setAttribute('aria-expanded', String(card.unfolded));
+    const menuAt = earlier ? card.earlier : [...made.values()][0]?.who;
+    if (menuAt && card.menu.parentNode !== menuAt) {
+      P.closeMenu();
+      menuAt.append(card.menu);
+    }
+    if (!edit?.acts?.includes('original')) card.original = null;
+    if (edit) {
+      posts.splice((at >= 0 ? at : asked >= 0 ? asked : posts.length - 1) + 1, 0, card.edit.el, ...(card.original ? [card.original.el] : []));
+      drawEdit(t);
+    }
+    const els = [...(earlier ? [card.earlier] : []), ...posts.slice(card.unfolded ? 0 : earlier)];
     card.live?.el.remove();
     card.live = null;
     if (els.length !== card.posts.children.length || els.some((el, index) => card.posts.children[index] !== el)) card.posts.replaceChildren(...els);
@@ -294,8 +427,25 @@
     if (t.live) drawLive(t.live);
   };
 
+  const drawNote = (t, m, post) => {
+    if (drafts.get(m.id)?.kind === 'noteEdit' && !card.notes.has(m.id)) card.notes.set(m.id, noteField(t, m));
+    const field = card.notes.get(m.id);
+    if (field && field.el.parentNode !== post.words.parentNode) post.words.parentNode.append(field.el);
+    field?.block(offline ? { ask: offline, hint: offline, when: 'typing' } : {});
+    P.notes.draw(post, m, {
+      t, once, id, offline,
+      edit: () => editNote(t, m),
+      isEditing: field != null,
+      isSaving: waitsOf(t.id).some(([, q]) => q.note === m.id),
+      // Another device saved other words while the person wrote.
+      isMoved: drafts.get(m.id)?.why != null,
+      choose: () => (choices(true).length ? [chooser(null, true)] : []),
+    });
+  };
+
   const foldPosts = () => {
     for (const [key, post] of card.made) if (post.el.dataset.by === 'agent') P.long.fold(key, post, layout);
+    card.edit.fold();
   };
 
   const drawLive = (text) => {
@@ -312,19 +462,20 @@
     const waits = waitsOf(thread).length > 0;
     P.menu(from, [
       { label: 'Open session', off: waits || !t?.author ? '' : null, press: () => tell('openSession', { thread }) },
-      { label: 'Delete thread', danger: true, off: waits ? 'The question is on its way' : null, press: () => tell('delete', { thread, draft: drafts.has(thread) }) },
+      { label: 'Delete thread', danger: true, off: waits ? 'The question is on its way' : null, press: () => tell('delete', { thread, draft: [...drafts.values()].some((d) => d.thread === thread) }) },
     ]);
   };
 
   const runs = (t) => ['asked', 'answering'].includes(t.answer?.state);
-  // The button waits for the next frame, so a second press does not go out.
-  const once = (label, op, body, icon) => {
+  // The button waits for the next frame, so a second press does not go out. `body` can be a function, which makes a new id for each press.
+  const once = (label, op, body, { icon, className = 'btn quiet' } = {}) => {
     const el = P.button(label, () => {
       P.pressed(el);
       el.disabled = true;
       card.problem = '';
-      tell(op, body);
-    }, { icon, className: 'btn quiet' });
+      tell(op, typeof body === 'function' ? body() : body);
+      if (op === 'accept') P.version.take();
+    }, { icon, className });
     return el;
   };
 
@@ -342,7 +493,7 @@
       label(card.problem);
       row[0].classList.add('danger');
     } else if (waits && !runs(t)) {
-      label('Asking Claude…', 'clock');
+      label(sending(t.id), 'clock');
     } else if (runs(t)) {
       const age = Date.now() - new Date(answer.startedAt);
       const words = answer.state === 'asked' ? 'Asking Claude…' : 'Answering';
@@ -350,9 +501,9 @@
     } else if (answer.why || answer.retry) {
       label(answer.why || (answer.state === 'stopped' ? 'Stopped' : ''));
     }
-    if (runs(t)) row.push(once('Stop answer', 'stop', body, 'stop'));
+    if (runs(t)) row.push(once('Stop answer', 'stop', body, { icon: 'stop' }));
     else if (!waits && t.state !== 'resolved') {
-      if (answer.choose && canChoose()) row.push(chooser(t.id));
+      if (answer.choose && choices(false).length) row.push(chooser(t.id, false));
       if (answer.retry) row.push(once('Retry', 'retry', body));
     }
     card.status.hidden = row.length === 0;
@@ -376,13 +527,14 @@
         const field = P.field({
           key: t.id,
           placeholder: 'Reply…',
-          send: (question) => ask(current(), question),
+          send: (question, kind) => ask(current(), question, kind),
           leave: () => field.blur(),
           changed: { text: (text) => keep(current(), text, field.isEmpty()), pictures: () => tiled(current(), field), size: () => layout() },
         });
         card.field = field;
-        card.resolve = once('Resolve', 'resolve', { thread: t.id }, 'check');
-        card.foot.replaceChildren(P.avatar('person'), field.el, card.resolve);
+        card.resolve = once('Resolve', 'resolve', { thread: t.id }, { icon: 'check' });
+        card.fix = P.button('Fix this', () => field.fix(), { className: 'btn primary' });
+        card.foot.replaceChildren(P.avatar('person'), field.el, card.fix, card.resolve);
         field.fill(drafts.get(t.id)?.text ?? '');
         field.say(drafts.get(t.id)?.why);
       }
@@ -390,18 +542,28 @@
     if (!isResolved) {
       block(card.field, t, waits);
       card.resolve.disabled = waits;
+      // Looks good closes a thread whose change waits for a look.
+      card.resolve.hidden = t.check === true;
+      const isAnswered = !waits && !runs(t) && !t.check && !P.edit.isRunning(t.edit) && t.messages.at(-1)?.by === 'agent';
+      card.field.answered(isAnswered);
+      card.fix.hidden = !isAnswered;
+      card.fix.disabled = offline !== '' || t.fix != null;
+      card.fix.title = offline || (t.fix?.words ?? 'Ask the author to change the document');
+      card.foot.hidden = t.check === true && !waits && card.replying !== t.edit?.id && card.field.isEmpty();
     } else {
+      card.foot.hidden = false;
       card.foot.querySelector('button').disabled = false;
     }
   };
 
   const row = (t) => {
     const isOpen = t.id === open;
-    const el = P.button(P.make('span', 'review-first', firstWords(t)), () => show(isOpen ? null : t.id), { icon: isOpen ? 'down' : t.state === 'resolved' ? 'check' : 'bubble', className: 'review-row' });
+    const el = P.button(P.make('span', 'review-first', firstWords(t)), () => show(isOpen ? null : t.id), { icon: isOpen ? 'down' : t.check ? 'edit' : t.state === 'resolved' ? 'check' : 'bubble', className: 'review-row' });
     el.dataset.threads = t.id;
     el.dataset.target = `thread:${t.id}`;
     el.setAttribute('aria-expanded', String(isOpen));
     if (t.unread > 0) el.append(P.make('i', 'review-dot'));
+    if (t.check) el.append(P.make('span', 'review-check', P.edit.check));
     el.append(P.make('span', 'review-count', String(countOf(t))));
     return el;
   };
@@ -431,17 +593,24 @@
       const t = shown.get(open);
       card ??= makeCard(t);
       const waits = waitsOf(open).length > 0;
-      card.at = placeCard(card.el, card.lost, t.place, t.sum);
+      card.at = placeCard(card.el, card.lost, t.place, P.locateThread(t));
       drawPosts(t);
       drawStatus(t, waits);
       drawFoot(t, waits);
       card.field?.fit();
+      for (const field of card.notes.values()) field.fit();
     }
-    if (author) for (const d of drafts.values()) if (!shown.has(d.key) && !fields.has(d.key)) makeField(d);
+    if (author) for (const d of drafts.values()) if (d.kind !== 'noteEdit' && !shown.has(d.key) && !fields.has(d.key)) makeField(d);
     for (const f of fields.values()) block(f.field);
     if (moved) card?.field?.focus();
+    P.version.drawn(card?.at, shown);
     layout();
   };
+
+  P.openCard = () => card?.el;
+  P.cardOf = (thread) => (card?.thread === thread ? card : null);
+  P.threadOpen = () => card?.thread;
+  P.draw = draw;
 
   const show = (thread) => {
     if (open !== thread) {
@@ -471,6 +640,14 @@
     for (const range of ranges) if (!old.some((next) => isSame(range, next))) highlights[name].add(range);
   };
 
+  // What the list of the app says of a thread. What the person has to look at comes first.
+  const wordOf = (t) => {
+    if (t.check) return P.edit.check;
+    if (runs(t)) return t.answer.state === 'asked' ? 'Asking Claude…' : 'Answering';
+    if (waitsOf(t.id).length) return sending(t.id);
+    return t.state === 'resolved' ? 'Resolved' : P.edit.line(t.edit) || P.notes.line(t) || '';
+  };
+
   let lines = [];
   const layout = () => {
     P.checkFocus();
@@ -484,10 +661,10 @@
     const spots = [];
     lines = [];
     for (const t of all().values()) {
-      const at = t.id === open && card ? card.at : P.locate(t.place, t.sum);
-      const first = at.figure ? at.figure.getBoundingClientRect() : at.range && [...at.range.getClientRects()].find((r) => r.width > 0);
+      const at = t.id === open && card ? card.at : P.locateThread(t);
+      const first = at.isGone ? at.after && { top: lastLine(at.after).top } : at.figure ? at.figure.getBoundingClientRect() : at.range && [...at.range.getClientRects()].find((r) => r.width > 0);
       const top = first ? first.top + window.scrollY : 0;
-      lines.push({ thread: t.id, words: firstWords(t), count: countOf(t), waits: waitCount(t) > 0, top: Math.round(top), lost: !at.range, rank: at.range ? [at.top, at.start] : [Infinity, 0] });
+      lines.push({ thread: t.id, words: firstWords(t), count: countOf(t), state: wordOf(t), check: t.check === true, top: Math.round(top), lost: !at.range && !at.isGone, rank: at.range || at.isGone ? [at.top, at.start] : [Infinity, 0] });
       if (!first) continue;
       const spot = markSpot(at.after, first.top, 40);
       const near = spots.find((s) => Math.abs(s.top - spot.top) < lineHeight);
@@ -495,6 +672,8 @@
       else spots.push({ ...spot, after: at.after, line: first.top, threads: [t] });
     }
     swap(marks, () => spots.forEach(mark));
+    marks.append(...P.notes.dots(path, column().left));
+    P.notes.report();
     placeBubble();
     if (card) {
       const group = spots.find((s) => s.threads.some((t) => t.id === open))?.threads ?? [];
@@ -505,7 +684,7 @@
     }
     for (const el of C.doc.querySelectorAll('.review-figure')) el.classList.remove('review-figure');
     for (const at of [card?.at, ...[...fields.values()].map((f) => f.at)]) at?.figure?.classList.add('review-figure');
-    paint('review-open', card?.at.range && !card.at.figure ? [card.at.range] : []);
+    paint('review-open', [card?.at.figure ? null : card?.at.range, card?.original?.range].filter(Boolean));
     paint('review-pick', [...fields.values()].filter((f) => !f.at.figure).map((f) => f.at.range).filter(Boolean));
     // A new question whose place is gone stands only in the list of the app.
     for (const f of fields.values()) if (!f.at.range) lines.push({ thread: f.key, top: 0, lost: true, draft: true, rank: [Infinity, 1] });
@@ -518,8 +697,9 @@
 
   const report = () => {
     if (!author) return;
-    P.nav.tell('esc', { takes: P.hasMenu() || card != null || [...fields.values()].some((f) => f.field.hasFocus()) });
-    const last = card && all().get(open)?.messages.findLast((m) => m.by === 'agent');
+    P.nav.tell('esc', { takes: P.hasMenu() || card != null || P.version.isOpen() || [...fields.values()].some((f) => f.field.hasFocus()) });
+    // The newest answer, which can stand above an older one: each stands behind its own question.
+    const last = card && all().get(open)?.messages.filter((m) => m.by === 'agent').reduce((a, b) => (a && Date.parse(a.at) > Date.parse(b.at) ? a : b), null);
     const isSeen = last && !C.lightbox.isOpen() && P.nav.isInView(card.made.get(last.id)?.el);
     P.nav.tell('seen', isSeen ? { thread: open, message: last.id } : {});
   };
@@ -529,11 +709,15 @@
     const isOpen = group.some((t) => t.id === open);
     const [t] = group;
     const resolved = group.every((x) => x.state === 'resolved');
+    const check = group.find((x) => x.check);
+    const note = check || group.length > 1 ? null : P.notes.mark(t, countOf(t));
     const count = countOf(t);
-    const label = group.length > 1 ? `${group.length} threads` : resolved ? '' : String(count);
-    const title = isOpen ? 'Collapse conversation' : resolved ? 'Resolved' : group.length > 1 ? label : `${count} message${count === 1 ? '' : 's'}`;
+    const label = check ? P.edit.check : note ? note.label : group.length > 1 ? `${group.length} threads` : resolved ? '' : String(count);
+    const words = isOpen ? 'Collapse conversation' : note ? note.title : resolved ? 'Resolved' : group.length > 1 ? `${group.length} threads` : `${count} message${count === 1 ? '' : 's'}`;
+    const title = check && !isOpen ? `${P.edit.check} · ${words}` : words;
     const unread = group.some((x) => x.unread > 0);
-    const el = P.button(label, () => show(isOpen ? null : (group.find((x) => x.unread > 0) ?? t).id), { icon: resolved && !isOpen ? 'check' : 'bubble', className: 'review-mark' });
+    const el = P.button(label, () => show(isOpen ? null : (check ?? group.find((x) => x.unread > 0) ?? t).id), { icon: check ? 'edit' : isOpen ? 'bubble' : resolved ? 'check' : note?.icon ?? 'bubble', className: 'review-mark' });
+    el.classList.toggle('check', check != null);
     if (unread) el.prepend(P.make('i', 'review-dot'));
     el.classList.toggle('open', isOpen);
     el.title = title;
@@ -551,6 +735,7 @@
   const relay = () => {
     for (const el of [card?.el, ...[...fields.values()].map((f) => f.el)]) if (el) align(el);
     if (card) foldPosts();
+    P.version.fold();
     showBubble();
     layout();
   };
@@ -561,6 +746,7 @@
     for (const post of card.made.values()) post.tick();
     const t = all().get(open);
     if (t && runs(t)) P.keepFocus(() => drawStatus(t, waitsOf(open).length > 0));
+    if (P.edit.isRunning(t?.edit)) P.keepFocus(() => drawEdit(t));
   }, 20_000);
 
   // ---- What the app says
@@ -568,6 +754,7 @@
   const apply = (state) => {
     ({ author, threads } = state);
     offline = state.offline ?? '';
+    P.notes.take(author);
     if (card) card.problem = '';
     draw();
     showBubble();
@@ -607,7 +794,7 @@
   };
 
   // The text of the question `was` comes back to its field, over what the person wrote since. `d` has the numbers that the draft has now.
-  const fieldOf = (key) => fields.get(key)?.field ?? (card?.thread === key ? card.field : null);
+  const fieldOf = (key) => fields.get(key)?.field ?? card?.notes.get(key) ?? (card?.thread === key ? card.field : null);
   const returned = (was, text, d) => {
     const held = card?.el.contains(document.activeElement) || fields.get(d.key)?.field.hasFocus();
     sent.delete(was);
@@ -631,46 +818,56 @@
   const dropped = (key) => {
     drafts.delete(key);
     removeField(key);
+    card?.notes.get(key)?.el.remove();
+    card?.notes.delete(key);
     if (card?.thread === key) card.field?.fill('');
     draw();
   };
+
+  // The card in view that the person works in, or else the open one, or else a field with a draft. It stays where it is when the text around
+  // it changes.
+  P.inHand = () => [document.activeElement?.closest?.('.review:not(.review-version, .review-change)'), card?.el, ...[...fields.values()].map(({ el }) => el)].find((el) => {
+    const box = el?.getBoundingClientRect();
+    return box && box.bottom > 0 && box.top < window.innerHeight;
+  });
 
   // A new body drops the cards. They go back as they are, so a field keeps its text, its cursor and its undo. The result is where the page
   // must scroll: the open card, or else the block at the top of the screen, stays where the person sees it.
   C.hooks.keepReview = () => {
     const active = document.activeElement?.closest?.('.review') ? document.activeElement : null;
     const range = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
-    const inView = (el) => {
-      const box = el?.getBoundingClientRect();
-      return box && box.bottom > 0 && box.top < window.innerHeight;
-    };
-    const held = [active?.closest('.review'), card?.el].find(inView);
-    const block = author && !held ? P.blocks().find((el) => el.getBoundingClientRect().bottom > 0) : null;
-    const anchor = held ?? block;
-    const top = anchor?.getBoundingClientRect().top;
-    const words = block && P.textOf(block);
-    const number = block && P.blocks().indexOf(block);
+    const held = P.inHand();
+    const top = held?.getBoundingClientRect().top;
+    const chosen = author ? P.describe(getSelection()) : null;
+    const { sum } = C.doc.dataset;
+    const turn = author ? P.version.turn() : null;
     return () => {
       P.changed();
       if (!author) return null;
-      for (const f of fields.values()) f.at = placeCard(f.el, f.lost, f.place, f.sum);
+      const first = turn?.();
+      for (const f of fields.values()) f.at = placeCard(f.el, f.lost, f.place, P.locate(f.place, f.sum));
       draw();
       if (active) active.focus({ preventScroll: true });
       if (range) active.setSelectionRange(...range);
+      const words = chosen && P.locate(chosen, sum).range;
+      if (words) {
+        getSelection().removeAllRanges();
+        getSelection().addRange(words);
+      }
       showBubble();
-      const same = block && P.blocks().map((el, index) => [Math.abs(index - number), el]).filter(([, el]) => P.textOf(el) === words).sort(([a], [b]) => a - b)[0]?.[1];
-      const now = held ?? same;
-      return now && window.scrollY > 0 ? window.scrollY + now.getBoundingClientRect().top - top : null;
+      const now = held ? { el: held, top } : first;
+      return now && window.scrollY > 0 ? Math.round(window.scrollY + now.el.getBoundingClientRect().top - now.top) : null;
     };
   };
 
   // Shows the passage with its card, or as much of both as the window can hold. A card under a long table can stand too far from its passage.
   const reveal = (passage, box) => {
-    const gap = 8;
+    const edge = P.version.height();
+    const gap = 8 + edge;
     const view = window.innerHeight;
     const least = Math.min(box.height, 80);
     const top = passage != null && box.top + least - passage <= view - 2 * gap ? passage : box.top;
-    if (top >= 0 && box.bottom <= view) return;
+    if (top >= edge && box.bottom <= view) return;
     const at = Math.max(gap, Math.min(view / 4, view - gap - (box.bottom - top)));
     window.scrollBy({ top: top - at, behavior: 'instant' });
   };
@@ -689,19 +886,20 @@
     if (!card) return;
     reveal(card.at.range?.getBoundingClientRect().top, card.el.getBoundingClientRect());
   };
+  P.go = go;
 
   const step = (delta) => {
     const thread = P.nav.next(lines, open, delta);
     if (thread) go(thread);
   };
 
-  // One step back: a menu, then the field, then the card. False: there was nothing to leave.
+  // One step back: a menu, the choice of a new place, then the field, the card and the comparison. False: there was nothing to leave.
   const dismiss = () => {
-    if (P.closeMenu(true)) return true;
-    const field = [card?.field, ...[...fields.values()].map((f) => f.field)].find((f) => f?.hasFocus());
+    if (P.closeMenu(true) || P.version.stopChoice()) return true;
+    const field = [card?.field, ...(card?.notes.values() ?? []), ...[...fields.values()].map((f) => f.field)].find((f) => f?.hasFocus());
     if (field) field.el.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     else if (card) show(null);
-    else return false;
+    else return P.version.close();
     return true;
   };
 
@@ -713,8 +911,9 @@
   // Another document comes to this page, and nothing here is about it.
   const reset = () => {
     [author, threads] = [null, []];
+    P.version.reset();
     restore({ drafts: [], sent: [] }, '');
   };
 
-  C.review = { apply, append, restore, settled, returned, refused, dropped, pictures, go, step, dismiss, reset };
+  C.review = { reviewed: () => P.notes.reviewed(path), apply, append, restore, settled, returned, refused, dropped, pictures, go, step, dismiss, reset, latest: P.version.latest, original: (thread, html, sum) => P.version.original(all().get(thread), html, sum) };
 })();

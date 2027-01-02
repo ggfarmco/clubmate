@@ -23,12 +23,12 @@
     return lines;
   };
 
-  const fold = (id, { words, el }, changed) => {
+  const fold = (id, { words, el }, changed, lineCount = most) => {
     const size = `${words.clientWidth}|${getComputedStyle(words).fontSize}`;
     if (words.dataset.size === size) return;
     words.dataset.size = size;
     const lines = linesOf(words);
-    const more = lines.length - most;
+    const more = lines.length - lineCount;
     const old = el.querySelector('.review-more-lines');
     if (more <= 0) {
       old?.remove();
@@ -36,7 +36,7 @@
       return;
     }
     const top = words.getBoundingClientRect().top;
-    words.style.setProperty('--lines', `${Math.ceil(Math.min(lines[most - 1].bottom + 1, lines[most].top) - top)}px`);
+    words.style.setProperty('--lines', `${Math.ceil(Math.min(lines[lineCount - 1].bottom + 1, lines[lineCount].top) - top)}px`);
     const button = old ?? P.make('button', 'review-more-lines');
     button.dataset.target = `lines:${id}`;
     const draw = () => {

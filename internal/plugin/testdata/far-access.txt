@@ -245,16 +245,27 @@ action agents.discuss talkStep
 action agents.discuss talkSteps
 action agents.discuss talkWay
 action agents.discuss talkWhole
+action agents.doc-threads accept
 action agents.doc-threads ask
 action agents.doc-threads author
+action agents.doc-threads cancelEdit
 action agents.doc-threads delete
+action agents.doc-threads fix
+action agents.doc-threads note
+action agents.doc-threads noteEdit
 action agents.doc-threads openSession
+action agents.doc-threads original
+action agents.doc-threads place
 action agents.doc-threads ready
 action agents.doc-threads reopen
 action agents.doc-threads resolve
 action agents.doc-threads retry
+action agents.doc-threads retryEdit
+action agents.doc-threads reviewed
 action agents.doc-threads seen
+action agents.doc-threads sendNotes
 action agents.doc-threads stop
+action agents.doc-threads undo
 action agents.folders submit
 action agents.gates.page approve
 action agents.gates.page continue
@@ -967,6 +978,7 @@ command capture.look
 command capture.propose
 command docs.list
 command docs.read
+command docs.restore
 command docs.version
 command remote.device-colour
 command remote.device-name

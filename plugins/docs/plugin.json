@@ -93,7 +93,8 @@
         "description": "The text of a document as it is in the file now, and its SHA-256. The threads of a document keep both as the version that a question is about.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to read; absolute, or relative to the workspace's first folder."}
+            "path": {"type": "string", "description": "File to read; absolute, or relative to the workspace's first folder."},
+            "exact": {"type": "boolean", "description": "Only this file, by its absolute path: a file of a removed worktree is then not found, and its landed copy is not read instead."}
           },
           "required": ["path"]
         },
@@ -102,6 +103,29 @@
             "path": {"type": "string", "description": "Absolute path, symlinks resolved."},
             "sum": {"type": "string", "description": "SHA-256 of the text, in hex. The document screen gives the same sum with the page."},
             "text": {"type": "string", "description": "The source text."}
+          }
+        }
+      },
+      {
+        "id": "docs.restore",
+        "right": "agent.prompt", "needs": ["team-key"], "doing": "Taking back a change of an agent",
+        "title": "Restore a doc",
+        "hidden": true,
+        "agent": false,
+        "timeout": 15,
+        "description": "Only the agents plugin calls this, when a person takes back a change that an agent made for a request in a thread. Writes text into a Markdown file if the file still has the SHA-256 from; else writes nothing and returns restored false with the sum that the file has now. Keeps the rights of the file, follows a symlink to the real file, and never goes on to the landed copy of a removed worktree. Any other caller is refused before the file is read, as are a wiki page, a stored copy of a card's document and a file that nobody may write.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "The file, absolute."},
+            "from": {"type": "string", "description": "SHA-256 in hex that the file must have now."},
+            "text": {"type": "string", "description": "The whole new text, at most 4 MiB."}
+          },
+          "required": ["path", "from", "text"]
+        },
+        "result": {
+          "properties": {
+            "restored": {"type": "boolean", "description": "The file has the new text."},
+            "sum": {"type": "string", "description": "SHA-256 of the file after the call."}
           }
         }
       },

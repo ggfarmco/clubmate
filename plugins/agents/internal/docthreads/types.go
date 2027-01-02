@@ -26,6 +26,8 @@ type Place struct {
 	Figure string `json:"figure,omitempty"`
 	// Cut says that the quote was longer than the limit.
 	Cut bool `json:"cut,omitempty"`
+	// Once says that the quote stood only once in the version that the person saw.
+	Once bool `json:"once,omitempty"`
 }
 
 // Version is the text that a question is about. File is empty when the file had already changed after the person read it.
@@ -53,6 +55,9 @@ type CopyRef struct {
 	Thread string `json:"thread,omitempty"`
 	Source string `json:"source,omitempty"`
 	Cwd    string `json:"cwd,omitempty"`
+	// Heard is the time of the last thing that this copy knows, in nanoseconds: what came after it goes with the next question. It is a number,
+	// so that two copies compare.
+	Heard int64 `json:"heardAt,omitempty"`
 	// Told says that this copy answered with the passage before it. Until then each question carries the passage.
 	Told bool `json:"told,omitempty"`
 	// Model is the name of the model that answers when the agent no longer offers the one of the author.
@@ -81,6 +86,100 @@ type Message struct {
 	Changed bool `json:"changed,omitempty"`
 	// Answers is the question that this message of the agent answers.
 	Answers string `json:"answers,omitempty"`
+	// Note marks words that the person wrote for themselves: NotePrivate, or NoteSent when a batch took them to the author.
+	Note string `json:"note,omitempty"`
+}
+
+const (
+	NotePrivate = "private"
+	NoteSent    = "sent"
+)
+
+// PlaceAt is the passage in a later version of the document. Its quote is short, since one value of the storage is small.
+type PlaceAt struct {
+	Sum   string `json:"sum"`
+	Place Place  `json:"place"`
+}
+
+// Lines are a changed place: the lines [A0, A1) of Before became the lines [B0, B1) of After.
+type Lines struct {
+	A0 int `json:"a0"`
+	A1 int `json:"a1"`
+	B0 int `json:"b0"`
+	B1 int `json:"b1"`
+}
+
+// Work is what an edit and a batch of notes have in common: one request on its way to the author and back.
+type Work struct {
+	ID      string `json:"id"`
+	Session string `json:"session"`
+	// By is the person who pressed, as the queue of a session names them. It is empty for the owner.
+	By    string `json:"by,omitempty"`
+	Path  string `json:"path"`
+	State string `json:"state"`
+	Why   string `json:"why,omitempty"`
+	// At gives the order of the requests of one document.
+	At      time.Time `json:"at"`
+	SentAt  time.Time `json:"sentAt,omitzero"`
+	EndedAt time.Time `json:"endedAt,omitzero"`
+}
+
+// Edit is one Fix this. Its words are the message of the thread with the id Message.
+type Edit struct {
+	Work
+	Message string `json:"message"`
+	// Pictures are the sums of what goes with the request, in this order. They are kept, since the text names them by their numbers and is
+	// built later.
+	Pictures []string `json:"pictures,omitempty"`
+	// Base is the sum of the version where the place of the passage is known.
+	Base   string  `json:"base"`
+	Before Version `json:"before,omitzero"`
+	// Since is the sum of the version where the place is known in Before, when Before is the text before an earlier try. Empty: it is Base.
+	Since string  `json:"since,omitempty"`
+	After Version `json:"after,omitzero"`
+	// Own is the change of this passage, Others counts the changes at other places.
+	Own      []Lines   `json:"own,omitempty"`
+	Others   int       `json:"others,omitempty"`
+	Moved    bool      `json:"moved,omitempty"`
+	Accepted time.Time `json:"accepted,omitzero"`
+	Undo     *Undo     `json:"undo,omitempty"`
+	// UndoTold says that a later request told the author about the undo.
+	UndoTold bool `json:"undoTold,omitempty"`
+	// Replaces is the try before this one. It has to leave the queue first.
+	Replaces string `json:"replaces,omitempty"`
+	// Repeat says that the author may have seen the try before this one.
+	Repeat bool `json:"repeat,omitempty"`
+	// Clash is the file that an undo met when somebody had changed the passage again.
+	Clash Version `json:"clash,omitzero"`
+	// Rival is the edit that changed the passage before this request went out.
+	Rival string `json:"rival,omitempty"`
+}
+
+// Undo is a change that a person took back. From and To are the sums of the file before and after that, and Done comes after the write.
+type Undo struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Done bool   `json:"done,omitempty"`
+}
+
+// Batch is the notes that a person sent to the author with one press. It is one value of the storage, and it is written before its notes.
+type Batch struct {
+	Work
+	Workspace string    `json:"workspace"`
+	Notes     []NoteRef `json:"notes"`
+}
+
+// NoteRef names a note of a thread.
+type NoteRef struct {
+	Thread  string `json:"thread"`
+	Message string `json:"message"`
+}
+
+// Reviewed is how far a person read a document. File has the signs of the blocks.
+type Reviewed struct {
+	Sum  string    `json:"sum"`
+	At   time.Time `json:"at"`
+	File string    `json:"file"`
 }
 
 // Usage is what one answer took. USD is nil while the price is not known.
@@ -127,20 +226,26 @@ type Thread struct {
 	State    string    `json:"state"`
 	Messages []Message `json:"messages"`
 	Answer   Answer    `json:"answer"`
+	Edits    []Edit    `json:"edits,omitempty"`
+	// Places has the passage in the versions after an edit or a new choice, the newest last.
+	Places []PlaceAt `json:"places,omitempty"`
 	// Read is the last message that each person saw.
 	Read map[string]string `json:"read,omitempty"`
 }
 
-// Question is what a person sends. A new thread has a place.
+// Question is what a person sends: a question, or with Edit a request for the author. A new thread has a place.
 type Question struct {
-	Workspace string   `json:"-"`
-	By        string   `json:"-"`
-	Path      string   `json:"-"`
-	Thread    string   `json:"thread"`
-	Message   string   `json:"message"`
-	Place     *Place   `json:"place,omitempty"`
-	Text      string   `json:"text"`
-	Pictures  []string `json:"pictures,omitempty"`
+	Workspace string `json:"-"`
+	By        string `json:"-"`
+	// Person is By as the queue of a session names it.
+	Person   string   `json:"-"`
+	Edit     string   `json:"edit,omitempty"`
+	Path     string   `json:"-"`
+	Thread   string   `json:"thread"`
+	Message  string   `json:"message"`
+	Place    *Place   `json:"place,omitempty"`
+	Text     string   `json:"text"`
+	Pictures []string `json:"pictures,omitempty"`
 	// Shown is the sum of the text that the person saw.
 	Shown string `json:"shown"`
 	// Digest is the client's sum of the text and the pictures. The module compares it and never computes it.

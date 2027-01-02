@@ -62,6 +62,12 @@ type queuedPrompt struct {
 	Auto bool `json:"auto,omitempty"`
 	// Route is how the prompt went to Codex. The route of the session can be another one after a restart.
 	Route string `json:"route,omitempty"`
+	// Doc is the request about a document that this prompt carries, and ready is set while its check is good. Without ready it does not go.
+	// The id of the prompt can change with "Send again", and Doc stays.
+	Doc   string `json:"doc,omitempty"`
+	ready *docReady
+	// Continues marks a prompt that goes on with the turn before it and is not Auto.
+	Continues bool `json:"continues,omitempty"`
 }
 
 func (q *turnQueueSection) holdUnsaved() {
@@ -75,7 +81,7 @@ func (q *turnQueueSection) release() bool {
 }
 
 func (q *turnQueueSection) sends(queue []queuedPrompt) bool {
-	return len(queue) > 0 && !q.holds() && queue[0].AskHold == ""
+	return len(queue) > 0 && !q.holds() && queue[0].AskHold == "" && (queue[0].Doc == "" || queue[0].ready != nil)
 }
 
 func (q *turnQueueSection) holds() bool { return q.unsaved || q.checks }
@@ -85,6 +91,9 @@ func (s *session) enqueueLocked(args promptArgs) {
 		s.queue = withoutAuto(s.queue)
 	}
 	s.queue = append(s.queue, s.queuedLocked(args))
+	if args.Auto || args.Continues || args.Message != nil {
+		s.queue = beforeDocs(s.queue)
+	}
 	now := time.Now().UTC()
 	s.rec.Applied = pluginsdk.FinishApplied(pluginsdk.StartApplied(s.rec.Applied, args.ID, now), args.ID)
 }
@@ -113,7 +122,8 @@ func (q *turnQueueSection) takeStopping() bool {
 }
 
 func (q *turnQueueSection) addUnsure(p queuedPrompt) {
-	p.Sending, p.AfterTool, p.Steering = false, false, false
+	p.Sending, p.AfterTool, p.Steering, p.ready = false, false, false, nil
+	q.dropDoc(p.Doc)
 	q.Unsure = append(slices.Clone(q.Unsure), p)
 }
 
@@ -193,6 +203,13 @@ func (q *turnQueueSection) take(queue []queuedPrompt, from passed, now time.Time
 	for _, p := range from.Unsure {
 		if !hasPrompt(q.Unsure, p.ID) {
 			q.addUnsure(p)
+		}
+	}
+	for _, d := range from.DocSent {
+		if q.sentDoc(d.ID) == nil {
+			// The numbers of its turns are of the earlier session.
+			d.Turn = 0
+			q.DocSent = append(slices.Clone(q.DocSent), d)
 		}
 	}
 	return queue
@@ -280,6 +297,7 @@ func (s *session) loadQueue(stateDir string, queue []queuedPrompt, spilled bool)
 	queue, unsent, cut := restoredQueue(stateDir, rec, queue)
 	s.restoreQueue(queue)
 	queue = s.queued()
+	docPrompt{s: s}.restore(stored, queue)
 	return loadedQueue{unsent: unsent, cut: cut, waits: len(queue) > 0, settled: s.settleDelivered(stored, queue)}
 }
 
@@ -308,7 +326,7 @@ func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 	if args.At.IsZero() {
 		args.At = time.Now().UTC()
 	}
-	return queuedPrompt{ID: cmp.Or(args.ID, rand.Text()), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers, By: args.By, Keyless: args.Keyless, Auto: args.Auto}
+	return queuedPrompt{ID: cmp.Or(args.ID, rand.Text()), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers, By: args.By, Keyless: args.Keyless, Auto: args.Auto, Doc: args.Doc, ready: args.ready, Continues: args.Continues}
 }
 
 // sign names the author of a prompt before the write to the queue, and refuses one who may not start agents. An answer to what
@@ -353,17 +371,17 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice
 	n := slices.IndexFunc(s.queue, func(q queuedPrompt) bool {
-		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != "" || q.Answers || q.Auto || q.By != s.queue[0].By || q.Keyless != s.queue[0].Keyless
+		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != "" || q.Answers || q.Auto || q.Doc != "" || q.By != s.queue[0].By || q.Keyless != s.queue[0].Keyless
 	})
 	switch {
-	case s.queue[0].Route != "", s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers, s.queue[0].Auto:
+	case s.queue[0].Route != "", s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers, s.queue[0].Auto, s.queue[0].Doc != "":
 		n = 1
 	case n < 0:
 		n = len(s.queue)
 	}
 	parts := s.queue[:n]
 	s.queue = slices.Clone(s.queue[n:])
-	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, Answers: parts[0].Answers, By: parts[0].By, Keyless: parts[0].Keyless, Auto: parts[0].Auto, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
+	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, Answers: parts[0].Answers, By: parts[0].By, Keyless: parts[0].Keyless, Auto: parts[0].Auto, Doc: parts[0].Doc, ready: parts[0].ready, Continues: parts[0].Continues, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
 	var texts, ids []string
 	for _, q := range parts {
 		ids = append(ids, q.ID)
@@ -389,6 +407,9 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	sending.Gate = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Gate })
 	sending.Notice = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Notice })
 	s.sending = &sending
+	if args.ready != nil {
+		args.Text = args.ready.text
+	}
 	return args, true
 }
 
@@ -405,13 +426,16 @@ func (s *session) requeueSendingLocked() {
 	if q == nil || strings.TrimSpace(q.Text) == "" && len(q.Attachments) == 0 {
 		return
 	}
-	q.Sending, q.Route = false, ""
+	q.Sending, q.Route, q.ready = false, "", nil
 	s.queue = slices.Insert(s.queue, 0, *q)
 }
 
 func (s *session) recordSentLocked(p promptPayload) {
 	if q := s.sending; q != nil {
 		p.Sent, p.Queued = q.ID, q.Parts
+		if q.ready != nil {
+			s.rec.openDoc(q.Doc, s.turn, q.ready.told)
+		}
 		s.sending, s.rec.unanswered = nil, nil
 		if keepsUnanswered(s.rec.Agent) {
 			s.rec.unanswered = q

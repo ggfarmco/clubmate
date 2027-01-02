@@ -133,6 +133,15 @@ const (
 	detachBusy
 )
 
+// detachMode is when a session gives up its process to get a new one with other hooks.
+type detachMode int
+
+const (
+	detachIdle detachMode = iota
+	detachTurn            // a turn begins
+	detachDoc             // a request about a document gets ready, and no turn runs yet
+)
+
 type hookManifest struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
@@ -544,7 +553,7 @@ func (a *app) rehookSession(s *session) {
 		return
 	}
 	_, _, _, before := s.hookView()
-	switch res, why := a.detachForHook(s, false, sync.OnceValues(proc.List)); res {
+	switch res, why := a.detachForHook(s, detachIdle, sync.OnceValues(proc.List)); res {
 	case detachSkipped:
 		a.refreshHookWhy(s)
 	case detachBusy:
@@ -553,7 +562,7 @@ func (a *app) rehookSession(s *session) {
 		a.setHookWhy(s, "")
 		if a.takeOwed(s) || before == whyBackground {
 			if text := a.hookResumePrompt(s); text != "" {
-				a.submitIdle(s, promptArgs{Text: text})
+				a.submitIdle(s, promptArgs{Text: text, Continues: true})
 			}
 		}
 	}
@@ -622,19 +631,19 @@ func (a *app) hookCycle(s *session) {
 	go func() {
 		a.finishTurn(s)
 		if text := a.hookResumePrompt(s); text != "" {
-			a.submitIdle(s, promptArgs{Text: text})
+			a.submitIdle(s, promptArgs{Text: text, Continues: true})
 		}
 	}()
 }
 
-func (a *app) hookTurn(s *session) bool {
+func (a *app) hookTurn(s *session, mode detachMode) bool {
 	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		a.setHookWhy(s, "")
 		return false
 	}
-	switch res, why := a.detachForHook(s, true, sync.OnceValues(proc.List)); res {
+	switch res, why := a.detachForHook(s, mode, sync.OnceValues(proc.List)); res {
 	case detachBusy:
 		a.setHookWhy(s, why)
 	case detachDone:
@@ -669,21 +678,21 @@ func (s *session) quietLocked() bool {
 	return !s.rec.closed() && !s.deleted && !s.running && !s.cycle && len(s.perms) == 0 && len(s.calls) == 0 && len(s.queue) == 0 && s.rec.Status != statusWaiting && s.rec.Held == nil
 }
 
-func (a *app) detachForHook(s *session, starting bool, table func() ([]proc.Process, error)) (detachResult, string) {
+func (a *app) detachForHook(s *session, mode detachMode, table func() ([]proc.Process, error)) (detachResult, string) {
 	if !a.resumes(s.snapshot().ID) || !s.canResume() {
 		return detachBusy, whyNoResume
 	}
-	if starting {
+	if mode != detachIdle {
 		s.attachMu.Lock()
 	} else if !s.attachMu.TryLock() {
 		return detachSkipped, ""
 	}
 	defer s.attachMu.Unlock()
 	ready := func() bool {
-		if starting {
-			return s.running && !s.cycle && len(s.perms) == 0 && len(s.calls) == 0
+		if mode == detachIdle {
+			return s.quietLocked()
 		}
-		return s.quietLocked()
+		return s.running == (mode == detachTurn) && !s.cycle && len(s.perms) == 0 && len(s.calls) == 0
 	}
 	s.mu.Lock()
 	p, ok, tracked := s.proc, ready(), len(s.background) > 0

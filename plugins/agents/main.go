@@ -446,6 +446,7 @@ func (a *app) buildSession(rec record, loaded bool, ready *setup) (_ *session, s
 			}
 			a.wakeWaiters()
 			a.statusChanged(s)
+			threadRedraw{a.host}.authors(rec.Workspace)
 			a.settleGatedDocs(s)
 			questionPart(a).turned(s.snapshot())
 			if child := s.snapshot(); child.RepoPath != "" && child.ParentSession != "" {
@@ -457,6 +458,7 @@ func (a *app) buildSession(rec record, loaded bool, ready *setup) (_ *session, s
 		}
 		a.notes.mark(s, kind, save)
 		a.kick(rec.Workspace)
+		threadLook{a.docThreads}.changed(rec.ID)
 	})
 	s.masks, s.sent = &a.masks, transcript.NewSentImages(uploads(a.stateDir, rec.ID))
 	s.leaked = func(surface string, names []string) { a.tellLeak(s, surface, names) }
@@ -512,6 +514,7 @@ func (a *app) buildSession(rec record, loaded bool, ready *setup) (_ *session, s
 		if _, err := a.host.Publish(ctx, agentsapi.TopicProgress, p); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish progress:", err)
 		}
+		threadLook{a.docThreads}.changed(rec.ID)
 	}
 	s.queueEdit = func(c editedCall) {
 		a.warnEdit(s, c)

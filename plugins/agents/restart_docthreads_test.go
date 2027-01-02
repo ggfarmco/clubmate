@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -99,6 +100,21 @@ func TestTheQuestionsAboutADocumentSurviveARestart(t *testing.T) {
 	require.Len(t, f.calls(t, "permission_response"), 1)
 	assert.Contains(t, string(f.calls(t, "permission_response")[0].Params), `"no"`)
 	assert.Contains(t, string(f.calls(t, "elicitation_response")[0].Params), "cancel")
+	kept := func() string {
+		raw, _, err := f.h.KV.Get(t.Context(), "agents", "docthreads/"+workspace+"/th_calm")
+		require.NoError(t, err)
+		return string(raw)
+	}
+	before := kept()
+	for _, action := range []string{"accept", "undo", "reviewed", "resolve"} {
+		var got contract.ScreenActed
+		require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.act", map[string]any{
+			"workspaceId": workspace, "route": "agents.doc-threads", "params": map[string]string{"path": path}, "nodeId": "author", "action": action,
+			"caller": author, "agent": true, "requestId": "rq_" + action, "value": map[string]any{"thread": "th_calm", "edit": "e_1"},
+		}, &got))
+		assert.Contains(t, got.Message, "only a person", action)
+	}
+	assert.Equal(t, before, kept())
 	page.ask("th_crash", "m1", "will crash")
 	assert.Equal(t, "half of it", page.wait("th_crash", "interrupted").Messages[1].Text)
 	page.ask("th_long", "m1", "takes long")

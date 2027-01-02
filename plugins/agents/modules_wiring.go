@@ -255,6 +255,12 @@ func (b *boot) restore(rec record) {
 	if text, ok := goesOn(rec, was, asks, loaded); ok {
 		b.cut[s] = text
 		cutTurn{s: s}.check(loaded.cut)
+	} else if !rec.waitsToContinue() {
+		end := docCut
+		if was.byUser {
+			end = docStopped
+		}
+		docPrompt{s: s}.end(end)
 	}
 }
 

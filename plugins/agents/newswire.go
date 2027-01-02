@@ -61,6 +61,7 @@ func (r *record) giveUp() bool {
 	end := *r.LastEnd
 	end.Continues = false
 	r.LastEnd = &end
+	r.closeAllDocs(docFailed, docCutWhy)
 	return true
 }
 

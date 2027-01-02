@@ -15,8 +15,13 @@ import (
 const (
 	threadPrefix = "docthreads/"
 	authorPrefix = "docthreads-author/"
-	storeLimit   = 5 * time.Second
-	saveEvery    = 5 * time.Second
+	// A batch of notes and the mark of a read document have their own keys: they belong to more than one thread.
+	batchPrefix    = "docbatch/"
+	reviewedPrefix = "docreviewed/"
+	// reviewedDir stands between the folders of the threads of a workspace.
+	reviewedDir = "reviewed"
+	storeLimit  = 5 * time.Second
+	saveEvery   = 5 * time.Second
 )
 
 func threadKey(workspace, thread string) string { return threadPrefix + workspace + "/" + thread }
@@ -36,10 +41,26 @@ func answerFile(question string, try int) string {
 	return messageFile(answerPrefix + question + "-" + strconv.Itoa(try))
 }
 
+func (s *Service) versionPath(t *Thread, sum string) string {
+	return filepath.Join(s.dir(t), versionFile(sum))
+}
+
+// sumOf is the sum of a text as the docs plugin gives it.
+func sumOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
 func versionFile(sum string) string { return "v-" + sum + ".md" }
 
 func (s *Service) saveFile(t *Thread, name, text string) error {
 	return files.Save(filepath.Join(s.dir(t), name), []byte(text))
+}
+
+func (s *Service) dropFile(t *Thread, name string) {
+	if err := os.Remove(filepath.Join(s.dir(t), name)); err != nil {
+		s.ports.Log("remove the older words of a note", err)
+	}
 }
 
 func (s *Service) readFile(t *Thread, name string) (string, error) {
@@ -92,7 +113,7 @@ func (s *Service) readAll(ctx context.Context, workspace string) (map[string]*li
 				s.ports.Log("keep an interrupted answer", err)
 			}
 		}
-		l := &live{thread: t, texts: map[string]string{}, html: map[string]string{}}
+		l := newLive(t)
 		if t.State != StateDeleted {
 			for _, m := range t.Messages {
 				l.texts[m.ID] = s.textOf(&t, m)

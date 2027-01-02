@@ -414,7 +414,7 @@ func gateOnly(env map[string]string) map[string]string {
 	return env
 }
 
-func (a *app) envTurn(s *session) bool {
+func (a *app) envTurn(s *session, mode detachMode) bool {
 	rec := s.snapshot()
 	ag := agentOf(rec)
 	if ag.Scope() != agent.PerSession {
@@ -428,7 +428,7 @@ func (a *app) envTurn(s *session) bool {
 	if p == nil || !p.signedOver() && !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
 		return false
 	}
-	res, _ := a.detachForHook(s, true, sync.OnceValues(proc.List))
+	res, _ := a.detachForHook(s, mode, sync.OnceValues(proc.List))
 	return res == detachDone
 }
 

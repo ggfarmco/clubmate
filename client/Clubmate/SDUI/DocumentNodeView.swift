@@ -58,12 +58,18 @@ struct DocumentNodeView: View {
     }
 
     var body: some View {
-        let content = content
+        let latest = content
+        let content = review.hold.version(of: latest)
+        // A page with no live screen has one version only.
+        let isLive = screen.map { $0.model.status == .live } ?? true
         let key = placeKey
         DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil, review: node.props["review"] == nil ? nil : review.page, typed: asks ? typed : [], menuItem: menuItem) { link in
             open(link)
         }
         .modifier(DocumentReviewHost(node: node, feed: review))
+        .onChange(of: DocumentReviewHold.Turn(content, latest: latest, isLive: isLive), initial: true) {
+            review.hold.drew(content, latest: latest, isLive: isLive, on: review.page)
+        }
         .frame(maxWidth: .infinity, maxHeight: fit ? nil : .infinity)
         .background {
             if asks { PaneMarker(slot: AskDocFocus.marker) }

@@ -99,6 +99,9 @@ func (s *state) load(dest string) (string, bool) {
 	if err != nil || u.Scheme != "" || u.Host != "" || u.Path == "" {
 		return "", false
 	}
+	if s.blind {
+		return dest, false
+	}
 	abs, ok := s.local(u.Path)
 	if !ok {
 		return "", false

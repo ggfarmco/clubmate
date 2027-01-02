@@ -12,6 +12,19 @@ type Version struct {
 	Text string `json:"text"`
 }
 
+// RestoreArgs gives docs.restore a new text for a file that still has the sum From.
+type RestoreArgs struct {
+	Path string `json:"path"`
+	From string `json:"from"`
+	Text string `json:"text"`
+}
+
+// RestoreReply has the sum of the file after the call. Restored is false when the file was no longer From, and nothing was written.
+type RestoreReply struct {
+	Restored bool   `json:"restored"`
+	Sum      string `json:"sum"`
+}
+
 type Presented struct {
 	Workspace string `json:"workspace"`
 	Session   string `json:"session"`

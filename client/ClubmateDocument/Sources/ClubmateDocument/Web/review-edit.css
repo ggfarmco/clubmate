@@ -1,0 +1,36 @@
+.review-edit { padding: 6px 12px; color: var(--muted); font-size: 11px; }
+.review-edit, .review-edit + .review-post { border-top: 1px solid var(--border); }
+.review-edit.change { padding: 10px 12px; }
+.review-post.saved + .review-edit { border-top: 0; padding-top: 0; }
+.review-post.saved .review-who time { color: var(--text-2); }
+.review-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 24px; }
+.review-edit-row > .review-label { flex: 1 1 160px; }
+.review-edit.change .review-edit-row { min-height: 30px; font-size: 12px; }
+.review-edit-note { padding: 0 0 6px; }
+.review-sides { margin-bottom: 8px; }
+.review-edit:not(.change) .review-sides { margin: 4px 0; }
+.review-side { display: grid; grid-template-columns: 57px minmax(0, 1fr); align-items: baseline; padding: 8px 10px; background: color-mix(in srgb, var(--text) 4%, var(--bg)); }
+.review-side + .review-side { border-top: 1px solid var(--border); }
+.review-side.before { background: var(--tone-bg-danger); }
+.review-side.after { border-top: 0; background: var(--tone-bg-success); }
+.review-side > b { font-weight: 600; }
+.review-side.before > b { color: var(--danger); }
+.review-side.after > b { color: var(--success); }
+.review-side-text { color: var(--text); font-size: calc(var(--size) * 0.95); overflow-wrap: anywhere; }
+.review-side-text.plain { white-space: pre-wrap; }
+.review-side-text.folded { max-height: var(--lines); overflow: clip; }
+.review-side-text > i { color: var(--muted); }
+.review-side-text > :first-child { margin-top: 0; }
+.review-side-text > :last-child { margin-bottom: 0; }
+
+.review-earlier { position: relative; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.review button.review-earlier-count { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); font-size: 11px; }
+.review button.review-earlier-count:hover { color: var(--text); }
+.review-earlier-count[aria-expanded="false"] .review-icon { transform: rotate(-90deg); }
+
+/* An open reply has Fix this in its own row. */
+.review-foot:has(> .review-editor:is(.active, .filled)) > .primary { display: none; }
+/* One main action at a time: the field takes it while it holds a text. */
+.review-card:has(.review-foot .review-editor:is(.active, .filled)) .review-edit .primary { background: none !important; border-color: var(--border-strong) !important; color: var(--text); }
+.review-mark.check { color: var(--warning); font-weight: 600; }
+.review-row .review-check { color: var(--warning); font-size: 11px; font-weight: 600; }

@@ -1,0 +1,8 @@
+/* The notes that only their author reads, and the dots of what they did not read yet. */
+.review-note { color: var(--muted); font-size: 11px; }
+.review-note-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 30px; margin-top: 4px; }
+.review-note-row .btn { font-size: 12px; }
+.review-note-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-bottom: 2px; overflow-wrap: anywhere; }
+.review-note .review-anchor .review-menu { right: auto; left: 0; }
+.review-changed { position: absolute; z-index: 1; }
+.review-post .review-editor { margin-top: 6px; }

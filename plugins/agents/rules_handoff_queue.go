@@ -39,6 +39,8 @@ type passed struct {
 	Queue   []queuedPrompt
 	Unsure  []queuedPrompt
 	Dropped []queuedPrompt
+	// DocSent are the requests about a document that the session already gave to its agent, so the next session gives them no second time.
+	DocSent []docSent
 	Text    string
 }
 

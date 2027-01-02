@@ -31,8 +31,9 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Zoom level, such as "125%", only when it is not 100%; a click or ⌘0 resets it | header | Mac |
 | "Find" | header; bar on iPhone and iPad | all; ⌘F |
 | "Pop out", "Close" | header | Mac |
-| "‹N› threads" with a dot for a new answer, and arrows to the thread before and after in reading order; only on a document that takes questions. At "0 threads" the arrows are off | header | Mac |
-| List of threads, 402 wide: "All threads", "Open", "Resolved" with their number; a row has the first words of the question, the number of messages, the state, the passage and "Place changed"; "Draft" for a question whose place is gone. Empty: "No threads yet", "Select a passage to start a conversation." | popover of the count | Mac |
+| "‹N› threads" with a dot for a new answer, or "‹N› needs you · Check edit" when a change waits for a look, and arrows to the thread before and after in reading order; only on a document that takes questions. At "0 threads" the arrows are off | header | Mac |
+| List of threads, 402 wide: "All threads", "Open", "Resolved" with their number; a row has the first words of the question, the number of messages, the state, the passage and "Place changed"; "Check edit" and the state of a change stand in the place of the state; "Private note" for a thread with a note that is not sent; "Draft" for a question whose place is gone. Empty: "No threads yet", "Select a passage to start a conversation." | popover of the count | Mac |
+| End of the list: "Send ‹N› notes" and under it "To ‹session› · ‹N› pictures", or the reason why they cannot go (the button is off then); "Mark reviewed", or "Reviewed" when nothing changed since. Notes on their way: "‹N› notes · ‹state›" with "Cancel" or "Open session". A refusal stands under the buttons | popover of the count | Mac |
 | Voice button | bar | iPhone, iPad |
 | "Show in ‹tab›" when there is one; "Find in Page" when a back chip shows | ••• | iPhone, iPad |
 | "Ask a person" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
@@ -48,17 +49,22 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Artifact (`.html`, `.htm`): runs with its scripts | body | all |
 | Local images, up to 2 MB each and 8 MB for one doc; more than that: the image's text and "image too large" | body | all |
 | Select and copy text | body | all; `unverified` on iPhone and iPad |
-| Outline, stale notice, notes, diff, history, edit button: do not exist | – | none |
+| Outline, history, edit button: do not exist | – | none |
 | **Questions under a passage** (`.md` and `.markdown`; not a wiki page, a stored copy or the document of a question; needs the right to prompt agents) | | |
 | Bubble at the end of the selected passage, "Ask about this passage". A click or the first letter opens the field. Where a mark stands there, the bubble is to the right of the mark, or under it when the page ends | body | Mac |
-| Field: "Ask about this passage…", paperclip, "Ask". Pictures by paste, drop or paperclip stand above the text, each with ×; an error such as "Could not attach trace.png. Image is over 8 MB." stands at its file | under the passage | Mac |
-| Card: questions and answers, "Reply…", "Resolve". "Resolve", "Reopen", "Stop answer", "Retry" and "Choose session" are quiet text with no border; only "Ask" is filled. Under a paragraph, a list item, a whole table, a code block or the caption of a diagram. One card is open at a time; its passage is underlined | under the passage | Mac |
+| Field: "Ask about this passage…", paperclip, "Save note", "Fix this", "Ask". "Save note" keeps the text for the person alone. "Fix this" asks the author to change the document; it is off with the reason in its tip. After an answer of the author "Fix this" is the main button of an empty reply. Pictures by paste, drop or paperclip stand above the text, each with ×; an error such as "Could not attach trace.png. Image is over 8 MB." stands at its file | under the passage | Mac |
+| Card: questions and answers, "Reply…", "Resolve". "Resolve", "Reopen", "Stop answer", "Retry" and "Choose session" are quiet text with no border; only the main button is filled. Under a paragraph, a list item, a whole table, a code block or the caption of a diagram. One card is open at a time; its passage is underlined | under the passage | Mac |
 | States of an answer: "Asking Claude…", "Answering" with "Stop answer" at the right edge, after two minutes the last activity and the minutes with the button in the same place, "Stopped" or the reason with "Retry" | card | Mac |
+| Request for a change: a line with the state ("Queued", "Editing the file…", after two minutes the last activity and the minutes, "The author was stopped", "The request may have been sent", "Same passage changed", "Place changed" and others) or the reason why the author does not start, and "Cancel", "Open session", "Retry", "Send again", "Choose session" (open sessions only). When the author changed the file before the work stopped or failed, "Before" and "After" stand over that line | card, under the message that asks | Mac |
+| Two requests for one passage: "Earlier", the text of the other request; "Compare" adds "Yours" and "Now", "Cancel request" drops this one. When the passage changed: "Asked" and "Now" | card | Mac |
+| Saved change: "‹N› earlier messages" folds the talk before it; "Saved to file ‹time›", "Before" and "After" with the look of the document, "Removed", "‹N› other places changed"; "Undo change", "Reply", "Looks good". When somebody changed the passage later: "Now" and the reason why nothing was undone. After "Undo change": "The change was undone". An answer with no change: "The file did not change", or "This passage did not change · ‹N› other places changed" | card | Mac |
 | Long answer: six lines and "Show ‹N› more lines", "Show less" | card | Mac |
 | Pictures of a question and of an answer as tiles; a click opens the viewer of the chat; "Image not loaded", "Image not found" | card | Mac |
 | "Thread menu": "Open session", "Delete thread" (asks first) | ••• of the first message | Mac |
 | Resolved: history, "Resolved", "Reopen", no field | card | Mac |
-| Mark: bubble with the number of messages, dot at its corner for a new answer (it takes no width), check when resolved; "‹N› threads" for threads on one line. It does not move when the card opens | margin, also for a table or a diagram that is narrower than the text, on the line of the cell; right of a wider one. When the page is narrow: the end of the passage, or right of what the table or the diagram shows | Mac |
+| Saved note: "Only you", "Edit", and on the last one of the card "Send ‹N› notes" with the recipient and the pictures, or the reason and "Choose session". "Edit" opens the field of the note with "Cancel" and "Save"; when another device changed the note meanwhile, its words stand above the field with the reason. A note on its way has the state of the author with "Cancel" or "Open session", then "Sent" | card, under the note | Mac |
+| Dot at a block that is not as the person read it, after "Mark reviewed"; text that was removed has its dot at the block beside it. The tip says which | left of the text | Mac |
+| Mark: bubble with the number of messages, dot at its corner for a new answer (it takes no width), check when resolved, "Check edit" with a pencil for a change that waits for a look, "Note" for a thread with notes only; "‹N› threads" for threads on one line. It does not move when the card opens | margin, also for a table or a diagram that is narrower than the text, on the line of the cell; right of a wider one. When the page is narrow: the end of the passage, or right of what the table or the diagram shows | Mac |
 | **No author**, **no copy possible**: the reason and "Choose session". **Offline**: "Offline · Draft kept on this Mac" | field | Mac |
 | **Place gone**: the quote and "Place changed" over the card | card, list | Mac |
 | **Links** | | |
@@ -79,6 +85,9 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Reading View (⌃⌘F): no bars, no list | page | iPad |
 | **Live changes** | | |
 | The file changed: the text is replaced and the scroll place stays. An open card, a field with its cursor and the marks stay too. An artifact starts again and loses its state | body | all; the scroll place on iPhone and iPad is `unverified` |
+| **The file changed during a review** (an open thread, a draft or a note that is not sent): the text stays, and a line at the top edge says "Updated · ‹N› passages" with "Compare". Compare shows the new text with Before and After under each changed passage; what the person looks at, the selection, the cursor and the draft stay; ✕ "Close comparison" leaves the new text. Without a review, or when the document opens again, the newest text shows at once | over the doc | Mac |
+| Card of a change: "Show change" and "Compare" bring the new text with its changes, "Looks good" brings the new text, "View original" / "Hide original" shows the passage as it was, when the computer has that version | under the passage | Mac |
+| **Select new place**: the line says "Select the new passage in the text", "Use selection" (off until text is selected), ✕ "Cancel" | over the doc | Mac |
 | **States** | | |
 | **File deleted or moved while open**. "File no longer exists" and the file path replace the text. When the file returns to the same path, the page shows its current contents automatically. | body | all |
 | **Slow or cut core**: the document that was open last is there at once, also after a restart of the app. Its pictures come when the core answers; until then their text stands there | body | Mac |
@@ -93,7 +102,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Follow a document link offline. A saved target opens in the source workspace. If missing, Try Again retries the connection. Back returns to the source in one step and cancels the wait. | link in a document | iPhone, iPad |
 | **Offline**: a doc that was open before shows its copy with "Offline · as of ‹time›" under the title, also after a restart; another one says "Page Not Saved on This iPhone", "Reconnect to ‹computer› to open ‹doc›.", "Try Again", and loads by itself when the computer is back | page | iPhone, iPad |
 | Confirmation: only "Delete this thread?" | window | Mac |
-| Esc leaves one thing at a time: list, large picture or diagram, find bar, menu, field, card, document | window | Mac |
+| Esc leaves one thing at a time: list, large picture or diagram, find bar, menu, Select new place, field, card, comparison, document | window | Mac |
 
 ## Where the view state lives
 

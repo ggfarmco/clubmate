@@ -32,7 +32,24 @@
     ? texts[first].slice(start, end)
     : [texts[first].slice(start), ...texts.slice(first + 1, last), texts[last].slice(0, end)].join('\n'));
 
-  // The place of the passage in `texts`, or null when nobody can tell. `same` says that this is the text that the person saw.
+  const seek = (all, quote) => {
+    const found = [];
+    for (let i = all.words.indexOf(quote); i !== -1; i = all.words.indexOf(quote, i + 1)) found.push(i);
+    return found;
+  };
+  // When the quote stands more than once, the words beside it tell which one it is.
+  const beside = (all, found, place) => {
+    if (found.length < 2) return found;
+    const [before, after] = [plain(place.before), plain(place.after)];
+    const { length } = plain(place.quote);
+    return found.filter((i) => all.words.slice(0, i).trimEnd().endsWith(before) && all.words.slice(i + length).trimStart().startsWith(after));
+  };
+  const spanOf = (all, at, length) => {
+    const [from, to] = [all.at[at], all.at[at + length - 1]];
+    return { first: from[0], last: to[0], start: from[1], end: to[1] + 1 };
+  };
+
+  // The place of the passage in `texts`, or null when nobody can tell. `same` says that `place` is about this text.
   const find = (place, texts, same) => {
     const quote = plain(place.quote);
     if (!quote) return null;
@@ -40,19 +57,33 @@
     if (same && texts[first] != null && texts[last] != null) {
       const words = plain(slice(texts, first, start, last, end));
       if (place.cut ? words.startsWith(quote) : words === quote) return { first, last, start, end };
+      // After a change the core knows the blocks and not the offsets in them.
+      const inside = join(texts.slice(first, last + 1));
+      const hits = beside(inside, seek(inside, quote), place);
+      if (hits.length === 1 && !place.cut) {
+        const span = spanOf(inside, hits[0], quote.length);
+        return { ...span, first: span.first + first, last: span.last + first };
+      }
+      if (!end) return { first, last, start: 0, end: texts[last].length };
     }
     const all = joinedOf(texts);
-    const found = [];
-    for (let i = all.words.indexOf(quote); i !== -1; i = all.words.indexOf(quote, i + 1)) found.push(i);
-    const before = plain(place.before);
-    const after = plain(place.after);
-    const near = found.length < 2 ? found : found.filter((i) => (
-      all.words.slice(0, i).trimEnd().endsWith(before) && all.words.slice(i + quote.length).trimStart().startsWith(after)
-    ));
+    const near = beside(all, seek(all, quote), place);
     if (near.length !== 1) return null;
-    const from = all.at[near[0]];
-    const to = all.at[near[0] + quote.length - 1];
-    return { first: from[0], last: to[0], start: from[1], end: to[1] + 1 };
+    return spanOf(all, near[0], quote.length);
+  };
+
+  // A passage has a place in each version that the core knows, the newest last. The one of this version is right. Without it the newest place
+  // whose words stand in the text wins. `isGone`: a change took the passage out of this version.
+  const findAny = (places, texts, sum) => {
+    const exact = places.findLast((p) => p.sum === sum);
+    if (exact && !plain(exact.place.quote) && !exact.place.figure) return { isGone: true, ...exact.place };
+    const found = exact && find(exact.place, texts, true);
+    if (found) return found;
+    for (const p of places.toReversed()) {
+      const here = find(p.place, texts, false);
+      if (here) return here;
+    }
+    return null;
   };
 
   const blocks = () => [...C.doc.children].filter((el) => !el.classList.contains('review'));
@@ -110,7 +141,9 @@
   // The passage that is selected now. null: nothing is, or it is not in the document.
   const describe = (selection) => {
     if (!selection?.rangeCount || selection.isCollapsed) return null;
-    const range = selection.getRangeAt(0);
+    return describeRange(selection.getRangeAt(0));
+  };
+  const describeRange = (range) => {
     const { all, texts } = page();
     // A selection of the whole last paragraph ends after the document, in the marks.
     const whole = document.createRange();
@@ -132,21 +165,33 @@
       kind: kindOf(all[last]), first, last, start, end, quote: quote.slice(0, maxQuote),
       before: texts[first].slice(Math.max(0, start - around), start), after: texts[last].slice(end, end + around),
     };
+    // Without this version the core can look for the words in a later one only when no other passage has them.
+    if (seek(joinedOf(texts), plain(quote)).length === 1) place.once = true;
     return quote.length > maxQuote ? { ...place, cut: true } : place;
   };
 
   // Where a card stands: after the last item of a list that the passage has, else after its last block. Without a range the passage is lost,
   // and the card keeps to the block that has its old number.
-  const locate = (place, sum) => {
+  const locateAny = (places) => {
     const { all, texts } = page();
-    const found = find(place, texts, sum === C.doc.dataset.sum);
-    if (!found) return { after: all[Math.min(place.last, all.length - 1)] ?? null, range: null, figure: null };
+    const sum = C.doc.dataset.sum;
+    const found = findAny(places, texts, sum);
+    if (found && !found.isGone) return spotOf(all, texts, found);
+    const last = Math.min((places.findLast((p) => p.sum === sum) ?? places.at(-1)).place.last, all.length - 1);
+    const spot = { after: all[last] ?? null, range: null, figure: null };
+    return found ? { ...spot, isGone: true, top: last, start: Infinity, last, end: Infinity } : spot;
+  };
+  const locate = (place, sum) => locateAny([{ place, sum }]);
+  const placesOf = (t) => [{ place: t.place, sum: t.sum }, ...(t.places ?? [])];
+  const locateThread = (t) => locateAny(placesOf(t));
+
+  const spotOf = (all, texts, found) => {
     const block = all[found.last];
     const figure = diagramOf(block);
-    const end = figure ? null : pointOf(block, found.end);
-    // A triple click on an item ends before the words of the next one, so the last word says which item it is.
-    const word = end && block.matches('ul, ol') ? pointOf(block, texts[found.last].slice(0, found.end).trimEnd().length)[0] : null;
-    const item = word?.parentElement.closest('li');
+    // A triple click on an item ends before the words of the next one, behind the card that stands between them. So the last word ends the
+    // passage and says which item it is.
+    const end = figure ? null : pointOf(block, texts[found.last].slice(0, found.end).trimEnd().length);
+    const item = end && block.matches('ul, ol') ? end[0].parentElement.closest('li') : null;
     const range = document.createRange();
     if (diagramOf(all[found.first])) range.setStartBefore(all[found.first]);
     else range.setStart(...pointOf(all[found.first], found.start));
@@ -155,5 +200,14 @@
     return { after: item ?? block, range, figure, top: found.first, start: found.start, last: found.last, end: found.end };
   };
 
-  C.reviewParts = { find, describe, locate, blocks, nodesOf, textOf, changed: () => { read = null; } };
+  // The passage of a thread in a version that is not on the screen, with a block on each side. The elements leave `root`.
+  const passageIn = (root, t, sum) => {
+    const all = [...root.children];
+    const texts = all.map(textOf);
+    const found = findAny(placesOf(t), texts, sum);
+    if (!found || found.isGone) return null;
+    return { blocks: all.slice(Math.max(0, found.first - 1), found.last + 2), range: () => spotOf(all, texts, found).range };
+  };
+
+  C.reviewParts = { find, findAny, describe, describeRange, locate, locateThread, passageIn, blocks, nodesOf, textOf, changed: () => { read = null; } };
 })();

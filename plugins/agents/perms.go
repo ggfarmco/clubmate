@@ -171,8 +171,8 @@ func keepOptionsFor(ctx context.Context, entries []*entry) {
 }
 
 func (s *session) followRefusalLocked(reason string) {
-	if s.refused != "" && len(s.queue) == 0 && reason == harness.StopCancelled {
-		s.enqueueLocked(promptArgs{Text: s.rec.discussNote()})
+	if s.refused != "" && !s.rec.follows(s.queue) && reason == harness.StopCancelled {
+		s.enqueueLocked(promptArgs{Text: s.rec.discussNote(), Continues: true})
 	}
 }
 

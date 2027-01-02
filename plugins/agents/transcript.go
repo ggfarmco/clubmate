@@ -1274,6 +1274,9 @@ func (s *session) noteToolLocked(en *entry) {
 		if s.openTools == nil {
 			s.openTools = map[string]int{}
 		}
+		if _, known := s.openTools[en.ID]; !known {
+			s.rec.callBegan()
+		}
 		s.openTools[en.ID] = en.Turn
 		return
 	}

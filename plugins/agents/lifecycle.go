@@ -169,6 +169,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	s.dropBackgroundLocked()
 	unread := s.unreadLocked()
 	s.queue, s.sending = nil, nil
+	s.rec.closeAllDocs(docCut, docClosedWhy)
 	if s.rec.handingOff() {
 		s.queue, unread = unread, nil // the queue waits for the next session
 	}

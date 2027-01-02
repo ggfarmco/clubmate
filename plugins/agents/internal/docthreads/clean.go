@@ -30,7 +30,9 @@ func (s *Service) Start(ctx context.Context) {
 		}
 		if err := s.open(ctx, workspace); err != nil {
 			s.ports.Log("read the document threads", err)
+			continue
 		}
+		s.goOn(ctx, workspace)
 	}
 	if err := s.backfill(ctx); err != nil {
 		s.ports.Log("find the authors of older documents", err)
@@ -46,19 +48,21 @@ func (s *Service) quits() bool {
 	}
 }
 
-// workspaces are those with a thread, with a spend, or with a folder that a crash left.
+// workspaces are those with a thread, a batch or a read document, with a spend, or with a folder that a crash left.
 func (s *Service) workspaces(ctx context.Context) ([]string, error) {
-	keys, err := s.ports.Store.StorageList(ctx, threadPrefix)
-	if err != nil {
-		return nil, err
-	}
 	out, err := s.ports.Spend.Workspaces(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range keys {
-		workspace, _, _ := strings.Cut(strings.TrimPrefix(key, threadPrefix), "/")
-		out = append(out, workspace)
+	for _, prefix := range []string{threadPrefix, batchPrefix, reviewedPrefix} {
+		keys, err := s.ports.Store.StorageList(ctx, prefix)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range keys {
+			workspace, _, _ := strings.Cut(strings.TrimPrefix(key, prefix), "/")
+			out = append(out, workspace)
+		}
 	}
 	dirs, err := os.ReadDir(s.ports.Dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -79,7 +83,7 @@ func (s *Service) dropStray(workspace string, threads map[string]*live) {
 		return
 	}
 	for _, e := range entries {
-		if threads[e.Name()] == nil {
+		if threads[e.Name()] == nil && e.Name() != reviewedDir {
 			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
 				s.ports.Log("remove the folder of a document thread", err)
 			}
@@ -111,6 +115,14 @@ func (s *Service) ForgetWorkspace(ctx context.Context, workspace string) {
 		}
 	}
 	s.sweep(ctx, workspace)
+	for _, prefix := range []string{batchPrefix, reviewedPrefix} {
+		if err := s.ports.Store.StorageDeletePrefix(ctx, prefix+workspace+"/"); err != nil {
+			s.ports.Log("forget the notes of a deleted workspace", err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(s.ports.Dir, workspace, reviewedDir)); err != nil {
+		s.ports.Log("remove the read marks of a deleted workspace", err)
+	}
 	if err := s.ports.Spend.Forget(ctx, workspace); err != nil {
 		s.ports.Log("forget the spend of a deleted workspace", err)
 	}
@@ -184,6 +196,11 @@ func (s *Service) dropLeft(ctx context.Context, l *live, t Thread) error {
 
 func (s *Service) remove(ctx context.Context, l *live) error {
 	s.endRuns(ctx, l)
+	deleted := s.snapshot(l)
+	for _, e := range deleted.Edits {
+		// A look at the file of a request writes into the folder of the thread. None begins after the delete, and this waits for the last one.
+		_ = s.docs.Alone(docKey(deleted.Workspace, e.Path), func() error { return nil })
+	}
 	// A copy that opened in the meantime is stored by now.
 	t := s.snapshot(l)
 	for _, c := range append(slices.Clone(t.Left), t.Copy) {
@@ -201,6 +218,9 @@ func (s *Service) remove(ctx context.Context, l *live) error {
 	defer s.mu.Unlock()
 	if sp := s.spaces[t.Workspace]; sp != nil {
 		delete(sp.threads, t.ID)
+		for _, e := range t.Edits {
+			delete(sp.where, e.ID)
+		}
 	}
 	return nil
 }

@@ -68,11 +68,24 @@ struct ReviewRecord: Codable {
         var place: JSONValue?
         var sum: String?
         var text: String
-        /// The id of a question that perhaps arrived. The next Ask uses it again, so the computer takes the question once.
+        /// The id of what perhaps arrived. The next press of the same kind uses it again, so the computer takes it once.
         var message: String?
+        /// The id of the change of that question, when it asked for one.
+        var edit: String?
         var why: String?
         /// The computer had the thread, so its absence means that somebody deleted it.
         var reply: Bool?
+        /// What the person pressed when this text did not go through. Nil: nothing yet, or a question of an earlier build.
+        var kind: String?
+        /// The note that this text changes, and the digest of the note that the person has before them.
+        var note: String?
+        var was: String?
+
+        /// A new note at the same passage, for a text whose old note is not there any more.
+        fileprivate mutating func begin() {
+            (thread, reply) = (ReviewRecord.id("th"), nil)
+            if kind == ReviewRecord.noteEdit { (kind, note, was) = ("note", nil, nil) }
+        }
     }
 
     struct Sent: Codable {
@@ -88,7 +101,17 @@ struct ReviewRecord: Codable {
         /// Nil until the question is ready to go out.
         var digest: String?
         var reply: Bool?
+        /// What the page asked for, the name of the action in the core. Nil in a record of an earlier build, which had only questions.
+        var kind: String?
+        /// The id of the change that the question asks for.
+        var edit: String?
+        /// A new text of a note goes out with an id of its own in `message`. `note` is the note, and `was` is the digest that the person saw.
+        var note: String?
+        var was: String?
     }
+
+    static let noteEdit = "noteEdit"
+    private static let edited = "This note changed on another device. Look at it and save again."
 
     var drafts: [Draft] = []
     var sent: [Sent] = []
@@ -120,8 +143,8 @@ struct ReviewRecord: Codable {
     /// The text of the question goes over what the person typed since.
     mutating func giveBack(_ question: Sent, keepsID: Bool, isGone: Bool = false, why: String? = nil) -> Change {
         sent.removeAll { $0.message == question.message }
-        var draft = Draft(key: question.key, thread: question.thread, place: question.place, sum: question.sum, text: question.text, message: keepsID ? question.message : nil, why: why, reply: question.reply)
-        if isGone { (draft.thread, draft.reply) = (Self.id("th"), nil) }
+        var draft = Draft(key: question.key, thread: question.thread, place: question.place, sum: question.sum, text: question.text, message: keepsID ? question.message : nil, edit: keepsID ? question.edit : nil, why: why, reply: question.reply, kind: question.kind, note: question.note, was: question.was)
+        if isGone { draft.begin() }
         if let typed = drafts.first(where: { $0.key == draft.key })?.text, !typed.isEmpty { draft.text = draft.text.isEmpty ? typed : draft.text + "\n\n" + typed }
         put(draft)
         return .returned(was: question.message, text: question.text, draft: draft)
@@ -135,6 +158,10 @@ struct ReviewRecord: Codable {
     mutating func settle(by frame: Frame, deleting: Set<String>, sums: (String) -> [String], fate: (String) -> Fate) -> [Change] {
         var changes: [Change] = []
         for question in sent {
+            if question.kind == Self.noteEdit {
+                if let change = settle(question, by: frame, fate: fate) { changes.append(change) }
+                continue
+            }
             if let digest = frame[question.thread]?[question.message] {
                 // Another digest: an earlier try arrived, and this text did not.
                 if digest != question.digest {
@@ -155,23 +182,66 @@ struct ReviewRecord: Codable {
         }
         for var draft in drafts {
             var isChanged = false
+            if draft.kind == Self.noteEdit, let messages = frame[draft.thread] {
+                let now = draft.note.flatMap { messages[$0] }
+                draft.reply = true
+                if let now, now == draft.was {
+                    put(draft)
+                    continue
+                }
+                if let now, draft.message != nil, now == Self.digest(draft.text, pictures: sums(draft.key)) {
+                    drafts.removeAll { $0.key == draft.key }
+                    changes.append(.dropped(draft.key))
+                    continue
+                }
+                if now == nil { draft.begin() } else { (draft.was, draft.why) = (now, Self.edited) }
+                (draft.message, draft.edit) = (nil, nil)
+                put(draft)
+                changes.append(.returned(was: nil, text: "", draft: draft))
+                continue
+            }
             if let message = draft.message, let digest = frame[draft.thread]?[message] {
                 if digest == Self.digest(draft.text, pictures: sums(draft.key)) {
                     drafts.removeAll { $0.key == draft.key }
                     changes.append(.dropped(draft.key))
                     continue
                 }
-                (draft.message, draft.why, isChanged) = (nil, nil, true)
+                (draft.message, draft.edit, draft.why, isChanged) = (nil, nil, nil, true)
             }
             if frame[draft.thread] != nil {
                 if draft.key == draft.thread { draft.reply = true } else { (draft.thread, isChanged) = (Self.id("th"), true) }
-            } else if draft.reply == true, !deleting.contains(draft.thread) {
-                (draft.thread, draft.message, draft.reply, isChanged) = (Self.id("th"), nil, nil, true)
+            } else if draft.reply == true || draft.kind == Self.noteEdit, !deleting.contains(draft.thread) {
+                // A new text of a note had its thread from the start.
+                draft.begin()
+                (draft.message, draft.edit, isChanged) = (nil, nil, true)
             }
             put(draft)
             if isChanged { changes.append(.returned(was: nil, text: "", draft: draft)) }
         }
         return changes
+    }
+
+    /// The note itself tells if its new text arrived: it has the new digest, or the old one, or one of another device.
+    private mutating func settle(_ question: Sent, by frame: Frame, fate: (String) -> Fate) -> Change? {
+        let messages = frame[question.thread]
+        let now = question.note.flatMap { messages?[$0] }
+        if let now, now == question.digest {
+            sent.removeAll { $0.message == question.message }
+            return .settled(question.message)
+        }
+        if let now, now != question.was, question.digest != nil {
+            var late = question
+            late.was = now
+            return giveBack(late, keepsID: false, why: Self.edited)
+        }
+        switch fate(question.message) {
+        case .waiting: return nil
+        case .accepted where now != nil:
+            sent.removeAll { $0.message == question.message }
+            return .settled(question.message)
+        case .accepted, .unknown:
+            return giveBack(question, keepsID: now != nil && question.digest != nil, isGone: now == nil)
+        }
     }
 }
 
@@ -256,7 +326,8 @@ final class ReviewBook {
             record.drafts.removeAll { $0.key == draft.key }
         } else {
             var draft = draft
-            (draft.thread, draft.message, draft.reply) = (old?.thread ?? draft.thread, old?.message, old?.reply)
+            (draft.thread, draft.message, draft.edit, draft.reply) = (old?.thread ?? draft.thread, old?.message, old?.edit, old?.reply)
+            if let old { (draft.kind, draft.note, draft.was) = (old.kind, old.note, old.was) }
             draft.why = old?.text == draft.text ? old?.why : nil
             record.put(draft)
         }
@@ -298,8 +369,9 @@ final class ReviewBook {
 
     func deleted(_ thread: String, isDone: Bool, from feed: ReviewFeed) {
         guard isDone else { return _ = deleting.remove(thread) }
-        record.drafts.removeAll { $0.key == thread }
-        tell([.dropped(thread)], from: feed)
+        let gone = Set(record.drafts.filter { $0.thread == thread }.map(\.key)).union([thread])
+        record.drafts.removeAll { gone.contains($0.key) }
+        tell(gone.map(ReviewRecord.Change.dropped), from: feed)
     }
 
     func accept(_ message: String, from feed: ReviewFeed) {
@@ -323,7 +395,9 @@ final class ReviewBook {
         guard let question = record.sent.first(where: { $0.message == message }) else { return }
         var code: String?, isUnclear = false
         if case .said(let said, _) = refusal { (code, isUnclear) = (said, said == nil) }
-        tell([record.giveBack(question, keepsID: isUnclear, isGone: code == "gone", why: words)], from: feed)
+        // The author already has a note that is sent, so its new text stays as a note of its own.
+        let isGone = code == "gone" || question.kind == ReviewRecord.noteEdit && code == "sent"
+        tell([record.giveBack(question, keepsID: isUnclear, isGone: isGone, why: words)], from: feed)
     }
 
     /// The files of the question could not go out.
