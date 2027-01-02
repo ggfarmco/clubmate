@@ -265,10 +265,16 @@ func (a *app) retroParts(ws string, c Card) string {
 func partLine(part Card) string {
 	row := cardTitle(part)
 	switch {
-	case part.State == stateDone && part.Landing != nil:
+	case part.State == stateDone && part.Landing != nil && part.Landing.Commit != "":
 		row += " · commit " + short(part.Landing.Commit)
-	case part.Part.Left != nil && part.Part.Left.By != "":
+	case part.State == stateDone:
+		row += " · done"
+	case part.Part.Left != nil && part.Part.Left.By != "" && part.Branch != "":
 		return row + " · left out by the user, branch " + part.Branch
+	case part.Part.Left != nil && part.Part.Left.By != "":
+		return row + " · left out by the user"
+	case part.Branch == "":
+		return row + " · not started"
 	default:
 		return row + " · not in the branch; work may be in " + part.Branch
 	}
@@ -442,7 +448,7 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 	}
 	v := partsView{open: q.Get(finishedPart) != ""}
 	props := sdui.PartsProps{
-		Title: "Parts", Summary: partsSummary(all), Columns: []string{"Lines planned", "written", "Lines written", "plan"},
+		Title: "Parts", Summary: partsSummary(all),
 		Open:   actionPartOpen,
 		Folded: c.Split.Done && c.Step != code.ID,
 	}
@@ -516,11 +522,29 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 		r.Kind, r.Planned, r.Written, r.Over = sdui.PartRowLeft, "", "", false
 		props.Rows = append(props.Rows, r)
 	}
+	props.Columns = partColumns(props.Rows)
 	if props.Folded {
 		v.picks = nil
 	}
 	v.node = sdui.Parts(id+partsSuffix, props)
 	return v, true
+}
+
+// partColumns names only the columns that have a number: wide planned, wide written, the one of a narrow screen, and its word for planned.
+func partColumns(rows []sdui.PartRow) []string {
+	planned, written := false, false
+	for _, r := range rows {
+		planned, written = planned || r.Planned != "", written || r.Written != ""
+	}
+	switch {
+	case planned && written:
+		return []string{"Lines planned", "written", "Lines written", "plan"}
+	case written:
+		return []string{"", "Lines written"}
+	case planned:
+		return []string{"Lines planned"}
+	}
+	return nil
 }
 
 func foldedSummary(done []Card) string {

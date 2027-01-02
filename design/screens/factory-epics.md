@@ -15,10 +15,16 @@ Source: `plugins/factory/view_epics.go`, `rules_epic.go` (`epicGroup`, `epicStat
 | "‹agent› · #‹n› ‹title›", whole, for each card at work | line under the epic |
 | "Stuck · #‹n› ‹title›", whole, with a red icon; for an epic whose branch was not made "Stuck" and the reason of git | line under the epic |
 | "Analyst · ‹live line›", else what it does, while the whole is checked | line under the epic |
-| The result of a closed epic, or why it was closed with nothing done | line under the epic |
+| While an approved epic is made: "Making the shared branch", "The shared branch was not made. Trying again" or "Making the cards", as on its page | line under the epic |
+| The result of a closed epic (with a shared branch the words of Accept and land), or "#‹n› Accept and land" when it has no words, or why it was closed with nothing done | line under the epic |
 | A press on any line opens the page of the epic | epic |
 | "No epics yet" with one sentence about when a card becomes an epic | empty page |
 
 An epic of a board that the reader does not see is not listed and not counted. There is no filter, menu or button on this page.
 
-In Needs you a list of cards that waits for an answer has in its preview on the Mac the question, the way to land with its reason, "‹n› start now · ‹m› wait" and Decide. A stuck epic has the reason, Try again and Open epic there.
+In Needs you a list of cards that waits for an answer has in the pane at the right on the Mac the question, the way to land with its reason, "‹n› start now · ‹m› wait" and Decide. A stuck epic has the whole reason, Try again and Open epic there.
+
+## Left as it is
+
+- No lines between the epics: the lists of the Mac have none, and a change of one list would make it unlike the others.
+- A card with no changes of its own that stays on Merge was seen once. The cause is in the merge with git, not in the epics, so it is a task of its own in the backlog (#2983).

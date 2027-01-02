@@ -47,21 +47,21 @@ func (a *app) epicsScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 	}
 	a = a.seenBy(ctx, r.WorkspaceID, r.Person)
 	return sdui.Screen{
-		Tree:  a.forReader(r.Route, pageEpics, epicsView(a.epicRows(r.WorkspaceID))),
+		Tree:  a.forReader(r.Route, pageEpics, epicsView(a.epicRows(ctx, r.WorkspaceID))),
 		Meta:  sdui.ScreenMeta{Title: nameEpics},
 		State: map[string]sdui.StateDef{doneOpen: {Type: "bool", Default: false, Scope: sdui.ScopeKept}},
 	}, nil
 }
 
 // epicRows gives the epics of all boards that this person sees.
-func (a *app) epicRows(ws string) []epicRow {
+func (a *app) epicRows(ctx context.Context, ws string) []epicRow {
 	var out []epicRow
 	for _, b := range a.store.boards(ws) {
 		for _, e := range a.store.cardsAll(ws, b.ID) {
 			if e.Epic != nil {
 				f := a.epicFacts(ws, e)
 				now := epicState(f)
-				out = append(out, epicRow{Board: b, Facts: f, Now: now, Lines: a.here(b.ID).epicLineItems(ws, b, f, now)})
+				out = append(out, epicRow{Board: b, Facts: f, Now: now, Lines: a.here(b.ID).epicLineItems(ctx, ws, b, f, now)})
 			}
 		}
 	}
@@ -101,8 +101,8 @@ func epicsEntry(active int) sdui.Item {
 }
 
 // epicLineItems says what goes on in an epic: first its own state, then the questions, the cards at work and the stuck ones.
-func (a *app) epicLineItems(ws string, b Board, f epicFacts, now epicNow) []sdui.Item {
-	out := a.ownLines(ws, b, f)
+func (a *app) epicLineItems(ctx context.Context, ws string, b Board, f epicFacts, now epicNow) []sdui.Item {
+	out := a.ownLines(ctx, ws, b, f)
 	if closed(f.Epic.State) {
 		return out
 	}
@@ -125,11 +125,15 @@ func (a *app) epicLineItems(ws string, b Board, f epicFacts, now epicNow) []sdui
 }
 
 // ownLines is the line of the epic itself: its question, its end check, why it is stuck, or how it ended.
-func (a *app) ownLines(ws string, b Board, f epicFacts) []sdui.Item {
+func (a *app) ownLines(ctx context.Context, ws string, b Board, f epicFacts) []sdui.Item {
 	e, row := f.Epic, sdui.Item{ID: "own"}
 	switch {
 	case closed(e.State):
-		row.Label = clip(e.Epic.Result, clippedPostChars)
+		words, from := a.epicWords(ctx, f)
+		row.Label = clip(words, clippedPostChars)
+		if words == "" && from.ID != "" {
+			row.Label = cardTitle(from)
+		}
 		if e.State == stateWontDo && e.Ended != nil {
 			row.Label = cmp.Or(capital(e.Ended.Reason), row.Label)
 		}
@@ -139,7 +143,11 @@ func (a *app) ownLines(ws string, b Board, f epicFacts) []sdui.Item {
 	case stopped(e.State):
 		row.Label, row.Detail = wordStuck, cmp.Or(capital(shownWhy(e.Why)), a.stuckReason(ws, b, e))
 		row.Icon, row.Tone = iconStuck, toneDanger
-	case e.State != stateEpic:
+	case e.State == stateEpic:
+		if row.Label = a.makingLine(ws, e); row.Label != "" {
+			row.Icon = iconWork
+		}
+	default:
 		words := a.stateWords(ws, b, e)
 		row.Label, row.Icon = words.line(), iconWork
 		if words.Who != "" {
@@ -150,6 +158,24 @@ func (a *app) ownLines(ws string, b Board, f epicFacts) []sdui.Item {
 		return nil
 	}
 	return []sdui.Item{row}
+}
+
+// epicWords is what a closed epic brought. A shared branch has the words of Accept and land, read when they are shown: epics that closed before have them too. With no words it gives that card alone.
+func (a *app) epicWords(ctx context.Context, f epicFacts) (string, Card) {
+	if f.Epic.Epic.Result != "" || f.Epic.State != stateDone {
+		return f.Epic.Epic.Result, Card{}
+	}
+	accept, ok := acceptOf(f.Members)
+	if !ok {
+		return "", Card{}
+	}
+	said, _ := a.resultOf(ctx, accept)
+	return said.Changed, accept
+}
+
+func (a *app) makingLine(ws string, e Card) string {
+	_, unmade := a.store.epicCards(ws, e)
+	return epicMaking(e, unmade, a.failsOf(epicBranchKey+e.ID))
 }
 
 // epicsView is the list of all epics. The client folds the closed ones.

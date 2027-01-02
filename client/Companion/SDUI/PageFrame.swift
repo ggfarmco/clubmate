@@ -270,6 +270,7 @@ struct PageFrameBar: ViewModifier {
     @Environment(\.sduiForm) private var form
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.sectionLine) private var sectionLine
 
     private static let tabs = 380.0
     private static let controls = 330.0
@@ -320,6 +321,7 @@ struct PageFrameBar: ViewModifier {
             .navigationTitle([parts.number, parts.title].compactMap(\.self).joined(separator: " "))
             .toolbarTitleDisplayMode(.inline)
             .preference(key: PageVoiceKey.self, value: true)
+            .preference(key: SectionLineKey.self, value: true)
             .toolbar {
                 if pad {
                     ToolbarItem(placement: .topBarLeading) { title }
@@ -377,6 +379,17 @@ struct PageFrameBar: ViewModifier {
                         if let epic = header.headerEpic, parts.pageName != nil { EpicLink(epic: epic) }
                     }
                     .font(.caption)
+                }
+                if let sectionLine {
+                    // It hangs below the two lines and takes no height, so the title stays where it is without it.
+                    Text(sectionLine)
+                        .font(.caption2)
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(height: 0, alignment: .top)
+                        .padding(.top, -1)
+                        .accessibilityIdentifier("page.section")
                 }
             }
             .background(alignment: .leading) {

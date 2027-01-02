@@ -297,6 +297,7 @@ func Answered(key, word string) map[string]any {
 
 type Decision struct {
 	Kind        string         `json:"kind"`
+	Epic        *sdui.EpicLink `json:"epic,omitempty"`
 	Decided     bool           `json:"decided,omitempty"`
 	Verdict     string         `json:"verdict,omitempty"`
 	DecidedBy   string         `json:"decidedBy,omitempty"`

@@ -68,9 +68,11 @@ func addCardForm(p epicPage) sdui.Node {
 		forInput(sdui.Header(labelAddCard, sdui.HeaderProps{Icon: "plus", Large: true}), "touch"), forInput(sdui.TitleText(labelAddCard), "pointer"),
 		sdui.WithLines(sdui.MutedText(joinRow("Epic #"+cardNo(e), e.Title, p.Board.Title)), wholeTitle),
 	}
-	cancel := forInput(sdui.HStack(onTap(sdui.WithVariant(sdui.Button(id+"/cancel", "Cancel", ""), sdui.VariantSecondary), sdui.Action{Do: sdui.DoDismiss})), "touch")
+	// A phone has one Cancel in the bar of the sheet. On the Mac it stands beside Add card, and alone where nothing is sent.
+	touch := forInput(sdui.HStack(sheetCancel(id+"/cancel", sdui.VariantSecondary)), "touch")
+	alone := forInput(sdui.HStack(sheetCancel(id+"/close", sdui.VariantGhost)), "pointer")
 	if err := p.Refused; err != nil {
-		return section(append(head, sdui.Empty(capital(err.Error())), cancel)...)
+		return section(append(head, sdui.Empty(capital(err.Error())), touch, alone)...)
 	}
 	tabs := sdui.WithSegmented(sdui.Tabs(id+"/mode", []sdui.Item{{ID: addNew, Label: "New card"}, {ID: addExisting, Label: "Existing card"}}, addNew))
 	tabs.Bind = map[string]sdui.Expr{"selected": stateAddMode}
@@ -79,11 +81,16 @@ func addCardForm(p epicPage) sdui.Node {
 	form := sdui.WithNeedsAny(sdui.Form(id+"/form",
 		labeled("Title", sdui.TextField(fieldJoinTitle, "", "What should the team do?")),
 		labeled("Text", sdui.WithLines(sdui.TextField(fieldJoinText, "", "Details, if any"), 6)),
-		sdui.HStack(add)), []string{fieldJoinTitle})
+		spaced(forInput(sheetCancel(id+"/form/cancel", sdui.VariantGhost), "pointer"), add)), []string{fieldJoinTitle})
 	form.ShowIf = stateAddMode + " == '" + addNew + "'"
 	existing := joinList(id, p.Choices)
 	existing.ShowIf = stateAddMode + " == '" + addExisting + "'"
-	return section(append(head, tabs, form, existing, cancel)...)
+	alone.ShowIf = existing.ShowIf
+	return section(append(head, tabs, form, existing, alone, touch)...)
+}
+
+func sheetCancel(id, variant string) sdui.Node {
+	return onTap(sdui.WithVariant(sdui.Button(id, "Cancel", ""), variant), sdui.Action{Do: sdui.DoDismiss})
 }
 
 // joinList shows the cards that can join, and below them the others with the reason. A press on a card adds it.

@@ -202,8 +202,24 @@ func (a *app) focusField(ctx context.Context, ws, id, node string) error {
 	return a.focusNode(ctx, ws, id, strings.TrimPrefix(node, id+"/"))
 }
 
+// branchSeen is the name of a branch for the person who reads: nothing without the right to see the work. Each text about where a card merges takes the name from here.
+func (a *app) branchSeen(name string) string {
+	if !a.seesWork() {
+		return ""
+	}
+	return name
+}
+
+// intoSeen adds where the card goes to a text, or leaves the text alone for a person who may not read the name.
+func (a *app) intoSeen(text, name string) string {
+	if name = a.branchSeen(name); name == "" {
+		return text
+	}
+	return text + " into " + name
+}
+
 func (a *app) landsLine(ws string, b Board, c Card) (sdui.Node, bool) {
-	if a.watches() || !ownTarget(c, b) || c.State == stateWontDo {
+	if !a.seesWork() || !ownTarget(c, b) || c.State == stateWontDo {
 		return sdui.Node{}, false
 	}
 	if c.Landing != nil && c.Landing.Commit != "" {
@@ -213,14 +229,18 @@ func (a *app) landsLine(ws string, b Board, c Card) (sdui.Node, bool) {
 }
 
 func (a *app) landNote(b Board, c Card) string {
-	if a.watches() || !ownTarget(c, b) || closed(c.State) {
+	if !a.seesWork() || !ownTarget(c, b) || closed(c.State) {
 		return ""
 	}
 	return "merges into " + midCut(landsIn(c, b), maxTileBranch)
 }
 
-func approveText(b Board, c Card) string {
+// approveText says what an approval does. With names false it names no branch.
+func approveText(b Board, c Card, names bool) string {
 	once := onceDone(b, c)
+	if !names {
+		return "Approving merges the card" + once + "."
+	}
 	text := "Approving merges the card into " + mergeTarget(b, c)
 	if once != "" && ownTarget(c, b) {
 		text += ","
@@ -237,7 +257,7 @@ func mergeTarget(b Board, c Card) string {
 
 func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac bool) (card sdui.Node, act string) {
 	step, _ := stepOf(b, c.Step)
-	w := s.words(c)
+	w := s.words(c, a.seesWork())
 	button := func(node, label, action string) sdui.Node {
 		return sdui.WithAction(sdui.Button(id+"/stuck/"+node, label, ""), action)
 	}

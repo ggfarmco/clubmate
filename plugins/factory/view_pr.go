@@ -269,7 +269,7 @@ func (a *app) notOpenNode(ws, id string, b Board, c Card) sdui.Node {
 	retry := sdui.WithAction(sdui.Button(id+"/pr/retry", tryAgainLabel(len(same)+1), "arrow.clockwise"), actionPRRetry)
 	switch {
 	case fail != nil && fail.Kind == failOtherHost:
-		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. To merge the card into "+landsIn(c, b)+" instead, change the merge settings and approve it again."))
+		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. "+a.intoSeen("To merge the card", landsIn(c, b))+" instead, change the merge settings and approve it again."))
 		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/merge", mergeLabel, mergeIcon), actionPRMerge), sdui.VariantPrimary), retry)
 	case fail != nil && mustAct(fail.Kind):
 		text := a.whoApproved(ws, c) + " approved it, and that still counts."
@@ -301,17 +301,17 @@ func (a *app) endedPRNode(b Board, c Card) sdui.Node {
 	var nodes []sdui.Node
 	switch p.State {
 	case prMerged:
-		text := name + " merged into " + p.Base
-		if p.Base != landsIn(c, b) {
-			text += ", not " + landsIn(c, b)
+		text := a.intoSeen(name+" merged", p.Base)
+		if lands := a.branchSeen(landsIn(c, b)); lands != "" && p.Base != lands {
+			text += ", not " + lands
 		}
-		nodes = append(nodes, a.prHead(text, joinWords(short(p.Commit), whenText(p.EndedAt, a.now()))))
+		nodes = append(nodes, a.prHead(text, joinWords(a.branchSeen(short(p.Commit)), whenText(p.EndedAt, a.now()))))
 	case prOpen:
 		nodes = append(nodes, sdui.Text(name+p.words().in(textStillOpen)))
 	default:
 		nodes = append(nodes, a.prHead(name+" was closed without a merge", whenText(p.EndedAt, a.now())))
 	}
-	if left := p.Left; left != nil && p.State == prMerged {
+	if left := p.Left; left != nil && p.State == prMerged && a.seesWork() {
 		text := "Uncommitted changes are not in it. They stay on this Mac: "
 		if left.Commits > 0 {
 			text = countNoun(left.Commits, "newer commit") + oneOrMany(left.Commits, " is", " are") + " not in it. " + oneOrMany(left.Commits, "It is", "They are") + " on this Mac: "
@@ -326,7 +326,7 @@ func (a *app) undoNode(id string, b Board, c Card) (sdui.Node, bool) {
 		return sdui.Node{}, false
 	}
 	p := c.RevertPR
-	stay := "The change stays in " + c.PR.Base
+	stay := a.staysIn(c.PR.Base)
 	switch {
 	case p == nil && c.Landing.Reverted:
 		return sdui.Card("", iconRevert, sdui.Text("Revert"+keySeparator+c.PR.words().in("opening the pull request")), sdui.MutedText(stay+" until your team merges it.")), true
@@ -336,7 +336,7 @@ func (a *app) undoNode(id string, b Board, c Card) (sdui.Node, bool) {
 	link := sdui.HStack(sdui.Markdown(p.link("Open " + prName(*p))))
 	switch p.State {
 	case prMerged:
-		return sdui.Card("", iconRevert, a.prHead("Reverted"+keySeparator+prName(*p)+" merged into "+p.Base, joinWords(short(p.Commit), whenText(p.EndedAt, a.now()))), sdui.MutedText("It undid "+prName(*c.PR)+"."), link), true
+		return sdui.Card("", iconRevert, a.prHead("Reverted"+keySeparator+a.intoSeen(prName(*p)+" merged", p.Base), joinWords(a.branchSeen(short(p.Commit)), whenText(p.EndedAt, a.now()))), sdui.MutedText("It undid "+prName(*c.PR)+"."), link), true
 	case prClosed:
 		return sdui.Card("", iconRevert, sdui.Text("Its revert, "+prName(*p)+", was closed. "+stay+"."), link), true
 	}

@@ -48,7 +48,7 @@ Groups that open in place. This Mac keeps which ones are open. A group with noth
 | Today | Place |
 |---|---|
 | "Details" with "#‹n›", state and •••; "‹ #‹n›" back to the card (Esc, ⌘[); the title | header, top of the page |
-| Parts of an old card, only to read: ↩ opens the part or the finished parts. On a part: Lines, Builds on, Needed by, Files | Parts |
+| Parts of an old card, only to read: title, state, and only the columns with a number, "Lines planned" and "written" (one alone: "Lines planned" or "Lines written"); ↩ opens the part or the finished parts. On a part: Lines, Builds on, Needed by, Files | Parts |
 | Decisions · ‹n›: a row opens the question, the answer, the reason, what was rejected, its files, Show in thread; "Show ‹n› more decisions" | body |
 | Thread: Write to thread (T, ⇧@), ⌘↩ posts, the draft stays; the last post and each one that waits for an answer; Ask or Ask again (⇧Q), Ask someone else; the talk about the decision | Thread |
 | Timeline (F): the newest entries; Moves only; Show earlier opens the page Timeline | Timeline |
@@ -118,6 +118,7 @@ It stands on the page of the card. A link to the gate page of before opens the c
 | Title with the count of cards | header |
 | Cards that wait for the user, oldest first; then Stuck | list at the left |
 | The picked card: title, board, who waits, since when, question, summary, documents, and the button of the kind (Answer, Decide, Check …) | right |
+| The picked stuck card or epic: the whole title and the whole reason, once, at any length; its row in the list keeps the short words | right |
 | Suggested closing: Close, Keep and restart, note, on the spot; the answered card stays in the list, dimmed, with its word and Bring back, until the page closes | right |
 | Ask doc: the same buttons as on the card, on the spot | right |
 | Tab goes between the list and the button | page |
@@ -149,7 +150,7 @@ If the connection drops with a decision popover open, the popover explains why s
 | It waits for somebody else | "Waits for ‹name›" in the header, state line and route, no warning colour; the question as plain text |
 | Acceptance of another person | "If ‹name› does not answer by ‹time›, ‹model› decides." or "Only ‹name› decides"; Ask in thread (Q) in •••. No Approve, Discuss or Send back, and none of their keys |
 | Last gate, no right Merge changes | "You need Merge changes to decide here." over disabled Discuss and Start merge; no Send back in •••. Review works with Read code and sessions |
-| No right Read code and sessions | No Review, Open session, session links, count of files, file names, time or spend. A document, of the card or of the gate, opens as its own page: header with the title and a way back (⌘[) to the card, then the text. Its row shows only the name of the file; links to other files open nothing |
+| No right Read code and sessions | No name of a branch: "Merged", "Merge?" and the texts about a pull request or a missing branch stand without it, also in the header, on tiles and in Needs you; only Edit, where the branch is chosen, keeps the names. No Review, Open session, session links, count of files, file names, time or spend. A document, of the card or of the gate, opens as its own page: header with the title and a way back (⌘[) to the card, then the text. Its row shows only the name of the file; links to other files open nothing |
 | Observer | No Move, Edit, Priority, Wait, Attach, Won't do, no thread form and no line or empty strip in its place, no "Check before you merge" and no "After the merge"; Timeline and Copy link stay |
 | Participant | No Edit and Priority. No Attach, no Detach and no Make this gate apply: only the owner has them. No buttons at a gate that they may not decide |
 | No team key | Move, Try again and Send back stay; a press says "‹Action› needs the team key." Under the message field: "The next step gets it. Asking an agent needs the team key.", with "Use @ to ask a person." when a person can be asked. At a gate, instead of the choice of an agent: "Asking an agent needs the team key. #‹n› stays at ‹step›." |

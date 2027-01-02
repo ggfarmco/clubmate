@@ -192,6 +192,10 @@ func stuckText(p PullRequest) string {
 	for _, kind := range p.stuck() {
 		switch kind {
 		case stuckConflict:
+			if p.Base == "" {
+				out = append(out, "has conflicts")
+				continue
+			}
 			out = append(out, "conflicts with "+p.Base)
 		case stuckChecks:
 			out = append(out, countNoun(max(len(p.Failed), 1), "check")+" failed")

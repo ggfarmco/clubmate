@@ -447,7 +447,7 @@ func withoutBranches(err error) error {
 	return err
 }
 
-// joinBranch refuses a card whose work would land elsewhere than the epic: its branch can not move any more.
+// joinBranch refuses a card whose work would land elsewhere than the epic. Its advice asks the same rule that lets Edit change the branch.
 func joinBranch(epic, c Card, f joinFacts) error {
 	shared := epic.Epic.Lands == landsBranch
 	target := epic.Epic.target()
@@ -460,9 +460,34 @@ func joinBranch(epic, c Card, f joinFacts) error {
 	case cmp.Or(f.From, defaultBase) == target:
 		return nil
 	case c.Base != "" || c.Branch != "" || c.BaseFixed || f.Claimed || c.Landing != nil && c.Landing.Commit != "":
-		return elsewhere{text: fmt.Sprintf("its work goes into %s, and this epic lands in %s", cmp.Or(f.From, defaultBase), target), plain: "its work goes into another branch than this epic"}
+		from := cmp.Or(f.From, defaultBase)
+		if c.baseSettled() {
+			return elsewhere{
+				text:  fmt.Sprintf("its code already started from %s, so its branch can no longer change, and this epic lands in %s", from, target),
+				plain: "its code already started from another branch than this epic, so its branch can no longer change",
+			}
+		}
+		return elsewhere{
+			text:  fmt.Sprintf("it merges into %s, and this epic lands in %s. Change Merge into in Edit of the card first", from, target),
+			plain: "it merges into another branch than this epic. Change Merge into in Edit of the card first",
+		}
 	}
 	return nil
+}
+
+// epicMaking says what Clubmate makes for an approved epic before its cards stand on the board. Unmade says that some of them do not. It names no branch and no reason of git, so everybody reads the same words.
+func epicMaking(e Card, unmade bool, fails int) string {
+	switch {
+	case e.State != stateEpic || e.Epic.Closing != nil:
+		return ""
+	case e.Epic.needsBranch() && fails > 0:
+		return "The shared branch was not made. Trying again"
+	case e.Epic.needsBranch():
+		return "Making the shared branch"
+	case unmade:
+		return "Making the cards"
+	}
+	return ""
 }
 
 type acceptAct string

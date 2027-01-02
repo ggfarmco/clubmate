@@ -71,6 +71,9 @@ type epicPage struct {
 	Refused error
 	// Costs is empty for a person without the right to read the work, and while nothing is spent.
 	Costs []epicCost
+	// Result is what the epic brought. From is Accept and land, the card to open when nothing is said.
+	Result string
+	From   Card
 }
 
 // epicMember is a card of an epic as a row of the page.
@@ -84,6 +87,8 @@ type epicCost struct {
 	ID, Label string
 	Time      time.Duration
 	Spent     amount
+	// Worked says that somebody worked on it, also for less than a minute. Known says that its cost is known, and Closed that no more usage comes.
+	Worked, Known, Closed bool
 	// Least says that some usage is not recorded.
 	Least bool
 }
@@ -124,7 +129,7 @@ func (s cardScene) cardPageView(ctx context.Context, ref string, mac bool) sdui.
 	b, _ := s.store.board(s.ws, e.Board)
 	f := (&app{appState: s.appState, visit: s.visit, me: s.me}).epicFacts(s.ws, e)
 	s.loadEpic(ctx, s.ws, e)
-	p := s.fillEpic(s.ws, epicPage{epicRow: epicRow{Board: b, Facts: f, Now: epicState(f)}, ID: cardNodes(ref)})
+	p := s.fillEpic(ctx, s.ws, epicPage{epicRow: epicRow{Board: b, Facts: f, Now: epicState(f)}, ID: cardNodes(ref)})
 	return s.epicView(s.ws, p, mac)
 }
 
@@ -135,7 +140,7 @@ func (a *app) epicScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	}
 	out := sdui.Screen{Meta: sdui.ScreenMeta{Title: cardTitle(p.Facts.Epic)}}
 	a.loadEpic(ctx, r.WorkspaceID, p.Facts.Epic)
-	p = a.fillEpic(r.WorkspaceID, p)
+	p = a.fillEpic(ctx, r.WorkspaceID, p)
 	draw := func(mac bool) sdui.Node {
 		return cardNodesFor(a.forReader(r.Route, p.ID, a.epicView(r.WorkspaceID, p, mac)), !mac, "")
 	}
@@ -229,7 +234,7 @@ func (a *app) loadEpic(ctx context.Context, ws string, e Card) {
 }
 
 // fillEpic gathers what the page shows, for this person. The nodes come from epicView.
-func (a *app) fillEpic(ws string, p epicPage) epicPage {
+func (a *app) fillEpic(ctx context.Context, ws string, p epicPage) epicPage {
 	e, b := p.Facts.Epic, p.Board
 	p.Names, p.Session = a.seesWork(), a.menuRun(ws, b, e) != ""
 	if p.Facts.Asks[e.ID] {
@@ -240,17 +245,20 @@ func (a *app) fillEpic(ws string, p epicPage) epicPage {
 		}
 	} else if p.Now.Group == groupChecking {
 		p.Line, _ = a.stateLine(ws, b, e)
+	} else {
+		p.Line = a.makingLine(ws, e)
 	}
+	p.Result, p.From = a.epicWords(ctx, p.Facts)
 	for _, c := range p.Facts.Members {
 		p.Cards = append(p.Cards, a.epicMember(ws, b, c, p.Facts.Asks[c.ID]))
 		if p.Names {
-			p.Costs = append(p.Costs, costOf(c.ID, "#"+cardNo(c), a.spendingsOf(ws, b, c)))
+			p.Costs = append(p.Costs, costOf(c, "#"+cardNo(c), a.spendingsOf(ws, b, c)))
 		}
 	}
-	if own := costOf(e.ID, labelPlanning, a.spendingsOf(ws, b, e)); own.Time > 0 || own.Spent.USD > 0 {
+	if own := costOf(e, labelPlanning, a.spendingsOf(ws, b, e)); own.counts() {
 		p.Costs = append(p.Costs, own)
 	}
-	if all := costTotal(p.Costs); all.Time == 0 && all.Spent.USD == 0 {
+	if !costTotal(p.Costs).counts() {
 		p.Costs = nil
 	}
 	return p
@@ -311,42 +319,76 @@ func waitingWords(c Card, held []CardWait, line string) string {
 	return "Waits for " + numbersOf(held)
 }
 
-func costOf(id, label string, s cardSpendings) epicCost {
-	return epicCost{ID: id, Label: label, Time: s.times.sums().total(), Spent: s.spend.amount, Least: s.spend.Known && s.spend.partial()}
+func costOf(c Card, label string, s cardSpendings) epicCost {
+	works := func(p timePart) bool { return p.Kind == partWork }
+	return epicCost{
+		ID: c.ID, Label: label, Time: s.times.sums().total(), Spent: s.spend.amount, Closed: closed(c.State), Known: s.spend.Known, Least: s.spend.Known && s.spend.partial(),
+		Worked: slices.ContainsFunc(s.times.Visits, func(v timeVisit) bool { return slices.ContainsFunc(v.Parts, works) }),
+	}
 }
+
+// counts says that the row has something to tell.
+func (c epicCost) counts() bool { return c.Worked || c.Known || c.Time >= time.Minute }
 
 // costTotal is the sum of the rows, so it can not differ from them.
 func costTotal(rows []epicCost) epicCost {
-	out := epicCost{ID: "total", Label: "Total"}
+	out := epicCost{ID: "total", Label: "Total", Closed: true}
 	for _, r := range rows {
 		out.Time += r.Time
 		out.Spent = sumOf([]amount{out.Spent, r.Spent})
-		out.Least = out.Least || r.Least
+		out.Worked, out.Known, out.Closed = out.Worked || r.Worked, out.Known || r.Known, out.Closed && r.Closed
+		out.Least = out.Least || r.Least || r.counts() && !r.Known
 	}
 	return out
 }
 
 func (c epicCost) words() (span, cost string) {
-	if c.Time > 0 {
+	switch {
+	case !c.counts():
+		return partNotStarted, ""
+	case c.Worked || c.Time >= time.Minute:
 		span = awayDuration(c.Time)
 	}
-	if c.Spent.USD > 0 {
+	switch {
+	case !c.Known && c.Closed:
+		cost = textNoRecord
+	case !c.Known:
+		cost = textNoUsage
+	case c.Least:
+		cost = atLeast + c.Spent.dollars()
+	default:
 		cost = c.Spent.dollars()
-	}
-	if c.Least && cost != "" {
-		cost = atLeast + cost
 	}
 	return span, cost
 }
 
 // costRows has one line for a card: a table does not fit the narrowest column at the right. The sums are strong, so they keep their line there and a long label wraps.
+// A cost goes below its time when one of them is more than a number, and when no cost is known, it is said once below the rows.
 func costRows(costs []epicCost) sdui.Node {
 	var rows []sdui.Node
-	for _, c := range append(slices.Clone(costs), costTotal(costs)) {
+	total := costTotal(costs)
+	for _, c := range append(slices.Clone(costs), total) {
 		span, cost := c.words()
-		rows = append(rows, sdui.HStack(sdui.WithLines(sdui.MutedText(c.Label), wholeTitle), sdui.Spacer(), sdui.StrongText(joinRow(span, cost))))
+		below := ""
+		switch {
+		case span == "":
+			span = cost
+		case c.Known && !c.Least && c.Time >= time.Minute:
+			span = joinRow(span, cost)
+		case total.Known:
+			below = cost
+		}
+		row := sdui.HStack(sdui.WithLines(sdui.MutedText(c.Label), wholeTitle), sdui.Spacer(), sdui.StrongText(span))
+		if below != "" {
+			row = sdui.WithGap(sdui.VStack(row, sdui.HStack(sdui.Spacer(), sdui.MutedText(below))), 2)
+		}
+		rows = append(rows, row)
 	}
-	return sdui.WithGap(sdui.VStack(append(rows, sdui.MutedText("Cost at API rates"))...), formGap)
+	note := "Cost at API rates"
+	if !total.Known {
+		_, note = total.words()
+	}
+	return sdui.WithGap(sdui.VStack(append(rows, sdui.MutedText(note))...), formGap)
 }
 
 // epicForm is a sheet over the page.
@@ -354,8 +396,7 @@ func epicForm(p epicPage) sdui.Node {
 	if p.Form == formAddCard {
 		return addCardForm(p)
 	}
-	cancel := onTap(sdui.WithVariant(sdui.Button(p.ID+"/form/cancel", "Cancel", ""), sdui.VariantGhost), sdui.Action{Do: sdui.DoDismiss})
-	return endEpicForm(p.ID+"/form", p.Facts.Epic, openOf(p.Facts.Members), p.Names, actionWontDo, cancel)
+	return endEpicForm(p.ID+"/form", p.Facts.Epic, openOf(p.Facts.Members), p.Names, actionWontDo, sheetCancel(p.ID+"/form/cancel", sdui.VariantGhost))
 }
 
 // epicView is the page of an epic for a pointer or for touch.
@@ -384,8 +425,8 @@ func (a *app) epicView(ws string, p epicPage, mac bool) sdui.Node {
 	} else {
 		body = append(body, p.state(mac)...)
 	}
-	if e.State == stateDone && e.Epic.Result != "" {
-		body = append(body, section(sdui.StrongText("Result"), a.prose(ws, e, e.Epic.Result)))
+	if e.State == stateDone {
+		body = append(body, a.epicResultNodes(ws, p, mac)...)
 	}
 	body = slices.Concat(body, p.count(), p.groups(a.visit, mac))
 	facts := a.decidedFacts(ws, b, e)
@@ -417,6 +458,24 @@ func (a *app) epicView(ws string, p epicPage, mac bool) sdui.Node {
 		}
 	}
 	return p.layout(header, body, foot, epicKeys(f.Kind, mac), a.visit, mac)
+}
+
+// epicResultNodes are the words of what the epic brought, or Accept and land to open when it has none.
+func (a *app) epicResultNodes(ws string, p epicPage, mac bool) []sdui.Node {
+	var words sdui.Node
+	switch {
+	case p.Result != "":
+		words = a.prose(ws, p.Facts.Epic, p.Result)
+	case p.From.ID != "":
+		i := slices.IndexFunc(p.Cards, func(m epicMember) bool { return m.Card.ID == p.From.ID })
+		if i < 0 {
+			return nil
+		}
+		words = pageRows(p.ID+"/result", p.Cards[i].item(mac))
+	default:
+		return nil
+	}
+	return []sdui.Node{section(sdui.StrongText("Result"), words)}
 }
 
 // epicRequest is what the user asked for: its first lines, and the whole text one press away.

@@ -402,7 +402,7 @@ func (s cardSheet) people() []sdui.Node {
 
 // outcome is what a done card changed.
 func (s cardSheet) outcome(ctx context.Context) ([]sdui.Node, bool) {
-	said, told := s.resultOf(ctx)
+	said, told := s.resultOf(ctx, s.c)
 	_, later := splitChecks(said.Check)
 	var out []sdui.Node
 	files, ok := s.landedFiles(s.ws, s.c)
@@ -416,11 +416,14 @@ func (s cardSheet) outcome(ctx context.Context) ([]sdui.Node, bool) {
 	return out, told
 }
 
-func (s cardSheet) resultOf(ctx context.Context) (StepResult, bool) {
-	if s.c.ResultRun == "" {
+func (a *app) resultOf(ctx context.Context, c Card) (StepResult, bool) {
+	if c.ResultRun == "" {
 		return StepResult{}, false
 	}
-	said, err := s.exec.Result(ctx, s.c.ResultRun)
+	said, err := a.exec.Result(ctx, c.ResultRun)
+	if !a.seesWork() {
+		said.Changed, said.Check, said.NotDone = withoutPlaces(said.Changed), eachWithoutPlaces(said.Check), eachWithoutPlaces(said.NotDone)
+	}
 	return said, err == nil && said.Changed != ""
 }
 

@@ -313,13 +313,17 @@ func (a *app) needText(ws string, c Card, text string) string {
 }
 
 func (a *app) stuckPreview(ws string, s stuckOne, target string) sdui.Node {
-	reason := a.stuckReason(ws, s.Board, s.Card)
-	body := []sdui.Node{
-		sdui.StrongText(cardTitle(s.Card)),
-		sdui.MutedText(joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))),
-		sdui.WithTone(sdui.StrongText(reason), toneDanger),
+	// The row of the list has the short words; this pane says the whole reason once.
+	reason, why := a.stuckReason(ws, s.Board, s.Card), capital(shownWhy(s.Card.Why))
+	if whole := strings.Join(strings.Fields(why), " "); strings.Contains(strings.ToLower(whole), strings.ToLower(reason)) {
+		reason, why = why, ""
 	}
-	if why := capital(shownWhy(s.Card.Why)); why != "" && !strings.HasSuffix(reason, why) {
+	body := []sdui.Node{
+		sdui.WithLines(sdui.StrongText(cardTitle(s.Card)), wholeTitle),
+		sdui.MutedText(joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))),
+		sdui.WithTone(sdui.WithLines(sdui.StrongText(reason), wholeTitle), toneDanger),
+	}
+	if why != "" {
 		body = append(body, sdui.Markdown(why))
 	}
 	if s.Card.Epic != nil {

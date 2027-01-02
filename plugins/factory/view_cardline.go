@@ -74,7 +74,7 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 		in.Mac = c.Where
 	}
 	if s, ok := stuckOf(c); ok {
-		in.Why = s.words(c).State
+		in.Why = s.words(c, a.seesWork()).State
 	}
 	asked, isAsked := a.waitingRequest(ws, c)
 	in.Closing = isAsked && asked.Kind == requestClose

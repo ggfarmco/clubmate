@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -80,6 +81,29 @@ func partBoard(b Board, parent Card) Board {
 		}
 	}
 	return out
+}
+
+// partsSection tells the developer of a card that was once built in parts what its branch has and what is left.
+func partsSection(parts []Card) string {
+	var done, left []string
+	for _, p := range slices.SortedFunc(slices.Values(parts), func(x, y Card) int { return cmp.Compare(x.Part.N, y.Part.N) }) {
+		if p.State == stateDone {
+			done = append(done, "- "+partLine(p))
+			continue
+		}
+		left = append(left, "- "+partLine(p))
+	}
+	if len(done)+len(left) == 0 {
+		return ""
+	}
+	out := []string{"## Its parts", "This card was built in parts. Clubmate does not do that any more: you build what is left, alone, in the branch of the card. Do not build a done part again, and build a part that the user left out only when the card asks for it."}
+	if len(done) > 0 {
+		out = append(append(out, "Done, in the branch of this card:"), done...)
+	}
+	if len(left) > 0 {
+		out = append(append(out, "Left. Work in another branch is not in yours: look at it, and take what is good:"), left...)
+	}
+	return strings.Join(out, "\n") + "\n"
 }
 
 func cardNo(c Card) string {

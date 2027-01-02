@@ -1583,19 +1583,21 @@ type DecisionProps struct {
 	NeedsAny []string
 	Left     *DecisionLeft
 
-	Key     string
-	Title   string
-	Count   string
-	Back    string
-	Typing  bool
-	Enter   string
-	Cancel  *DecisionLink
-	Later   *DecisionLink
-	Open    *DecisionLink
-	Icon    string
-	Tone    string
-	Place   string
-	Crumb   string
+	Key    string
+	Title  string
+	Count  string
+	Back   string
+	Typing bool
+	Enter  string
+	Cancel *DecisionLink
+	Later  *DecisionLink
+	Open   *DecisionLink
+	Icon   string
+	Tone   string
+	Place  string
+	Crumb  string
+	// Epic is the epic of the card that Crumb names. It stands as a link beside it.
+	Epic    *EpicLink
 	Heading string
 	Notice  string
 	Error   string
@@ -1641,6 +1643,7 @@ func Decision(id string, p DecisionProps, body, actions, foot Node) Node {
 	if p.Left != nil {
 		props["left"] = *p.Left
 	}
+	withSet(props, "epic", p.Epic)
 	if p.AskDoc != nil {
 		props["askDoc"] = *p.AskDoc
 	}

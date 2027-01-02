@@ -316,6 +316,7 @@ func (a *app) passEpic(ctx context.Context, ws string, e Card) error {
 		key := epicBranchKey + e.ID
 		a.launchAsync(ws, key, func(ctx context.Context) error { return a.makeBranch(ctx, ws, e.ID) }, func(err error, tries int) {
 			if tries < maxStartFails && !errors.Is(err, errBaseGone) && !errors.Is(err, errNoRepo) {
+				a.touch(ws, e.ID, "")
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), writeTimeout)

@@ -378,10 +378,10 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 }
 
 func (a *app) landsWords(b Board, c Card, verb, alone string) string {
-	if a.watches() {
-		return alone
+	if name := a.branchSeen(landsIn(c, b)); name != "" {
+		return verb + " " + name
 	}
-	return verb + " " + landsIn(c, b)
+	return alone
 }
 
 func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {
@@ -407,8 +407,15 @@ func (a *app) revertButton(ws, id string, b Board, c Card) sdui.Node {
 	if st, _ := a.prs.repo(boardRef(ws, b.ID)); st.access.Account != "" && st.access.repo() == c.PR.Repo {
 		as = ", as " + st.access.Account
 	}
-	text := c.PR.words().in("Clubmate pushes a new branch and opens a pull request into ") + base + " that undoes all of " + name + as + ". The change stays in " + base + " until your team merges it."
+	text := a.intoSeen(c.PR.words().in("Clubmate pushes a new branch and opens a pull request"), base) + " that undoes all of " + name + as + ". " + a.staysIn(base) + " until your team merges it."
 	return sdui.WithConfirmMessage(button, "Revert "+name+"?", text)
+}
+
+func (a *app) staysIn(base string) string {
+	if base = a.branchSeen(base); base == "" {
+		return "The change stays where it is"
+	}
+	return "The change stays in " + base
 }
 
 func (a *app) landedForYou(ws string, b Board, c Card) (Request, bool) {

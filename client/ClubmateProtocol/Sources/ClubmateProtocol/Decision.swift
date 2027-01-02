@@ -161,6 +161,7 @@ public struct Decision: Sendable, Equatable {
     public let tone: String?
     public let place: String?
     public let crumb: String?
+    public let epic: SDUIEpicLink?
     public let heading: String?
     public let notice: String?
     public let error: String?
@@ -191,6 +192,7 @@ public struct Decision: Sendable, Equatable {
         tone = text("tone")
         place = text("place")
         crumb = text("crumb")
+        epic = SDUIEpicLink(node.props["epic"])
         heading = text("heading")
         notice = text("notice")
         error = text("error")

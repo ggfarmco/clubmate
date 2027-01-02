@@ -97,9 +97,9 @@ func (s cardSheet) doneNode(b Board, c Card) sdui.Node {
 	var facts []string
 	if l := c.Landing; l != nil && l.Commit != "" {
 		if c.PR == nil {
-			text = "Merged into " + landsIn(c, b)
+			text = s.intoSeen("Merged", landsIn(c, b))
 		}
-		facts = append(facts, whenText(l.At, s.now()), short(l.Commit))
+		facts = append(facts, whenText(l.At, s.now()), s.branchSeen(short(l.Commit)))
 	}
 	if c.Landing != nil && c.Landing.Reverted {
 		facts = append(facts, "reverted")

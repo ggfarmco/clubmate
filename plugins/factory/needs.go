@@ -283,7 +283,7 @@ func (a *app) subject(ws string, b Board, c Card, r Request, docs []subjectDoc) 
 	s, _ := stepOf(b, r.Step)
 	f := subjectFacts{Step: cmp.Or(s.Title, s.ID), Docs: docs, Code: r.Cut == nil && isFinal(s)}
 	if f.Code {
-		f.End = cmp.Or(a.endHeading(ws, b, c), "Merge into "+landsIn(c, b)+"?")
+		f.End = cmp.Or(a.endHeading(ws, b, c), a.intoSeen("Merge", landsIn(c, b))+"?")
 	}
 	out := subjectOf(f)
 	switch {

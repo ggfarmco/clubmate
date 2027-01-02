@@ -351,9 +351,16 @@ struct DecisionPage: View {
 
     @ViewBuilder
     private var crumb: some View {
-        if let crumb = decision.crumb {
-            Text(crumb)
-                .textSelection(.enabled)
+        // The bar of a page in a frame has the link already.
+        let epic = parts == nil ? decision.epic : nil
+        if decision.crumb != nil || epic != nil {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let crumb = decision.crumb {
+                    Text(crumb)
+                        .textSelection(.enabled)
+                }
+                if let epic { EpicLink(epic: epic) }
+            }
         }
     }
 

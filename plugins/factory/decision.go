@@ -72,7 +72,7 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 		d.Next = cmp.Or(n.Title, next)
 	}
 	if s.Gate != nil && s.Gate.Final && !r.GivenBack {
-		d.Into, d.End = landsIn(c, b), a.decisionEnd(ws, b, c)
+		d.Into, d.End = a.branchSeen(landsIn(c, b)), a.decisionEnd(ws, b, c)
 	}
 	d.Waits = a.decisionWaits(ws, b, c)
 	if g := c.YesGone; g != nil && g.From == r.Step {
@@ -125,7 +125,7 @@ func (a *app) endHeading(ws string, b Board, c Card) string {
 	case prIsOpen(c.PR):
 		return "Update " + prName(*c.PR) + "?"
 	}
-	return a.boardWords(ws, b).in("Open a pull request into " + prBase(b, c) + "?")
+	return a.intoSeen(a.boardWords(ws, b).in("Open a pull request"), prBase(b, c)) + "?"
 }
 
 func (a *app) capDecision(ctx context.Context, ws string, b Board, c Card) agentsapi.Decision {
@@ -152,6 +152,7 @@ func (a *app) capDecision(ctx context.Context, ws string, b Board, c Card) agent
 func (a *app) stepContent(ctx context.Context, ws string, b Board, c Card, step string) agentsapi.Decision {
 	s, _ := stepOf(b, step)
 	d := agentsapi.Decision{Who: holderTitle(b, s), Step: cmp.Or(s.Title, step), Note: a.substituteLine(ws, c), Review: a.reviewable(ws, c), Reviews: a.reviewListOf(ws, c)}
+	d.Epic, _ = a.store.epicTile(ws, c)
 	if note, ok := a.stepSummary(ws, c, step); ok {
 		d.Summary, d.SummaryBy = note.Text, d.Who
 		if from, ok := stepOf(b, note.From); ok && note.From != "" {

@@ -325,7 +325,7 @@ func (a *app) startButton(ws, id string, b Board, c Card, held []CardWait) sdui.
 	code := "code of " + orNumbers(held)
 	if endsOf(b, c) != endsPR {
 		return sdui.WithConfirmMessage(start(labelLand, ""), fmt.Sprintf("Merge #%s without %s?", cardNo(c), names),
-			fmt.Sprintf("The card merges into %s at once. If its branch holds %s, that code is merged too.", landsIn(c, b), code))
+			fmt.Sprintf("%s at once. If its branch holds %s, that code is merged too.", a.intoSeen("The card merges", landsIn(c, b)), code))
 	}
 	w := a.boardWords(ws, b)
 	return sdui.WithConfirmMessage(start("Open "+w.Short+" now", ""), fmt.Sprintf("Open the %s without %s?", w.Short, names),

@@ -358,7 +358,7 @@ var (
 		required: []string{"key", "title"},
 		props: map[string]propCheck{
 			"key": nonEmptyString, "title": nonEmptyString, "count": isString, "back": isString, "typing": isBool, "enter": nonEmptyString, "cancel": decisionLink, "later": decisionLink, "open": decisionLink,
-			"icon": isString, "tone": oneOf(badgeTones), "place": isString, "crumb": isString, "heading": isString, "notice": isString, "error": isString, "fill": isBool,
+			"icon": isString, "tone": oneOf(badgeTones), "place": isString, "crumb": isString, "epic": epicCheck, "heading": isString, "notice": isString, "error": isString, "fill": isBool,
 			"gone": objectCheck([]string{"id", "action", "after"}, map[string]propCheck{"id": nonEmptyString, "action": actionCheck, "after": countNumber, "fields": arrayOf(isString)}),
 			"page": isBool, "since": timeString, "needsAny": arrayOf(isString),
 			"left": objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "detail": isString, "action": actionCheck}),

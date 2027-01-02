@@ -11,11 +11,18 @@ extension EnvironmentValues {
     @Entry var rowFaintInk = Color.rowFaint
 }
 
+/// The column of a wide window has grounds of its own. A list in a sheet stands on the ground of the sheet.
+@MainActor
+private func isColumn(_ navigation: AppNavigation?, inSheet: Bool) -> Bool {
+    !inSheet && (navigation?.layout ?? .compact) != .compact
+}
+
 struct ColumnList: ViewModifier {
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
+    @Environment(\.screenSheet) private var isSheet
 
     func body(content: Content) -> some View {
-        let wide = (navigation?.layout ?? .compact) != .compact
+        let wide = isColumn(navigation, inSheet: isSheet)
         content
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -29,9 +36,10 @@ struct ColumnRow: ViewModifier {
     let ring: Bool
     let edge: String?
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
+    @Environment(\.screenSheet) private var isSheet
 
     func body(content: Content) -> some View {
-        let wide = (navigation?.layout ?? .compact) != .compact
+        let wide = isColumn(navigation, inSheet: isSheet)
         if wide {
             content
                 .listRowBackground(background(selected ? Color.selectedRow : Color.surface1))

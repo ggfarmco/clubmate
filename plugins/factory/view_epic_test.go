@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -98,5 +99,63 @@ func TestAReaderOfAnEpicSeesNoMoneyNoBranchAndNoOtherBoard(t *testing.T) {
 	for _, s := range []string{epic.Epic.Branch, "feat/x", short(commit)} {
 		assert.NotContains(t, lines(&reader, epic.ID), s)
 		assert.NotContains(t, lines(&reader, late.ID), s)
+	}
+}
+
+// A person who may act on a board and not read the work sees no branch name, on a card outside an epic too.
+func TestWhoMayNotReadTheWorkSeesNoBranchOfACard(t *testing.T) {
+	const from, own = "feat/hidden-base", "factory/hidden-own"
+	e := newPullEnv(t)
+	b := e.board()
+	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, Editor{By: userLocal}, func(b *Board) error { b.Live = false; return nil })
+	require.NoError(t, err)
+	people := fakePeople{}
+	e.a.folks = people
+	act := contract.Boards{All: []string{contract.RightBoardWatch, contract.RightBoardAct}}
+	guest, worker := people.add("prs_guest", act), people.add("prs_worker", act, contract.RightWorkSee)
+	pr := &PullRequest{Kind: forgeGitHub, forgePR: forgePR{Number: 4, URL: "https://git.example/4", State: prOpen, Base: from, Conflict: true}}
+	for name, edit := range map[string]func(*Card){
+		"not started": func(*Card) {},
+		"works":       func(c *Card) { c.State, c.Branch, c.BaseFixed = stateWorking, own, true },
+		"lands":       func(c *Card) { c.Step, c.Branch, c.BaseFixed, c.Landing = "merge", own, true, &Landing{Go: true} },
+		"landed": func(c *Card) {
+			c.Step, c.State, c.Branch, c.BaseFixed, c.Landing = "done", stateDone, own, true, &Landing{Commit: "0a1b2c3d4e", Base: from}
+		},
+		"pull request": func(c *Card) {
+			c.Step, c.Branch, c.BaseFixed, c.Landing, c.PR = "merge", own, true, &Landing{Go: true}, pr
+		},
+		"no branch": func(c *Card) {
+			why := fmt.Sprintf(whyNoBranch, from)
+			c.State, c.Why, c.Stuck = stateBlocked, why, &Stuck{Kind: stuckNoBranch, Branch: from, Why: why}
+		},
+	} {
+		c := e.card(b, "dev", name, e.a.now())
+		_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+			c.Base = from
+			edit(c)
+			return nil
+		})
+		require.NoError(t, err)
+		page := func(who *contract.Member) string { s, _ := e.drawn(who, e.a.cardScreen, screenCard, c.ID); return s }
+		assert.Contains(t, page(&worker), from, name)
+		assert.NotContains(t, page(&guest), from, name)
+		assert.NotContains(t, page(&guest), own, name)
+	}
+	for _, route := range []string{screenBoard, screenNeeds} {
+		tree := func(who *contract.Member) string {
+			s, _ := e.drawn(who, func(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+				r.Params = sdui.Params{}
+				if route == screenNeeds {
+					return e.a.cardScreen(ctx, r)
+				}
+				r.Params[paramBoard] = b.ID
+				return e.a.liveScreen(ctx, route, livePages()[route], r)
+			}, route, "")
+			return s
+		}
+		assert.NotContains(t, tree(&guest), from, route)
+		if route == screenBoard {
+			assert.Contains(t, tree(&worker), from, route)
+		}
 	}
 }

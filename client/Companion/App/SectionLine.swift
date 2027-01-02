@@ -25,11 +25,21 @@ struct ShowInButton: View {
     }
 }
 
+/// A page whose bar draws the section line itself. Without this the system adds the line under that title and moves it.
+struct SectionLineKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 struct SectionLineModifier: ViewModifier {
     let entry: StackEntry
     let tab: CompanionTab
     @Environment(AppNavigation.self) private var navigation
     @Environment(CompanionModel.self) private var model
+    @State private var drawn = false
 
     func body(content: Content) -> some View {
         if !entry.destination.lives(in: tab), let line = entry.destination.sectionLine(workspace: navigation.workspaceName(entry.workspace)) {
@@ -46,7 +56,9 @@ struct SectionLineModifier: ViewModifier {
         if entry.destination.reads {
             content
         } else {
-            content.navigationSubtitle(line)
+            content
+                .onPreferenceChange(SectionLineKey.self) { drawn = $0 }
+                .navigationSubtitle(drawn ? "" : line)
         }
     }
 

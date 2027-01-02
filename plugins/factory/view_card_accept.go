@@ -47,7 +47,7 @@ func (s cardSheet) acceptFacts(ctx context.Context, r Request) cardAccept {
 	p.subject = s.subject(s.ws, s.b, s.c, r, subjectDocs(p.docs))
 	p.revision = docsRevision(r, p.docs)
 	if isFinal(p.s) {
-		p.result, p.said = s.resultOf(ctx)
+		p.result, p.said = s.resultOf(ctx, s.c)
 	}
 	if p.subject.Code && s.seesWork() {
 		diff, err := s.exec.Diff(ctx, s.c.ID, diffBase(s.b, s.c))

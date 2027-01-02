@@ -51,14 +51,18 @@ func takeBranch(c *Card, b Board, name string) {
 	c.Branch, c.Base, c.BaseFixed = name, startBase(*c, b), true
 }
 
+// baseSettled says that the branch where the card lands can not change any more: its code started from it, or its epic says it.
+func (c Card) baseSettled() bool { return c.InEpic != nil || c.Branch != "" }
+
 func setBase(c *Card, b Board, base string) (string, error) {
 	if base == c.Base {
 		return "", nil
 	}
-	if c.InEpic != nil {
+	switch {
+	case !c.baseSettled():
+	case c.InEpic != nil:
 		return "", elsewhere{text: fmt.Sprintf(baseOfEpic, landsIn(*c, b)), plain: baseOfEpicPlain}
-	}
-	if c.Branch != "" {
+	default:
 		return "", errBaseFixed(*c, b)
 	}
 	from := landsIn(*c, b)
@@ -72,7 +76,7 @@ func setBase(c *Card, b Board, base string) (string, error) {
 }
 
 func mayNameBase(c Card, b Board, step Step) bool {
-	return c.Branch == "" && c.InEpic == nil && step.ID == analystStep(b).ID && slices.ContainsFunc(b.Steps, func(s Step) bool { return s.Code })
+	return !c.baseSettled() && step.ID == analystStep(b).ID && slices.ContainsFunc(b.Steps, func(s Step) bool { return s.Code })
 }
 
 func errBaseFixed(c Card, b Board) error {

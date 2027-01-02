@@ -77,6 +77,8 @@ var generatedPlaces = []struct {
 	{regexp.MustCompile(`(#\d+) is in \S+ as [0-9a-f]+(?:(?:, | and )[0-9a-f]+)*`), "$1 is merged"},
 	{regexp.MustCompile(` It reaches \S+ with (#\d+)`), " It comes with $1"},
 	{regexp.MustCompile(`(?s)^(` + strings.TrimSuffix(whyNoEpicBranch, ": ") + `): .*`), "$1"},
+	{regexp.MustCompile(`there is no branch \S+ on this Mac any more`), "its branch is not on this Mac any more"},
+	{regexp.MustCompile(`(?s)Clubmate could not open \S+ in a folder of its own: .*`), "Clubmate could not open its branch in a folder of its own"},
 	{regexp.MustCompile(`\bepic/\d+-[\w-]+`), "the shared branch"},
 }
 
@@ -88,6 +90,7 @@ var markedPlaces = []struct {
 	{regexp.MustCompile(`(?s)^made the branch .+`), "made the shared branch"},
 	{regexp.MustCompile(`(?s)^set the branch: .+`), "set the branch"},
 	{regexp.MustCompile(`(?s)^\S+ keeps its worktree: .*`), "the shared branch keeps its worktree"},
+	{regexp.MustCompile(`(^|, )conflicts with [^,\s]+`), "${1}has conflicts"},
 	{regexp.MustCompile(`^landed [0-9a-f]+`), "landed the change"},
 	{regexp.MustCompile(`^revert landed [0-9a-f]+`), "revert landed"},
 }
@@ -97,6 +100,14 @@ func withoutPlaces(text string) string {
 		text = p.with.ReplaceAllString(text, p.without)
 	}
 	return text
+}
+
+func eachWithoutPlaces(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = withoutPlaces(l)
+	}
+	return out
 }
 
 func markWithoutWork(text string) string {
@@ -128,7 +139,17 @@ func (c Card) withoutPlaces() Card {
 		gone.Why = withoutPlaces(gone.Why)
 		c.YesGone = &gone
 	}
+	c.PR, c.RevertPR = c.PR.withoutBase(), c.RevertPR.withoutBase()
 	return c
+}
+
+func (p *PullRequest) withoutBase() *PullRequest {
+	if p == nil {
+		return nil
+	}
+	out := *p
+	out.Base = ""
+	return &out
 }
 
 // markWithoutFiles leaves the labels of a risk mark and takes out the file that each one was found in.

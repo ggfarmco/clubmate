@@ -198,10 +198,11 @@ func TestACardJoinsOnlyWhereItsWorkGoes(t *testing.T) {
 			return c
 		}
 		bad := map[string]Card{
-			"Its work goes into feat/y": mk("Code", func(c *Card) { c.Base, c.Branch = "feat/y", "factory/9-code" }),
-			"Analyst still works":       mk("Draft", func(c *Card) { c.Draft = true }),
-			"waits for":                 mk("Ring", func(c *Card) { c.After = []CardWait{{Card: epic.ID, No: epic.Number, Step: "dev", By: userLocal}} }),
-			"another board":             mk("Away", func(c *Card) { c.Board = away }),
+			"Its code already started from feat/y": mk("Code", func(c *Card) { c.Base, c.Branch = "feat/y", "factory/9-code" }),
+			"It merges into feat/z":                mk("Moves", func(c *Card) { c.Base = "feat/z" }),
+			"Analyst still works":                  mk("Draft", func(c *Card) { c.Draft = true }),
+			"waits for":                            mk("Ring", func(c *Card) { c.After = []CardWait{{Card: epic.ID, No: epic.Number, Step: "dev", By: userLocal}} }),
+			"another board":                        mk("Away", func(c *Card) { c.Board = away }),
 		}
 		if lands == landsBranch {
 			bad["pull request into"] = mk("PR", func(c *Card) { c.PR = &PullRequest{State: "open", Base: "main"} })
@@ -223,14 +224,24 @@ func TestACardJoinsOnlyWhereItsWorkGoes(t *testing.T) {
 			assert.Contains(t, page, strings.Trim(joinJSON(t, capital(err.Error())), `"`))
 		}
 		assert.Equal(t, was, e.records())
-		assert.NotContains(t, form(&actor), "feat/y")
+		for _, name := range []string{"feat/y", "feat/z"} {
+			assert.NotContains(t, form(&actor), name)
+		}
+		// The advice of the refusal works: with the branch of the epic set in Edit, the card joins it.
+		moved, lead := bad["It merges into feat/z"], e.get(epic.ID)
+		if lands == landsBranch {
+			lead.Epic.Base = lead.Epic.Branch
+		}
+		_, err := setBase(&moved, b, lead.Epic.target())
+		require.NoError(t, err)
+		require.NoError(t, checkJoin(e.get(epic.ID), moved, joinFacts{From: landsIn(moved, b)}))
 		assert.Contains(t, form(&actor), actionJoinCard)
 		assert.Contains(t, form(&actor), stateAddMode)
 		assert.NotContains(t, form(&watcher), actionJoinCard)
 		require.Error(t, e.calls(watcher, "factory.card-add", map[string]any{"board": b.ID, "card": good.ID, "epic": epic.ID}))
 		assert.Equal(t, was, e.records())
 
-		_, err := e.a.onEpicForm(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenEpicForm, Params: sdui.Params{paramCard: epic.ID}, Action: actionJoinCard, Value: json.RawMessage(joinJSON(t, good.ID))})
+		_, err = e.a.onEpicForm(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenEpicForm, Params: sdui.Params{paramCard: epic.ID}, Action: actionJoinCard, Value: json.RawMessage(joinJSON(t, good.ID))})
 		require.NoError(t, err)
 		assert.Equal(t, epic.ID, e.get(good.ID).InEpic.ID)
 		if lands == landsBranch {

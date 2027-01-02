@@ -106,16 +106,24 @@ func exampleCard(cards []Card) Card {
 	return best
 }
 
-func (s Stuck) words(c Card) stuckBranch {
+// words says why the card is stuck on its branch. With names false it leaves out the branch and the reason of git.
+func (s Stuck) words(c Card, names bool) stuckBranch {
 	w := stuckBranch{State: "did not start", Title: "There is no branch " + s.Branch + " on this Mac"}
 	if strings.HasPrefix(s.Why, whyNotLanded) {
 		w.State = "did not merge"
+	}
+	if !names {
+		w.Title = "Its branch is not on this Mac"
 	}
 	switch {
 	case s.Kind == stuckNotOpened:
 		w.Title = "Clubmate could not open " + s.Branch
 		_, reason, _ := strings.Cut(s.Why, reasonMark)
 		w.Text = upperFirst(reason)
+		if !names {
+			w.Title, w.Text = "Clubmate could not open the branch of this card", ""
+		}
+		return w
 	case c.Branch != "":
 		w.Text = "The code of this card started from it. Bring the branch back, then press Try again."
 	case c.Base != "":

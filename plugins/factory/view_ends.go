@@ -255,7 +255,7 @@ func (a *app) endYes(ws string, b Board, c Card) gateYes {
 	if endsOf(b, c) != endsPR {
 		out := gateYes{Button: wordMerge, Icon: mergeIcon, Lines: a.waitLines(ws, b, c, nil)}
 		if once != "" {
-			out.Button, out.Then = wordApprove, approveText(b, c)
+			out.Button, out.Then = wordApprove, approveText(b, c, a.seesWork())
 		}
 		return out
 	}
@@ -304,6 +304,9 @@ func (a *app) endLines(ws string, b Board, c Card) (approve string, lines []agen
 func (a *app) pushText(ws string, b Board, c Card) string {
 	st, _ := a.prs.repo(boardRef(ws, b.ID))
 	w := a.boardWords(ws, b)
+	if !a.seesWork() {
+		return w.in("the branch and opens a pull request")
+	}
 	text := cmp.Or(c.Branch, "the branch") + " to " + cmp.Or(st.access.Path, w.Host) + w.in(" and opens a pull request into ") + prBase(b, c)
 	if st.access.Account != "" {
 		text += " as " + st.access.Account
@@ -316,7 +319,11 @@ func (a *app) heldLines(b Board, c Card, w prWords) []agentsapi.DecisionLine {
 	if !ok || n == 0 {
 		return nil
 	}
-	return []agentsapi.DecisionLine{{Text: fmt.Sprintf("%s %s of %s that %s not on %s.", w.in("This pull request also holds"), countNoun(n, "commit"), prBase(b, c), oneOrMany(n, "is", "are"), w.Host), Tone: toneWarning}}
+	of := ""
+	if base := a.branchSeen(prBase(b, c)); base != "" {
+		of = " of " + base
+	}
+	return []agentsapi.DecisionLine{{Text: fmt.Sprintf("%s %s%s that %s not on %s.", w.in("This pull request also holds"), countNoun(n, "commit"), of, oneOrMany(n, "is", "are"), w.Host), Tone: toneWarning}}
 }
 
 // endsNote warns that the board ends its cards another way now than when the gate asked.

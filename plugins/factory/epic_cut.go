@@ -241,7 +241,7 @@ func cutLines(b Board, c Card, returned *Request) string {
 	fmt.Fprintf(&p, `## A card that is too big for one change
 Make the card an epic when you expect more than about %[1]s lines of code; tests, docs, data and generated files do not count. Do not cut a smaller card. An epic has no code of its own: its work is ordinary cards, each with its own number, steps, QA and landing.
 End your step with factory_step_done {card: %[2]q, cards: [{key, title, text, acceptWhen, files, lines, after, why}], epicName, lands, landsWhy, nextStage, notes} in place of next. The user reads the whole list and approves it, discusses it or sends it back. Nothing is made before the approval. A bad list is refused with all its faults and your step stays open.
-- %[3]d to %[4]d cards. Bigger work goes in stages: list only the first stage and say in nextStage what comes after it.
+- %[3]d to %[4]d cards. Bigger work goes in stages: list only the first stage and say in nextStage what comes after it. Leave nextStage out when the epic is the whole work.
 - title, text, acceptWhen: in the language of this card. The agents of a card read that card, not this session: say what it builds, what it must keep, how to prove it, and the full path of the plan.
 - files: each file or folder the card changes, relative to the repo. A folder claims all below it. Two cards that can run at the same time must not claim one file.
 - after: the keys of the cards that must land first. Short chains make the epic fast. Put what all cards share (lists, manifests, shared types, stored fields) into the first card.

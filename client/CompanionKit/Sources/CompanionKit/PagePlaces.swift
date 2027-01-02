@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateProtocol
+
 /// The route of each page. A page that this app still draws by itself has the address that the plugin gives it, so a push, a link and a kept stack open it also when the plugin draws it.
 extension ScreenRoute {
     public static let agentsList = "agents.list"
@@ -46,6 +48,9 @@ extension ScreenRoute {
                 return place(factoryGate, params.merging(["request": request]) { $1 })
             }
         }
+        if section == FactoryPluginInfo.id, let item, item.hasPrefix("epic:") {
+            return place(FactoryEpics.page, ["card": item.dropFirst("epic:".count).split(separator: "?").first.map(String.init)])
+        }
         return switch (section, item) {
         case (AgentsPluginInfo.newSession, _): place(newSession, ["root": item])
         case (AgentsPluginInfo.openQueue, _): place(openItems)
@@ -57,6 +62,7 @@ extension ScreenRoute {
         case (auditSection, nil): place(audit)
         case (FactoryPluginInfo.id, nil): place(factoryHome)
         case (FactoryPluginInfo.id, "needs"): place(needs)
+        case (FactoryPluginInfo.id, "epics"): place(FactoryEpics.list)
         case (FactoryPluginInfo.id, let page?):
             CardEntry.card(of: page).map { place(card, ["card": $0.card, "session": $0.session]) } ?? place(factoryPage, ["id": page])
         default: place(self.section, ["id": section, "item": item])

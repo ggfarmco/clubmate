@@ -117,7 +117,11 @@ func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Ste
 	if !c.Draft {
 		unread = unreadPosts(entries, a.store.deliveriesOf(ws, c.ID), commentChars)
 	}
-	sections := slices.DeleteFunc([]string{a.store.epicLines(ws, b, c, step), councilSections(c, entries)}, func(s string) bool { return s == "" })
+	parts := ""
+	if c.Split != nil && step.Code {
+		parts = partsSection(a.store.partsOf(ws, c.ID))
+	}
+	sections := slices.DeleteFunc([]string{a.store.epicLines(ws, b, c, step), parts, councilSections(c, entries)}, func(s string) bool { return s == "" })
 	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), entries, unread, pages, place, strings.Join(sections, "\n"), a.dossierLines(ctx, ws, c))
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)

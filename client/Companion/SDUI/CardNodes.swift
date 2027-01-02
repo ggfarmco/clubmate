@@ -346,8 +346,7 @@ struct EpicLink: View {
 extension AppNavigation {
     /// The activity of an epic names its page. Any device opens it without a round trip.
     func open(_ epic: SDUIEpicLink) {
-        guard let page = PagePush.page(of: epic.activity, section: FactoryPluginInfo.id) else { return }
-        push(.section(id: FactoryPluginInfo.id, item: page))
+        push(Destination(route: FactoryEpics.page, params: ["card": epic.id]))
     }
 }
 

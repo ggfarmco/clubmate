@@ -63,6 +63,7 @@ private struct DecisionPage: View {
     @Environment(\.paneFocus) private var panes
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.keysRefocus) private var keysRefocus
+    @Environment(\.openActivity) private var openActivity
     @Environment(\.pageBar) private var bar
     @Environment(\.theme) private var theme
 
@@ -255,11 +256,18 @@ private struct DecisionPage: View {
                 Spacer(minLength: theme.spacing.xl)
                 if let open = decision.open { DecisionLinkView(link: open, dispatch: dispatch) }
             }
-            if let crumb = decision.crumb {
-                Text(crumb)
-                    .foregroundStyle(theme.text2)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+            if decision.crumb != nil || decision.epic != nil {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    if let crumb = decision.crumb {
+                        Text(crumb)
+                            .foregroundStyle(theme.text2)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let epic = decision.epic {
+                        EpicLinkView(epic: epic, font: theme.ui, focusable: true) { openActivity?(epic.activity) }
+                    }
+                }
             }
         }
         .font(theme.ui)

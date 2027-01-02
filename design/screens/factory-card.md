@@ -4,7 +4,7 @@ Source: `plugins/factory/{view_card_page,view_card_accept,view_card_details,view
 
 | Today | Place |
 |---|---|
-| "#‹n›", "Epic #‹n›" (a link), under it the state and the name of the board; ••• | bar, at the left. The tab bar stays hidden on the card |
+| "#‹n›", "Epic #‹n›" (a link), under it the state and the name of the board; •••. Opened from another section: "Factory · ‹workspace›" under the state, which takes no height, so the title stands at the same place with and without it, also on the page of an epic | bar, at the left. The tab bar stays hidden on the card |
 | Title, whole. Under it What, Why and How, each at most 160 characters. A card without them: the first paragraph of its text, at most 3 lines, with an arrow; a paragraph that ends with a colon takes the next one with it; a tap opens the full text with Accept when. Only Accept when is there: the row says "Accept when". No text and no conditions: no row | page |
 | Stages: one for each column of the board with a step, without Done: passed, skipped, now, ahead, "Round ‹n›" under the stage of now after a way back. At most as many in a row as fit; nine stages take two rows on iPhone | page |
 | One sentence of now | page |
@@ -41,7 +41,7 @@ One card of rows that open in place. Each device keeps which ones are open. A gr
 | Today | Place |
 |---|---|
 | "Details", "#‹n›", state, Epic; the title of the card | bar, top of the page |
-| Parts; on a part About this card with Lines, Builds on, Needed by, Files | first |
+| Parts: the number and title, the state, and only the columns with a number, each name above its column: "Lines planned" and "written" on iPad, "Lines written / plan" on iPhone; on a part About this card with Lines, Builds on, Needed by, Files | first |
 | Decisions: a row opens the question, the answer, the reason, what was rejected | row with the count |
 | Thread: the field Write to thread and the newest posts; Show all on a long post; Ask, Ask again, Ask someone else | row with the count |
 | Timeline: the newest entries; All entries / Moves only, Show earlier / Show later open the page Timeline | row with the count |
@@ -63,6 +63,7 @@ On iPhone and iPad a restored comment in Write to thread keeps that card in fron
 
 The same as on the Mac: `factory-card-mac.md` § For a person who is not the owner. The card at another person's gate has no buttons at the bottom; Ask in thread stays in •••.
 
+- No name of a branch without the right Read code and sessions, as on the Mac.
 - Write to thread: @ opens the list of people and agents; the lines under it say who gets a notification.
 - "Make this gate apply" has the usual margin of the page on iPhone and iPad.
 - Attach and Detach are only there for the owner; the button that approves only for a person who may decide that gate.

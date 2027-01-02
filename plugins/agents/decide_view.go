@@ -988,6 +988,7 @@ func (v *flowView) gate() {
 	if e.Card != nil {
 		v.place = nonEmpty(cmp.Or(e.Card.BoardTitle, e.Label), cmp.Or(d.Who, e.Card.StepTitle), wait)
 	}
+	v.head.Epic = d.Epic
 	switch {
 	case v.step.Kind == flowCap:
 		v.head.Icon = flowIconCap

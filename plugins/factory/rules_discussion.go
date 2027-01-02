@@ -281,7 +281,7 @@ func (in talkInput) approves() string {
 		return "the card becomes an epic and Clubmate makes the cards of the list."
 	}
 	if isFinal(in.Step) {
-		return approveText(in.Board, in.Card)
+		return approveText(in.Board, in.Card, true)
 	}
 	return "the card goes on to " + nextName(in.Board, in.Step) + "."
 }
