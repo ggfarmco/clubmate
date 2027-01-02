@@ -187,7 +187,7 @@ type fakeReader struct{}
 func (fakeReader) Warm(context.Context, string, string) error { return nil }
 
 func (fakeReader) Open(_ context.Context, c Copy) (Opened, error) {
-	return Opened{Thread: c.Author + "-copy"}, nil
+	return Opened{Thread: c.Author + "-copy", Free: func() {}}, nil
 }
 
 func (fakeReader) Ask(_ context.Context, _ string, _ Prompt, on func(Event)) (End, error) {

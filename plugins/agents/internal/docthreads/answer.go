@@ -14,7 +14,8 @@ import (
 func (s *Service) answer(ctx context.Context, l *live, r, last *run) {
 	defer close(r.done)
 	s.await(last)
-	t, err := s.openCopy(ctx, l, r)
+	t, free, err := s.openCopy(ctx, l, r)
+	defer free()
 	close(r.opened)
 	if err != nil {
 		s.finish(ctx, l, r, End{}, err)
@@ -43,23 +44,24 @@ func (s *Service) await(last *run) {
 	}
 }
 
-// openCopy stores the id of a new copy before its first question, so that a delete finds it.
-func (s *Service) openCopy(ctx context.Context, l *live, r *run) (Thread, error) {
-	t := s.snapshot(l)
+// openCopy stores the id of a new copy before its first question, so that a delete finds it. free gives the copy back to the reader.
+func (s *Service) openCopy(ctx context.Context, l *live, r *run) (t Thread, free func(), err error) {
+	free = func() {}
+	t = s.snapshot(l)
 	if t.State != StateOpen || !t.Answer.of(r) || t.Answer.State != AnswerAsked {
 		// Somebody stopped or deleted the question while it waited.
-		return t, nil
+		return t, free, nil
 	}
 	author, known, err := s.facts(ctx, t.Workspace, t.Author)
 	if err != nil {
-		return t, err
+		return t, free, err
 	}
 	if !known {
-		return t, refuse(RefuseAuthorGone)
+		return t, free, refuse(RefuseAuthorGone)
 	}
 	cwd, err := s.ports.Authors.Folder(ctx, t.Workspace, author.Session)
 	if err != nil {
-		return t, err
+		return t, free, err
 	}
 	c := Copy{Workspace: t.Workspace, Agent: author.Agent, Author: author.Session, Source: author.Source, Thread: t.Copy.Thread, Cwd: cwd, Reads: s.reads(&t)}
 	opened, err := s.ports.Reader.Open(ctx, c)
@@ -69,17 +71,18 @@ func (s *Service) openCopy(ctx context.Context, l *live, r *run) (Thread, error)
 		opened, err = s.ports.Reader.Open(ctx, c)
 	}
 	if err != nil {
-		return t, err
+		return t, free, err
 	}
+	free = opened.Free
 	now := CopyRef{Agent: c.Agent, Thread: opened.Thread, Source: c.Source, Cwd: c.Cwd, Told: t.Copy.Told && opened.Thread == t.Copy.Thread, Model: opened.Model}
 	if now == t.Copy {
-		return t, nil
+		return t, free, nil
 	}
 	if err = s.keepCopy(ctx, l, author.Session, now); err != nil && now.Thread != t.Copy.Thread {
 		// Nobody would find this copy again.
 		err = errors.Join(err, s.ports.Reader.Forget(ctx, t.Workspace, c.Agent, now.Thread))
 	}
-	return s.snapshot(l), err
+	return s.snapshot(l), free, err
 }
 
 // keepCopy also writes into a thread that somebody deleted or gave to another author in the meantime, so that the copy goes away with it.

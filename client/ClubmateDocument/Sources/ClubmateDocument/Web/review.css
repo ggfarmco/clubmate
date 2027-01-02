@@ -21,6 +21,7 @@
 .review-mark .review-icon { width: 14px; height: 14px; }
 .review-mark:hover { background: var(--hover); }
 .review-mark.open { color: var(--accent); }
+.review-mark .review-dot { position: absolute; top: 0; left: 13px; }
 .review-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
 ::highlight(review-open) { text-decoration: underline 1px var(--accent); }
@@ -43,6 +44,7 @@
 .review button:disabled { cursor: default; }
 .review :is(button, textarea):focus-visible, :is(.review-mark, .review-bubble):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .review textarea:focus-visible { outline: 0; }
+.review :is(button, .review-editor) { scroll-margin: 8px; }
 .review-space { flex: 1; }
 .review-anchor { position: relative; }
 

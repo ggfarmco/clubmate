@@ -26,6 +26,14 @@ final class TestHarness {
     private var startHold = TestMode.startHold
     private var heldClient: CoreClient?
 
+    /// What the file panel would give: the paths in `picked-files` of the state folder, one on each line, and then the file is gone. None is a cancel.
+    static func takePickedFiles() -> [URL] {
+        let list = ClubmatePaths.resolve().state.appendingPathComponent("picked-files")
+        guard let paths = try? String(contentsOf: list, encoding: .utf8) else { return [] }
+        try? FileManager.default.removeItem(at: list)
+        return paths.split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
+    }
+
     func holdStart(_ client: CoreClient) async throws {
         if let heldClient {
             self.heldClient = nil

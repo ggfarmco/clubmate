@@ -9,12 +9,15 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/harness"
 )
 
 const (
 	readerQuiet = 10 * time.Minute
 	readerTurns = 4
+	// readerSpare is how many copies stay open that nobody asks now, over all workspaces and agents: each is a process of about 250 MB.
+	readerSpare = 4
 	copyMode    = "default"
 	copyOpen    = time.Minute
 	copyClose   = 10 * time.Second
@@ -63,6 +66,8 @@ type Past struct {
 type OpenedCopy struct {
 	Thread string
 	Model  string
+	// Free says that the caller asks this copy no more. Until then nobody closes it, and it must be called once the last answer is over.
+	Free func()
 }
 
 // ReaderPorts is what the processes of the copies need from the plugin.
@@ -97,6 +102,11 @@ type openCopy struct {
 	model string
 	// stuck says that an answer of it may still run, so nobody asks it before it is let go.
 	stuck bool
+	// users are the callers of Open that did not call Free yet, and freed is when the last one did.
+	users int
+	freed time.Time
+	// closing is there while the copy goes away as a spare one. It closes at the end of that.
+	closing chan struct{}
 	// one lets one turn run at a time.
 	one chan struct{}
 
@@ -122,17 +132,22 @@ func (r *Readers) Warm(ctx context.Context, key ReaderKey) error {
 	return r.use(ctx, key, func(context.Context, harness.Conn) error { return nil })
 }
 
-// Open makes the copy, or goes on with Copy.Thread. It returns the thread before any question.
+// Open makes the copy, or goes on with Copy.Thread. It returns the thread before any question. The caller holds the copy until OpenedCopy.Free.
 func (r *Readers) Open(ctx context.Context, c Copy) (OpenedCopy, error) {
-	out := OpenedCopy{Thread: c.Thread}
+	var out OpenedCopy
 	err := r.use(ctx, c.Key, func(ctx context.Context, conn harness.Conn) error {
-		if held := r.held(c.Thread, conn); held != nil {
+		held, err := r.occupy(ctx, c.Thread, conn)
+		if err != nil {
+			return err
+		}
+		if held != nil {
 			if held.cwd == c.Cwd && !r.isStuck(held) {
-				out.Model = held.model
+				out = OpenedCopy{Thread: c.Thread, Model: held.model, Free: r.freeing(held)}
 				return nil
 			}
 			// A landing removed the worktree, so the copy goes on in the folder of the workspace. Or it did not stop in time.
 			if err := r.Rest(ctx, c.Thread); err != nil {
+				r.free(held)
 				return errors.Join(ErrCopyStuck, err)
 			}
 		}
@@ -167,18 +182,113 @@ func (r *Readers) openThread(ctx context.Context, conn harness.Conn, c Copy) (Op
 		// A new copy that nobody can ask leaves no history.
 		return OpenedCopy{}, cutBy(conn, errors.Join(err, letGo(ctx, conn, opened.SessionID, c.Thread == "")))
 	}
-	r.hold(opened.SessionID, &openCopy{conn: conn, key: c.Key, cwd: c.Cwd, model: model, one: make(chan struct{}, 1)})
-	return OpenedCopy{Thread: opened.SessionID, Model: model}, nil
+	made := &openCopy{conn: conn, key: c.Key, cwd: c.Cwd, model: model, users: 1, one: make(chan struct{}, 1)}
+	r.hold(opened.SessionID, made)
+	return OpenedCopy{Thread: opened.SessionID, Model: model, Free: r.freeing(made)}, nil
+}
+
+// occupy finds an open copy in this process and holds it, or returns nil. A copy that goes away now is gone first: then its history is complete.
+func (r *Readers) occupy(ctx context.Context, thread string, conn harness.Conn) (*openCopy, error) {
+	for {
+		if err := r.settled(ctx, thread); err != nil {
+			return nil, err
+		}
+		r.mu.Lock()
+		c := r.copies[thread]
+		if c == nil || c.conn != conn {
+			r.mu.Unlock()
+			return nil, nil
+		}
+		if c.closing == nil {
+			c.users++
+			r.mu.Unlock()
+			return c, nil
+		}
+		r.mu.Unlock()
+	}
+}
+
+// settled waits until the copy does not go away. That takes copyClose at most.
+func (r *Readers) settled(ctx context.Context, thread string) error {
+	var closing chan struct{}
+	r.edit(func() {
+		if c := r.copies[thread]; c != nil {
+			closing = c.closing
+		}
+	})
+	if closing == nil {
+		return nil
+	}
+	select {
+	case <-closing:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (r *Readers) freeing(c *openCopy) func() { return sync.OnceFunc(func() { r.free(c) }) }
+
+// free gives the copy back. The spare copies over the limit then close in the background, so no answer waits for that.
+func (r *Readers) free(c *openCopy) {
+	r.edit(func() {
+		if c.users--; c.users == 0 {
+			c.freed = time.Now()
+		}
+		for thread, spare := range r.spares() {
+			spare.closing = make(chan struct{})
+			go r.retire(thread, spare)
+		}
+	})
+}
+
+// spares are the free copies over the limit, those that are free for the longest time. It needs r.mu.
+func (r *Readers) spares() map[string]*openCopy {
+	var free []string
+	for thread, c := range r.copies {
+		switch {
+		case isClosed(c.conn.Done()):
+			delete(r.copies, thread)
+		case c.users == 0 && c.closing == nil:
+			free = append(free, thread)
+		}
+	}
+	slices.SortFunc(free, func(a, b string) int { return r.copies[a].freed.Compare(r.copies[b].freed) })
+	over := map[string]*openCopy{}
+	for _, thread := range free[:max(0, len(free)-readerSpare)] {
+		over[thread] = r.copies[thread]
+	}
+	return over
+}
+
+// retire closes a spare copy and keeps its history. One that does not close is closed again by the next question to it, or by the next free.
+func (r *Readers) retire(thread string, c *openCopy) {
+	err := letGo(pluginsdk.Own("close a spare read-only copy"), c.conn, thread, false)
+	if err == nil {
+		r.drop(thread, c)
+	}
+	r.edit(func() {
+		c.stuck = c.stuck || err != nil
+		close(c.closing)
+		c.closing = nil
+	})
+}
+
+func isClosed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // cutBy says apart if the process went away.
 func cutBy(conn harness.Conn, err error) error {
-	select {
-	case <-conn.Done():
+	if isClosed(conn.Done()) {
 		return errors.Join(ErrCopyClosed, err)
-	default:
-		return err
 	}
+	return err
 }
 
 // setUp takes the read-only mode first. Without it no question goes out. It returns the name of a model that stands in for the one of the author.
@@ -344,6 +454,9 @@ func (r *Readers) Rest(ctx context.Context, thread string) error {
 // Forget also deletes the history. A copy that is gone already is no fault.
 func (r *Readers) Forget(ctx context.Context, key ReaderKey, thread string) error {
 	return r.use(ctx, key, func(ctx context.Context, conn harness.Conn) error {
+		if err := r.settled(ctx, thread); err != nil {
+			return err
+		}
 		if err := letGo(ctx, conn, thread, true); err != nil && !errors.Is(err, harness.ErrNoSession) {
 			return err
 		}

@@ -50,15 +50,15 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | Select and copy text | body | all; `unverified` on iPhone and iPad |
 | Outline, stale notice, notes, diff, history, edit button: do not exist | – | none |
 | **Questions under a passage** (`.md` and `.markdown`; not a wiki page, a stored copy or the document of a question; needs the right to prompt agents) | | |
-| Bubble at the end of the selected passage, "Ask about this passage". A click or the first letter opens the field | body | Mac |
+| Bubble at the end of the selected passage, "Ask about this passage". A click or the first letter opens the field. Where a mark stands there, the bubble is to the right of the mark, or under it when the page ends | body | Mac |
 | Field: "Ask about this passage…", paperclip, "Ask". Pictures by paste, drop or paperclip stand above the text, each with ×; an error such as "Could not attach trace.png. Image is over 8 MB." stands at its file | under the passage | Mac |
-| Card: questions and answers, "Reply…", "Resolve". Under a paragraph, a list item, a whole table, a code block or the caption of a diagram. One card is open at a time; its passage is underlined | under the passage | Mac |
-| States of an answer: "Asking Claude…", "Answering" with "Stop answer", after two minutes the last activity and the minutes, "Stopped" or the reason with "Retry" | card | Mac |
+| Card: questions and answers, "Reply…", "Resolve". "Resolve", "Reopen", "Stop answer", "Retry" and "Choose session" are quiet text with no border; only "Ask" is filled. Under a paragraph, a list item, a whole table, a code block or the caption of a diagram. One card is open at a time; its passage is underlined | under the passage | Mac |
+| States of an answer: "Asking Claude…", "Answering" with "Stop answer" at the right edge, after two minutes the last activity and the minutes with the button in the same place, "Stopped" or the reason with "Retry" | card | Mac |
 | Long answer: six lines and "Show ‹N› more lines", "Show less" | card | Mac |
 | Pictures of a question and of an answer as tiles; a click opens the viewer of the chat; "Image not loaded", "Image not found" | card | Mac |
 | "Thread menu": "Open session", "Delete thread" (asks first) | ••• of the first message | Mac |
 | Resolved: history, "Resolved", "Reopen", no field | card | Mac |
-| Mark: bubble with the number of messages, dot for a new answer, check when resolved; "‹N› threads" for threads on one line | margin, or the end of the passage when the page is narrow | Mac |
+| Mark: bubble with the number of messages, dot at its corner for a new answer (it takes no width), check when resolved; "‹N› threads" for threads on one line. It does not move when the card opens | margin, also for a table or a diagram that is narrower than the text, on the line of the cell; right of a wider one. When the page is narrow: the end of the passage, or right of what the table or the diagram shows | Mac |
 | **No author**, **no copy possible**: the reason and "Choose session". **Offline**: "Offline · Draft kept on this Mac" | field | Mac |
 | **Place gone**: the quote and "Place changed" over the card | card, list | Mac |
 | **Links** | | |

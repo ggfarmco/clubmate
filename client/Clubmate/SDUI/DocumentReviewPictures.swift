@@ -96,12 +96,17 @@ final class DocumentReviewPictures {
     }
 
     private func choose(for key: String) {
+        if TestMode.current {
+            let picked = TestHarness.takePickedFiles()
+            if !picked.isEmpty { shelf?.add(picked, to: key, scratch: nil, over: client) }
+            return
+        }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = ComposerPaste.imageExtensions.compactMap { UTType(filenameExtension: $0) }
         panel.prompt = "Attach"
-        guard !TestMode.current, panel.runModal() == .OK else { return }
+        guard panel.runModal() == .OK else { return }
         shelf?.add(panel.urls, to: key, scratch: nil, over: client)
     }
 

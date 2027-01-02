@@ -144,7 +144,9 @@
     const block = all[found.last];
     const figure = diagramOf(block);
     const end = figure ? null : pointOf(block, found.end);
-    const item = end && block.matches('ul, ol') ? end[0].parentElement.closest('li') : null;
+    // A triple click on an item ends before the words of the next one, so the last word says which item it is.
+    const word = end && block.matches('ul, ol') ? pointOf(block, texts[found.last].slice(0, found.end).trimEnd().length)[0] : null;
+    const item = word?.parentElement.closest('li');
     const range = document.createRange();
     if (diagramOf(all[found.first])) range.setStartBefore(all[found.first]);
     else range.setStart(...pointOf(all[found.first], found.start));
@@ -153,5 +155,5 @@
     return { after: item ?? block, range, figure, top: found.first, start: found.start, last: found.last, end: found.end };
   };
 
-  C.reviewParts = { find, describe, locate, blocks, textOf, changed: () => { read = null; } };
+  C.reviewParts = { find, describe, locate, blocks, nodesOf, textOf, changed: () => { read = null; } };
 })();

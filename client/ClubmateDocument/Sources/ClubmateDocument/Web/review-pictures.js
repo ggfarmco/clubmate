@@ -12,14 +12,15 @@
   const tiles = new Map();
   const missing = new Set();
 
-  const button = (className, label, press) => {
+  const button = (className, label, press, target) => {
     const el = P.make('button', className);
     el.setAttribute('aria-label', label);
+    if (target) el.dataset.target = target;
     el.addEventListener('click', press);
     return el;
   };
-  const icon = (className, label, glyph, press) => {
-    const el = button(className, label, press);
+  const icon = (className, label, glyph, press, target) => {
+    const el = button(className, label, press, target);
     el.title = label;
     el.innerHTML = P.icon(glyph);
     // The cursor stays in the field.
@@ -33,7 +34,7 @@
   const tileOf = (name, { width, height, name: title = '' }, place = '') => {
     const old = tiles.get(place + name);
     if (old) return old.el;
-    const el = button('review-tile loading', title ? `Open ${title}` : 'Open the image', () => P.tell('pictureOpen', { name, title }));
+    const el = button('review-tile loading', title ? `Open ${title}` : 'Open the image', () => P.tell('pictureOpen', { name, title }), `open:${place}${name}`);
     el.dataset.title = title;
     el.style.setProperty('--aspect', aspect(width, height) ?? 1);
     const img = document.createElement('img');
@@ -67,7 +68,8 @@
   const chip = (key, item) => {
     const what = item.width ? tileOf(`draft/${item.id}`, item) : P.make('span', 'review-tile loading');
     what.classList.toggle('busy', item.loading);
-    return P.make('span', 'review-chip', what, icon('review-remove', `Remove ${item.name}`, 'cross', () => P.tell('pictureRemove', { key, id: item.id })));
+    const remove = icon('review-remove', `Remove ${item.name}`, 'cross', () => P.tell('pictureRemove', { key, id: item.id }), `remove:${item.id}`);
+    return P.make('span', 'review-chip', what, remove);
   };
 
   const set = (key, state) => {
@@ -141,7 +143,8 @@
       if (!state) return [];
       const out = state.items.length ? [P.make('div', 'review-chips', ...state.items.map((item) => chip(key, item)))] : [];
       for (const { id, words } of state.errors) {
-        const el = P.make('div', 'review-picture-error', P.make('span', '', words), icon('review-remove', 'Dismiss', 'cross', () => P.tell('pictureDismiss', { key, id })));
+        const dismiss = icon('review-remove', 'Dismiss', 'cross', () => P.tell('pictureDismiss', { key, id }), `dismiss:${id}`);
+        const el = P.make('div', 'review-picture-error', P.make('span', '', words), dismiss);
         el.setAttribute('role', 'alert');
         out.push(el);
       }

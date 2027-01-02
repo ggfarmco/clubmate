@@ -49,16 +49,27 @@
     return { left, right: left + (measure > 0 ? Math.min(measure, width) : width) };
   };
 
+  // The right edge of what a person sees of a wide block. The box of a table or a diagram goes on to the edge of the page.
+  const rightOf = (block) => {
+    const { right } = block.getBoundingClientRect();
+    const inner = [...block.querySelectorAll(block.matches('table') ? 'tr' : 'svg')].map((el) => el.getBoundingClientRect().right);
+    return inner.length && !block.matches('pre') ? Math.min(right, Math.max(...inner)) : right;
+  };
+  // The last line of the words of a block, without the cards in it.
+  const lastLine = (block) => {
+    const range = document.createRange();
+    range.selectNodeContents(P.nodesOf(block).findLast((node) => node.data.trim() !== '') ?? block);
+    return [...range.getClientRects()].at(-1) ?? block.getBoundingClientRect();
+  };
+
   // Where a mark of this width stands: in the margin, or at the end of the block when the margin is too narrow.
   const markSpot = (block, top, width) => {
     const edge = document.documentElement.clientWidth - 4;
     const box = block.getBoundingClientRect();
-    const wide = block.matches('pre, table, .mermaid-diagram') ? box.right : 0;
+    const wide = block.matches('pre, table, .mermaid-diagram') ? rightOf(block) : 0;
     const left = Math.max(column().right, wide) + markGap;
     if (left + width <= edge) return { left, top };
-    const range = document.createRange();
-    range.selectNodeContents(block);
-    const line = [...range.getClientRects()].at(-1) ?? box;
+    const line = lastLine(block);
     if (wide && wide + 8 + width <= edge) return { left: wide + 8, top };
     if (!wide && line.right + 8 + width <= edge) return { left: line.right + 8, top: line.top };
     return { left: edge - width, top: box.bottom - (wide ? 24 : 4) };
@@ -106,11 +117,23 @@
     const place = author ? P.describe(getSelection()) : null;
     picked = place && { place, sum: C.doc.dataset.sum };
     bubble.hidden = !picked;
-    if (!picked) return;
-    const { after } = P.locate(place, picked.sum);
-    const spot = markSpot(after, after.getBoundingClientRect().bottom - 26, 26);
-    bubble.style.left = `${spot.left + window.scrollX}px`;
-    bubble.style.top = `${spot.top + window.scrollY}px`;
+    placeBubble();
+  };
+  // At the end of the block. Where a mark stands there, the bubble goes to the right of it, or under it when the page ends.
+  const placeBubble = () => {
+    const after = picked && P.locate(picked.place, picked.sum).after;
+    if (!after) return;
+    const size = 26;
+    const gap = 8;
+    let { left, top } = markSpot(after, after.getBoundingClientRect().bottom - size, size);
+    const boxes = [...marks.children].map((el) => el.getBoundingClientRect());
+    const hit = () => boxes.find((b) => b.left < left + size && b.right > left && b.top < top + size && b.bottom > top);
+    for (let b = hit(); b; b = hit()) {
+      if (b.right + gap + size <= document.documentElement.clientWidth - 4) left = b.right + gap;
+      else top = b.bottom + 2;
+    }
+    bubble.style.left = `${left + window.scrollX}px`;
+    bubble.style.top = `${top + window.scrollY}px`;
   };
   document.addEventListener('selectionchange', showBubble);
   bubble.addEventListener('mousedown', (event) => event.preventDefault());
@@ -210,7 +233,7 @@
   const chooser = (thread) => {
     const el = P.button('Choose session', () => P.menu(el, author.choose.map((s) => ({
       label: s.title || 'Untitled session', detail: P.ago(s.at), press: () => tell('author', { ...(thread ? { thread } : {}), session: s.session }),
-    }))));
+    }))), { className: 'btn quiet' });
     return P.make('span', 'review-anchor', el);
   };
   const canChoose = () => author?.choose?.length > 0;
@@ -295,12 +318,13 @@
 
   const runs = (t) => ['asked', 'answering'].includes(t.answer?.state);
   // The button waits for the next frame, so a second press does not go out.
-  const once = (label, op, body, options) => {
+  const once = (label, op, body, icon) => {
     const el = P.button(label, () => {
+      P.pressed(el);
       el.disabled = true;
       card.problem = '';
       tell(op, body);
-    }, options);
+    }, { icon, className: 'btn quiet' });
     return el;
   };
 
@@ -326,7 +350,7 @@
     } else if (answer.why || answer.retry) {
       label(answer.why || (answer.state === 'stopped' ? 'Stopped' : ''));
     }
-    if (runs(t)) row.push(once('Stop answer', 'stop', body, { icon: 'stop' }));
+    if (runs(t)) row.push(once('Stop answer', 'stop', body, 'stop'));
     else if (!waits && t.state !== 'resolved') {
       if (answer.choose && canChoose()) row.push(chooser(t.id));
       if (answer.retry) row.push(once('Retry', 'retry', body));
@@ -357,7 +381,7 @@
           changed: { text: (text) => keep(current(), text, field.isEmpty()), pictures: () => tiled(current(), field), size: () => layout() },
         });
         card.field = field;
-        card.resolve = once('Resolve', 'resolve', { thread: t.id }, { icon: 'check' });
+        card.resolve = once('Resolve', 'resolve', { thread: t.id }, 'check');
         card.foot.replaceChildren(P.avatar('person'), field.el, card.resolve);
         field.fill(drafts.get(t.id)?.text ?? '');
         field.say(drafts.get(t.id)?.why);
@@ -375,13 +399,15 @@
     const isOpen = t.id === open;
     const el = P.button(P.make('span', 'review-first', firstWords(t)), () => show(isOpen ? null : t.id), { icon: isOpen ? 'down' : t.state === 'resolved' ? 'check' : 'bubble', className: 'review-row' });
     el.dataset.threads = t.id;
+    el.dataset.target = `thread:${t.id}`;
     el.setAttribute('aria-expanded', String(isOpen));
     if (t.unread > 0) el.append(P.make('i', 'review-dot'));
     el.append(P.make('span', 'review-count', String(countOf(t))));
     return el;
   };
 
-  const draw = () => {
+  const draw = () => P.keepFocus(redraw);
+  const redraw = () => {
     const shown = all();
     let moved = false;
     // The thread of a new question came, so its field is the one of its card.
@@ -469,6 +495,7 @@
       else spots.push({ ...spot, after: at.after, line: first.top, threads: [t] });
     }
     swap(marks, () => spots.forEach(mark));
+    placeBubble();
     if (card) {
       const group = spots.find((s) => s.threads.some((t) => t.id === open))?.threads ?? [];
       const at = group.findIndex((t) => t.id === open);
@@ -503,7 +530,7 @@
     const [t] = group;
     const resolved = group.every((x) => x.state === 'resolved');
     const count = countOf(t);
-    const label = group.length > 1 ? `${group.length} threads` : isOpen || resolved ? '' : String(count);
+    const label = group.length > 1 ? `${group.length} threads` : resolved ? '' : String(count);
     const title = isOpen ? 'Collapse conversation' : resolved ? 'Resolved' : group.length > 1 ? label : `${count} message${count === 1 ? '' : 's'}`;
     const unread = group.some((x) => x.unread > 0);
     const el = P.button(label, () => show(isOpen ? null : (group.find((x) => x.unread > 0) ?? t).id), { icon: resolved && !isOpen ? 'check' : 'bubble', className: 'review-mark' });
@@ -514,7 +541,9 @@
     el.setAttribute('aria-label', unread ? `${title}, unread` : title);
     el.setAttribute('aria-expanded', String(isOpen));
     marks.append(el);
+    // The number goes away while the card is open, and the mark stays where it was.
     const spot = markSpot(after, line, el.offsetWidth);
+    if (isOpen && group.length === 1) el.lastChild.remove();
     el.style.left = `${spot.left + window.scrollX}px`;
     el.style.top = `${spot.top + window.scrollY}px`;
   };
@@ -531,7 +560,7 @@
     if (!card) return;
     for (const post of card.made.values()) post.tick();
     const t = all().get(open);
-    if (t && runs(t)) drawStatus(t, waitsOf(open).length > 0);
+    if (t && runs(t)) P.keepFocus(() => drawStatus(t, waitsOf(open).length > 0));
   }, 20_000);
 
   // ---- What the app says
@@ -635,6 +664,17 @@
     };
   };
 
+  // Shows the passage with its card, or as much of both as the window can hold. A card under a long table can stand too far from its passage.
+  const reveal = (passage, box) => {
+    const gap = 8;
+    const view = window.innerHeight;
+    const least = Math.min(box.height, 80);
+    const top = passage != null && box.top + least - passage <= view - 2 * gap ? passage : box.top;
+    if (top >= 0 && box.bottom <= view) return;
+    const at = Math.max(gap, Math.min(view / 4, view - gap - (box.bottom - top)));
+    window.scrollBy({ top: top - at, behavior: 'instant' });
+  };
+
   // To a thread, or to the field of a question that is not sent.
   const go = (thread) => {
     const draft = fields.get(thread);
@@ -647,9 +687,7 @@
     P.closeMenu();
     show(thread);
     if (!card) return;
-    const passage = card.at.range?.getBoundingClientRect() ?? card.el.getBoundingClientRect();
-    const isCut = card.el.getBoundingClientRect().bottom > window.innerHeight && passage.top > window.innerHeight / 4;
-    if (passage.top < 0 || isCut) window.scrollBy({ top: passage.top - window.innerHeight / 4, behavior: 'instant' });
+    reveal(card.at.range?.getBoundingClientRect().top, card.el.getBoundingClientRect());
   };
 
   const step = (delta) => {

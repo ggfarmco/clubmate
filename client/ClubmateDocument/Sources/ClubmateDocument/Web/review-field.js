@@ -45,6 +45,55 @@
   };
   P.checkFocus = () => queueMicrotask(() => { if (focused && document.activeElement !== focused) left(focused); });
 
+  // The buttons of a card are new with each frame. The focus goes to the same button again, or to the field when that is gone.
+  // Buttons of one kind can have equal words, so each of them names its target in `data-target`.
+  const nameOf = (el) => el.dataset.target ?? el.getAttribute('aria-label') ?? el.textContent;
+  let pressed = null;
+  // The Return that was meant for a button that is gone must not send the words of the field.
+  const settle = 600;
+  let came = -settle;
+  // A button that goes off with its press can lose the focus before the next frame comes.
+  P.pressed = (el) => { if (document.activeElement === el) pressed = { root: el.closest('.review'), name: nameOf(el) }; };
+  P.keepFocus = (change) => {
+    const el = document.activeElement;
+    const root = el?.matches('button') ? el.closest('.review') : null;
+    const held = root ? { root, name: nameOf(el) } : pressed;
+    pressed = null;
+    change();
+    const now = document.activeElement;
+    if (!held?.root.isConnected || (now && now !== document.body && !now.disabled)) return;
+    const same = [...held.root.querySelectorAll('button:enabled')].find((b) => nameOf(b) === held.name);
+    if (!same) came = performance.now();
+    (same ?? held.root.querySelector('textarea') ?? held.root.querySelector('.review-foot button:enabled'))?.focus({ preventScroll: true });
+  };
+
+  // Tab goes through a card in the order of the screen, also when the system lets Tab stop only at text fields. ⌥Tab stops at the links too.
+  const stopsOf = (root) => {
+    const all = [...root.querySelectorAll('button:enabled, textarea, .review-words a[href]')].filter((el) => {
+      const fold = el.closest('.review-words.folded');
+      return el.checkVisibility() && !(fold && el.getBoundingClientRect().top >= fold.getBoundingClientRect().bottom);
+    });
+    // The style puts the errors of the pictures under the text.
+    const late = all.filter((el) => el.closest('.review-picture-error'));
+    const stops = all.filter((el) => !late.includes(el));
+    stops.splice(stops.findIndex((el) => el.matches('textarea')) + 1, 0, ...late);
+    return stops;
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.isComposing || event.keyCode === 229) return;
+    const el = document.activeElement;
+    const root = el?.closest('.review');
+    if (!root || el.closest('.review-menu')) return;
+    const stops = stopsOf(root);
+    const at = stops.indexOf(el);
+    const rest = event.shiftKey ? stops.slice(0, Math.max(at, 0)).reverse() : stops.slice(at + 1);
+    const next = rest.find((stop) => event.altKey || !stop.matches('a'));
+    if (!next) return;
+    event.preventDefault();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: 'nearest' });
+  }, true);
+
   P.field = ({ key, placeholder, send, leave, changed }) => {
     const el = P.make('div', 'review-editor');
     el.dataset.key = key;
@@ -53,6 +102,9 @@
     input.rows = 1;
     input.placeholder = placeholder;
     input.setAttribute('aria-label', placeholder);
+    // The app stores what the person typed, so nothing may change the words.
+    for (const name of ['autocorrect', 'autocapitalize']) input.setAttribute(name, 'off');
+    input.spellcheck = false;
     const note = P.make('div', 'review-error');
     note.setAttribute('role', 'alert');
     note.hidden = true;
@@ -66,12 +118,15 @@
     let shown = false;
     let hinted = '';
     const isEmpty = () => input.value.trim() === '' && !pictures.has(key);
+    // The focus goes from the text to a button of this field. The buttons must be there when it comes.
+    let moves = false;
+    const hasFocus = () => moves || el.contains(document.activeElement);
     const refresh = () => {
-      el.classList.toggle('active', document.activeElement === input);
+      el.classList.toggle('active', hasFocus());
       el.classList.toggle('filled', !isEmpty());
       ask.disabled = blocked !== '' || pictures.loading(key) || isEmpty();
       ask.title = blocked;
-      hint.hidden = blocked === '' || !(shown === 'typing' ? document.activeElement === input || !isEmpty() : shown);
+      hint.hidden = blocked === '' || !(shown === 'typing' ? hasFocus() || !isEmpty() : shown);
       note.hidden = note.textContent === '' || !hint.hidden;
     };
     const rest = () => {
@@ -83,9 +138,14 @@
       changed.size();
     };
     const pictured = () => {
-      tiles.replaceChildren(...pictures.tiles(key));
+      P.keepFocus(() => tiles.replaceChildren(...pictures.tiles(key)));
       refresh();
       changed.size();
+    };
+    // An answer that comes never scrolls, so it can push the field out of the window. The first letter brings it back with its buttons.
+    const reveal = () => {
+      const { top, bottom, height } = el.getBoundingClientRect();
+      if ((top < 0 || bottom > window.innerHeight) && height <= window.innerHeight) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     };
     const say = (words) => {
       note.textContent = words ?? '';
@@ -109,6 +169,7 @@
       say('');
       fit();
       refresh();
+      reveal();
       changed.text(input.value);
     });
     input.addEventListener('compositionstart', () => { composing ??= Promise.withResolvers(); });
@@ -117,10 +178,14 @@
     input.addEventListener('focus', () => {
       focused = input;
       P.tell('field', { key });
+    });
+    input.addEventListener('blur', () => left(input));
+    el.addEventListener('focusin', () => {
+      moves = false;
       refresh();
     });
-    input.addEventListener('blur', () => {
-      left(input);
+    el.addEventListener('focusout', (event) => {
+      moves = el.contains(event.relatedTarget);
       rest();
     });
     input.addEventListener('keydown', (event) => {
@@ -135,7 +200,7 @@
         document.execCommand('insertText', false, '\n');
       } else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey) {
         event.preventDefault();
-        submit();
+        if (!event.repeat && performance.now() - came > settle) submit();
       }
     });
     tiles.replaceChildren(...pictures.tiles(key));
@@ -150,8 +215,9 @@
         changed.pictures();
       },
       focus: () => input.focus({ preventScroll: true }),
-      blur: () => input.blur(),
-      hasFocus: () => document.activeElement === input,
+      blur: () => { if (hasFocus()) document.activeElement.blur(); },
+      // The focus is in the text or on a button of the field.
+      hasFocus,
       text: () => input.value,
       fill: (text) => {
         if (input.value !== text) input.value = text;

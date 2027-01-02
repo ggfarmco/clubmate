@@ -38,6 +38,7 @@
     const top = words.getBoundingClientRect().top;
     words.style.setProperty('--lines', `${Math.ceil(Math.min(lines[most - 1].bottom + 1, lines[most].top) - top)}px`);
     const button = old ?? P.make('button', 'review-more-lines');
+    button.dataset.target = `lines:${id}`;
     const draw = () => {
       const isWhole = whole.has(id);
       words.classList.toggle('folded', !isWhole);

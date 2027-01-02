@@ -54,12 +54,14 @@ type End struct {
 type Opened struct {
 	Thread string
 	Model  string
+	// Free says that this question needs the copy no more. Until then the reader keeps it open.
+	Free func()
 }
 
 type Reader interface {
 	// Warm starts the process and makes no copy.
 	Warm(ctx context.Context, workspace, agent string) error
-	// Open makes a copy or goes on with Copy.Thread. It returns before the first question.
+	// Open makes a copy or goes on with Copy.Thread. It returns before the first question. Each one that is opened needs its Opened.Free.
 	Open(ctx context.Context, c Copy) (Opened, error)
 	// Ask runs one answer. Events come in order, and none after the return.
 	Ask(ctx context.Context, thread string, p Prompt, on func(Event)) (End, error)
